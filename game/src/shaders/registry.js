@@ -10,6 +10,7 @@
  */
 
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { SLOPE_GRADE } from "../core/world.js";
 
 import noiseLib from "./lib/noise.wgsl?raw";
 import terrainLib from "./lib/terrain.wgsl?raw";
@@ -65,6 +66,10 @@ import clothPrepassVert from "./clothPrepass.vertex.wgsl?raw";
 import wakePrepassVert from "./wakePrepass.vertex.wgsl?raw";
 import wakePrepassFrag from "./wakePrepass.fragment.wgsl?raw";
 import crystalPrepassVert from "./crystalPrepass.vertex.wgsl?raw";
+import boardVert from "./board.vertex.wgsl?raw";
+import boardFrag from "./board.fragment.wgsl?raw";
+import boardPrepassVert from "./boardPrepass.vertex.wgsl?raw";
+import boardDepthVert from "./boardDepth.vertex.wgsl?raw";
 
 
 const INCLUDES = {
@@ -129,6 +134,11 @@ const SHADERS = {
     wakePrepassVertexShader: wakePrepassVert,
     wakePrepassPixelShader: wakePrepassFrag,
     crystalPrepassVertexShader: crystalPrepassVert,
+
+    boardVertexShader: boardVert,
+    boardPixelShader: boardFrag,
+    boardPrepassVertexShader: boardPrepassVert,
+    boardDepthVertexShader: boardDepthVert,
 };
 
 let registered = false;
@@ -137,10 +147,13 @@ export function registerShaders() {
     if (registered) return;
     registered = true;
 
+    // One grade for the whole world, written into every source that names it.
+    const grade = SLOPE_GRADE.toFixed(6);
+    const fill = (src) => src.replaceAll("SLOPE_GRADE_VALUE", grade);
     for (const name in INCLUDES) {
-        ShaderStore.IncludesShadersStoreWGSL[name] = INCLUDES[name];
+        ShaderStore.IncludesShadersStoreWGSL[name] = fill(INCLUDES[name]);
     }
     for (const name in SHADERS) {
-        ShaderStore.ShadersStoreWGSL[name] = SHADERS[name];
+        ShaderStore.ShadersStoreWGSL[name] = fill(SHADERS[name]);
     }
 }

@@ -292,14 +292,19 @@ fn aerialTransmittance(
     let dist = max(0.0, length(d) - fogStart);
     if (dist <= 0.0) { return 1.0; }
 
-    let dy = d.y;
+    // Height is measured above the tilted plane of the endless downhill, not
+    // above y = 0: absolute height falls without limit as the rider descends,
+    // and the haze would bury everything within a few hundred metres.
+    let camY = camPos.y + SLOPE_GRADE_VALUE * camPos.z;
+    let wY = worldPos.y + SLOPE_GRADE_VALUE * worldPos.z;
+    let dy = wY - camY;
     var integral: f32;
     if (abs(dy) < 0.01) {
-        integral = exp(-heightFalloff * camPos.y) * dist;
+        integral = exp(-heightFalloff * camY) * dist;
     } else {
         // ∫ exp(-k*y(t)) dt along the ray, closed form.
         let k = heightFalloff;
-        integral = (exp(-k * camPos.y) - exp(-k * worldPos.y)) / (k * dy) * length(d);
+        integral = (exp(-k * camY) - exp(-k * wY)) / (k * dy) * length(d);
         integral = integral * (dist / max(1e-4, length(d)));
     }
 

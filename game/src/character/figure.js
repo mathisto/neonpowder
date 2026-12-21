@@ -252,13 +252,16 @@ export class Figure {
         // order of magnitude larger than anything walking produces: letting go at
         // top speed decelerates at 30 m/s^2, which unclamped throws the torso
         // twenty degrees backwards and reads as a fall rather than as a scrub.
+        // Side-on to the board, the carve lean is toe-side or heel-side, which
+        // in the body's own frame is pitch; braking and pushing tilt the body
+        // toward tail or nose, which is roll.
+        const air = ch.air01 || 0;
         const pitchWant =
-            0.10 * run
-            + 0.012 * clamp(fwdAcc, -9, 22)
-            + surf * (0.30 + 0.16 * ch.speed01);
+            0.14 + 0.06 * ch.speed01
+            + ch.lean * 0.55 * (1 - air);
         this.pitch = damp(this.pitch, pitchWant, 7, h);
 
-        const rollWant = ch.lean * (0.16 + 0.34 * surf);
+        const rollWant = -0.012 * clamp(fwdAcc, -12, 12) * (1 - air);
         this.roll = damp(this.roll, rollWant, 8, h);
 
         // Vertical bob: the pelvis drops through each stance and rises over the
@@ -268,8 +271,8 @@ export class Figure {
             (1 - surf) * (-0.028 * run * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
         this.bob = damp(this.bob, bobWant, 18, h);
 
-        // Crouch: a little at running speed, a lot on the board.
-        const crouch = 0.035 * run + surf * (0.13 + 0.05 * ch.speed01);
+        // Crouch: a lot on the board, and a tuck in the air.
+        const crouch = surf * (0.13 + 0.05 * ch.speed01) + air * 0.16;
         this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 9, h);
 
         // The figure settles into the snow it is standing on. Reading the real
@@ -280,11 +283,14 @@ export class Figure {
         // ------------------------------------------------------------- spine
         const gx = ch.position.x;
         const gz = ch.position.z;
-        const groundY = this.terrain.heightAt(gx, gz);
+        // The rider's reference point: on the snow it is the snow, in the air
+        // it is wherever the jump has put them.
+        const groundY = ch.position.y;
 
         const rootY = groundY - this.sink + this.hipY + this.bob;
+        const yaw = ch.bodyYaw;
 
-        composeBasis(ch.facing, this.pitch, this.roll);
+        composeBasis(yaw, this.pitch, this.roll);
         const rX = _axes[0], rY = _axes[1], rZ = _axes[2];
         const uX = _axes[3], uY = _axes[4], uZ = _axes[5];
         const fX = _axes[6], fY = _axes[7], fZ = _axes[8];
@@ -292,7 +298,7 @@ export class Figure {
         // Pelvis. Its yaw counter-rotates against the shoulders during a stride,
         // which is most of what stops a procedural walk reading as a shop dummy.
         const twist = (1 - surf) * 0.13 * run * Math.sin(2 * Math.PI * ch.gaitPhase);
-        composeBasis(ch.facing + twist, this.pitch, this.roll);
+        composeBasis(yaw + twist, this.pitch, this.roll);
         this._setBone(B_ROOT, gx, rootY, gz, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
 
         // Spine and chest lift along the pelvis up-axis, with the chest twisting
@@ -305,7 +311,7 @@ export class Figure {
 
         const chestTwist = -twist * 1.5;
         const chestPitch = this.pitch + 0.05 * run + surf * 0.10;
-        composeBasis(ch.facing + chestTwist, chestPitch, this.roll * 1.15);
+        composeBasis(yaw + chestTwist, chestPitch, this.roll * 1.15);
         const cUx = _axes[3], cUy = _axes[4], cUz = _axes[5];
         const cFx = _axes[6], cFy = _axes[7], cFz = _axes[8];
         const cRx = _axes[0], cRy = _axes[1], cRz = _axes[2];
@@ -320,14 +326,15 @@ export class Figure {
         // Head stabilisation: the head stays much closer to level than the chest
         // it sits on. Real necks do this and it is very obvious when missing.
         this.headPitch = damp(this.headPitch, -chestPitch * 0.62 + surf * 0.10, 9, h);
-        this.headYaw = damp(this.headYaw, ch.lean * -0.22, 6, h);
-        composeBasis(ch.facing + chestTwist + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
+        // The head turns back over the leading shoulder to look down the nose.
+        this.headYaw = damp(this.headYaw, -1.15 + ch.lean * -0.22, 6, h);
+        composeBasis(yaw + chestTwist + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
         const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
         this._setBone(B_HEAD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
 
         // The hood is a lagged copy. A hood that tracks the skull exactly reads
         // as a helmet; a few frames of lag reads as fabric.
-        this.hoodYaw = damp(this.hoodYaw, ch.facing + chestTwist + this.headYaw, 11, h);
+        this.hoodYaw = damp(this.hoodYaw, yaw + chestTwist + this.headYaw, 11, h);
         this.hoodPitch = damp(this.hoodPitch, chestPitch + this.headPitch + 0.05, 9, h);
         composeBasis(this.hoodYaw, this.hoodPitch, this.roll * 0.5);
         this._setBone(B_HOOD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
@@ -438,17 +445,18 @@ export class Figure {
             this._wasStance[f] = stance;
         }
 
-        // Surfing: both feet ride the board, offset along the body's long axis
-        // and rotated across the direction of travel. Blended in, never snapped.
+        // On the board: both feet bound along its length, left foot toward the
+        // nose (regular stance), standing on the board's plane, so they stay
+        // on it through a jump. Blended in, never snapped.
         if (surf > 0.001) {
+            const n = ch.boardNormal;
             for (let f = 0; f < 2; f++) {
-                // Wide and staggered: feet apart across the direction of travel
-                // for lateral stability, with the leading foot a little ahead.
-                const lateral = f === 0 ? -0.17 : 0.17;
-                const along = f === 0 ? 0.11 : -0.11;
-                const sx = ch.position.x + fwdX * along + rgtX * lateral;
-                const sz = ch.position.z + fwdZ * along + rgtZ * lateral;
-                const sy = this.terrain.heightAt(sx, sz) - this.sink;
+                const along = f === 0 ? 0.25 : -0.25;
+                const sx = ch.position.x + fwdX * along;
+                const sz = ch.position.z + fwdZ * along;
+                const dx = sx - ch.position.x, dz = sz - ch.position.z;
+                const sy = ch.position.y - (n.x * dx + n.z * dz) / Math.max(n.y, 0.2)
+                    - this.sink + 0.03;
                 const o = f * 3;
                 this.footPos[o] += (sx - this.footPos[o]) * surf;
                 this.footPos[o + 1] += (sy - this.footPos[o + 1]) * surf;

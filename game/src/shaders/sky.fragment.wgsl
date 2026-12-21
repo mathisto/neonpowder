@@ -37,7 +37,7 @@ uniform aerialStrength: f32;
 /// never 1.0. A distant mountain rendered with its own ad-hoc lighting is the
 /// classic way a matte painting announces itself — it does not sit in the same
 /// light as the ground in front of it.
-fn shadeRidge(hit: RidgeHit, dir: vec3f) -> vec3f {
+fn shadeRidge(hit: RidgeHit, dir: vec3f, shadow: f32) -> vec3f {
     let N = hit.normal;
     let L = uniforms.sunDir;
 
@@ -52,8 +52,6 @@ fn shadeRidge(hit: RidgeHit, dir: vec3f) -> vec3f {
     let rock = vec3f(0.052, 0.055, 0.066);
     let snow = vec3f(0.855, 0.885, 0.945);
     let albedo = mix(rock, snow, snowMask);
-
-    let shadow = ridgeShadow(hit.pos, hit.height, L, uniforms.ridgeAmp);
 
     const INV_PI: f32 = 0.31830988618;
     let diff = wrapDiffuse(dot(N, L), mix(0.15, 0.62, snowMask));
@@ -151,10 +149,26 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // dunes occlude it exactly where they actually stand. A ray at -0.05 from eye
     // height meets the ground inside eighty metres, so there is nowhere it can
     // escape the terrain and show a base.
-    if (uniforms.ridgeAmp > 1.0 && dir.y < 0.230 && dir.y > -0.050) {
-        let hit = ridgeMarch(uniforms.cameraPosition, dir, uniforms.ridgeAmp);
+    //
+    // The range stands on the endless downhill's tilted plane, so it is marched
+    // in slope space: heights measured above that plane, where the range has
+    // its ordinary shape. The hit is turned back into world space to shade it.
+    const G: f32 = SLOPE_GRADE_VALUE;
+    let cam = uniforms.cameraPosition;
+    let camS = vec3f(cam.x, cam.y + G * cam.z, cam.z);
+    let dirS = normalize(vec3f(dir.x, dir.y + G * dir.z, dir.z));
+    if (uniforms.ridgeAmp > 1.0 && dirS.y < 0.230 && dirS.y > -0.050) {
+        var hit = ridgeMarch(camS, dirS, uniforms.ridgeAmp);
         if (hit.hit) {
-            col = shadeRidge(hit, dir);
+            let sunS = normalize(vec3f(
+                uniforms.sunDir.x, uniforms.sunDir.y + G * uniforms.sunDir.z, uniforms.sunDir.z
+            ));
+            let shadow = ridgeShadow(hit.pos, hit.height, sunS, uniforms.ridgeAmp);
+            // Back to world space: the plane drops G metres per metre of +Z.
+            hit.height = hit.height - G * hit.pos.y;
+            let n = hit.normal / max(hit.normal.y, 1e-4);
+            hit.normal = normalize(vec3f(n.x, 1.0, n.z + G));
+            col = shadeRidge(hit, dir, shadow);
         }
     }
 

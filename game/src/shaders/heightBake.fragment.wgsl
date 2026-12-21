@@ -17,6 +17,8 @@ uniform worldSize: f32;
 uniform windAngle: f32;
 uniform heightAmp: f32;
 
+const SLOPE_GRADE: f32 = SLOPE_GRADE_VALUE;
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let p = uniforms.worldOrigin + input.vUV * uniforms.worldSize;
@@ -27,6 +29,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // which the snow material resolves from the mask in the aux bake.
     let rock = rockField(p, uniforms.windAngle);
     h += rock.x;
+
+    // The endless downhill. A constant grade toward +Z, in absolute world
+    // coordinates, so a re-bake centred anywhere joins the last one exactly.
+    h -= SLOPE_GRADE * p.y;
 
     fragmentOutputs.color = vec4f(h, rock.y, 0.0, 1.0);
 }

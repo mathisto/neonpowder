@@ -74,8 +74,20 @@ export class SnowContact {
         this._prevX = ch.position.x;
         this._prevZ = ch.position.z;
 
-        if (ch.surf > 0.02) this._surf(dt, moved);
+        // Only a board on the snow cuts it.
+        if (ch.surf > 0.02 && ch.grounded !== false) this._surf(dt, moved);
         if (ch.surf < 0.98) this._walk(dt, moved);
+
+        // Touchdown: a landing pit, deeper and wider for a harder landing.
+        if (ch.landImpact > 2) {
+            const imp = Math.min(1.5, ch.landImpact / 10);
+            f.brush(
+                ch.position.x, ch.position.z,
+                0.45 + 0.25 * imp,
+                1.1 * imp, 0.55 * imp, 3.0 * imp, 0,
+                ch.facing, 2.2, 0.6
+            );
+        }
 
         // Footfalls fire regardless of mode; the gait suppresses them while
         // surfing because the feet are on the board.

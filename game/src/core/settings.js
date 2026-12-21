@@ -49,7 +49,9 @@ export const S = {
     sssStrength: 1.0,
     sssRadius: 1.0,
     detailNormalStrength: 1.0,
-    macroHeightScale: 1.0,
+    // Dunes scaled down from SNOWFLOW's 1.0 so their faces stay gentler than the
+    // downhill grade: along the fall line the run never turns uphill.
+    macroHeightScale: 0.4,
     sastrugiStrength: 1.0,
 
     // ----------------------------------------------------------- deformation

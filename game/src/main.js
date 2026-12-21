@@ -1,5 +1,5 @@
 /**
- * SNOWFLOW — entry point and frame orchestration.
+ * Corduroy — entry point and frame orchestration. Built on SNOWFLOW (MIT).
  *
  * WebGPU only, by design. No WebGL path, no feature-detect branches: if the
  * adapter isn't there we say so once and stop.
@@ -25,7 +25,7 @@ import { Character } from "./character/character.js";
 import { SnowContact } from "./character/snowContact.js";
 import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
-import { SpellSystem } from "./spells/spellSystem.js";
+import { Board } from "./character/board.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -127,6 +127,11 @@ async function boot() {
     const character = new CharacterController(terrain);
     character.position.set(0, 0, 0);
     character.position.y = terrain.heightAt(0, 0);
+    // Facing straight down the fall line (+Z), camera behind.
+    character.facing = 0;
+    rig.yaw = 0;
+    // Drop in already moving, so a dune face at the start cannot stall the run.
+    character.velocity.z = 10;
 
     // The figure: skeleton, garment simulation, shell fur.
     const figure = new Character(scene, terrain, sky, shadows, character);
@@ -144,18 +149,10 @@ async function boot() {
     onChange("showWake", (v) => wake.setEnabled(v));
     wake.registerPrepass(depthPass);
 
-    // The five spells, the water body they bend and the ice they leave. Every
-    // one of them writes into the same terrain state buffer the feet and the
-    // wake do, and lights the snow through the same four-slot pool.
-    const spells = new SpellSystem(
-        scene, sky, shadows, terrain, character, figure.figure, rig, spray
-    );
-    // Every surface a spell can light.
-    spells.addConsumers(
-        terrain.material, figure.bodyMat, figure.clothMat,
-        wake.material, spray.material
-    );
-    spells.registerPrepass(depthPass);
+    // The snowboard under the rider's feet.
+    const board = new Board(scene, sky, shadows, character);
+    onChange("showCharacter", (v) => board.setVisible(v));
+    board.registerPrepass(depthPass);
 
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
@@ -178,9 +175,8 @@ async function boot() {
     spray.update(0, rig.camera.position);
     await spray.warmUp();
     await wake.warmUp();
-    await spells.warmUp(
-        character.position.x + 3, character.position.y, character.position.z + 3
-    );
+    board.update(rig.camera.position);
+    await board.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -196,9 +192,6 @@ async function boot() {
         scene.render();
         await loading.nextFrame();
     }
-    // Only now: the spell meshes had to be standing *through* those frames for
-    // their render pipelines to exist. See `WaterBody.warmUp`.
-    spells.finishWarmUp();
 
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
@@ -220,11 +213,12 @@ async function boot() {
         const tFrame = performance.now();
 
         character.update(dt, rig);
-        terrain.heightfield.clampToPlayArea(character.position);
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
         figure.update(dt);
+        // Board base sits under the ankles, which the figure sinks into the snow.
+        character.boardLift = -figure.figure.sink - 0.06;
         contact.update(dt);
         const tChar = performance.now();
 
@@ -242,7 +236,7 @@ async function boot() {
         // After the shadow refit, so the water and the ice carry this frame's
         // cascade matrices; before the terrain, so the brushes every spell
         // writes are in the staging array when the simulation pass runs.
-        spells.update(dt, rig.camera.position);
+        board.update(rig.camera.position);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
         const tTerrain = performance.now();
@@ -260,7 +254,7 @@ async function boot() {
         const tRender = performance.now();
 
         mark("cpu character", tChar - tFrame);
-        mark("cpu spells", tSpells - tChar);
+        mark("cpu board", tSpells - tChar);
         mark("cpu terrain", tTerrain - tSpells);
         mark("cpu wake+spray", tVfx - tTerrain);
         mark("cpu submit", tRender - tVfx);
@@ -272,7 +266,6 @@ async function boot() {
             (terrain.mesh.metadata ? terrain.mesh.metadata.triangles : 0) +
             (S.showCharacter ? figure.triangles : 0) +
             (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
-            spells.triangles +
             spray.liveCount * 2;
 
         sample(dtMs);
@@ -286,7 +279,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, spells,
+        engine, scene, rig, character, figure, contact, spray, wake, board,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };

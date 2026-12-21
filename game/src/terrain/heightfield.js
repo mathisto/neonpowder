@@ -10,6 +10,13 @@
  *              describe exactly the surface the vertices displace to.
  *   heightCPU  Float32Array mirror of heightTex, read back once.
  *
+ * Endless world: the bake covers a 2048 m window that is re-centred ahead of
+ * the rider (`follow`). Heights are a function of absolute world position, so
+ * a re-bake joins the old one exactly; only the window moves. The CPU mirror
+ * covers a smaller 1024 m window around the rider, read back from the GPU
+ * after each re-bake, and keeps its own origin so it stays valid while the
+ * next readback is in flight.
+ *
  * The CPU mirror is the point of baking at all. Character grounding, footfall
  * placement and spell impact points all need heights, and re-implementing the
  * noise in JavaScript would mean f32 GPU maths against f64 JS maths — the two
@@ -22,22 +29,34 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { S } from "../core/settings.js";
+import { SLOPE_GRADE } from "../core/world.js";
 import { bakeOnce } from "../core/gpuUtil.js";
 
 export const WORLD_SIZE = 2048; // metres across the whole field
 export const HEIGHT_RES = 4096; // 0.5 m per texel
 export const AUX_RES = 2048;
 
-/** Half-extent the player is kept inside, leaving margin for the far rings. */
-export const PLAY_RADIUS = 620;
+/** How far ahead (downhill, +Z) of the rider the bake window is centred. */
+const AHEAD = 320;
+/** Re-centre once the rider drifts this far from where the window expects them. */
+const RECENTER_AT = 160;
+/** CPU mirror window, metres across, centred on the rider at bake time. */
+const CPU_SPAN = 1024;
 
 export class Heightfield {
     /** @param {import("@babylonjs/core/scene").Scene} scene */
     constructor(scene) {
         this.scene = scene;
-        this.origin = new Vector2(-WORLD_SIZE / 2, -WORLD_SIZE / 2);
+        this.origin = new Vector2(-WORLD_SIZE / 2, AHEAD - WORLD_SIZE / 2);
         this.size = WORLD_SIZE;
         this.texelWorld = WORLD_SIZE / HEIGHT_RES;
+        /** CPU mirror origin, world metres; independent of the GPU window. */
+        this.cpuOrigin = new Vector2(-CPU_SPAN / 2, -CPU_SPAN / 2);
+        this.cpuSize = CPU_SPAN;
+        this._busy = false;
+        this._next = new Vector2();
+        /** Re-bakes so far, for the overlay and for tests. */
+        this.recenters = 0;
 
         /** @type {Float32Array|null} */
         this.heightCPU = null;
@@ -88,12 +107,7 @@ export class Heightfield {
 
     /** Run both bakes and mirror the height to the CPU. */
     async bake() {
-        const windAngle = (S.windDirection * Math.PI) / 180;
-
-        this.heightTex.setVector2("worldOrigin", this.origin);
-        this.heightTex.setFloat("worldSize", this.size);
-        this.heightTex.setFloat("windAngle", windAngle);
-        this.heightTex.setFloat("heightAmp", S.macroHeightScale);
+        this._setBakeUniforms(this.origin);
         await bakeOnce(this.heightTex, "heightBake");
 
         // The aux bake differentiates the height bake, so it has to run after.
@@ -102,11 +116,69 @@ export class Heightfield {
         this.auxTex.setFloat("invHeightRes", 1 / HEIGHT_RES);
         await bakeOnce(this.auxTex, "auxBake");
 
-        await this._readback();
+        await this._readback(0, 0);
     }
 
-    async _readback() {
-        const raw = await this.heightTex.readPixels(0, 0);
+    _setBakeUniforms(origin) {
+        const windAngle = (S.windDirection * Math.PI) / 180;
+        this.heightTex.setVector2("worldOrigin", origin);
+        this.heightTex.setFloat("worldSize", this.size);
+        this.heightTex.setFloat("windAngle", windAngle);
+        this.heightTex.setFloat("heightAmp", S.macroHeightScale);
+    }
+
+    /**
+     * Keep the bake window ahead of the rider. Cheap to call every frame: it
+     * does nothing until the rider has drifted far enough.
+     *
+     * Both bakes are issued and the window origin is swapped in one synchronous
+     * step, with no await between, so no frame ever draws the new texture at
+     * the old origin. Only the CPU readback is asynchronous, and the old CPU
+     * mirror stays valid meanwhile because it carries its own origin.
+     * @param {number} x @param {number} z rider position
+     */
+    follow(x, z) {
+        if (this._busy) return;
+        const half = this.size / 2;
+        const cx = this.origin.x + half;
+        const cz = this.origin.y + half - AHEAD;
+        if (Math.hypot(x - cx, z - cz) < RECENTER_AT) return;
+
+        // Snap to whole texels so every re-bake samples the noise at the same
+        // world positions and the surface cannot shimmer between bakes.
+        const t = this.texelWorld;
+        this._next.set(
+            Math.round((x - half) / t) * t,
+            Math.round((z + AHEAD - half) / t) * t
+        );
+
+        this._busy = true;
+        this._setBakeUniforms(this._next);
+        this.heightTex.render();
+        this.auxTex.render();
+        this.origin.copyFrom(this._next);
+        this.recenters++;
+
+        this._readback(x, z)
+            .catch((e) => console.warn("[heightfield] readback failed", e))
+            .finally(() => { this._busy = false; });
+    }
+
+    /**
+     * Mirror a CPU_SPAN window of the bake around (x, z) to the CPU.
+     * @param {number} x @param {number} z
+     */
+    async _readback(x, z) {
+        const t = this.texelWorld;
+        const span = Math.round(CPU_SPAN / t);
+        let tx = Math.round((x - CPU_SPAN / 2 - this.origin.x) / t);
+        let tz = Math.round((z - CPU_SPAN / 2 - this.origin.y) / t);
+        tx = clampi(tx, 0, HEIGHT_RES - span);
+        tz = clampi(tz, 0, HEIGHT_RES - span);
+        const ox = this.origin.x + tx * t;
+        const oz = this.origin.y + tz * t;
+
+        const raw = await this.heightTex.readPixels(0, 0, null, true, false, tx, tz, span, span);
         if (!raw) {
             console.warn("[heightfield] readback failed; grounding will be flat");
             return;
@@ -117,7 +189,7 @@ export class Heightfield {
         // own channel count or a widened RGBA copy depending on the backend, and
         // getting this wrong does not throw — it silently shears the grounding
         // field, which then shows up as the character sinking into slopes.
-        const stride = Math.max(1, Math.round(src.length / (HEIGHT_RES * HEIGHT_RES)));
+        const stride = Math.max(1, Math.round(src.length / (span * span)));
 
         // Keep only R, at half resolution: 1 m spacing is ample for grounding
         // and avoids holding 67 MB resident forever.
@@ -127,11 +199,11 @@ export class Heightfield {
         // as though it sat at (x + 0.5), and a quarter-texel shift on a steep
         // dune face sinks the character into the surface. The box filter lands
         // the sample exactly on the centre `heightAt` assumes.
-        const res = HEIGHT_RES / 2;
+        const res = span / 2;
         const dst = new Float32Array(res * res);
         for (let y = 0; y < res; y++) {
-            const r0 = y * 2 * HEIGHT_RES;
-            const r1 = (y * 2 + 1) * HEIGHT_RES;
+            const r0 = y * 2 * span;
+            const r1 = (y * 2 + 1) * span;
             for (let x = 0; x < res; x++) {
                 const c0 = x * 2;
                 const c1 = c0 + 1;
@@ -143,7 +215,9 @@ export class Heightfield {
 
         this.heightCPU = dst;
         this.cpuRes = res;
-        this.cpuTexel = this.size / res;
+        this.cpuOrigin.set(ox, oz);
+        this.cpuSize = span * t;
+        this.cpuTexel = this.cpuSize / res;
 
         // Actual relief, for anything that needs to bound the world vertically —
         // the shadow cascades size their light volume from it. Measured rather
@@ -151,13 +225,25 @@ export class Heightfield {
         // that is quietly wrong clips geometry out of the depth map.
         let lo = Infinity;
         let hi = -Infinity;
-        for (let i = 0; i < dst.length; i++) {
-            const v = dst[i];
-            if (v < lo) lo = v;
-            if (v > hi) hi = v;
+        // Relief above the slope plane, which is what stays bounded on an
+        // endless downhill; absolute height is only bounded per window.
+        let rlo = Infinity;
+        let rhi = -Infinity;
+        for (let y = 0; y < res; y++) {
+            const z = oz + (y + 0.5) * this.cpuTexel;
+            for (let x = 0; x < res; x++) {
+                const v = dst[y * res + x];
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+                const r = v + SLOPE_GRADE * z;
+                if (r < rlo) rlo = r;
+                if (r > rhi) rhi = r;
+            }
         }
         this.minHeight = lo;
         this.maxHeight = hi;
+        this.minRelief = rlo;
+        this.maxRelief = rhi;
     }
 
     /**
@@ -171,8 +257,8 @@ export class Heightfield {
         if (!h) return 0;
         const res = this.cpuRes;
 
-        const fx = ((x - this.origin.x) / this.size) * res - 0.5;
-        const fz = ((z - this.origin.y) / this.size) * res - 0.5;
+        const fx = ((x - this.cpuOrigin.x) / this.cpuSize) * res - 0.5;
+        const fz = ((z - this.cpuOrigin.y) / this.cpuSize) * res - 0.5;
 
         const ix = Math.floor(fx);
         const iz = Math.floor(fz);
@@ -210,17 +296,6 @@ export class Heightfield {
         out.set(-hx / (2 * e), 1, -hz / (2 * e));
         out.normalize();
         return out;
-    }
-
-    /** Clamp a world position to the playable area, in place. */
-    clampToPlayArea(v) {
-        const r = PLAY_RADIUS;
-        const d = Math.hypot(v.x, v.z);
-        if (d > r) {
-            const k = r / d;
-            v.x *= k;
-            v.z *= k;
-        }
     }
 
     dispose() {

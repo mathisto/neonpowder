@@ -18,18 +18,21 @@ export const input = {
     // Zoom, consumed by the camera rig.
     zoomDelta: 0,
 
-    surf: false, // RMB held
+    surf: false, // unused: the rider is always on the board
     sprint: false, // shift
 
-    /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
+    /** Space pressed this frame: jump, or double jump in the air. */
+    jumpPressed: false,
+
+    // Spells are gone; these stay so nothing that reads them breaks.
     spellPressed: 0,
-    /** @type {boolean} spell 2 (Ribbon) is a held cast */
     spellHeld2: false,
 
     locked: false,
 };
 
 const keys = Object.create(null);
+let padJumpHeld = false;
 
 const LOOK_SCALE = 0.0022;
 
@@ -91,14 +94,10 @@ export function initInput(canvas, hooks) {
             onToggleOverlay?.();
             return;
         }
+        if (e.code === "Space") e.preventDefault();
         if (e.repeat) return;
         keys[e.code] = true;
-
-        const n = SPELL_KEYS[e.code];
-        if (n) {
-            input.spellPressed = n;
-            if (n === 2) input.spellHeld2 = true;
-        }
+        if (e.code === "Space") input.jumpPressed = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -130,6 +129,22 @@ export function pollInput() {
     if (keys.KeyD || keys.ArrowRight) x += 1;
     if (keys.KeyA || keys.ArrowLeft) x -= 1;
 
+    // Gamepad: left stick steers, right trigger tucks, left trigger brakes,
+    // A (or Cross) jumps. Added on top of the keys, then clamped below.
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const pad of pads) {
+        if (!pad || !pad.connected) continue;
+        const sx = pad.axes[0] || 0;
+        if (Math.abs(sx) > 0.15) x += sx;
+        const rt = pad.buttons[7]?.value || 0;
+        const lt = pad.buttons[6]?.value || 0;
+        z += rt - lt;
+        const a = !!pad.buttons[0]?.pressed;
+        if (a && !padJumpHeld) input.jumpPressed = true;
+        padJumpHeld = a;
+        break;
+    }
+
     // Clamp to a unit disc so diagonals aren't faster.
     const len = Math.sqrt(x * x + z * z);
     if (len > 1) {
@@ -148,6 +163,7 @@ export function endFrame() {
     input.lookY = 0;
     input.zoomDelta = 0;
     input.spellPressed = 0;
+    input.jumpPressed = false;
 }
 
 export function isDown(code) {

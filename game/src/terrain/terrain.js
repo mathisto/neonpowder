@@ -22,6 +22,7 @@ import {
     OUTER_EXTENT,
 } from "./clipmapMesh.js";
 import { S } from "../core/settings.js";
+import { SLOPE_GRADE } from "../core/world.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { bakeOnce, whenReady, bindMatrixArray } from "../core/gpuUtil.js";
@@ -261,6 +262,18 @@ export class Terrain {
         const m = this.material;
         const hf = this.heightfield;
         const windAngle = (S.windDirection * Math.PI) / 180;
+
+        // Endless downhill: keep the baked window ahead of the rider, and fit
+        // the shadow volume to the stretch of slope the cascades can see (the
+        // far split is 330 m) rather than to one fixed world height range.
+        hf.follow(focus.x, focus.z);
+        if (hf.minRelief !== undefined) {
+            const reach = 360;
+            this.shadows.setHeightBounds(
+                hf.minRelief - SLOPE_GRADE * (cameraPos.z + reach) - 4,
+                hf.maxRelief - SLOPE_GRADE * (cameraPos.z - reach) + 6
+            );
+        }
 
         // Simulate first, then bind: the material must sample the target that
         // was written this frame, not the one from last frame, or every mark

@@ -1,0 +1,52 @@
+// The snowboard's surface: a two-tone top sheet with a stripe, a dark base and
+// lacquer specular, lit by the same sun radiance and SH sky the snow uses.
+
+#include<snowNoise>
+#include<snowShading>
+#include<snowAtmosphere>
+
+varying vWorld: vec3f;
+varying vNormal: vec3f;
+varying vLocal: vec3f;
+
+uniform cameraPos: vec3f;
+uniform sunDir: vec3f;
+uniform sunRadiance: vec3f;
+uniform shR: array<vec4f, 9>;
+uniform ambientIntensity: f32;
+uniform topColor: vec3f;
+uniform stripeColor: vec3f;
+
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+    let N = normalize(input.vNormal);
+    let V = normalize(uniforms.cameraPos - input.vWorld);
+    let L = uniforms.sunDir;
+
+    // Local frame: x across, y up, z along the board (nose at +z).
+    let lp = input.vLocal;
+    let isTop = lp.y > 0.004;
+    var albedo = vec3f(0.035, 0.037, 0.045);       // sintered base
+    var rough = 0.55;
+    if (isTop) {
+        albedo = uniforms.topColor;
+        // A chevron stripe down the middle, pointing at the nose.
+        let chev = abs(lp.x) * 1.6 + lp.z;
+        let band = fract(chev * 2.2);
+        if (band < 0.18) { albedo = uniforms.stripeColor; }
+        rough = 0.28;
+    }
+
+    const INV_PI: f32 = 0.31830988618;
+    let ndl = max(dot(N, L), 0.0);
+    var col = albedo * INV_PI * uniforms.sunRadiance * wrapDiffuse(dot(N, L), 0.15);
+    col += albedo * INV_PI * shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity;
+
+    // Lacquer: a plain Blinn lobe is enough at the size this is on screen.
+    let H = normalize(L + V);
+    let gloss = 2.0 / (rough * rough) - 2.0;
+    let spec = pow(max(dot(N, H), 0.0), gloss) * (gloss + 8.0) / 25.13 * 0.04;
+    col += uniforms.sunRadiance * spec * ndl;
+
+    fragmentOutputs.color = vec4f(col, 1.0);
+}
