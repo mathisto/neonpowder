@@ -41,6 +41,7 @@ import { Slalom } from "./world/slalom.js";
 import { NpcSystem } from "./npc/npcs.js";
 import { CrowdPuppetKit } from "./net/crowdKit.js";
 import { Lifts } from "./world/lifts.js";
+import { Trees } from "./world/trees.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
 import { Overlay } from "./ui/overlay.js";
@@ -190,6 +191,10 @@ async function boot() {
     // Slalom gates in some of the park's empty cells.
     const slalom = new Slalom(scene, terrain, { shadows, depthPass, sfx });
     hud.slalom = slalom;
+    // Pine forest along the runs, stands to the horizon, tree runs to weave through.
+    const trees = new Trees(scene, terrain, sky, shadows, spray);
+    trees.registerPrepass(depthPass);
+    trees.night = night;
     night.glowMats.push(rails.material);
     // Chairlifts: solid towers, moving chairs, and haul ropes the rider can grind.
     const lifts = new Lifts(scene, sky, terrain, shadows);
@@ -202,14 +207,14 @@ async function boot() {
     night.addConsumers(
         terrain.material, wake.material, spray.material,
         figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials,
-        lifts.material, lifts.chairMaterial
+        lifts.material, lifts.chairMaterial, ...trees.lightMaterials
     );
     // Ambient snowfall: heavier at night, and lit by the floodlights.
     spray.snowfall.attachNight(night);
 
     // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
     const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
-    npcs.obstacles.push(lifts);
+    npcs.obstacles.push(lifts, trees);
     npcs.registerPrepass(depthPass);
     night.addConsumers(npcs.material);
 
@@ -250,6 +255,7 @@ async function boot() {
     await rails.warmUp();
     await npcs.warmUp();
     await lifts.warmUp();
+    await trees.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -300,11 +306,13 @@ async function boot() {
         character.update(dt, rig);
         night.collide(character, rig);
         lifts.collide(character, rig);
+        trees.collide(character, rig);
         npcs.update(dt, rig);
         tricks.update(dt, character);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
+        trees.update(dt, character, tricks, rig.camera);
         net.update(tricks.events);
         runs.update(dt, character, input.runPressed);
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
@@ -384,7 +392,7 @@ async function boot() {
             (S.showCharacter ? figure.triangles : 0) +
             npcs.riders.length * npcs.crowd.trianglesPerRider +
             (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
-            spray.liveCount * 2;
+            spray.liveCount * 2 + trees.triangles;
 
         sample(dtMs);
         checkSpike(dtMs);
@@ -397,7 +405,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, runs,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
         overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs,
         S, input, perfStats: stats,
     };

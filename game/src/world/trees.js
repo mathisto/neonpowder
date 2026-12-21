@@ -1,0 +1,877 @@
+/**
+ * Pine forest: tree lines along the runs, stands out to the horizon, and tree
+ * runs to weave through.
+ *
+ * The layout. The mountain is endless across as well as down, so the riding
+ * area is defined here: wide runs (pistes) about 150 m across, 300 m apart,
+ * wandering gently down the fall line, with forest between them. The run the
+ * rider drops into is centered on the start. Each run's edge is a dense tree
+ * line about 13 m deep; behind it the forest thins into clumped stands with
+ * glades, so from any run the horizon is forest on both sides.
+ *
+ * Trees keep off everything else on the hill: each park feature's lead-in,
+ * ramp, rail and landing (a lane cut through the woods where a feature falls
+ * in the forest), every slalom course, every light tower and the start.
+ *
+ * Tree runs. Some of the park's empty cells that hold no slalom course get a
+ * corridor through the trees instead: 6 to 8 pairs of trees, 15 m apart down
+ * the fall line and offset to alternate sides, each pair a gate, between two
+ * walls of pines. The gate trees carry magenta and cyan tape, red and blue in
+ * turn as on a race hill. Riding between a pair scores through the slalom's
+ * own API (`tricks.gate`, `tricks.slalom`), so a tree run builds the same gate
+ * streak and holds the chain the same way.
+ *
+ * Trees are solid: a trunk hit at 4 m/s or more crashes the rider, as the light
+ * towers do; slower contact leans on it. Riding through the low branches sheds
+ * snow off them.
+ *
+ * Drawing: three levels of detail of one generated conifer (`treeMesh.js`),
+ * each a thin-instanced mesh, bucketed by distance from the camera in 32 m
+ * chunks. The vertex shader stands each tree on the baked height texture, so
+ * placement needs no CPU heights at all. Collision uses a spatial hash of the
+ * same chunks.
+ */
+
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Buffer } from "@babylonjs/core/Buffers/buffer";
+// Side effect: installs thin instancing on Mesh. Without it the calls below
+// are silent stubs and every tree draws once, at the first instance.
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { Vector4 } from "@babylonjs/core/Maths/math.vector";
+
+import { S } from "../core/settings.js";
+import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
+import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { CASCADE_COUNT } from "../render/shadows.js";
+import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
+import { courseAt, coursesIn } from "./slalom.js";
+import { pylonAt } from "./night.js";
+import { buildTree, crownRadius, TRUNK_R } from "./treeMesh.js";
+
+import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
+import treeVert from "../shaders/tree.vertex.wgsl?raw";
+import treeFrag from "../shaders/tree.fragment.wgsl?raw";
+import treeDepthVert from "../shaders/treeDepth.vertex.wgsl?raw";
+import treePrepassVert from "../shaders/treePrepass.vertex.wgsl?raw";
+
+// ----------------------------------------------------------------- layout
+/** Run spacing across the hill, and their half-width (m). */
+const PISTE_P = 300;
+const PISTE_HW = 74;
+/** Depth of the dense tree line at a run's edge (m). */
+const EDGE = 13;
+/** Trees per square metre in the tree line, and at most in the stands. */
+const D_EDGE = 0.07;
+const D_STAND = 0.032;
+const D_SPARSE = 0.004;
+/** Candidate grid: one jittered candidate per cell this size (m). */
+const CAND = 3.2;
+const CHUNK = 32;
+/** Light-tower grid: must match `PX`, `PZ` in night.js. */
+const PYLON_X = 56;
+const PYLON_Z = 70;
+
+// -------------------------------------------------------------- tree runs
+/** Share of the empty, course-free park cells that hold a tree run. */
+const P_TREERUN = 0.7;
+const RUN_SPACING = 15;
+/** Half the trunk-to-trunk gap of a gate; ride inside GATE_PASS of its center. */
+const GATE_HALF = 3.3;
+const GATE_PASS = 2.95;
+
+// --------------------------------------------------------------- drawing
+/** Camera distance (m) at which each level of detail ends. */
+const LOD_FAR = [72, 200, 820];
+/** A numeric map key for grid cell (i, j): no string is built per lookup. */
+const ckey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+
+/** Which shadow cascades each band of detail draws into. */
+const CASTS = [[0, 1], [1, 2], [2]];
+const LOD_CAP = [4000, 12000, 48000];
+/** Rebuild the buckets when the camera has moved this far (m). */
+const REBUILD_MOVE = 6;
+/** Streaming window around the camera (m). */
+const SPAN_X = 820;
+const SPAN_BACK = 380;
+const SPAN_AHEAD = 860;
+/** Chunk generation budget per frame, ms. */
+const GEN_BUDGET = 1.5;
+
+// ----------------------------------------------------------- collision
+const REACH = 0.32;
+const CRASH_SPEED = 4;
+
+const F = 12; // floats per instance: three vec4 attributes
+
+let registered = false;
+function registerTreeShaders() {
+    if (registered) return;
+    registered = true;
+    ShaderStore.IncludesShadersStoreWGSL.treeInstance = treeInstanceLib;
+    ShaderStore.ShadersStoreWGSL.treeVertexShader = treeVert;
+    ShaderStore.ShadersStoreWGSL.treePixelShader = treeFrag;
+    ShaderStore.ShadersStoreWGSL.treeDepthVertexShader = treeDepthVert;
+    ShaderStore.ShadersStoreWGSL.treePrepassVertexShader = treePrepassVert;
+}
+
+// ------------------------------------------------------------------ noise
+function smooth(t) { return t * t * (3 - 2 * t); }
+
+/** Value noise in [0, 1] on a lattice of `scale` metres. */
+function vnoise(x, z, scale, salt) {
+    const fx = x / scale, fz = z / scale;
+    const ix = Math.floor(fx), iz = Math.floor(fz);
+    const tx = smooth(fx - ix), tz = smooth(fz - iz);
+    const a = hash(ix, iz, salt), b = hash(ix + 1, iz, salt);
+    const c = hash(ix, iz + 1, salt), d = hash(ix + 1, iz + 1, salt);
+    return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+}
+
+// ------------------------------------------------------------------ runs
+/** Center line of run k at down-hill distance z. Run 0 passes through the start. */
+export function pisteCenter(k, z) {
+    const a = k === 0 ? 0 : hash(k, 0, 91) * Math.PI * 2;
+    const b = k === 0 ? 0 : hash(k, 0, 92) * Math.PI * 2;
+    return k * PISTE_P + 34 * Math.sin((z / 760) * Math.PI * 2 + a) + 12 * Math.sin((z / 290) * Math.PI * 2 + b);
+}
+
+export function pisteHalfWidth(k, z) {
+    const c = k === 0 ? Math.PI / 2 : hash(k, 0, 93) * Math.PI * 2;
+    return PISTE_HW + 16 * Math.sin((z / 530) * Math.PI * 2 + c);
+}
+
+/** Metres into the forest from the nearest run's edge; negative on a run. */
+export function forestDepth(x, z) {
+    const k0 = Math.round(x / PISTE_P);
+    let e = Infinity;
+    for (let k = k0 - 1; k <= k0 + 1; k++) {
+        e = Math.min(e, Math.abs(x - pisteCenter(k, z)) - pisteHalfWidth(k, z));
+    }
+    return e;
+}
+
+/** Expected trees per square metre at (x, z), before anything is kept clear. */
+function density(x, z) {
+    const e = forestDepth(x, z);
+    if (e < 0) return 0;
+    if (e < EDGE) {
+        // The tree line: dense, ragged, with the odd gap.
+        const gap = vnoise(x, z, 11, 101);
+        const feather = Math.min(1, e / 2.5);
+        return D_EDGE * feather * (gap < 0.18 ? 0.25 : 0.7 + 0.5 * gap);
+    }
+    // Stands: clumps and glades on a 50 m scale, thicker further in.
+    const clump = vnoise(x, z, 52, 102) * 0.7 + vnoise(x, z, 17, 103) * 0.3;
+    const deep = Math.min(1, (e - EDGE) / 40);
+    return D_SPARSE + D_STAND * smooth(Math.min(1, Math.max(0, (clump - 0.38) / 0.3))) * (0.6 + 0.4 * deep);
+}
+
+// ------------------------------------------------------------ clearances
+/**
+ * Everything trees must keep off, near a rectangle: park features, slalom
+ * courses, light towers and tree runs.
+ */
+function clearances(park, x0, z0, x1, z1, runs) {
+    const features = [...park.featuresIn(x0 - 30, z0 - 70, x1 + 30, z1 + 70)];
+    const courses = coursesIn(x0 - 8, z0 - 8, x1 + 8, z1 + 8);
+    const pylons = [];
+    for (let cj = Math.floor((z0 - 6) / PYLON_Z); cj <= Math.floor((z1 + 6) / PYLON_Z); cj++) {
+        for (let ci = Math.floor((x0 - 6) / PYLON_X); ci <= Math.floor((x1 + 6) / PYLON_X); ci++) {
+            const p = runs.pylon(ci, cj);
+            if (p) pylons.push(p);
+        }
+    }
+    return { features, courses, pylons };
+}
+
+/** True if a tree at (x, z) would stand somewhere it must not. */
+function blocked(x, z, c) {
+    if (Math.abs(x) < 24 && z > -45 && z < 75) return true; // the start
+    for (const k of c.features) {
+        const dx = x - k.x, dz = z - k.z;
+        const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+        const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
+        const end = k.L + (k.rail ? k.railLen : 0);
+        // Lead-in paint and run-in, the ramp or rail, and a landing that
+        // widens as it goes.
+        if (u > -54 && u < end + 34 && Math.abs(v) < k.W * 0.5 + 7.5 + 0.14 * Math.max(0, u - end)) return true;
+    }
+    for (const r of c.courses) {
+        if (x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 6 && z < r.z1 + 6) return true;
+    }
+    for (const p of c.pylons) {
+        const dx = x - p.x, dz = z - p.z;
+        if (dx * dx + dz * dz < 4.5 * 4.5) return true;
+    }
+    return false;
+}
+
+/** One tree's instance record. */
+function tree(x, z, h, w, r, ribbon = 0) {
+    const yaw = r() * Math.PI * 2;
+    const lean = r() < 0.25 ? 0.02 + 0.03 * r() : 0.012 * r();
+    const la = r() * Math.PI * 2;
+    return {
+        x, z, h, w, yaw,
+        lx: Math.cos(la) * lean, lz: Math.sin(la) * lean,
+        seed: r(), tint: r() * 2 - 1,
+        snow: Math.min(1, Math.max(0, 0.45 + 0.5 * vnoise(x, z, 140, 104) + (r() - 0.5) * 0.3)),
+        ribbon,
+        trunk: TRUNK_R * h * w + 0.03,
+        g: undefined,
+    };
+}
+
+/** A small deterministic generator, seeded per cell. */
+function rng(a, b, c) {
+    let i = 0;
+    return () => hash(a, b, c * 977 + i++);
+}
+
+function pack(trees) {
+    const d = new Float32Array(trees.length * F);
+    trees.forEach((t, i) => {
+        const o = i * F;
+        d[o] = t.x; d[o + 1] = t.z; d[o + 2] = t.yaw; d[o + 3] = t.h;
+        d[o + 4] = t.w; d[o + 5] = t.lx; d[o + 6] = t.lz; d[o + 7] = t.seed;
+        d[o + 8] = t.tint; d[o + 9] = t.snow; d[o + 10] = t.ribbon; d[o + 11] = 0;
+    });
+    return d;
+}
+
+export class Trees {
+    /**
+     * @param {import("@babylonjs/core/scene").Scene} scene
+     * @param {import("../terrain/terrain.js").Terrain} terrain
+     * @param {import("../render/sky.js").Sky} sky
+     * @param {import("../render/shadows.js").ShadowSystem} shadows
+     * @param {import("../vfx/particles.js").SprayField} spray
+     */
+    constructor(scene, terrain, sky, shadows, spray) {
+        registerTreeShaders();
+        this.scene = scene;
+        this.terrain = terrain;
+        this.hf = terrain.heightfield;
+        this.park = this.hf.park;
+        this.sky = sky;
+        this.shadows = shadows;
+        this.spray = spray;
+        /** Generated chunks by key: { ci, cj, trees, data }. */
+        this.chunks = new Map();
+        this._runs = new Map();
+        this._pylons = new Map();
+        /** Tree runs being judged, by key. */
+        this.active = new Map();
+        this._prev = null;
+        this._lastBuild = null;
+        this._dirty = true;
+        this._sinceBuild = 0;
+        this._time = 0;
+        this._brush = new Map();
+        /** Night glow on the gate tape, 0..1; main.js leaves it to night. */
+        this.night = null;
+        this.counts = [0, 0, 0];
+        this.triangles = 0;
+
+        this._wind = new Vector4();
+        this._splits = new Vector4();
+
+        this.meshes = [];
+        this.materials = [];
+        this.allMats = [];
+        this.buffers = [];
+        this.gpuBuffers = [];
+        this._tris = [];
+        for (let lod = 0; lod < 3; lod++) {
+            const geo = buildTree(lod);
+            this._tris.push(geo.triangles);
+            const m = new Mesh("trees" + lod, scene);
+            m.renderingGroupId = 1;
+            m.alwaysSelectAsActiveMesh = true;
+            m.doNotSyncBoundingInfo = true;
+            const vd = new VertexData();
+            vd.positions = geo.positions;
+            vd.normals = geo.normals;
+            vd.indices = geo.indices;
+            vd.applyToMesh(m, false);
+            m.setVerticesData("aux", geo.aux, false, 4);
+            // The instance data is three instanced vec4s in one buffer. They are
+            // named attributes of our own, listed on every material, because a
+            // shader that reads Babylon's world0..3 fails pipeline validation
+            // whenever an effect is built without instancing (the prepass
+            // warm-up builds one). Babylon's matrix buffer stays, zeroed and
+            // unread, because the thin-instance count lives on it.
+            const buf = new Float32Array(LOD_CAP[lod] * F);
+            const gpu = new Buffer(scene.getEngine(), buf, true, F, false, true);
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeA", 0, 4));
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeB", 4, 4));
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeC", 8, 4));
+            m.thinInstanceSetBuffer("matrix", new Float32Array(LOD_CAP[lod] * 16), 16, true);
+            m.thinInstanceCount = 1; // never zero while visible: see `_bucket`
+            m.isVisible = false;
+            this.meshes.push(m);
+            this.buffers.push(buf);
+            this.gpuBuffers.push(gpu);
+
+            const mat = this._makeMaterial("trees" + lod);
+            m.material = mat;
+            this.materials.push(mat);
+
+            shadows.registerCaster(m, (c) => this._makeDepth("treesDepth" + lod + "_" + c, c));
+            // Each band only feeds the cascades its distances fall in (the
+            // splits are about 26, 95 and 330 m): the near trees skip the far
+            // map and the 12 000 far ones skip the two near maps.
+            shadows.maps.forEach((map, c) => {
+                if (CASTS[lod].includes(c)) return;
+                const at = map.renderList.indexOf(m);
+                if (at >= 0) map.renderList.splice(at, 1);
+            });
+        }
+        // Prepass materials come from `registerPrepass`.
+        this._generateAll(0, 0);
+    }
+
+    _makeMaterial(name) {
+        const mat = new ShaderMaterial(
+            name, this.scene, { vertex: "tree", fragment: "tree" },
+            {
+                attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
+                uniforms: [
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind",
+                    "sunDir", "sunRadiance", "shR",
+                    "cascadeMatrices", "cascadeSplits", "cascadeParams",
+                    "shadowTexel", "shadowSoftness", "shadowBias",
+                    "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
+                    "ambientIntensity", "ribbonGlow",
+                    ...SPELL_LIGHT_UNIFORMS,
+                ],
+                samplers: ["heightTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
+                shaderLanguage: ShaderLanguage.WGSL,
+            }
+        );
+        mat.backFaceCulling = false;
+        mat.setTexture("heightTex", this.hf.heightTex);
+        mat.setTexture("skyLUT", this.sky.lut);
+        for (let i = 0; i < CASCADE_COUNT; i++) mat.setTexture("cascade" + i, this.shadows.maps[i]);
+        mat.setFloat("ribbonGlow", 0);
+        this.allMats.push(mat);
+        return mat;
+    }
+
+    _makeDepth(name, cascade) {
+        const mat = new ShaderMaterial(
+            name, this.scene, { vertex: "treeDepth", fragment: "terrainDepth" },
+            {
+                attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
+                uniforms: ["lightViewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind"],
+                samplers: ["heightTex"],
+                shaderLanguage: ShaderLanguage.WGSL,
+                defines: ["TREE_CASCADE " + cascade],
+            }
+        );
+        mat.backFaceCulling = false;
+        mat.setTexture("heightTex", this.hf.heightTex);
+        this.allMats.push(mat);
+        return mat;
+    }
+
+    /** @param {import("../render/depthPass.js").DepthPass} depth */
+    registerPrepass(depth) {
+        this.prepassMats = this.meshes.map((m, lod) => {
+            const mat = new ShaderMaterial(
+                "treesPrepass" + lod, this.scene, { vertex: "treePrepass", fragment: "prepass" },
+                {
+                    attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind"],
+                    samplers: ["heightTex"],
+                    shaderLanguage: ShaderLanguage.WGSL,
+                }
+            );
+            mat.backFaceCulling = false;
+            mat.setTexture("heightTex", this.hf.heightTex);
+            this.allMats.push(mat);
+            depth.registerCaster(m, mat);
+            return mat;
+        });
+    }
+
+    /** Light-pool consumers, for night.addConsumers. */
+    get lightMaterials() { return this.materials; }
+
+    async warmUp() {
+        this._uniforms(this.scene.activeCamera.position);
+        for (let i = 0; i < 3; i++) {
+            const m = this.meshes[i];
+            await whenReady(this.materials[i], "trees" + i, [m, true]);
+            if (this.prepassMats) await whenReady(this.prepassMats[i], "treesPrepass" + i, [m, true]);
+        }
+    }
+
+    // ------------------------------------------------------------ placement
+    pylon(ci, cj) {
+        const key = ckey(ci, cj);
+        let p = this._pylons.get(key);
+        if (p === undefined) {
+            p = pylonAt(ci, cj, this.park);
+            this._pylons.set(key, p);
+        }
+        return p;
+    }
+
+    /** The tree run in park cell (ci, cj), or null. Cached. */
+    runAt(ci, cj) {
+        const key = ckey(ci, cj);
+        let run = this._runs.get(key);
+        if (run !== undefined) return run;
+        run = this._buildRun(ci, cj);
+        this._runs.set(key, run);
+        return run;
+    }
+
+    _buildRun(ci, cj) {
+        if (cj === 0 && (ci === 0 || ci === -1)) return null;
+        if (cellFeature(ci, cj) || courseAt(ci, cj)) return null;
+        if (hash(ci, cj, 81) >= P_TREERUN) return null;
+        const cx = (ci + 0.5 + (hash(ci, cj, 83) - 0.5) * 0.16) * CELL_X;
+        const swing = 3.0 + 1.4 * hash(ci, cj, 84);
+        const first = hash(ci, cj, 85) < 0.5 ? -1 : 1;
+        const halfW = swing + GATE_HALF + 7;
+        // Eight gate slots down the cell. The park is dense, and a neighbor's
+        // lead-in or landing often crosses part of the cell, so the run takes
+        // the longest unbroken stretch of clear slots, if it is five or more.
+        const zs = (cj + 0.05) * CELL_Z;
+        const clear = clearances(this.park, cx - halfW, zs - 14, cx + halfW, zs + 7 * RUN_SPACING + 14, this);
+        const r = rng(ci, cj, 86);
+        const slots = [];
+        for (let i = 0; i < 8; i++) {
+            const gx = cx + swing * (i % 2 === 0 ? first : -first);
+            const gz = zs + i * RUN_SPACING;
+            const pair = [-1, 1].map((s) => [gx + s * GATE_HALF, gz + (r() - 0.5) * 0.6]);
+            slots.push({ gx, gz, pair, ok: !pair.some(([x, z]) => blocked(x, z, clear)) });
+        }
+        let best = [0, 0];
+        for (let i = 0, start = 0; i <= 8; i++) {
+            if (i === 8 || !slots[i].ok) {
+                if (i - start > best[1] - best[0]) best = [start, i];
+                start = i + 1;
+            }
+        }
+        if (best[1] - best[0] < 5) return null;
+        const use = slots.slice(best[0], best[1]);
+        const box = { x0: cx - halfW, x1: cx + halfW, z0: use[0].gz - 14, z1: use[use.length - 1].gz + 14 };
+        // A tower in the corridor would sit in the line: no run here.
+        for (const p of clear.pylons) {
+            if (p.x > box.x0 - 3 && p.x < box.x1 + 3 && p.z > box.z0 - 3 && p.z < box.z1 + 3) return null;
+        }
+        const gates = [];
+        const trees = [];
+        use.forEach((g, i) => {
+            for (const [x, z] of g.pair) trees.push(tree(x, z, 6.5 + 2.5 * r(), 0.74 + 0.08 * r(), r, 1 + (i % 2)));
+            gates.push({ x: g.gx, z: g.gz });
+        });
+        const z1 = gates[gates.length - 1].z;
+        // The walls: a pine every 8 to 12 m down both sides, clear of the line.
+        for (const s of [-1, 1]) {
+            for (let z = box.z0 + 3; z < box.z1 - 2; z += 8 + 4 * r()) {
+                const x = cx + s * (swing + GATE_HALF + 4.5 + 2.5 * r());
+                if (blocked(x, z, clear)) continue;
+                trees.push(tree(x, z, 7 + 5 * r(), 0.85 + 0.2 * r(), r));
+            }
+        }
+        return { key: "t" + ci + "," + cj, ci, cj, gates, trees, box, z0: gates[0].z, z1 };
+    }
+
+    /** Tree runs whose box overlaps the rectangle. */
+    runsIn(x0, z0, x1, z1) {
+        const out = [];
+        for (let cj = Math.floor(z0 / CELL_Z) - 1; cj <= Math.floor(z1 / CELL_Z); cj++) {
+            for (let ci = Math.floor(x0 / CELL_X) - 1; ci <= Math.floor(x1 / CELL_X) + 1; ci++) {
+                const t = this.runAt(ci, cj);
+                if (t && t.box.x1 > x0 && t.box.x0 < x1 && t.box.z1 > z0 && t.box.z0 < z1) out.push(t);
+            }
+        }
+        return out;
+    }
+
+    /** Generate one chunk's trees: the forest, and any tree-run trees standing in it. */
+    _chunk(ci, cj) {
+        const x0 = ci * CHUNK, z0 = cj * CHUNK, x1 = x0 + CHUNK, z1 = z0 + CHUNK;
+        const clear = clearances(this.park, x0, z0, x1, z1, this);
+        const runs = this.runsIn(x0, z0, x1, z1);
+        const trees = [];
+        const n = CHUNK / CAND;
+        for (let j = 0; j < n; j++) {
+            for (let i = 0; i < n; i++) {
+                const gi = ci * n + i, gj = cj * n + j;
+                const x = (gi + 0.15 + 0.7 * hash(gi, gj, 111)) * CAND;
+                const z = (gj + 0.15 + 0.7 * hash(gi, gj, 112)) * CAND;
+                const d = density(x, z);
+                if (d <= 0 || hash(gi, gj, 113) >= d * CAND * CAND) continue;
+                if (blocked(x, z, clear)) continue;
+                let inRun = false;
+                for (const t of runs) {
+                    if (x > t.box.x0 && x < t.box.x1 && z > t.box.z0 && z < t.box.z1) { inRun = true; break; }
+                }
+                if (inRun) continue;
+                const r = rng(gi, gj, 114);
+                const e = forestDepth(x, z);
+                // Younger, shorter trees at the edge of the run.
+                const h = e < EDGE ? 6 + 7 * Math.pow(r(), 1.2) : 7.5 + 6.5 * r();
+                trees.push(tree(x, z, h, 0.82 + 0.32 * r(), r));
+            }
+        }
+        // A run's own trees live in whichever chunks they stand in, so the
+        // collision hash finds them.
+        for (const t of runs) {
+            for (const tr of t.trees) {
+                if (tr.x >= x0 && tr.x < x1 && tr.z >= z0 && tr.z < z1) trees.push(tr);
+            }
+        }
+        return { ci, cj, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, trees, data: pack(trees) };
+    }
+
+    _range(cx, cz) {
+        return {
+            i0: Math.floor((cx - SPAN_X) / CHUNK), i1: Math.floor((cx + SPAN_X) / CHUNK),
+            j0: Math.floor((cz - SPAN_BACK) / CHUNK), j1: Math.floor((cz + SPAN_AHEAD) / CHUNK),
+        };
+    }
+
+    /** Everything in range at once: behind the loading screen. */
+    _generateAll(cx, cz) {
+        const r = this._range(cx, cz);
+        for (let cj = r.j0; cj <= r.j1; cj++) {
+            for (let ci = r.i0; ci <= r.i1; ci++) {
+                const key = ckey(ci, cj);
+                if (!this.chunks.has(key)) this.chunks.set(key, this._chunk(ci, cj));
+            }
+        }
+        this._dirty = true;
+    }
+
+    /** Stream chunks round the camera, nearest first, within a time budget. */
+    _stream(cx, cz) {
+        const r = this._range(cx, cz);
+        const key0 = r.i0 + "," + r.j0 + "," + r.i1 + "," + r.j1;
+        if (key0 === this._rangeKey && !this._missing?.length) return;
+        if (key0 !== this._rangeKey) {
+            this._rangeKey = key0;
+            const missing = [];
+            for (let cj = r.j0; cj <= r.j1; cj++) {
+                for (let ci = r.i0; ci <= r.i1; ci++) {
+                    if (!this.chunks.has(ckey(ci, cj))) {
+                        const dx = (ci + 0.5) * CHUNK - cx, dz = (cj + 0.5) * CHUNK - cz;
+                        missing.push([dx * dx + dz * dz, ci, cj]);
+                    }
+                }
+            }
+            missing.sort((a, b) => b[0] - a[0]); // nearest last, popped first
+            this._missing = missing;
+            // Drop chunks well outside the window.
+            for (const [k, c] of this.chunks) {
+                if (c.ci < r.i0 - 2 || c.ci > r.i1 + 2 || c.cj < r.j0 - 2 || c.cj > r.j1 + 2) {
+                    this.chunks.delete(k);
+                    this._dirty = true;
+                }
+            }
+            // Caches of runs and towers only grow while riding; trim them.
+            if (this._runs.size > 6000) this._runs.clear();
+            if (this._pylons.size > 6000) this._pylons.clear();
+        }
+        const t0 = performance.now();
+        while (this._missing.length && performance.now() - t0 < GEN_BUDGET) {
+            const [, ci, cj] = this._missing.pop();
+            const key = ckey(ci, cj);
+            if (this.chunks.has(key)) continue;
+            this.chunks.set(key, this._chunk(ci, cj));
+            this._dirty = true;
+        }
+    }
+
+    /** Sort every chunk's trees into the three levels of detail. */
+    _bucket(cx, cz) {
+        const counts = [0, 0, 0];
+        const bufs = this.buffers;
+        const far2 = LOD_FAR.map((d) => d * d);
+        const half = CHUNK * 0.7072;
+        for (const c of this.chunks.values()) {
+            if (!c.trees.length) continue;
+            const d = Math.hypot(c.cx - cx, c.cz - cz);
+            const lo = Math.max(0, d - half), hi = d + half;
+            if (lo > LOD_FAR[2]) continue;
+            // Whole chunk inside one band: copy it in one go.
+            let lod = -1;
+            for (let l = 0; l < 3; l++) {
+                const inner = l === 0 ? 0 : LOD_FAR[l - 1];
+                if (lo >= inner && hi < LOD_FAR[l]) { lod = l; break; }
+            }
+            if (lod >= 0) {
+                const n = c.trees.length;
+                if (counts[lod] + n <= LOD_CAP[lod]) {
+                    bufs[lod].set(c.data, counts[lod] * F);
+                    counts[lod] += n;
+                }
+                continue;
+            }
+            for (let i = 0; i < c.trees.length; i++) {
+                const t = c.trees[i];
+                const dx = t.x - cx, dz = t.z - cz;
+                const d2 = dx * dx + dz * dz;
+                const l = d2 < far2[0] ? 0 : d2 < far2[1] ? 1 : d2 < far2[2] ? 2 : -1;
+                if (l < 0 || counts[l] >= LOD_CAP[l]) continue;
+                bufs[l].set(c.data.subarray(i * F, i * F + F), counts[l] * F);
+                counts[l]++;
+            }
+        }
+        this.counts = counts;
+        this.triangles = 0;
+        for (let l = 0; l < 3; l++) {
+            const m = this.meshes[l];
+            // A thin-instanced mesh with no instances draws itself once, as a
+            // plain mesh: hide it instead.
+            m.isVisible = counts[l] > 0 && S.showTerrain !== false;
+            if (counts[l] > 0) {
+                m.thinInstanceCount = counts[l];
+                this.gpuBuffers[l].updateDirectly(this.buffers[l], 0, counts[l]);
+            }
+            this.triangles += counts[l] * this._tris[l];
+        }
+    }
+
+    _uniforms(cameraPos) {
+        const hf = this.hf;
+        const wa = (S.windDirection * Math.PI) / 180;
+        this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength, this._time);
+        for (const m of this.allMats) {
+            // By reference: a re-bake later this frame moves it in place.
+            m.setVector2("worldOrigin", hf.origin);
+            m.setFloat("worldSize", hf.size);
+            m.setFloat("heightRes", 4096);
+            m.setVector4("treeWind", this._wind);
+        }
+        const sky = this.sky, sh = this.shadows;
+        this._splits.set(sh.splits[0], sh.splits[1], sh.splits[2], sh.splits[3]);
+        // Gate garlands glow a little by day and like the rail LEDs at night.
+        const day = this.night ? this.night._daySun : 20;
+        const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
+        for (const m of this.materials) {
+            m.setVector3("cameraPos", cameraPos);
+            m.setVector3("sunDir", sky.sunDir);
+            m.setColor3("sunRadiance", sky.sunRadiance);
+            m.setArray4("shR", sky.sh);
+            bindMatrixArray(m, "cascadeMatrices", sh.matrixData);
+            m.setVector4("cascadeSplits", this._splits);
+            m.setArray4("cascadeParams", sh.paramData);
+            m.setFloat("shadowTexel", sh.texelSize);
+            m.setFloat("shadowSoftness", 1.2);
+            m.setFloat("shadowBias", 0.03);
+            m.setFloat("fogDensity", S.fogDensity);
+            m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
+            m.setFloat("fogStart", S.fogStart);
+            m.setFloat("aerialStrength", S.aerialStrength);
+            m.setFloat("ambientIntensity", S.ambientIntensity);
+            m.setFloat("ribbonGlow", glow);
+        }
+    }
+
+    /**
+     * Stream, bucket and light the forest; judge tree runs and shed snow.
+     * Call after the trick system's update, like the slalom.
+     * @param {number} dt
+     * @param {import("../character/controller.js").CharacterController} ch
+     * @param {import("../character/tricks.js").TrickSystem} tricks
+     * @param {import("@babylonjs/core/Cameras/camera").Camera} camera
+     */
+    update(dt, ch, tricks, camera) {
+        this._time += dt;
+        const cam = camera.position;
+        this._sinceBuild += dt;
+        const lb = this._lastBuild;
+        const moved = !lb || Math.hypot(cam.x - lb.x, cam.z - lb.z) > REBUILD_MOVE;
+        const rebuild = moved || (this._dirty && this._sinceBuild > 0.25);
+        // Generation and re-sorting never share a frame, so neither adds to
+        // the other's spike.
+        if (!rebuild) this._stream(cam.x, cam.z);
+        if (rebuild) {
+            this._bucket(cam.x, cam.z);
+            this._lastBuild = { x: cam.x, z: cam.z };
+            this._dirty = false;
+            this._sinceBuild = 0;
+        }
+        this._uniforms(cam);
+        this._judge(dt, ch, tricks);
+        this._branches(dt, ch);
+    }
+
+    // --------------------------------------------------------------- runs
+    _judge(dt, ch, tricks) {
+        const x = ch.position.x, z = ch.position.z;
+        const prev = this._prev;
+        this._prev = { x, z };
+        for (const a of this.active.values()) a.t += dt;
+        if (!prev || Math.hypot(x - prev.x, z - prev.z) > 20) return;
+        // Pick up runs ahead of the rider; forget ones well behind.
+        for (const run of this.runsIn(x - 20, z - 10, x + 20, z + 40)) {
+            if (!this.active.has(run.key) && z < run.z0) {
+                this.active.set(run.key, { run, next: 0, passed: 0, t: 0, done: false });
+            }
+        }
+        for (const [k, a] of this.active) {
+            if (a.done || z > a.run.z1 + 30) { this.active.delete(k); continue; }
+            const g = a.run.gates[a.next];
+            if (!(prev.z < g.z && z >= g.z)) continue;
+            const t = (g.z - prev.z) / (z - prev.z);
+            const gx = prev.x + (x - prev.x) * t;
+            const inside = Math.abs(gx - g.x) <= GATE_PASS && ch.bail <= 0;
+            if (inside) {
+                a.passed++;
+                a.next++;
+                if (a.passed === 1) a.t = 0;
+                tricks.gate(a.passed, a.run.gates.length);
+                if (a.next >= a.run.gates.length) this._finish(a, tricks);
+            } else if (a.passed > 0) {
+                this._finish(a, tricks);
+            } else {
+                // Rode past the first gate outside it: not racing this one.
+                a.done = true;
+            }
+        }
+    }
+
+    _finish(a, tricks) {
+        a.done = true;
+        tricks.slalom(a.passed, a.run.gates.length, a.t);
+    }
+
+    // ------------------------------------------------------------ contact
+    /** Trees whose trunk might be within `r` metres of (x, z). */
+    *near(x, z, r) {
+        const i0 = Math.floor((x - r - 2) / CHUNK), i1 = Math.floor((x + r + 2) / CHUNK);
+        const j0 = Math.floor((z - r - 2) / CHUNK), j1 = Math.floor((z + r + 2) / CHUNK);
+        for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+                const c = this.chunks.get(ckey(i, j));
+                if (!c) continue;
+                for (const t of c.trees) {
+                    if (Math.abs(t.x - x) < r + 3 && Math.abs(t.z - z) < r + 3) yield t;
+                }
+            }
+        }
+    }
+
+    /**
+     * Calls `cb(x, z, radius)` for every trunk standing inside the XZ box.
+     * Allocation-free, for AI riders steering round obstacles.
+     * @param {(x: number, z: number, radius: number) => void} cb
+     */
+    forEachSolidNear(x0, z0, x1, z1, cb) {
+        const i0 = Math.floor(x0 / CHUNK), i1 = Math.floor(x1 / CHUNK);
+        const j0 = Math.floor(z0 / CHUNK), j1 = Math.floor(z1 / CHUNK);
+        for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+                const c = this.chunks.get(ckey(i, j));
+                if (!c) continue;
+                const trees = c.trees;
+                for (let k = 0; k < trees.length; k++) {
+                    const t = trees[k];
+                    if (t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1) cb(t.x, t.z, t.trunk);
+                }
+            }
+        }
+    }
+
+    _ground(t) {
+        if (t.g === undefined && this.hf.covers(t.x, t.z)) t.g = this.terrain.heightAt(t.x, t.z);
+        return t.g === undefined ? null : t.g;
+    }
+
+    /**
+     * Trunks are solid. A real hit, 4 m/s or more into the trunk, crashes the
+     * rider; slower contact leans on it.
+     * @param {import("../character/controller.js").CharacterController} ch
+     */
+    collide(ch, rig) {
+        if (ch.rail) return;
+        const p = ch.position;
+        for (const t of this.near(p.x, p.z, 1)) {
+            const dx = p.x - t.x, dz = p.z - t.z;
+            const reach = t.trunk + REACH;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > reach * reach) continue;
+            const g = this._ground(t);
+            if (g === null || p.y > g + t.h * 0.8) continue; // over the top
+            const d = Math.sqrt(d2) || 1e-3;
+            const nx = dx / d, nz = dz / d;
+            p.x = t.x + nx * reach;
+            p.z = t.z + nz * reach;
+            const into = ch.velocity.x * nx + ch.velocity.z * nz;
+            if (-into < CRASH_SPEED || ch.bail > 0) {
+                if (into < 0) {
+                    ch.velocity.x -= nx * into;
+                    ch.velocity.z -= nz * into;
+                }
+                return;
+            }
+            ch.crash("Hit a tree", nx, nz, rig);
+            this._shed(t, p, ch, 70);
+            const side = (Math.sin(ch.facing) * nz - Math.cos(ch.facing) * nx) >= 0 ? 1 : -1;
+            ch.facing += side * 0.9;
+            p.x = t.x + nx * (reach + 0.5);
+            p.z = t.z + nz * (reach + 0.5);
+            return;
+        }
+    }
+
+    /** Riding through the low branches knocks the snow off them. */
+    _branches(dt, ch) {
+        const p = ch.position;
+        const v = ch.velocity;
+        const sp = Math.hypot(v.x, v.z);
+        const seen = this._seen || (this._seen = new Set());
+        seen.clear();
+        if (ch.rail) return;
+        for (const t of this.near(p.x, p.z, 3.5)) {
+            const g = this._ground(t);
+            if (g === null) continue;
+            const rel = (p.y + 0.9 - g) / t.h;
+            const R = crownRadius(rel) * t.h * t.w;
+            if (R <= 0) continue;
+            const d = Math.hypot(p.x - t.x, p.z - t.z);
+            if (d > R * 0.92 || d < t.trunk) continue;
+            seen.add(t);
+            if (sp < 2.5) continue;
+            const was = this._brush.get(t);
+            this._brush.set(t, (was || 0) + dt);
+            if (!was) this._shed(t, p, ch, 16 + Math.min(30, sp * 1.2));
+            else this._shed(t, p, ch, Math.min(4, sp * 0.12 * dt * 60));
+            // The branches drag a little.
+            const k = Math.max(0, 1 - 0.12 * dt);
+            v.x *= k;
+            v.z *= k;
+        }
+        for (const t of this._brush.keys()) if (!seen.has(t)) this._brush.delete(t);
+    }
+
+    /** A puff of snow shaken off a tree around the rider. */
+    _shed(t, p, ch, count) {
+        const sp = this.spray;
+        if (!sp) return;
+        const v = ch.velocity;
+        let n = count;
+        if (n < 1) n = Math.random() < n ? 1 : 0;
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = 0.3 + Math.random() * 1.1;
+            const high = Math.random() < 0.35;
+            sp.emit(
+                p.x + Math.cos(a) * r, p.y + (high ? 1.8 + Math.random() * 2.2 : 0.5 + Math.random() * 1.4), p.z + Math.sin(a) * r,
+                v.x * 0.3 + Math.cos(a) * 0.8, high ? -0.8 - Math.random() : 0.4 + Math.random() * 1.2, v.z * 0.3 + Math.sin(a) * 0.8,
+                0.05 + Math.random() * 0.1, 0.9 + Math.random() * 1.1, 0, 2.6
+            );
+        }
+    }
+}
