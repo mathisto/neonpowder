@@ -35,6 +35,20 @@ export const input = {
     /** One frame: T or D-pad right toggles night riding. */
     nightPressed: false,
 
+    /**
+     * Lean on the snow for a manual, -1..1: + onto the front end (stick up,
+     * Q), - onto the back (stick down, E). Kept apart from W/S, which tuck.
+     */
+    lean: 0,
+    /**
+     * Power carve, Advanced only: -1 or +1 while the stick and the bumper on
+     * the same side are both held on the snow. A much tighter turn that bleeds
+     * speed, for snapping between slalom gates.
+     */
+    powerCarve: 0,
+    /** One frame: start (or restart) a timed run. R or D-pad left. */
+    runPressed: false,
+
     /** Analog tuck and brake, 0..1 (triggers, or W / S). */
     tuck: 0,
     brake: 0,
@@ -95,6 +109,14 @@ let prevPadA = false;
 let prevPadR3 = false;
 let prevPadRight = false;
 let prevPadMenu = false;
+let prevPadLeft = false;
+/** Advanced trigger lean, with hysteresis: +1 nose, -1 tail, 0 none. */
+let trigLean = 0;
+/** A trigger pulled past this is a manual; let back under LEAN_OFF to end it. */
+const LEAN_ON = 0.92;
+const LEAN_OFF = 0.8;
+/** Advanced: tuck and brake reach full at this much trigger, below the manual zone. */
+const TRIG_FULL = 0.75;
 let lastPoll = 0;
 
 const LOOK_SCALE = 0.0022;
@@ -195,6 +217,7 @@ export function initInput(canvas, hooks) {
         keys[e.code] = true;
         if (e.code === "Space") input.jumpPressed = true;
         if (e.code === "KeyT" && !e.repeat) input.nightPressed = true;
+        if (e.code === "KeyR" && !e.repeat) input.runPressed = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -256,9 +279,10 @@ export function pollInput() {
     // once it has shown life: a button press, or an axis moved well away from
     // where it sat when first seen, so a device with a stuck axis cannot steer.
     input.pad = false;
-    let pa = false, pr3 = false, pRight = false, pMenu = false, lookMag = 0;
+    let pa = false, pr3 = false, pRight = false, pMenu = false, pLeft = false, lookMag = 0;
     const adv = input.scheme === "advanced";
-    let spinAxis = 0, flipAxis = 0;
+    let spinAxis = 0, flipAxis = 0, powerCarve = 0;
+    if (!adv) trigLean = 0;
     let lx = 0, ly = 0, rx = 0, ry = 0, mag = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -288,13 +312,29 @@ export function pollInput() {
         const q = Math.hypot(qx, qy);
         if (q > lookMag) { lookMag = q; rx = qx; ry = qy; }
 
-        tuck = Math.max(tuck, pad.buttons[7]?.value || 0);
-        brake = Math.max(brake, pad.buttons[6]?.value || 0);
+        const rt = pad.buttons[7]?.value || 0, lt = pad.buttons[6]?.value || 0;
+        if (adv) {
+            // Advanced: the triggers lean. Most of the pull tucks (RT) or
+            // brakes (LT); squeezing all the way puts the board on the nose or
+            // the tail. Stick forward and back do nothing on the snow.
+            tuck = Math.max(tuck, Math.min(1, rt / TRIG_FULL));
+            brake = Math.max(brake, Math.min(1, lt / TRIG_FULL));
+            if (trigLean > 0 && rt < LEAN_OFF) trigLean = 0;
+            if (trigLean < 0 && lt < LEAN_OFF) trigLean = 0;
+            if (!trigLean) trigLean = rt > LEAN_ON ? 1 : lt > LEAN_ON ? -1 : 0;
+            const [px] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
+            if (b(5) && px > 0.35) powerCarve = 1;
+            else if (b(4) && px < -0.35) powerCarve = -1;
+        } else {
+            tuck = Math.max(tuck, rt);
+            brake = Math.max(brake, lt);
+        }
         pa = pa || b(0);
         pr3 = pr3 || b(11);
         pRight = pRight || b(15);
 
         pMenu = pMenu || b(9);
+        pLeft = pLeft || b(14);
         if (adv) {
             // Bumpers spin, triggers lean: forward (RT) is a front flip in the
             // air and a tuck on the snow, back (LT) a backflip and a brake.
@@ -306,9 +346,9 @@ export function pollInput() {
             else if (b(1)) grab = 2;
             else if (b(3)) grab = 3;
             // Nose and Tail sit on the bumpers in Classic; Advanced needs the
-            // bumpers for spin, so they move to L3 and D-pad left.
+            // bumpers for spin, so they move to the stick clicks, L3 and R3.
             else if (adv ? b(10) : b(5)) grab = 4;
-            else if (adv ? b(14) : b(4)) grab = 5;
+            else if (adv ? b(11) : b(4)) grab = 5;
         }
 
         // D-pad up/down zooms the camera in and out.
@@ -327,8 +367,21 @@ export function pollInput() {
     // D-pad right switches night riding on and off.
     if (pRight && !prevPadRight) input.nightPressed = true;
     prevPadRight = pRight;
-    if (pr3 && !prevPadR3) input.recenter = true;
+    // R3 recenters the view in Classic; Advanced uses it for the Tail grab.
+    if (pr3 && !prevPadR3 && !adv) input.recenter = true;
     prevPadR3 = pr3;
+    if (pLeft && !prevPadLeft) input.runPressed = true;
+    prevPadLeft = pLeft;
+    // Lean for manuals: Q and E; on a pad, the stick's Y on the snow in
+    // Classic, or a full trigger squeeze in Advanced.
+    let lean = (keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0);
+    if (adv) {
+        if (trigLean) lean = trigLean;
+    } else if (Math.abs(ly) > Math.abs(lean)) {
+        lean = -ly;
+    }
+    input.lean = lean;
+    input.powerCarve = powerCarve;
     if (pMenu && !prevPadMenu) {
         input.scheme = input.scheme === "advanced" ? "classic" : "advanced";
         input.schemeChanged = true;
@@ -360,6 +413,7 @@ export function endFrame() {
     input.zoomDelta = 0;
     input.nightPressed = false;
     input.schemeChanged = false;
+    input.runPressed = false;
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.jumpReleased = false;
@@ -392,8 +446,8 @@ const SCHEME_KEY = "corduroy.padScheme.v1";
 
 function loadScheme() {
     try {
-        return localStorage.getItem(SCHEME_KEY) === "advanced" ? "advanced" : "classic";
+        return localStorage.getItem(SCHEME_KEY) === "classic" ? "classic" : "advanced";
     } catch {
-        return "classic";
+        return "advanced";
     }
 }

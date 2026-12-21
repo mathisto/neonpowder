@@ -202,11 +202,20 @@ export class Sfx {
                 if (ev.grade === "clean") this._tone(990 * step, 0.18, 0.1, "sine", 0.05);
             } else if (ev.kind === "bank" && ev.count > 1) {
                 [523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.3, 0.12, "triangle", i * 0.06));
+            } else if (ev.kind === "gate") {
+                // A rising tick per gate, so a clean line climbs a scale.
+                this._tone(523 * PENTA[Math.min(PENTA.length - 1, ev.passed - 1)], 0.09, 0.09, "square");
             } else if (ev.kind === "rank" && ev.up) {
                 [784, 988, 1319].forEach((f, i) => this._tone(f, 0.22, 0.12, "sine", i * 0.07));
             } else if (ev.kind === "rank" && !ev.up) {
                 this._tone(330, 0.3, 0.08, "triangle");
             }
+        }
+        // Run clock: a start chime, a buzzer, and a fanfare for the result.
+        for (const ev of this.runs ? this.runs.events : []) {
+            if (ev.kind === "runStart") [392, 523, 659].forEach((f, i) => this._tone(f, 0.16, 0.1, "square", i * 0.09));
+            else if (ev.kind === "buzzer") this._tone(196, 0.6, 0.16, "sawtooth");
+            else if (ev.kind === "runEnd") [523, 659, 784, 1047, 1319].forEach((f, i) => this._tone(f, 0.35, 0.11, "triangle", i * 0.08));
         }
         if (input.grab && !this._grab && air) this._burst(0.1, 900, 0.08, "bandpass");
         this._grab = input.grab;

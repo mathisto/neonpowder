@@ -16,6 +16,10 @@
  * it holds. The chain banks into the score when the rider stays on the snow
  * past the window. A bail loses the whole chain.
  *
+ * Manuals (nose and tail presses) hold the chain open while they last, as
+ * manuals link combos in Tony Hawk; a press of PRESS_MIN or longer is a trick
+ * of its own. Slalom gates also hold it open, and a finished course is a trick.
+ *
  * Style, in the spirit of a character-action rank meter: landed tricks fill
  * it, speed and hard carving keep it topped up, idling drains it and a bail
  * knocks it down. The rank multiplies every chain banked while it holds.
@@ -59,6 +63,7 @@ export const RECORD_FIELDS = [
     { k: "trick", label: "Best trick", fmt: (v) => v.toLocaleString("en-US") },
     { k: "chain", label: "Best chain", fmt: (v) => v.toLocaleString("en-US") },
     { k: "chainLen", label: "Longest chain", fmt: (v) => v + " tricks" },
+    { k: "gateStreak", label: "Gate streak", fmt: (v) => v + " gates" },
 ];
 
 const MULT = ["", "", "Double ", "Triple ", "Quad "];
@@ -124,6 +129,8 @@ export class TrickSystem {
         this.rank = 0;
         this._flowHold = 0;
         this._recent = [];
+        /** Slalom gates passed in a row, across courses; a miss or a bail resets it. */
+        this.gateStreak = 0;
         this.records = loadRecords();
         /** This frame's events, for the HUD and the sound. */
         this.events = [];
@@ -150,7 +157,7 @@ export class TrickSystem {
         const onSnow = ch.grounded && !ch.rail;
 
         // ---------------------------------------------------------- chain
-        if (this.chain && onSnow && ch.bail <= 0) {
+        if (this.chain && onSnow && ch.bail <= 0 && !ch.pressDir) {
             this.chain.idle += dt;
             if (this.chain.idle > CHAIN_WINDOW) this._bank();
         }
@@ -184,6 +191,7 @@ export class TrickSystem {
             this._dirty = true;
         }
 
+        if (ch.pressReport) this._onPress(ch.pressReport);
         const r = ch.report;
         if (r) this._onReport(r, newRecords, ch);
         else if (newRecords.length) this.events.push({ kind: "records", records: newRecords });
@@ -234,6 +242,22 @@ export class TrickSystem {
         this.chain.idle = 0;
     }
 
+    /** A fresh score for a timed run: no chain, an empty style meter. */
+    resetForRun() {
+        this.score = 0;
+        this.chain = null;
+        this.flow = 0;
+        this._flowHold = 0;
+        this._recent = [];
+        this.gateStreak = 0;
+        this._updateRank();
+    }
+
+    /** Bank the open chain now (the run clock ran out). */
+    bankNow() {
+        this._bank();
+    }
+
     _bank() {
         const c = this.chain;
         this.chain = null;
@@ -261,6 +285,7 @@ export class TrickSystem {
         const lost = c ? Math.round(c.base * Math.min(CHAIN_MULT_MAX, c.moves.length) * this.rankMult) : 0;
         const pool = hit > 0.7 ? BAD_INJURIES : INJURIES;
         const injury = pool[(Math.random() * pool.length) | 0];
+        this.gateStreak = 0;
         // The meter takes the hit too: most of it gone.
         this.flow = Math.max(0, this.flow * 0.35 - 40);
         this._flowHold = 0;
@@ -274,6 +299,66 @@ export class TrickSystem {
         this._recent.push(name);
         if (this._recent.length > 8) this._recent.shift();
         return Math.pow(0.6, seen);
+    }
+
+    /** A nose or tail manual ended: a trick if held long enough, a bail if lost. */
+    _onPress(p) {
+        const name = `${p.switch0 ? "Switch " : ""}${p.end} Manual`;
+        if (p.washout) {
+            const loss = this._lose(0.4);
+            this.events.push({
+                kind: "bail", name, lost: loss.lost, count: loss.count, injury: loss.injury, hit: 0.4,
+            });
+            return;
+        }
+        const pts = round10((60 + Math.min(p.time, 6) * 110) * this._freshness(name));
+        if (pts <= 0) return;
+        this._addMoves([{ name, points: pts }]);
+        this._gainFlow(pts * 0.07);
+        this._updateRank();
+        this.events.push({
+            kind: "land", name, grade: "clean", points: pts, count: 1,
+            stats: `${p.time.toFixed(1)} s on the ${p.end.toLowerCase()}`, records: [],
+        });
+    }
+
+    /** A slalom gate passed: the chain stays open and the meter holds. */
+    gate(passed, total) {
+        if (this.chain) this.chain.idle = 0;
+        this._gainFlow(4);
+        // The streak pays straight into the score, more for each gate in it.
+        this.gateStreak++;
+        const points = 20 * Math.min(this.gateStreak, 25);
+        this.score += points;
+        const records = [];
+        if (this.gateStreak > (this.records.gateStreak || 0)) {
+            this.records.gateStreak = this.gateStreak;
+            this._dirty = true;
+            if (this.gateStreak > 3) records.push("gateStreak");
+        }
+        this.events.push({ kind: "gate", passed, total, streak: this.gateStreak, points, records });
+    }
+
+    /**
+     * A slalom course ended. Three gates or more in a row score; a clean
+     * course scores half again.
+     */
+    slalom(passed, total, time) {
+        if (passed < total) this.gateStreak = 0;
+        if (passed < 3) {
+            this.events.push({ kind: "slalom", passed, total, points: 0 });
+            return;
+        }
+        const clean = passed === total;
+        const name = clean ? `Slalom ${total} gates` : `Slalom ${passed}/${total}`;
+        const pts = round10(passed * 110 * (clean ? 1.5 : 1) * this._freshness(name));
+        this._addMoves([{ name, points: pts }]);
+        this._gainFlow(pts * 0.07 + (clean ? 20 : 0));
+        this._updateRank();
+        this.events.push({
+            kind: "land", name, grade: "clean", points: pts, count: 1,
+            stats: `${passed} of ${total} gates · ${time.toFixed(1)} s`, records: [],
+        });
     }
 
     _onReport(r, newRecords, ch) {
@@ -298,6 +383,16 @@ export class TrickSystem {
             const name = trickName(p);
             if (!name) continue;
             moves.push({ name, points: partPoints(p) * this._freshness(name) });
+        }
+        // Popped off the nose: the first trick is a nollie one, worth a bit
+        // more; a nollie with nothing else in it is a trick of its own.
+        if (r.nollie) {
+            if (moves.length) {
+                moves[0].name = "Nollie " + moves[0].name;
+                moves[0].points *= 1.15;
+            } else {
+                moves.push({ name: "Nollie", points: 80 * this._freshness("Nollie") });
+            }
         }
         if (!moves.length && r.airTime > 0.6) moves.push({ name: "Straight Air", points: 0 });
 

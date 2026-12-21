@@ -14,6 +14,8 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Double jump | A in the air | Space or left click in the air |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
+| Nose, tail manual | Left stick up or down on the snow | `Q`, `E` |
+| Timed run | D-pad left starts or restarts | `R` |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Camera distance | D-pad up and down | Mouse wheel |
 | Night riding | D-pad right | `T` |
@@ -31,18 +33,21 @@ left. The game reads every connected gamepad and ignores one until it sends inpu
 Steam's controller proxy) can list a silent device ahead of the pad in hand.
 
 The table shows the Classic pad scheme, which copies SSX: the left stick does everything in the air. The
-Advanced scheme gives each rotation its own control, so spin and flip can be held at different strengths:
+Advanced scheme is the default. It gives each rotation its own control, so spin and flip can be held at
+different strengths:
 
 | Action | Advanced pad |
 |---|---|
 | Spin clockwise, counterclockwise (seen from above) | RB, LB |
-| Lean forward | RT: a tuck on the snow, a front flip in the air |
-| Lean back | LT: a brake on the snow, a backflip in the air |
-| Nose, Tail grab | L3, D-pad left (the bumpers are busy spinning) |
+| Lean forward | RT: up to three quarters of the pull tucks, a full squeeze is a nose manual; a front flip in the air |
+| Lean back | LT: up to three quarters brakes, a full squeeze is a tail manual; a backflip in the air |
+| Power carve | Left stick left or right plus the bumper on the same side |
+| Nose, Tail grab | L3, R3 (the bumpers are busy spinning) |
 
 Trigger pressure sets the flip speed, and the left stick still spins and flips on top of the buttons. A
 trigger held through takeoff does not flip until it is let off, the same latch the stick has, so tucking into
-a jump does not throw a front flip. The scheme is saved between sessions.
+a jump does not throw a front flip. In Advanced the stick's forward and back do nothing on the snow, so a
+carve cannot start a manual by accident. The scheme is saved between sessions.
 
 ## Decisions
 
@@ -146,6 +151,34 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   a teal yoke and a mustard gaiter, over baggy charcoal pants. The board has a black topsheet with orange
   chevrons. Rails are powder-coated yellow to match their dye.
 - **The camera zooms** from 2.6 to 16 m, and the distance persists between sessions.
+
+## Trick log, runs, slalom and manuals (M4)
+
+- **Trick log.** Everything landed, banked or bailed scrolls up a log on the left, newest at the bottom, with
+  older lines fading. The overlay's Game group sets how many lines show (12 by default, 0 hides it).
+- **Timed runs.** `R` or D-pad left starts a run of two minutes (the overlay sets the length), from a score
+  of zero and an empty style meter. At the buzzer a trick in the air still counts: the run waits up to 8 s for
+  the landing and the chain to bank. Each run is saved (the last 100) with its score, tricks, bails, gates and
+  best trick, and the result card gives its place among runs of the same length. Lifetime totals (runs,
+  tricks, bails, gates, distance) count free riding too.
+- **Manuals.** A lean puts the board on one end, Tony Hawk style. The front end is the nose riding regular and
+  the tail riding switch. A manual holds the chain open, so it links an air to the next one, and one held
+  0.4 s or longer scores by its length. A balance needle drifts away from center, faster the longer the press
+  lasts; steering pushes it back. With no correction it reaches an end in about 2.5 s and the rider washes
+  out, losing the chain. A hop off a bump under 0.4 s does not end it. Leaving a manual on the front end with a
+  jump is a nollie, which names and lifts the first trick of the air ("Nollie BS 360"), or scores on its own.
+- **Slalom.** Some of the park's empty cells hold a course of 6 to 8 gates, 16 m apart down the fall line and
+  offset to alternate sides, red and blue in turn as on a race hill. Each gate holds the chain open and adds to
+  a gate streak, which pays more per gate the longer it runs and resets on a miss or a bail. Three gates or
+  more in a row score as a trick; a clean course scores half again. An autopilot cleared a whole course at 13
+  to 17 m/s, using the power carve for 6% of the time.
+- **Power carve.** Advanced only: the stick and the bumper on the same side turn two and a half times as hard
+  and brake hard, for snapping between gates.
+- **Ramp spotlights.** At night every kicker and rail gets a 7.5 m spotlight tower 14 m before it and off to
+  one side, aimed at the lip, so features read from far up the hill. The spot lamps share the eight-light pool
+  with the pylon lamps; the color slot carries each floodlight's aim, so no new shader uniforms were needed.
+- **The center of the HUD** is one column: the live readout and the trick card share the top, and the chain
+  sits under them, so a long trick name pushes the chain down instead of running into it.
 
 ## Not done yet
 

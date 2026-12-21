@@ -33,6 +33,8 @@ import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
+import { Slalom } from "./world/slalom.js";
+import { Runs } from "./game/runs.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -176,9 +178,15 @@ async function boot() {
 
     // Night riding: moonlight, floodlight pylons, snow falling through the beams.
     const night = new Night(scene, sky, terrain, spray);
+    // Slalom gates in some of the park's empty cells.
+    const slalom = new Slalom(scene, terrain);
+    hud.slalom = slalom;
+    const runs = new Runs(tricks);
+    hud.runs = runs;
+    sfx.runs = runs;
     night.addConsumers(
         terrain.material, wake.material, spray.material,
-        figure.bodyMat, figure.clothMat, board.material, rails.material
+        figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials
     );
 
     // The rig needs ground heights to keep the spring arm above the snow.
@@ -248,6 +256,10 @@ async function boot() {
 
         character.update(dt, rig);
         tricks.update(dt, character);
+        // After the trick system clears its events, so gate events reach the
+        // sound and the HUD this frame.
+        slalom.update(dt, character, tricks, rig.camera, sky);
+        runs.update(dt, character, input.runPressed);
         sfx.update(dt, character, tricks);
         music.update(dt, character);
         if (character.bailHit > 0) {
@@ -331,7 +343,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };

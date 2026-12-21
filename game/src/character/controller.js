@@ -83,6 +83,28 @@ const CLEAN_FLIP = 0.5;
 const SKETCH_SPIN = 0.95; // 54 deg
 const SKETCH_FLIP = 0.95;
 const BAIL_TIME = 1.7;
+
+// Manuals (nose and tail presses on the snow). Lean forward or back to ride on
+// one end; a balance needle falls away from center faster the longer the press
+// lasts, and steering pushes it back. Hitting either end washes the rider out.
+/** Board pitch at full press, radians. */
+const PRESS_ANGLE = 0.2;
+/** Contact point: the end of the board that stays on the snow, metres from center. */
+const PRESS_HALF = 0.72;
+/** A press shorter than this does not count as a trick. */
+export const PRESS_MIN = 0.4;
+/** Balance dynamics: instability, its growth per second, noise, steer push, damping. */
+const BAL_FALL = 4.2;
+const BAL_GROW = 0.3;
+const BAL_NOISE = 3.2;
+/** A hop off a bump this short does not end a manual. */
+const PRESS_HOP = 0.4;
+const BAL_STEER = 5.5;
+const BAL_DAMP = 1.4;
+
+/** Power carve (Advanced: stick plus the bumper on that side): turn rate multiple and braking. */
+const POWER_TURN = 2.5;
+const POWER_BRAKE = 0.9;
 /** Released stick below this frees a latched axis (see `_takeOff`). */
 const LATCH_FREE = 0.2;
 
@@ -172,6 +194,18 @@ export class CharacterController {
         /** Set for one frame on a bail: 0..1 severity. */
         this.bailHit = 0;
 
+        // -------------------------------------------------------- manuals
+        /** Leaning on the snow: +1 on the front end (travel direction), -1 the back, 0 none. */
+        this.pressDir = 0;
+        /** The press eased, -1..1, for the pose. */
+        this.press01 = 0;
+        this.pressTime = 0;
+        /** Balance needle, -1..1; reaching either end washes out. */
+        this.balance = 0;
+        this._balV = 0;
+        /** A press that just ended, for one frame: { end, time, washout }. Else null. */
+        this.pressReport = null;
+
         // -------------------------------------------------------- tricks
         /** Accumulated spin about the board normal, radians (+ = clockwise from above). */
         this.spin = 0;
@@ -241,6 +275,7 @@ export class CharacterController {
         this.jumped = 0;
         this.bermHop = 0;
         this.report = null;
+        this.pressReport = null;
         this.pop = -1;
         this.bailHit = 0;
         if (this.bail > 0) this.bail = Math.max(0, this.bail - h);
@@ -250,7 +285,12 @@ export class CharacterController {
         // Keys or stick steer on the snow and spin in the air (see _airStep).
         // The mouse only looks around (see CameraRig), it never steers.
         const steer = bailing ? 0 : Scalar.Clamp(input.moveX, -1, 1);
-        if (this.grounded) this.facing += steer * TURN * h;
+        this._pressStep(h, steer, bailing, rig);
+        // On one end the board barely turns: steering mostly holds the balance.
+        // A power carve turns two and a half times as hard.
+        this.powerCarve = this.grounded && !this.pressDir && !bailing && this.speed > 3 ? input.powerCarve : 0;
+        const turnK = this.pressDir ? 0.35 : this.powerCarve ? POWER_TURN : 1;
+        if (this.grounded) this.facing += steer * TURN * h * turnK;
         rig.chaseYaw = angleDamp(rig.chaseYaw, this.facing, this.rail ? 4 : 2.2, h);
 
         if (this.rail) {
@@ -377,7 +417,73 @@ export class CharacterController {
 
     // ------------------------------------------------------------------ air
 
+    /**
+     * Nose and tail manuals. Lean (stick up or down on the snow, Q or E) to
+     * ride on one end. The front end, in the travel direction, is the nose
+     * when riding regular and the tail when riding switch.
+     */
+    _pressStep(h, steer, bailing, rig) {
+        const lean = input.lean || 0;
+        // A crest or berm hop of under PRESS_HOP seconds keeps the press going.
+        const hop = !this.grounded && (this.launch === "crest" || this.launch === "berm") && this.airTime < PRESS_HOP;
+        const can = (this.grounded || hop) && !this.rail && !bailing && this.speed > 2.5;
+        const dir = can && Math.abs(lean) > 0.5 ? Math.sign(lean) : 0;
+        if (dir !== this.pressDir) {
+            if (this.pressDir) this._endPress(false);
+            if (dir) {
+                this.pressDir = dir;
+                this.pressTime = 0;
+                this.balance = (Math.random() - 0.5) * 0.12;
+                this._balV = 0;
+            }
+        }
+        if (this.pressDir && this.grounded) {
+            this.pressTime += h;
+            // An inverted pendulum: it falls away from center, faster as the
+            // press goes on; steering pushes the needle the way you steer.
+            const fall = BAL_FALL * (1 + BAL_GROW * this.pressTime);
+            this._balV += (this.balance * fall + (Math.random() - 0.5) * BAL_NOISE + steer * BAL_STEER) * h;
+            this._balV *= Math.exp(-BAL_DAMP * h);
+            this.balance += this._balV * h;
+            if (Math.abs(this.balance) >= 1) this._washOut(rig);
+        }
+        this.press01 = expDamp(this.press01, this.pressDir, 12, h);
+        if (Math.abs(this.press01) < 1e-3 && !this.pressDir) this.press01 = 0;
+    }
+
+    /** Which end of the board a lean puts down: "Nose" or "Tail". */
+    _pressEnd(dir) {
+        return (dir > 0) !== this.switch ? "Nose" : "Tail";
+    }
+
+    _endPress(washout) {
+        if (!this.pressDir) return;
+        if (washout || this.pressTime >= PRESS_MIN) {
+            this.pressReport = { end: this._pressEnd(this.pressDir), time: this.pressTime, washout, switch0: this.switch };
+        }
+        this.pressDir = 0;
+        this.balance = 0;
+        this._balV = 0;
+    }
+
+    /** Lost the balance: over the nose or onto the tail, and down. */
+    _washOut(rig) {
+        const dir = this.pressDir;
+        this._endPress(true);
+        this.bail = BAIL_TIME * 0.7;
+        this.bailHit = 0.4;
+        this._tumbleFlip = -dir * Math.PI * 2.4;
+        this._tumbleSpin = (Math.random() - 0.5) * 3;
+        this.velocity.x *= 0.5;
+        this.velocity.z *= 0.5;
+        rig.addTrauma(0.6);
+        rumble(0.9, 0.8, 220);
+    }
+
     _takeOff(why) {
+        // Popped off the front end with a jump: a nollie.
+        const nollie = why === "jump" && this.pressDir > 0;
+        if (why !== "crest" && why !== "berm") this._endPress(false);
         this.grounded = false;
         this.airTime = 0;
         this._prevGroundY = null;
@@ -405,6 +511,7 @@ export class CharacterController {
         this._latchX = why !== "jump" && Math.abs(rotX()) > ROT_IN;
         this._latchZ = Math.abs(rotZ()) > ROT_IN;
         this.jump.parts.push(newPart(this.switch));
+        this.jump.nollie = nollie;
     }
 
     _airStep(h) {
@@ -527,6 +634,7 @@ export class CharacterController {
             grabs: j.grabs,
             switch0: j.switch0,
             doubled: j.doubled,
+            nollie: !!j.nollie,
             speed: this.speed,
             parts,
         };
@@ -556,7 +664,7 @@ export class CharacterController {
                 distance: Math.hypot(this.position.x - j.x0, this.position.z - j.z0),
                 height: j.maxClear, drop: 0, spin: deg,
                 flips: flipN, offAxis: j.offAxisTime > 0.12, grabs: j.grabs,
-                switch0: j.switch0, doubled: j.doubled, speed: this.speed, ontoRail: true,
+                switch0: j.switch0, doubled: j.doubled, nollie: !!j.nollie, speed: this.speed, ontoRail: true,
                 parts: partsReport(j, (deg * Math.PI) / 180, flipN * Math.PI * 2),
             };
         }
@@ -694,6 +802,19 @@ export class CharacterController {
                 this.position.y + n.y * PIVOT_H,
                 this.position.z + n.z * PIVOT_H
             );
+        } else if (this.grounded && this.press01 !== 0) {
+            // A manual: the board pitches onto one end, pivoting on the end
+            // that stays on the snow. Positive pitch puts the front end down.
+            const s = Math.sign(this.press01);
+            const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+            _r.set(Math.cos(this.facing), 0, -Math.sin(this.facing));
+            Matrix.RotationAxisToRef(_r, this.press01 * PRESS_ANGLE, this.trickMatrix);
+            this.trickPivot.set(
+                this.position.x + fx * PRESS_HALF * s,
+                this.position.y + this.boardLift,
+                this.position.z + fz * PRESS_HALF * s
+            );
+            this.trickActive = true;
         }
     }
 
@@ -712,8 +833,11 @@ export class CharacterController {
         const pull = (_n.x * fx + _n.z * fz) * SLOPE_PULL;
 
         const bailing = this.bail > 0;
-        const tuck = bailing ? 0 : input.tuck;
-        const brake = bailing ? 0.6 : input.brake;
+        // A manual is not a tuck; dragging the tail scrubs a little speed. A
+        // power carve digs the edge in hard and bleeds speed.
+        const tuck = bailing || this.pressDir ? 0 : input.tuck;
+        let brake = bailing ? 0.6 : this.pressDir < 0 ? Math.max(0.3, input.brake * 0.3) : input.brake;
+        if (this.powerCarve) brake = Math.max(brake, POWER_BRAKE);
         const thrust = CRUISE + pull + TUCK * tuck - BRAKE * brake;
 
         this.velocity.x += fx * thrust * h;

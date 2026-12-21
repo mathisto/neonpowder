@@ -63,6 +63,12 @@ export const S = {
     // ------------------------------------------------------------- snow-surf
     /** Height of the breaking wall thrown by a carve, as a multiple of 1.45 m. */
     wakeHeight: 1.0,
+    // ------------------------------------------------------------------ game
+    /** Lines in the trick log on the left; 0 hides it. */
+    trickLog: 12,
+    /** Length of a timed run, seconds. */
+    runSeconds: 120,
+
     /** The swept wave surface behind the board; off since M3 (it read as wings). */
     wakeMesh: false,
     /** Density of the plume shed off the wake's lip. */
@@ -163,6 +169,13 @@ export const SCHEMA = [
             { k: "deformDepth", l: "Depth", t: "f", min: 0, max: 3, step: 0.01 },
             { k: "deformBerm", l: "Berm mass", t: "f", min: 0, max: 3, step: 0.01 },
             { k: "refillRate", l: "Refill rate", t: "f", min: 0, max: 4, step: 0.01 },
+        ],
+    },
+    {
+        group: "Game",
+        items: [
+            { k: "trickLog", l: "Trick log lines", t: "f", min: 0, max: 30, step: 1 },
+            { k: "runSeconds", l: "Run length (s)", t: "f", min: 30, max: 600, step: 30 },
         ],
     },
     {

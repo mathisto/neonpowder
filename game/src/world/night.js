@@ -17,6 +17,11 @@
  * emitted only inside the lit cones: outside a beam it would be invisible
  * anyway. Each lamp also gets an additive glow at its head (for the bloom to
  * spread) and a faint beam cone.
+ *
+ * Every kicker and rail also gets a spotlight: a shorter tower 14 m before the
+ * feature and off to one side, aimed at the lip, so the features read from
+ * far up the hill at night. Spots share the pool with the pylon lamps; the
+ * shader tells them apart by the length of their aim (see `spellRadiance`).
  */
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -29,6 +34,7 @@ import { Color3, Vector3 } from "@babylonjs/core/Maths/math";
 import { S } from "../core/settings.js";
 import { SpellLights, SPELL_LIGHT_UNIFORMS, MAX_SPELL_LIGHTS } from "../spells/spellLights.js";
 import { hash } from "../terrain/park.js";
+import { coursesIn } from "./slalom.js";
 
 const PX = 56;
 const PZ = 70;
@@ -40,6 +46,12 @@ const LAMP = [1.0, 0.89, 0.76];
 const BEAM = 0.86;
 /** Snowfall: flakes per second per lit lamp, at full intensity. */
 const FLAKES = 150;
+/** Ramp spotlights: reach, visible beam half-angle, set-back, side offset, height. */
+const SPOT_REACH = 42;
+const SPOT_BEAM = 0.5;
+const SPOT_BACK = 14;
+const SPOT_SIDE = 6.5;
+const SPOT_H = 7.5;
 
 const NIGHT = {
     sunIntensity: 0.32,
@@ -67,6 +79,7 @@ export function pylonAt(ci, cj, park) {
         const far = k.L + (k.rail ? k.railLen : 0) + 22;
         if (u > -50 && u < far && Math.abs(v) < k.W * 0.5 + 6) return null;
     }
+    if (coursesIn(x - 6, z - 6, x + 6, z + 6).length) return null;
     return { key: ci + "," + cj, x, z, h: 10 + 3 * hash(ci, cj, 64) };
 }
 
@@ -225,6 +238,18 @@ export class Night {
         fm.setFloat("beamStrength", this._daySun * 0.014 * this.amount);
     }
 
+    /** The spotlight for one park feature: a tower before it, aimed at its lip. */
+    _spotFor(k) {
+        const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+        const side = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
+        const u = -SPOT_BACK, v = side * (k.W * 0.5 + SPOT_SIDE);
+        const x = k.x + u * sy + v * cy, z = k.z + u * cy - v * sy;
+        // Aim: the lip, or a third of the way along a rail.
+        const ua = k.rail ? k.L + k.railLen * 0.35 : k.L;
+        const tx = k.x + ua * sy, tz = k.z + ua * cy;
+        return { key: "s" + k.ci + "," + k.cj, spot: true, x, z, h: SPOT_H, tx, tz, tH: k.rail ? 0.6 : k.H * 0.7 };
+    }
+
     /** Keep pylons built for the stretch around the rider. */
     _place(rider) {
         const ci0 = Math.floor((rider.x - 160) / PX), ci1 = Math.floor((rider.x + 160) / PX);
@@ -237,11 +262,20 @@ export class Night {
                 if (!p || !hf.covers(p.x, p.z)) continue;
                 keep.add(p.key);
                 if (!this.pylons.has(p.key)) {
-                    p.g = this.terrain.heightAt(p.x, p.z);
-                    p.ly = p.g + p.h;
+                    this._ground(p);
                     this.pylons.set(p.key, p);
                     this._dirty = true;
                 }
+            }
+        }
+        for (const k of this.park.featuresIn(rider.x - 160, rider.z - 90, rider.x + 160, rider.z + 260)) {
+            const p = this._spotFor(k);
+            if (!hf.covers(p.x, p.z) || !hf.covers(p.tx, p.tz)) continue;
+            keep.add(p.key);
+            if (!this.pylons.has(p.key)) {
+                this._ground(p);
+                this.pylons.set(p.key, p);
+                this._dirty = true;
             }
         }
         for (const k of this.pylons.keys()) {
@@ -253,15 +287,28 @@ export class Night {
         // Heights come from the CPU mirror; re-read them when it moves.
         if (hf.cpuVersion !== this._cpuVersion) {
             this._cpuVersion = hf.cpuVersion;
-            for (const p of this.pylons.values()) {
-                p.g = this.terrain.heightAt(p.x, p.z);
-                p.ly = p.g + p.h;
-            }
+            for (const p of this.pylons.values()) this._ground(p);
             this._dirty = true;
         }
         if (this._dirty) {
             this._dirty = false;
             this._rebuild();
+        }
+    }
+
+    /** Ground height, lamp height and aim for a pylon or a spot. */
+    _ground(p) {
+        p.g = this.terrain.heightAt(p.x, p.z);
+        p.ly = p.g + p.h;
+        if (p.spot) {
+            const ty = this.terrain.heightAt(p.tx, p.tz) + p.tH;
+            const dx = p.tx - p.x, dy = ty - p.ly, dz = p.tz - p.z;
+            const l = Math.hypot(dx, dy, dz) || 1;
+            p.dir = [dx / l, dy / l, dz / l];
+            p.len = l * 1.15;
+        } else {
+            p.dir = [0, -1, 0];
+            p.len = p.h * 0.95;
         }
     }
 
@@ -286,7 +333,11 @@ export class Night {
             const t = Math.min(1, Math.max(0, (cut - d) / Math.max(8, cut * 0.25)));
             const w = t * t * (3 - 2 * t) * this.amount;
             if (w <= 0.001) continue;
-            this.lights.add(p.x, p.ly - 0.4, p.z, REACH, LAMP[0], LAMP[1], LAMP[2], -I * w);
+            // The aim rides in the color slot; its length picks the cone.
+            const a = p.spot ? 2 : 1;
+            const o = p.spot ? 0.5 : 0.4;
+            this.lights.add(p.x + p.dir[0] * o, p.ly + p.dir[1] * o, p.z + p.dir[2] * o, p.spot ? SPOT_REACH : REACH,
+                p.dir[0] * a, p.dir[1] * a, p.dir[2] * a, -I * w);
             this._snow(i, dt, p, w);
         }
     }
@@ -298,11 +349,16 @@ export class Night {
         const wa = (S.windDirection * Math.PI) / 180;
         while (this._flakeDebt[slot] >= 1) {
             this._flakeDebt[slot] -= 1;
+            // A point inside the cone: along the aim, then out across it.
             const t = 0.12 + 0.88 * Math.random();
-            const r = Math.sqrt(Math.random()) * t * p.h * Math.tan(BEAM) * 0.8;
+            const half = p.spot ? SPOT_BEAM : BEAM;
+            const r = Math.sqrt(Math.random()) * t * p.len * Math.tan(half) * 0.8;
             const a = Math.random() * Math.PI * 2;
-            const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-            const y = p.ly - t * p.h;
+            const [ex, ey, ez] = basis(p.dir);
+            const ca = Math.cos(a) * r, sa = Math.sin(a) * r;
+            const x = p.x + p.dir[0] * t * p.len + ex[0] * ca + ez[0] * sa;
+            const y = p.ly + p.dir[1] * t * p.len + ex[1] * ca + ez[1] * sa;
+            const z = p.z + p.dir[2] * t * p.len + ex[2] * ca + ez[2] * sa;
             if (y < this.terrain.heightAt(x, z) + 0.3) continue;
             this.spray.emit(
                 x, y, z,
@@ -317,6 +373,15 @@ export class Night {
         const F = { pos: [], nrm: [], uv: [], idx: [] };
         for (const p of this.pylons.values()) {
             const top = p.ly;
+            if (p.spot) {
+                // A pole and one lamp head turned to the feature.
+                box(P, p.x, p.g - 0.5, p.z, p.x, top + 0.2, p.z, 0.1, 0.1);
+                const [dx, dy, dz] = p.dir;
+                box(P, p.x - dx * 0.2, top - dy * 0.2, p.z - dz * 0.2, p.x + dx * 0.35, top + dy * 0.35, p.z + dz * 0.35, 0.3, 0.22);
+                sprite(F, p.x + dx * 0.45, top + dy * 0.45, p.z + dz * 0.45, 1.5);
+                cone(F, p.x + dx * 0.4, top + dy * 0.4, p.z + dz * 0.4, p.len, SPOT_BEAM, p.dir);
+                continue;
+            }
             // Pole, crossbar and a lamp housing on each end.
             box(P, p.x, p.g - 0.5, p.z, p.x, top + 0.4, p.z, 0.13, 0.13);
             box(P, p.x - 1.1, top + 0.3, p.z, p.x + 1.1, top + 0.3, p.z, 0.07, 0.07);
@@ -349,7 +414,7 @@ export class Night {
 }
 
 /** A flat-shaded box along A-B with half-sizes hw (side) and hh (up). */
-function box(g, ax, ay, az, bx, by, bz, hw, hh) {
+export function box(g, ax, ay, az, bx, by, bz, hw, hh) {
     let dx = bx - ax, dy = by - ay, dz = bz - az;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
@@ -392,20 +457,35 @@ function sprite(g, x, y, z, s) {
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-/** A downward cone from the lamp: apex t = 0, rim t = 1. */
-function cone(g, x, y, z, h, half) {
+/** Two unit vectors across an axis. */
+function basis(d) {
+    const up = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let ex = [d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]];
+    const l = Math.hypot(...ex) || 1;
+    ex = ex.map((v) => v / l);
+    const ez = [d[1] * ex[2] - d[2] * ex[1], d[2] * ex[0] - d[0] * ex[2], d[0] * ex[1] - d[1] * ex[0]];
+    return [ex, d, ez];
+}
+
+/** A cone from the lamp along `dir` (down by default): apex t = 0, rim t = 1. */
+function cone(g, x, y, z, h, half, dir = [0, -1, 0]) {
     const N = 24;
     const r = h * Math.tan(half);
     const ca = Math.cos(half), sa = Math.sin(half);
+    const [ex, , ez] = basis(dir);
     const base = g.pos.length / 3;
     for (let i = 0; i <= N; i++) {
         const a = (i / N) * Math.PI * 2;
-        const cx = Math.cos(a), cz = Math.sin(a);
+        const c = Math.cos(a), s = Math.sin(a);
+        // Radial direction, and the outward normal: radial tipped back toward
+        // the lamp by the half-angle.
+        const rx = ex[0] * c + ez[0] * s, ry = ex[1] * c + ez[1] * s, rz = ex[2] * c + ez[2] * s;
+        const nx = rx * ca - dir[0] * sa, ny = ry * ca - dir[1] * sa, nz = rz * ca - dir[2] * sa;
         g.pos.push(x, y, z);
-        g.nrm.push(cx * ca, sa, cz * ca);
+        g.nrm.push(nx, ny, nz);
         g.uv.push(0, 0);
-        g.pos.push(x + cx * r, y - h, z + cz * r);
-        g.nrm.push(cx * ca, sa, cz * ca);
+        g.pos.push(x + dir[0] * h + rx * r, y + dir[1] * h + ry * r, z + dir[2] * h + rz * r);
+        g.nrm.push(nx, ny, nz);
         g.uv.push(0, 1);
     }
     for (let i = 0; i < N; i++) {

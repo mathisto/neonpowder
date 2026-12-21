@@ -29,14 +29,22 @@
 
 const SPELL_LIGHT_MAX: i32 = 8;
 
-/// Corduroy: a light with negative intensity is a floodlight on a pylon,
-/// aimed straight down. Its cone is 1 under the lamp and fades out between
-/// about 45 and 66 degrees off vertical, which gives the pool on the snow a
-/// rim and lets falling snow catch a visible beam. No extra uniforms: the sign
-/// carries it, and `abs` restores the intensity.
-fn spellCone(L: vec3f, w: f32) -> f32 {
-    if (w >= 0.0) { return 1.0; }
-    return smoothstep(0.40, 0.72, L.y);
+/// Corduroy: a light with negative intensity is a floodlight. Every floodlight
+/// is the same warm-white lamp, so its color slot carries its aim instead: rgb
+/// is the beam direction, and its length picks the cone. Length 1 is a pylon
+/// lamp aimed straight down, fading out between about 44 and 66 degrees off
+/// its axis; length 2 is a ramp spotlight, fading between about 22 and 39
+/// degrees. No extra uniforms: the sign marks it, and `abs` restores the
+/// intensity. FLOOD_LAMP must match LAMP in world/night.js.
+const FLOOD_LAMP: vec3f = vec3f(1.0, 0.89, 0.76);
+
+fn spellRadiance(c: vec4f, L: vec3f) -> vec3f {
+    if (c.w >= 0.0) { return c.rgb * c.w; }
+    let len = max(length(c.rgb), 1e-4);
+    let tight = clamp(len - 1.0, 0.0, 1.0);
+    let cosA = dot(L, -c.rgb / len);
+    let cone = smoothstep(mix(0.40, 0.78, tight), mix(0.72, 0.93, tight), cosA);
+    return FLOOD_LAMP * (-c.w) * cone;
 }
 
 /// Windowed inverse square.
@@ -87,7 +95,7 @@ fn spellLighting(
         if (att <= 0.0) { continue; }
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
-        let radiance = lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
+        let radiance = spellRadiance(lightCol[i], L) * att;
 
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), 0.66) * radiance;
         acc += snowSubsurface(N, L, V, radiance, thickness, sssStrength, sssRadius) * albedo;
@@ -128,7 +136,7 @@ fn spellLightingSurface(
         if (att <= 0.0) { continue; }
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
-        let radiance = lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
+        let radiance = spellRadiance(lightCol[i], L) * att;
 
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), wrap) * radiance;
 
@@ -171,7 +179,7 @@ fn spellLightingParticle(
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), 0.8)
-             * lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
+             * spellRadiance(lightCol[i], L) * att;
     }
 
     return acc;

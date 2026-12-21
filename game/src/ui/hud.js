@@ -6,6 +6,7 @@
  */
 
 import { input, GRABS } from "../core/input.js";
+import { S } from "../core/settings.js";
 import { RECORD_FIELDS, RANKS, CHAIN_WINDOW } from "../character/tricks.js";
 
 const CARD_TIME = 2.6;
@@ -13,17 +14,19 @@ const NEW_TIME = 3.5;
 
 const KEYS_HINT =
     "A/D or hold right click and move the mouse to carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake" +
-    " &nbsp;·&nbsp; hold Space or left click, release to jump" +
-    "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; Move the mouse to look" +
+    " &nbsp;·&nbsp; hold Space or left click, release to jump &nbsp;·&nbsp; Q / E nose or tail manual" +
+    "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; R starts a timed run" +
     " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track";
 const PAD_HINT_ADV =
-    "Left stick carves &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake) &nbsp;·&nbsp; hold A, release to jump" +
-    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 D-pad left grab &nbsp;·&nbsp; Menu switches to Classic" +
-    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; View next track";
+    "Left stick carves, up or down for a manual &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake)" +
+    " &nbsp;·&nbsp; hold A, release to jump" +
+    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 R3 grab &nbsp;·&nbsp; D-pad left starts a run" +
+    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; Menu for Classic";
 const PAD_HINT =
-    "Left stick carves &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake &nbsp;·&nbsp; hold A, release to jump" +
-    "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; Right stick looks" +
-    " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu for Advanced &nbsp;·&nbsp; View next track";
+    "Left stick carves, up or down on the snow for a manual &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake" +
+    " &nbsp;·&nbsp; hold A, release to jump" +
+    "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; D-pad left starts a run" +
+    " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu for Advanced";
 
 function el(tag, cls, parent) {
     const e = document.createElement(tag);
@@ -53,20 +56,29 @@ export class Hud {
         this.rankName = el("span", "hud-rank-name", this.rankEl);
         this.rankMult = el("span", "hud-rank-mult", this.rankEl);
         this.rankBar = el("i", "", el("div", "hud-bar", score));
+        // The run clock, under the meter while a timed run is on.
+        this.timer = el("div", "hud-timer", score);
+
+        // The trick log: a chat-log of what was landed, newest at the bottom.
+        this.log = el("ol", "hud-log", root);
+        this.log.setAttribute("aria-label", "Trick log");
 
         // The center slot: airtime live, the trick card on landing.
+        // One column, so nothing in it can overlap: the live readout and the
+        // trick card share the top cell, and the chain sits under them.
         const slot = el("div", "hud-slot", root);
-        this.air = el("div", "hud-air", slot);
+        const stack = el("div", "hud-stack", slot);
+        this.air = el("div", "hud-air", stack);
         this.airValue = el("div", "hud-air-value", this.air);
         this.airSub = el("div", "hud-air-sub", this.air);
-        this.card = el("div", "hud-card", slot);
+        this.card = el("div", "hud-card", stack);
         this.cardName = el("div", "hud-card-name", this.card);
         this.cardPoints = el("div", "hud-card-points", this.card);
         this.cardStats = el("div", "hud-card-stats", this.card);
         this.cardRecords = el("div", "hud-card-records", this.card);
 
         // The open chain.
-        this.chainEl = el("div", "hud-chain", root);
+        this.chainEl = el("div", "hud-chain", slot);
         this.chainMoves = el("div", "hud-chain-moves", this.chainEl);
         this.chainTotal = el("div", "hud-chain-total", this.chainEl);
         this.chainBar = el("i", "", el("div", "hud-bar", this.chainEl));
@@ -74,6 +86,10 @@ export class Hud {
         // Jump charge.
         this.chargeEl = el("div", "hud-charge", root);
         this.chargeBar = el("i", "", el("div", "hud-bar", this.chargeEl));
+
+        // Manual balance: a needle to keep centered.
+        this.balanceEl = el("div", "hud-balance", root);
+        this.balanceNeedle = el("i", "", el("div", "hud-balance-track", this.balanceEl));
 
         // Records.
         const rec = el("div", "hud-records", root);
@@ -127,6 +143,7 @@ export class Hud {
             if (ev.kind === "land") this._showCard(ev);
             else if (ev.kind === "bail") this._showBail(ev);
             else if (ev.kind === "bank" && ev.count > 1) this._showBank(ev);
+            this._logEvent(ev);
             if (ev.records && ev.records.length) {
                 for (const k of ev.records) if (this.recRows[k]) this.recRows[k].fresh = NEW_TIME;
                 this._refreshRecords();
@@ -153,6 +170,32 @@ export class Hud {
             this._chainKey = "";
         }
 
+        // Timed run: the clock, then the result.
+        const runs = this.runs;
+        if (runs) {
+            for (const ev of runs.events) this._runEvent(ev);
+            const on = runs.state !== "free";
+            this.timer.classList.toggle("on", on);
+            if (on) {
+                const s = Math.ceil(runs.left);
+                const txt = runs.state === "ending" ? "Time" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+                if (txt !== this._timerTxt) {
+                    this._timerTxt = txt;
+                    this.timer.textContent = txt;
+                }
+                this.timer.classList.toggle("low", runs.state === "ending" || runs.left <= 10);
+            }
+        }
+
+        // Manual balance.
+        const pressing = !!ch.pressDir;
+        this.balanceEl.classList.toggle("on", pressing);
+        if (pressing) {
+            const b = Math.max(-1, Math.min(1, ch.balance));
+            this.balanceNeedle.style.left = ((b + 1) * 50).toFixed(1) + "%";
+            this.balanceEl.classList.toggle("edge", Math.abs(b) > 0.7);
+        }
+
         // Jump charge.
         const charging = ch.charge01 > 0.04 && ch.grounded;
         this.chargeEl.classList.toggle("on", charging);
@@ -169,9 +212,18 @@ export class Hud {
 
         // Airtime counts while the rider is up; a rail shows its trick live.
         const up = !ch.grounded && !ch.rail && ch.airTime > 0.3 && ch.bail <= 0;
+        const sl = this.slalom && this.slalom.active;
         if (ch.rail) {
             this.airValue.textContent = ch.railStyle;
             this.airSub.textContent = "";
+            this._showAir(true);
+        } else if (ch.pressDir && ch.pressTime > 0.15) {
+            this.airValue.textContent = ch._pressEnd(ch.pressDir) + " Manual";
+            this.airSub.textContent = ch.pressTime.toFixed(1) + " s · keep the needle centered";
+            this._showAir(true);
+        } else if (sl && !up) {
+            this.airValue.textContent = `${sl.passed} / ${sl.total}`;
+            this.airSub.textContent = t.gateStreak > sl.passed ? `gates · streak ${t.gateStreak}` : "gates";
             this._showAir(true);
         } else if (up) {
             this.airValue.textContent = ch.airTime.toFixed(2);
@@ -226,6 +278,69 @@ export class Hud {
             this._pad = input.pad;
             this._scheme = scheme;
             this.hint.innerHTML = !input.pad ? KEYS_HINT : input.scheme === "advanced" ? PAD_HINT_ADV : PAD_HINT;
+        }
+    }
+
+    /** One line in the trick log. */
+    _logEvent(ev) {
+        let text = "", pts = "", kind = "";
+        if (ev.kind === "land") {
+            text = ev.name;
+            pts = "+" + ev.points.toLocaleString("en-US");
+            kind = ev.grade === "sketchy" ? "sketchy" : "";
+        } else if (ev.kind === "bank" && ev.count > 1) {
+            text = `Chain banked, ${ev.count} tricks`;
+            pts = "+" + ev.points.toLocaleString("en-US");
+            kind = "bank";
+        } else if (ev.kind === "bail") {
+            text = ev.name ? `Bail: ${ev.name}` : `Bail: ${ev.injury}`;
+            pts = ev.lost > 0 ? "\u2212" + ev.lost.toLocaleString("en-US") : "";
+            kind = "bail";
+        } else if (ev.kind === "slalom" && ev.passed > 0) {
+            text = `Missed a gate after ${ev.passed}`;
+            kind = "muted";
+        } else if (ev.kind === "rank" && ev.up) {
+            text = `Style up: ${RANKS[ev.rank].name}`;
+            kind = "rank";
+        } else {
+            return;
+        }
+        this._logLine(text, pts, kind);
+    }
+
+    _logLine(text, pts, kind) {
+        const max = Math.round(S.trickLog) | 0;
+        if (max <= 0) {
+            this.log.textContent = "";
+            return;
+        }
+        const row = el("li", "hud-log-row" + (kind ? " " + kind : ""), this.log);
+        el("span", "hud-log-name", row).textContent = text;
+        if (pts) el("span", "hud-log-pts", row).textContent = pts;
+        while (this.log.children.length > max) this.log.firstChild.remove();
+        // Older lines fade, so the newest reads first.
+        const rows = this.log.children;
+        for (let i = 0; i < rows.length; i++) {
+            const age = rows.length - 1 - i;
+            rows[i].style.opacity = String(Math.max(0.35, 1 - age * (0.6 / Math.max(1, max - 1))));
+        }
+    }
+
+    _runEvent(ev) {
+        if (ev.kind === "runStart") {
+            const m = ev.seconds / 60;
+            this._logLine(`Run started: ${Number.isInteger(m) ? m + " min" : ev.seconds + " s"}`, "", "rank");
+            this.padNote.textContent = "Run started. R or D-pad left restarts";
+            this.padNote.classList.add("on");
+            this._padNote = 3;
+        } else if (ev.kind === "runEnd") {
+            const r = ev.run;
+            const place = ev.record ? "New best run" : `Run ${ev.place} of ${ev.of}`;
+            this._card_("bank", `Run over: ${r.score.toLocaleString("en-US")}`,
+                `${place}: ${r.tricks} tricks, ${r.bails} bail${r.bails === 1 ? "" : "s"}`,
+                r.best ? `Best trick: ${r.best} (${r.bestPts.toLocaleString("en-US")})` : "", null);
+            this._card = 7;
+            this._logLine(`Run over · ${place}`, r.score.toLocaleString("en-US"), "bank");
         }
     }
 
