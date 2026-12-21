@@ -64,11 +64,15 @@ const _vel = new Vector3();
 
 async function boot() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
-    // Let the display font land before the heavy work starts, so the boot
-    // screen never shows the fallback face. Without the font (the public
-    // build) this resolves at once; a slow fetch gives up after a second.
+    // Let the fonts land before the heavy work starts, so neither the boot
+    // screen nor the first HUD frame shows the fallback face. A slow fetch
+    // gives up after a second.
     await Promise.race([
-        document.fonts?.load('1em "Black Crush"').catch(() => {}),
+        Promise.all([
+            document.fonts?.load('1em "Sedgwick Ave Display"'),
+            document.fonts?.load('800 1em "Barlow"'),
+            document.fonts?.load('600 1em "Barlow"'),
+        ]).catch(() => {}),
         new Promise((r) => setTimeout(r, 1000)),
     ]);
 

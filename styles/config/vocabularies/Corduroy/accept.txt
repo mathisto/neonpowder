@@ -148,3 +148,7 @@ Hutt
 [Pp]olylines?
 arXiv
 Drifthound
+Sedgwick
+Bastide
+Tribby
+handstyle

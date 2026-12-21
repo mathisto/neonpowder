@@ -288,9 +288,11 @@ to place it, so `boardHalfWidth` in `board.fragment.wgsl` must follow `halfWidth
 
 - **The game is called Neon Powder.** The folder and the saved-data keys (`corduroy.*`) keep the first name, so
   saved runs and records survive the rename. SNOWFLOW's MIT credit moved to the root `README.md`.
-- **Black Crush** (Figuree Studio, personal-use demo) sets the title, the landed-trick name, "Perfect!" and
-  "Bail". The demo draws every digit as one watermark block, so digits fall back to a heavy system face. The
-  font file stays out of git; the README says where it goes and what a public release needs.
+- **Type.** Sedgwick Ave Display, a graffiti handstyle, sets the title, the landed-trick name, "Perfect!",
+  "Bail", "Paused", "Run over" and the results score. Barlow (600, 700 and 800) sets everything else, with
+  tabular digits so numbers that change while riding hold still. Nothing read during play is smaller than
+  16 px on a desktop (14 px on a phone). Both are OFL fonts served from the site itself; the choice and what we
+  rejected are in `docs/research/16-typography.md`.
 - **The palette** is one set across the HUD and the world. Magenta names things: trick names, the rank, the
   rider's jacket, large kickers and slalom gates. Cyan counts things: points, bars, the board graphic, rails and
   their night glow. Acid lime marks the exceptional: perfect pops, chain banks, new records, small kickers.
@@ -539,8 +541,7 @@ for 3 s and score 800. The pause menu's **Drifthound** option on the Game page t
 - Rumble works in Chrome and Edge through `dual-rumble`; it has not been felt on a real pad yet.
 - Internet multiplayer needs the relay (`server/relay.mjs`) running somewhere public; it is not deployed. Two
   tabs on one machine already ride together over BroadcastChannel.
-- A public release needs the Black Crush font licensed from Figuree Studio or replaced: the file in use is the
-  personal-use demo and stays out of the repository.
+- A pause-menu text-size option, for players who want the HUD text at Xbox's 18 px guideline or larger.
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
 - Fights between friends in a room are tested on the wire format only, not played on two machines.
 - The Drifthound hunts only your own rider; friends in a room do not see it.

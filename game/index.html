@@ -4,19 +4,60 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Neon Powder</title>
-<!-- Fetch the display font with the page, so the boot screen paints in it
-     before startup gets busy compiling GPU pipelines. -->
-<link rel="preload" href="/fonts/black-crush.ttf" as="font" type="font/ttf" crossorigin />
+<!-- Fetch the fonts with the page, so the boot screen and the first HUD frame
+     paint in them before startup gets busy compiling GPU pipelines. -->
+<link rel="preload" href="/fonts/sedgwick-ave-display/sedgwick-ave-display-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/barlow/barlow-latin-800.woff2" as="font" type="font/woff2" crossorigin />
 <style>
-    /* Black Crush: a personal-use demo font, kept out of git (see README).
-       Without the file the display text falls back to a heavy system face. */
+    /* Two OFL faces, self-hosted with their licenses in public/fonts/ (see
+       docs/research/16-typography.md). Sedgwick Ave Display, a graffiti
+       handstyle, sets the big moments; Barlow sets everything read in play,
+       with tabular digits so changing numbers hold still. */
     @font-face {
-        font-family: "Black Crush";
-        src: url("/fonts/black-crush.ttf") format("truetype");
+        font-family: "Sedgwick Ave Display";
+        src: url("/fonts/sedgwick-ave-display/sedgwick-ave-display-latin-400.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
         font-display: swap;
-        /* The demo draws every digit as one watermark block, so digits come
-           from the fallback face. */
-        unicode-range: U+0020-002F, U+003A-00FF, U+2010-2027;
+        unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+            U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+        font-family: "Barlow";
+        src: url("/fonts/barlow/barlow-latin-600.woff2") format("woff2");
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+        unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+            U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+        font-family: "Barlow";
+        src: url("/fonts/barlow/barlow-latin-700.woff2") format("woff2");
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+        unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+            U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+        font-family: "Barlow";
+        src: url("/fonts/barlow/barlow-latin-800.woff2") format("woff2");
+        font-weight: 800;
+        font-style: normal;
+        font-display: swap;
+        unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+            U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    /* Arial sized to Barlow's metrics (computed from the shipped 600 file),
+       so the swap does not move the layout. */
+    @font-face {
+        font-family: "Barlow Fallback";
+        src: local("Arial");
+        size-adjust: 99.5%;
+        ascent-override: 100.5%;
+        descent-override: 20.1%;
+        line-gap-override: 0%;
     }
 
     :root {
@@ -31,7 +72,8 @@
         --acid:     #d7ff3a;
         --hazard:   #ff4d6d;
         --amber:    #ffb347;
-        --display:  "Black Crush", "Arial Black", "Segoe UI Black", Impact, sans-serif;
+        --display:  "Sedgwick Ave Display", "Arial Black", "Segoe UI Black", Impact, sans-serif;
+        --ui:       "Barlow", "Barlow Fallback", "Segoe UI", system-ui, sans-serif;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -42,7 +84,8 @@
         overflow: hidden;
         background: var(--ink);
         color: var(--frost);
-        font-family: ui-sans-serif, "Inter", "Segoe UI", system-ui, sans-serif;
+        font-family: var(--ui);
+        font-weight: 600;
         -webkit-font-smoothing: antialiased;
     }
 
@@ -97,14 +140,14 @@
 
     .wordmark {
         font-family: var(--display);
-        font-size: clamp(40px, 8vw, 96px);
+        font-size: clamp(38px, 8vw, 92px);
         font-weight: 400;
-        line-height: 1;
+        line-height: 1.05;
         letter-spacing: 0.02em;
         color: var(--frost);
         /* The one authored moment: a magenta and cyan split, like a neon sign
            seen through cold air. */
-        text-shadow: -3px 0 0 var(--neon), 3px 0 0 var(--accent), 0 0 28px rgba(255, 43, 209, 0.45);
+        text-shadow: -0.035em 0 0 var(--neon), 0.035em 0 0 var(--accent), 0 0 0.3em rgba(255, 43, 209, 0.45);
         opacity: 0;
         animation: rise 1400ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
     }
@@ -135,14 +178,14 @@
     .phase {
         margin-top: 1.2em;
         height: 1.2em;
-        font-family: var(--display);
-        font-size: 18px;
-        font-weight: 400;
+        font-size: 16px;
         letter-spacing: 0.04em;
         color: var(--frost-dim);
         font-variant-numeric: tabular-nums;
     }
     .phase::first-letter { text-transform: uppercase; }
+    /* Sedgwick has one weight: never let the browser fake a bold or an italic. */
+    .wordmark, .hud-card-name, .hud-perfect, .pm-head h1, .pr-score { font-synthesis: none; }
 
     /* --------------------------------------------------------- hard failure */
 
@@ -155,14 +198,14 @@
         background: var(--ink);
         padding: 2rem;
         text-align: center;
-        font-size: 13px;
+        font-size: 14px;
         letter-spacing: 0.01em;
         line-height: 1.7;
         color: var(--frost-dim);
     }
 
     #nogpu.show { display: grid; }
-    #nogpu b { color: var(--frost); font-weight: 500; }
+    #nogpu b { color: var(--frost); font-weight: 700; }
 
     /* ------------------------------------------------------------- hint */
 
@@ -175,9 +218,9 @@
         width: max-content;
         max-width: 92vw;
         text-align: center;
-        line-height: 1.8;
-        font-size: 12px;
-        letter-spacing: 0.02em;
+        line-height: 1.7;
+        font-size: 14px;
+        letter-spacing: 0.01em;
         color: rgba(219, 230, 242, 0.6);
         text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
         pointer-events: none;
@@ -195,7 +238,7 @@
     .hud-score-value { font-size: 32px; font-weight: 800; line-height: 1; color: var(--frost); }
     .hud-rank { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
     .hud-rank-name { font-size: 20px; font-weight: 800; color: var(--neon); }
-    .hud-rank-mult { font-size: 15px; font-weight: 700; color: var(--accent); }
+    .hud-rank-mult { font-size: 16px; font-weight: 700; color: var(--accent); }
     .hud-rank[data-rank="0"] .hud-rank-name { color: rgba(242, 238, 254, 0.7); }
     .hud-rank[data-rank="4"] .hud-rank-name, .hud-rank[data-rank="5"] .hud-rank-name { color: var(--acid); }
     .hud-bar { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(14, 6, 30, 0.45); overflow: hidden; }
@@ -210,7 +253,7 @@
 
     /* Trick log: newest at the bottom, older lines fade (set in hud.js). */
     .hud-log { position: absolute; left: 28px; top: 150px; width: 300px; margin: 0; padding: 0;
-        list-style: none; font-size: 14px; font-weight: 700; line-height: 1.3; color: #e8e2fb; }
+        list-style: none; font-size: 16px; font-weight: 700; line-height: 1.3; color: #e8e2fb; }
     .hud-log-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0;
         animation: hud-log-in 220ms ease-out; }
     .hud-log-name { overflow-wrap: anywhere; }
@@ -241,21 +284,21 @@
     .hud-air.on, .hud-card.on { opacity: 1; transform: none; }
     .hud-air-value { font-size: clamp(48px, 7vw, 84px); font-weight: 800; line-height: 1; color: var(--frost); }
     .hud-air-sub { margin-top: 6px; font-size: 16px; font-weight: 700; color: #e8e2fb; }
-    .hud-card-name { font-family: var(--display); font-size: clamp(26px, 3.6vw, 42px); font-weight: 400;
-        line-height: 1.1; letter-spacing: 0.01em; color: var(--neon); text-wrap: balance;
+    .hud-card-name { font-family: var(--display); font-size: clamp(24px, 3.1vw, 36px); font-weight: 400;
+        line-height: 1.15; letter-spacing: 0.01em; color: var(--neon); text-wrap: balance;
         text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 18px rgba(255, 43, 209, 0.35); }
     .hud-card-points { margin-top: 6px; font-size: 20px; font-weight: 800; color: var(--accent); }
     .hud-card[data-grade="sketchy"] .hud-card-points { color: var(--amber); }
-    .hud-card[data-grade="bail"] .hud-card-name { color: var(--hazard); font-size: clamp(36px, 5.2vw, 60px);
+    .hud-card[data-grade="bail"] .hud-card-name { color: var(--hazard); font-size: clamp(32px, 4.4vw, 52px);
         text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 18px rgba(255, 77, 109, 0.35); }
     .hud-card[data-grade="bail"] .hud-card-points { color: #ffc2cf; }
     .hud-card[data-grade="bank"] .hud-card-name { color: var(--acid); }
-    .hud-card-stats { margin-top: 4px; font-size: 15px; font-weight: 600; color: #e1dbf5; }
-    .hud-card-records { margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--accent); min-height: 1em; }
+    .hud-card-stats { margin-top: 4px; font-size: 16px; font-weight: 600; color: #e1dbf5; }
+    .hud-card-records { margin-top: 6px; font-size: 16px; font-weight: 700; color: var(--accent); min-height: 1em; }
 
     .hud-chain { margin-top: 14px; opacity: 0; transition: opacity 200ms ease; }
     .hud-chain.on { opacity: 1; }
-    .hud-chain-moves { font-size: 15px; font-weight: 700; color: #e8e2fb; line-height: 1.35; }
+    .hud-chain-moves { font-size: 16px; font-weight: 700; color: #e8e2fb; line-height: 1.35; }
     .hud-chain-total { margin-top: 4px; font-size: 24px; font-weight: 800; color: var(--frost); }
     .hud-chain-total b { color: var(--accent); font-weight: 800; }
     .hud-chain .hud-bar { width: 180px; margin: 6px auto 0; height: 4px; }
@@ -271,7 +314,7 @@
     .hud-charge.lip .hud-sweet { display: block; }
     .hud-charge.sweet .hud-bar > i { background: var(--acid); }
     .hud-perfect { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
-        font-family: var(--display); font-size: 34px; font-weight: 400; color: var(--acid); opacity: 0;
+        font-family: var(--display); font-size: 30px; font-weight: 400; letter-spacing: 0.02em; color: var(--acid); opacity: 0;
         text-shadow: 0 2px 4px rgba(10, 4, 22, 0.7); }
     .hud-perfect.on { animation: hud-perfect 900ms ease-out; }
     @keyframes hud-perfect {
@@ -286,10 +329,10 @@
     }
 
     .hud-track { position: fixed; left: 28px; bottom: 26px; z-index: 40; pointer-events: none;
-        font-size: 14px; font-weight: 700; color: #e8e2fb; opacity: 0; transition: opacity 400ms ease;
+        font-size: 16px; font-weight: 700; color: #e8e2fb; opacity: 0; transition: opacity 400ms ease;
         text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
     .hud-track.on { opacity: 1; }
-    .hud-pad { position: absolute; right: 28px; bottom: 26px; font-size: 14px; font-weight: 700;
+    .hud-pad { position: absolute; right: 28px; bottom: 26px; font-size: 16px; font-weight: 700;
         color: #e8e2fb; opacity: 0; transition: opacity 400ms ease; }
     .hud-pad.on { opacity: 1; }
     .hud-hurt { position: absolute; inset: 0; opacity: 0;
@@ -297,7 +340,7 @@
 
     /* Fights: the player's stamina and weapon, and the rider opposite (bottom left). */
     .hud-fight { position: absolute; left: 28px; bottom: 104px; width: 240px; opacity: 0;
-        transition: opacity 250ms ease; font-size: 14px; font-weight: 700; color: #e8e2fb;
+        transition: opacity 250ms ease; font-size: 16px; font-weight: 700; color: #e8e2fb;
         text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
     .hud-fight.on { opacity: 1; }
     .hud-fight-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
@@ -321,8 +364,8 @@
     .hud-hound.near { color: var(--hazard); font-size: 22px; }
 
     .hud-records { position: absolute; right: 28px; top: 22px; min-width: 210px;
-        font-size: 14px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
-    .hud-records-title { margin-bottom: 6px; font-size: 14px; font-weight: 800; color: var(--frost); }
+        font-size: 16px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
+    .hud-records-title { margin-bottom: 6px; font-size: 16px; font-weight: 800; color: var(--frost); }
     .hud-rec { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0;
         transition: color 300ms ease; }
     .hud-rec-value { color: var(--frost); font-weight: 700; }
@@ -332,10 +375,10 @@
     @media (max-width: 760px) {
         .hud-records { display: none; }
         .hud-score { width: 150px; }
-        .hud-slot { top: 118px; width: 92vw; }
-        .hud-log { top: auto; bottom: 120px; width: 220px; font-size: 12px; }
+        .hud-slot { top: 138px; width: 92vw; }
+        .hud-log { top: auto; bottom: 120px; width: 220px; font-size: 14px; }
         /* The records panel is hidden here, so the fight panel takes its corner. */
-        .hud-fight { left: auto; right: 16px; top: 22px; bottom: auto; width: 150px; font-size: 12px; }
+        .hud-fight { left: auto; right: 16px; top: 22px; bottom: auto; width: 150px; font-size: 14px; }
         .hud-log-row:nth-last-child(n + 5) { display: none; }
         /* Between the score and the fight panel there is no room: above them. */
         .hud-hound { top: 3px; font-size: 14px; }
@@ -350,11 +393,11 @@
     /* ------------------------------------------------------------ pause menu */
     .pm { margin: auto; width: min(560px, 94vw); max-height: 88vh; padding: 0; display: none;
         flex-direction: column; color: var(--frost); background: rgba(18, 9, 34, 0.97);
-        border: 1px solid rgba(255, 43, 209, 0.4); border-radius: 10px; font-size: 15px; }
+        border: 1px solid rgba(255, 43, 209, 0.4); border-radius: 10px; font-size: 16px; }
     .pm[open] { display: flex; }
     .pm::backdrop { background: rgba(5, 2, 12, 0.55); }
     .pm-head { padding: 18px 22px 6px; }
-    .pm-head h1 { font-family: var(--display); font-weight: 400; font-size: 40px; line-height: 1; color: var(--neon); }
+    .pm-head h1 { font-family: var(--display); font-weight: 400; font-size: 36px; line-height: 1.1; letter-spacing: 0.01em; color: var(--neon); }
     .pm-body { overflow-y: auto; padding: 6px 22px 8px; overscroll-behavior: contain; }
     .pm-actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0 14px; }
     .pm section { padding: 12px 0 10px; }
@@ -385,14 +428,14 @@
     .pm .pm-primary { background: var(--neon); border-color: var(--neon); color: var(--ink); }
     .pm :focus { outline: 2px solid var(--acid); outline-offset: 2px; }
     .pm-status { min-height: 1.3em; font-size: 14px; color: var(--frost-dim); }
-    .pm-hint { padding: 10px 22px 14px; font-size: 13px; color: var(--frost-dim);
+    .pm-hint { padding: 10px 22px 14px; font-size: 14px; color: var(--frost-dim);
         border-top: 1px solid rgba(242, 238, 254, 0.14); }
 
     /* --------------------------------------------------------- YouTube music */
     /* YouTube's terms: the embedded player stays visible, at least 200 x 200. */
     .yt-box { position: fixed; right: 16px; bottom: 16px; z-index: 45; width: 356px; display: none; }
     body.yt-on .yt-box { display: block; }
-    .yt-now { margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--frost);
+    .yt-now { margin-bottom: 6px; font-size: 14px; font-weight: 700; color: var(--frost);
         text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .yt-label { color: var(--accent); margin-right: 8px; }
     .yt-frame { width: 356px; height: 200px; border-radius: 6px; overflow: hidden; background: #000; }
@@ -403,8 +446,8 @@
     /* ---------------------------------------------------------- run results */
     .pr { width: min(480px, 94vw); }
     .pr-top { padding: 4px 0 12px; }
-    .pr-score { font-family: var(--display); font-size: 56px; line-height: 1; color: var(--frost);
-        font-variant-numeric: tabular-nums; }
+    .pr-score { font-family: var(--display); font-size: 48px; line-height: 1.1; color: var(--frost); }
+    .pr h2 { margin: 12px 0 6px; font-size: 16px; font-weight: 800; color: var(--frost); }
     .pr-place { margin-top: 6px; font-weight: 700; color: var(--frost-dim); }
     .pr-place.pr-record { color: var(--acid); }
     .pr-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; padding: 12px 0;
@@ -423,7 +466,7 @@
     /* ------------------------------------------------------- first-ride tips */
     .hud-tip { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); max-width: min(640px, 90vw);
         padding: 8px 14px; border-radius: 6px; background: rgba(10, 6, 20, 0.72); color: var(--frost);
-        font-size: 16px; font-weight: 700; text-align: center; opacity: 0; transition: opacity 200ms ease; }
+        font-size: 18px; font-weight: 700; text-align: center; opacity: 0; transition: opacity 200ms ease; }
     .hud-tip.on { opacity: 1; }
 </style>
 </head>

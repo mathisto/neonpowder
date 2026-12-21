@@ -35,8 +35,9 @@ the flags.
 - **SNOWFLOW** by Noniv (<https://github.com/Noniv/snowflow_demo>, MIT) is the snow renderer this game grew out
   of: the terrain, the deformable snow, the sky and the figure renderer. `game/LICENSE` keeps its MIT notice,
   and `game/UPSTREAM.txt` records the commit we forked from.
-- **Black Crush** by Figuree Studio (<https://www.fontspace.com/black-crush-font-f163374>) sets the title and
-  the trick names. We use the free demo, which allows personal use only, so the font file is not in this
-  repository. Download it and save the `.ttf` as `game/public/fonts/black-crush.ttf`; without it the game falls
-  back to a heavy system font. Publishing or selling the game needs a commercial license from Figuree Studio
-  (<https://figureestudio.com/>) or a different font.
+- **Sedgwick Ave Display** by Kevin Burke and Raphaël Bastide (<https://github.com/googlefonts/sedgwickave>)
+  sets the title, the trick names and the other big moments. **Barlow** by Jeremy Tribby
+  (<https://github.com/jpt/barlow>) sets every other line of text. Both are under the SIL Open Font License 1.1;
+  `game/public/fonts/<family>/` holds the subset files with each family's `OFL.txt` and a `SOURCE.md` that
+  records where they came from and how they were cut. The research behind the choice is
+  `docs/research/16-typography.md`.
