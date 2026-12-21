@@ -73,6 +73,8 @@ import boardPrepassVert from "./boardPrepass.vertex.wgsl?raw";
 import boardDepthVert from "./boardDepth.vertex.wgsl?raw";
 import floodFxVert from "./floodFx.vertex.wgsl?raw";
 import floodFxFrag from "./floodFx.fragment.wgsl?raw";
+import gateVert from "./gate.vertex.wgsl?raw";
+import gateFrag from "./gate.fragment.wgsl?raw";
 
 
 const INCLUDES = {
@@ -144,6 +146,8 @@ const SHADERS = {
     boardDepthVertexShader: boardDepthVert,
     floodFxVertexShader: floodFxVert,
     floodFxPixelShader: floodFxFrag,
+    gateVertexShader: gateVert,
+    gatePixelShader: gateFrag,
 };
 
 let registered = false;

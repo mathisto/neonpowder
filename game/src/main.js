@@ -184,7 +184,7 @@ async function boot() {
     // Night riding: moonlight, floodlight pylons, snow falling through the beams.
     const night = new Night(scene, sky, terrain, spray);
     // Slalom gates in some of the park's empty cells.
-    const slalom = new Slalom(scene, terrain);
+    const slalom = new Slalom(scene, terrain, { shadows, depthPass, sfx });
     hud.slalom = slalom;
     night.glowMats.push(rails.material);
     const runs = new Runs(tricks);
