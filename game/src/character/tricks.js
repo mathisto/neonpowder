@@ -66,6 +66,9 @@ export const RECORD_FIELDS = [
     { k: "gateStreak", label: "Gate streak", fmt: (v) => v + " gates" },
 ];
 
+/** Seconds of air below which nothing done in the air is scored. */
+const MIN_TRICK_AIR = 0.2;
+
 const MULT = ["", "", "Double ", "Triple ", "Quad "];
 
 /** Name of one trick: a rotation, its grabs, or both. "" if nothing was done. */
@@ -421,8 +424,11 @@ export class TrickSystem {
             });
             return;
         }
-        // A hop or crest with nothing done in it stays quiet.
+        // A hop or crest with nothing done in it stays quiet, and so does a
+        // bump on a lumpy run-out that a held grab or stick turned into a
+        // zero-point "trick".
         if (!moves.length) return;
+        if (r.airTime < MIN_TRICK_AIR && !r.perfect && !r.ontoRail) return;
 
         // The air's own points ride on its last trick; a sketchy landing halves all of it.
         moves[moves.length - 1].points += airPoints(r);
