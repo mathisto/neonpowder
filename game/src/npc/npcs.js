@@ -26,6 +26,12 @@ import { mark } from "../core/perf.js";
 import { CELL_X, CELL_Z, cellFeature } from "../terrain/park.js";
 import { courseAt } from "../world/slalom.js";
 
+/** Half the spacing of a skier's two lines, metres. */
+const SKI_GAP = 0.13;
+/** Brushes the riders may queue a frame. The player's own carve is queued
+ * after them and the field caps the total at 96, so the riders stay well under. */
+const CARVE_BUDGET = 30;
+
 /**
  * Collision tuning. A hit's push on a rider is the velocity change an elastic
  * bump would give it: closing speed times 2 m_other / (m_self + m_other). It
@@ -338,6 +344,7 @@ export class NpcSystem {
         if (!this.enabled) return;
         this._t += dt;
         if (dt > 0) this._recycle();
+        this._carves = 0;
         const riders = this.riders;
         if (dt > 0) {
             for (let i = 0; i < riders.length; i++) {
@@ -375,8 +382,32 @@ export class NpcSystem {
     }
 
     /** Powder thrown by a bail or a hard landing near the camera. */
+    /**
+     * Riders cut the snow the way the player does, through the same
+     * deformation field: one groove for a board, two thin lines for skis.
+     * The field only covers 80 m around the player, and `brush` drops
+     * anything outside it.
+     */
+    _carve(r) {
+        const ch = r.ch, f = this.terrain.deform;
+        if (!f || !ch.grounded || ch.rail || ch.speed < 1.5 || this._carves >= CARVE_BUDGET) return;
+        const p = ch.position, half = f.size * 0.5;
+        if (Math.abs(p.x - f.center.x) > half || Math.abs(p.z - f.center.y) > half) return;
+        const k = Math.min(1, ch.speed / 8);
+        const yaw = ch.facing;
+        this._carves += r.gear === "ski" ? 2 : 1;
+        if (r.gear === "ski") {
+            const rx = Math.cos(yaw) * SKI_GAP, rz = -Math.sin(yaw) * SKI_GAP;
+            f.brush(p.x - rx, p.z - rz, 0.12, 0.2 * k, 0.07 * k, 3 * k, 0, yaw, 3.2, 0.5);
+            f.brush(p.x + rx, p.z + rz, 0.12, 0.2 * k, 0.07 * k, 3 * k, 0, yaw, 3.2, 0.5);
+        } else {
+            f.brush(p.x, p.z, 0.28, 0.32 * k, 0.22 * k, 3.2 * k, 0, yaw, 2.6, 0.55);
+        }
+    }
+
     _effects(r) {
         const ch = r.ch;
+        this._carve(r);
         const s = this.spray;
         if (!s) return;
         let count = 0, force = 0;
