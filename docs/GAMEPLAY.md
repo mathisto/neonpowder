@@ -299,7 +299,14 @@ Boardslide", scored like a rail. Rolling off at a tower drops onto the next span
 tower, and drag holds it near 18 m/s. Chairs travel the loop round the bull wheels, many carrying riders; a grind
 passes their grips with a knock in the pad, since bailing on every chair would end a grind every second or two.
 Towers, terminals and huts are solid day and night, by the light towers' rule. At night the ropes glow cyan like
-the rails, and each tower carries a magenta beacon. Kickers aimed at a cable are not built yet.
+the rails, and each tower carries a magenta beacon.
+
+Cable kickers put the ropes in reach. Most lifts have one or two: a built ramp with a packed-snow deck, steel
+skirts and cyan LED edges, standing under the downhill rope 10 m below a tower. It throws a rider to 1.4 m over
+the rope 16 m past its lip, whatever their speed, so riding it straight drops the board onto the cable. Measured
+on one ramp, every entry speed from 10 to 23 m/s locked onto the rope about 18 m past the lip. The park's CPU
+height includes these ramps, but the snow bake and `featuresIn` do not, so trees, lights and the lift layout
+stay as they were.
 
 ## Halfpipes
 
@@ -318,7 +325,7 @@ Pine forest lines both edges of wandering runs about 300 m apart, with clumped s
 horizon. Feature lanes, halfpipes, slalom courses, light towers and chairlift lines are cut clear. Trunks are
 solid: hitting one at 4 m/s or more is a bail ("Hit a tree") that turns the rider past the tree, and slower
 contact just leans the rider on it. Riding through low branches knocks snow off them and slows the rider
-slightly. About 70% of park cells with no feature and no slalom course hold a tree run: 5 to 8 pairs of
+slightly. About 70% of the park cells left empty by features and slalom courses hold a tree run: 5 to 8 pairs of
 garlanded pines (magenta and cyan string lights that glow at night) 15 m apart, with an alternating swing. Pass
 between each pair for gate points and a slalom bonus at the end; missing a pair after the first ends the run.
 The trees are code-built spruces at three levels of detail, about 13,000 in view for roughly 0.6 ms of GPU time.

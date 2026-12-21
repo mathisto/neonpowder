@@ -571,6 +571,11 @@ export class CharacterController {
             this._charge = 0;
         }
         this.launch = why;
+        // A launch kicker (the lifts' cable kickers) sets the height it throws to.
+        if (why === "kicker") {
+            const apex = this.park?.launchAt?.(this.position.x, this.position.z) || 0;
+            if (apex > this.position.y) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVITY * (apex - this.position.y)));
+        }
         this.spinRate = 0;
         this.flipRate = 0;
         // Spin and flip keep whatever residue a sketchy landing left: zero them.

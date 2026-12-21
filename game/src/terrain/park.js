@@ -411,6 +411,12 @@ export class Park {
         /** Bumped whenever the set of rails changes, so the mesh can rebuild. */
         this.version = 0;
         this.terrain = null;
+        /**
+         * Kickers other systems build and draw as meshes (the lifts' cable
+         * kickers). They are not in the GPU bake, so they stay out of
+         * `featuresIn`: only the CPU height and the lip zone see them.
+         */
+        this.built = [];
     }
 
     /** Height of the park features alone at (x, z). */
@@ -422,6 +428,11 @@ export class Park {
                 const k = cellFeature(ci + i, cj + j);
                 if (k) h = Math.max(h, kickerHeight(k, x, z));
             }
+        }
+        const b = this.built;
+        for (let i = 0; i < b.length; i++) {
+            const k = b[i];
+            if (Math.abs(x - k.x) < k.W + 1 && z > k.z - 1 && z < k.z + k.L + 4) h = Math.max(h, kickerHeight(k, x, z));
         }
         return h;
     }
@@ -458,7 +469,7 @@ export class Park {
      * lip: where a perfectly timed release counts (see the controller).
      */
     lipZone(x, z) {
-        for (const k of this.featuresIn(x - 2, z - 2, x + 2, z + 2)) {
+        for (const k of [...this.featuresIn(x - 2, z - 2, x + 2, z + 2), ...this.built]) {
             if (k.pipe) continue;
             const dx = x - k.x, dz = z - k.z;
             const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
@@ -466,6 +477,22 @@ export class Park {
             if (Math.abs(v) < k.W * 0.5 && u > k.L * 0.55 && u < k.L + 0.4) return true;
         }
         return false;
+    }
+
+    /**
+     * A built kicker that sets its own launch: the apex height (world y) a
+     * rider leaving its lip at (x, z) should reach, or 0. The lifts' cable
+     * kickers use it to put a rider over the rope at any sensible speed.
+     */
+    launchAt(x, z) {
+        const b = this.built;
+        for (let i = 0; i < b.length; i++) {
+            const k = b[i];
+            if (!k.apex) continue;
+            const u = z - k.z, v = x - k.x;
+            if (Math.abs(v) < k.W * 0.5 + 0.5 && u > k.L - 2 && u < k.L + 1.5) return k.apex;
+        }
+        return 0;
     }
 
     /** Every feature whose footprint may touch the rectangle. */

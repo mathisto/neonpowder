@@ -97,6 +97,17 @@ const CABLE_DRAG = 0.009;
 /** Collision reach around a solid part, as for the light towers. */
 const REACH = 0.32;
 
+/**
+ * Cable kickers: a built ramp under a rope, a little below a tower, so a rider
+ * who hits it straight comes down onto the rope mid-span. Length, height and
+ * width of the ramp, and how far below the tower it starts (m).
+ */
+const RAMP_L = 6.5;
+const RAMP_H = 2.4;
+const RAMP_W = 3.2;
+const RAMP_AFTER = 10;
+const RAMP_DECK = [0.7, 0.73, 0.78];
+
 // ------------------------------------------------------------- palette (linear)
 const STEEL = [0.16, 0.17, 0.2];
 const STEEL_LT = [0.36, 0.38, 0.42];
@@ -143,6 +154,20 @@ function siteClear(park, x, z, half, wide) {
     }
     const m = wide ? half + 8 : 5;
     return coursesIn(x - m, z - m, x + m, z + m).length === 0;
+}
+
+/** No park feature or slalom near a cable kicker's run-in, ramp or landing. */
+function rampClear(park, x, z0, z1) {
+    for (const f of park.featuresIn(x - 25, z0 - 80, x + 25, z1 + 80)) {
+        const dx = x - f.x, sy = Math.sin(f.yaw), cy = Math.cos(f.yaw);
+        for (let z = z0; z <= z1; z += 4) {
+            const dz = z - f.z;
+            const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
+            const far = f.L + Math.max(0.8, 0.7 * f.H) + (f.rail ? f.railLen : 0) + 10;
+            if (u > -12 && u < far && Math.abs(v) < f.W * 0.5 + RAMP_W) return false;
+        }
+    }
+    return coursesIn(x - 6, z0, x + 6, z1).length === 0;
 }
 
 /**
@@ -215,10 +240,22 @@ export function liftAt(k, j, park) {
     // The last site becomes the bottom terminal; it must be clear as one.
     while (sites.length > 2 && !siteClear(park, x, sites[sites.length - 1], half, true)) sites.pop();
     if (sites.length < 5 || sites[sites.length - 1] - sites[0] < LEN_MIN) return null;
+    const upSide = hash(k, j, 76) < 0.5 ? -1 : 1;
+    // Cable kickers under the downhill rope, on ordinary tower-to-tower spans.
+    const ramps = [];
+    const rx = x - upSide * half;
+    for (let i = 1; i < sites.length - 2 && ramps.length < 2; i++) {
+        const span = sites[i + 1] - sites[i];
+        if (span < GAP_MIN || span > GAP_MAX + 6) continue;
+        if (hash(k, j, 120 + i) >= 0.55 && !(ramps.length === 0 && i === sites.length - 3)) continue;
+        const z = sites[i] + RAMP_AFTER;
+        if (!rampClear(park, rx, z - 10, sites[i + 1])) continue;
+        ramps.push({ span: i, x: rx, z });
+    }
     return {
-        key: k + "," + j, k, j, x, half, quad, sites,
+        key: k + "," + j, k, j, x, half, quad, sites, ramps,
         /** Which rope carries chairs uphill: +1 the +x rope, -1 the -x rope. */
-        upSide: hash(k, j, 76) < 0.5 ? -1 : 1,
+        upSide,
         phase: hash(k, j, 78) * CHAIR_GAP,
         /** Ground and rope height per site, from the CPU mirror (NaN until known). */
         g: null, H: null, cpu: -1,
@@ -779,11 +816,17 @@ export class Lifts {
         this.rails = [];
         this.solids = [];
         const parts = [];
+        const built = [];
         for (const L of this.active.values()) {
             // Geometry is cached per lift and only rebuilt when its heights
             // change: a moved mirror re-reads the same heights, so most
             // rebuilds just splice the cached arrays together.
-            const sig = L.H.map((h, i) => (Number.isNaN(h) ? "x" : (L.g[i] + h).toFixed(2))).join(" ");
+            // Cable kickers drawn and solid this time: where the CPU mirror covers them.
+            const ramps = L.ramps.filter((r) =>
+                this.hf.covers(r.x, r.z - 2, 6) && this.hf.covers(r.x, r.z + RAMP_L + 4, 6) &&
+                !Number.isNaN(L.H[r.span]) && !Number.isNaN(L.H[r.span + 1]));
+            const sig = L.H.map((h, i) => (Number.isNaN(h) ? "x" : (L.g[i] + h).toFixed(2))).join(" ") +
+                " r" + ramps.map((r) => r.span).join(",");
             const fresh = L._sig !== sig;
             if (fresh) L._sig = sig;
             const g = fresh ? geo() : null;
@@ -830,6 +873,18 @@ export class Lifts {
                     this.rails.push(new CableRail(xs, ys, zs, L, i, side));
                 }
             }
+            // Cable kickers.
+            for (const r of ramps) {
+                // Aim the throw 1.4 m over the rope, 16 m past the lip.
+                const za = sites[r.span], zb = sites[r.span + 1];
+                const f = Math.min(0.92, (r.z + RAMP_L + 16 - za) / (zb - za));
+                const k = {
+                    built: true, rail: false, pipe: false, x: r.x, z: r.z, yaw: 0,
+                    L: RAMP_L, H: RAMP_H, W: RAMP_W, railLen: 0, apex: this._ropeY(L, r.span, f) + 1.4,
+                };
+                built.push(k);
+                if (g) this._rampGeo(g, k);
+            }
             if (g) {
                 L._geo = {
                     pos: new Float32Array(g.pos), nrm: new Float32Array(g.nrm),
@@ -855,6 +910,59 @@ export class Lifts {
             k += q.idx.length;
         }
         apply(this.mesh, out);
+        this.park.built = built;
+    }
+
+    /**
+     * A built kicker: a packed-snow deck on the park's kicker profile, its back
+     * slope included, steel skirts down to the snow, and LED strips along both
+     * edges and the lip.
+     */
+    _rampGeo(g, k) {
+        const hf = this.hf;
+        const back = Math.max(0.8, 0.7 * k.H);
+        const NU = 14, hw = k.W * 0.5;
+        const ground = (x, z) => hf.baseAt(x, z);
+        const deck = (u) => (u <= k.L ? k.H * (u / k.L) ** 2 : k.H * (1 - (u - k.L) / back));
+        const us = [];
+        for (let i = 0; i <= NU; i++) us.push((k.L * i) / NU);
+        us.push(k.L + back);
+        // Deck: two columns of vertices, one per edge, plus a center line.
+        const base = g.pos.length / 3;
+        for (const u of us) {
+            const z = k.z + u;
+            const slope = u <= k.L ? (2 * k.H * u) / (k.L * k.L) : -k.H / back;
+            const nl = Math.hypot(1, slope);
+            for (const v of [-hw, 0, hw]) {
+                pushV(g, k.x + v, ground(k.x + v, z) + deck(u) + 0.02, z, 0, 1 / nl, -slope / nl, RAMP_DECK, 0);
+            }
+        }
+        for (let i = 0; i < us.length - 1; i++) {
+            const a = base + i * 3, b = a + 3;
+            g.idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+        }
+        // Skirts: steel down each side, from the deck edge to the snow.
+        for (const side of [-1, 1]) {
+            const x = k.x + side * hw;
+            for (let i = 0; i < us.length - 1; i++) {
+                const za = k.z + us[i], zb = k.z + us[i + 1];
+                const ya = ground(x, za), yb = ground(x, zb);
+                const b0 = g.pos.length / 3;
+                pushV(g, x, ya - 0.3, za, side, 0, 0, STEEL, 0);
+                pushV(g, x, ya + deck(us[i]) + 0.02, za, side, 0, 0, STEEL, 0);
+                pushV(g, x, yb + deck(us[i + 1]) + 0.02, zb, side, 0, 0, STEEL, 0);
+                pushV(g, x, yb - 0.3, zb, side, 0, 0, STEEL, 0);
+                g.idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+            }
+            // The LED strip along the top of the skirt, up to the lip.
+            for (let i = 0; i < NU; i++) {
+                const za = k.z + us[i], zb = k.z + us[i + 1];
+                seg(g, x, ground(x, za) + deck(us[i]) + 0.04, za, x, ground(x, zb) + deck(us[i + 1]) + 0.04, zb, 0.05, 0.04, SEAT_DOUBLE, 1);
+            }
+        }
+        // The lip: a cyan coping bar across the top.
+        const zl = k.z + k.L;
+        seg(g, k.x - hw, ground(k.x - hw, zl) + k.H + 0.04, zl, k.x + hw, ground(k.x + hw, zl) + k.H + 0.04, zl, 0.06, 0.05, SEAT_DOUBLE, 1);
     }
 
     /**
