@@ -320,6 +320,7 @@ async function boot() {
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
         coach.update(dt, character, tricks.events, runs.state);
         sfx.update(dt, character, tricks);
+        if (dt > 0) sfx.crowd(npcs.riders, rig.camera.position, character.position);
         music.update(dt, character);
         if (character.bailHit > 0) {
             hitStop = 0.12 + 0.16 * character.bailHit;

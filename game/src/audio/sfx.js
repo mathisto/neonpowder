@@ -21,6 +21,9 @@
 import { input } from "../core/input.js";
 
 const MASTER = 0.8;
+/** Carve voices for other riders, and how far away they can be heard (m). */
+const OTHER_VOICES = 3;
+const OTHER_RANGE = 30;
 
 export class Sfx {
     constructor() {
@@ -120,6 +123,17 @@ export class Sfx {
         this.chargeOsc.frequency.value = 160;
         this.chargeOsc.connect(this.chargeGain);
         this.chargeOsc.start();
+
+        // ---- other riders: a few panned carve voices, handed to whoever is nearest.
+        this.others = [];
+        for (let i = 0; i < OTHER_VOICES; i++) {
+            const pan = ctx.createStereoPanner();
+            pan.connect(this.master);
+            const g = gain(ctx, 0, pan);
+            const bp = filter(ctx, "bandpass", 900, 0.8, g);
+            this._loop(bp);
+            this.others.push({ pan, g, bp });
+        }
     }
 
     _loop(dest) {
@@ -229,6 +243,51 @@ export class Sfx {
         }
         if (input.grab && !this._grab && air) this._burst(0.1, 900, 0.08, "bandpass");
         this._grab = input.grab;
+    }
+
+    /**
+     * The riders around the player: the nearest few carve in stereo, and a bail
+     * or a hard landing close by is heard, quieter than the player's own.
+     * @param {{ch: import("../character/controller.js").CharacterController}[]} riders
+     * @param {{x:number, z:number}} cam camera position
+     * @param {{x:number, z:number}} focus what the camera looks at (the player)
+     */
+    crowd(riders, cam, focus) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running" || !this.others) return;
+        const t = ctx.currentTime;
+        // Camera right in the ground plane, for the pan.
+        let fx = focus.x - cam.x, fz = focus.z - cam.z;
+        const fl = Math.sqrt(fx * fx + fz * fz) || 1;
+        fx /= fl; fz /= fl;
+
+        const near = this._near || (this._near = []);
+        near.length = 0;
+        for (const r of riders) {
+            const ch = r.ch;
+            const dx = ch.position.x - cam.x, dz = ch.position.z - cam.z;
+            const d = Math.sqrt(dx * dx + dz * dz);
+            if (d > OTHER_RANGE) continue;
+            const att = (1 - d / OTHER_RANGE) ** 2;
+            if (ch.bailHit > 0) {
+                this._crunch((0.25 + 0.3 * ch.bailHit) * att, 0, 0.2, 1200);
+                this._thump(0.35 * att, 90, 0.25, 0.05);
+            } else if (ch.landImpact > 6) {
+                this._thump(Math.min(0.4, ch.landImpact * 0.03) * att, 100, 0.18);
+            }
+            if (ch.grounded && !ch.rail && ch.speed > 1.5) near.push({ ch, d, att, pan: (dx * fz - dz * fx) / (d || 1) });
+        }
+        near.sort((a, b) => a.d - b.d);
+        for (let i = 0; i < this.others.length; i++) {
+            const v = this.others[i], n = near[i];
+            if (!n) { v.g.gain.setTargetAtTime(0, t, 0.15); continue; }
+            const sp = Math.min(1, n.ch.speed / 18);
+            const edge = 0.4 + 0.6 * Math.min(1, Math.abs(n.ch.carve) * 1.4);
+            v.g.gain.setTargetAtTime(0.45 * sp * edge * n.att, t, 0.08);
+            // Distance takes the top off, as air does.
+            v.bp.frequency.setTargetAtTime((800 + 900 * edge) * (1 - 0.55 * n.d / OTHER_RANGE), t, 0.1);
+            v.pan.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, n.pan)), t, 0.1);
+        }
     }
 
     // ------------------------------------------------------------ one-shots
