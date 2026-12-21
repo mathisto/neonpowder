@@ -992,6 +992,22 @@ export class Lifts {
     }
 
     /**
+     * Ground-level solids in a box, for AI riders to steer around: tower
+     * poles, terminals and huts (crossarms are overhead and left out).
+     * @param {(x: number, z: number, r: number) => void} cb
+     */
+    forEachSolidNear(x0, z0, x1, z1, cb) {
+        for (const s of this.solids) {
+            if (s.c) {
+                if (s.x > x0 && s.x < x1 && s.z > z0 && s.z < z1) cb(s.x, s.z, s.r);
+            } else if (s.y1 - s.y0 > 2.5) {
+                const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2;
+                if (x > x0 && x < x1 && z > z0 && z < z1) cb(x, z, Math.hypot(s.x1 - s.x0, s.z1 - s.z0) / 2);
+            }
+        }
+    }
+
+    /**
      * Towers and terminals are solid, day and night: a hit at 4 m/s or more
      * crashes, slower contact pushes out (the light towers' rule).
      * @param {import("../character/controller.js").CharacterController} ch

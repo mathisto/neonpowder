@@ -105,6 +105,11 @@ export class NpcSystem {
         this.crowd = new Crowd(o.scene, o.terrain, o.sky, o.shadows);
         /** @type {NpcRider[]} */
         this.riders = [];
+        /**
+         * World systems the riders steer around and never spawn inside, each
+         * with forEachSolidNear(x0, z0, x1, z1, cb(x, z, r)): lifts, trees.
+         */
+        this.obstacles = [];
         this.count = DEFAULT_COUNT;
         this.enabled = true;
         /** Kicker or rail cells claimed by a park rat, so two do not share one. */
@@ -197,6 +202,8 @@ export class NpcSystem {
         for (const t of this.night.pylons.values()) {
             if ((t.x - x) ** 2 + (t.z - z) ** 2 < 9) return false;
         }
+        for (const o of this.obstacles) o.forEachSolidNear(x - 4, z - 4, x + 4, z + 4, () => { ok = false; });
+        if (!ok) return false;
         for (const r of this.riders) {
             const p = r.ch.position;
             if ((p.x - x) ** 2 + (p.z - z) ** 2 < 16) return false;

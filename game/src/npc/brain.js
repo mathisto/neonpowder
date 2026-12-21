@@ -352,6 +352,9 @@ export class Brain {
         for (const t of sys.night.pylons.values()) {
             if (Math.abs(t.x - p.x) < look && Math.abs(t.z - p.z) < look) test(t.x, t.z, 0.8, 1.2);
         }
+        for (const o of sys.obstacles) {
+            o.forEachSolidNear(p.x - look, p.z - look, p.x + look, p.z + look, (x, z, rad) => test(x, z, rad + 0.3, 1.2));
+        }
         const pl = sys.player.position;
         test(pl.x, pl.z, this.K.avoidPlayer * 0.5, 0.8);
         for (const o of sys.riders) {

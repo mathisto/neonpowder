@@ -209,6 +209,7 @@ async function boot() {
 
     // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
     const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
+    npcs.obstacles.push(lifts);
     npcs.registerPrepass(depthPass);
     night.addConsumers(npcs.material);
 
