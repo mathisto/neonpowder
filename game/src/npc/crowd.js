@@ -30,7 +30,7 @@
  *   spin, flip   trick rotation, radians (spin about the board normal, + flip = backflip)
  *   roll         roll about the travel direction, radians (a snowboarder sitting down)
  *   bail         seconds left in a bail, 0 riding
- *   pivot        height of the trick pivot over the board, metres (0.85; lower to sit down)
+ *   pivot        height of the trick pivot over the board, meters (0.85; lower to sit down)
  *
  * Interface:
  *   const p = crowd.acquire(outfit, gear)   // gear "board" or "ski"; null if full
@@ -285,7 +285,7 @@ function addPole(out, gx, gy, gz, dx, dy, dz, len, bone) {
 }
 
 /**
- * Rigid parts get real UVs (metres): the fabric shader builds its tangent
+ * Rigid parts get real UVs (meters): the fabric shader builds its tangent
  * frame from them, and its anisotropic lobe blows up to a glare on a zero frame.
  */
 function addRigid(out, pos, idx, mat, ao, bone, part) {

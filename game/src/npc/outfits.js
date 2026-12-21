@@ -5,7 +5,7 @@
  * a real lift line: primaries, earth tones, black, white, the odd loud one.
  * Values are linear albedo and run dark and saturated for the same reason the
  * player's do (see PALETTE in character/character.js): AgX and a low sun eat
- * pale, greyish colors, and a figure has to read as a silhouette on snow.
+ * pale, grayish colors, and a figure has to read as a silhouette on snow.
  *
  * An outfit is eight [r, g, b, roughness] rows in the character palette's slot
  * order: jacket, yoke, collar lining, gloves and boots, skin, trim, board or
@@ -24,7 +24,7 @@ const JACKETS = [
     [0.58, 0.15, 0.012],   // orange
     [0.15, 0.16, 0.05],    // olive
     [0.10, 0.27, 0.50],    // sky blue
-    [0.11, 0.11, 0.12],    // grey
+    [0.11, 0.11, 0.12],    // gray
     [0.21, 0.02, 0.05],    // burgundy
     [0.24, 0.46, 0.02],    // lime
     [0.45, 0.20, 0.30],    // dusty pink
@@ -38,7 +38,7 @@ const PANTS = [
     [0.22, 0.17, 0.10],    // khaki
     [0.42, 0.43, 0.45],    // white
     [0.08, 0.09, 0.04],    // olive
-    [0.12, 0.12, 0.13],    // grey
+    [0.12, 0.12, 0.13],    // gray
     [0.25, 0.03, 0.02],    // red
 ];
 
