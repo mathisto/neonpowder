@@ -338,6 +338,19 @@ export class TrickSystem {
         });
     }
 
+    /**
+     * Knocked a rider down (combat/combat.js): points by who it was, times the
+     * style rank; the chain stays open and the meter climbs a little.
+     * @param {string} name @param {number} points @param {string} took a weapon taken, or ""
+     */
+    knockdown(name, points, took) {
+        if (this.chain) this.chain.idle = 0;
+        this._gainFlow(18);
+        const pts = round10(points * this.rankMult);
+        this.score += pts;
+        this.events.push({ kind: "knockdown", name, points: pts, took });
+    }
+
     /** A slalom gate passed: the chain stays open and the meter holds. */
     gate(passed, total) {
         if (this.chain) this.chain.idle = 0;

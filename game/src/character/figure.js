@@ -648,6 +648,36 @@ export class Figure {
                 }
             }
 
+            // ---- attack target: a swing, a two-handed shove or a throw -------
+            // (combat/combat.js). Wind-up, then the strike along the aim,
+            // offsets from the shoulder kept inside the arm's reach. A weapon
+            // and a snowball are in the right hand; a punch uses the arm on
+            // the target's side; a shove uses both.
+            const ak = ch.atk01 || 0;
+            if (ak > 0.001) {
+                const kind = ch.atkKind | 0;
+                const dx = ch.atkDirX || 0, dz = ch.atkDirZ || 0;
+                const near = dx * rX + dz * rZ >= 0 ? 1 : 0;
+                const arm = kind === 3 || ch.weapon > 0 ? 1 : near;
+                if (kind === 2 || a === arm) {
+                    // Wind-up (w) and strike (s) offsets: along the aim, up, and out to this side.
+                    let wa, wu, wo, sa, su, so;
+                    if (kind === 3) { wa = -0.22; wu = 0.36; wo = 0.1; sa = 0.44; su = 0.2; so = 0.02; }
+                    else if (kind === 2) { wa = 0.1; wu = 0.04; wo = 0.1; sa = 0.48; su = 0.02; so = 0.08; }
+                    else { wa = -0.1; wu = 0.34; wo = 0.18; sa = 0.48; su = 0.04; so = 0.0; }
+                    const ph = ch.atkPhase || 0;
+                    const k = ph < 0.22 ? 0 : ph > 0.47 ? 1 : (ph - 0.22) / 0.25;
+                    const e = k * k * (3 - 2 * k);
+                    const al = wa + (sa - wa) * e, up = wu + (su - wu) * e, ou = (wo + (so - wo) * e) * sgn;
+                    const hx = _sh[0] + dx * al + rX * ou;
+                    const hy = _sh[1] + up + rY * ou;
+                    const hz = _sh[2] + dz * al + rZ * ou;
+                    tx += (hx - tx) * ak;
+                    ty += (hy - ty) * ak;
+                    tz += (hz - tz) * ak;
+                }
+            }
+
             // Elbows point back and out.
             const px = -fX + rX * (sgn * 0.55), py = -fY + rY * (sgn * 0.55) - 0.35, pz = -fZ + rZ * (sgn * 0.55);
             solveTwoBone(

@@ -15,18 +15,31 @@ const NEW_TIME = 3.5;
 const KEYS_HINT =
     "A/D or hold right click and move the mouse to carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake" +
     " &nbsp;·&nbsp; hold Space or left click, release to jump &nbsp;·&nbsp; Q / E nose or tail manual" +
+    " &nbsp;·&nbsp; J swing, K shove, L snowball" +
     "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; R starts a timed run" +
     " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track &nbsp;·&nbsp; Esc or P pauses";
 const PAD_HINT_ADV =
     "Left stick carves, up or down for a manual &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake)" +
-    " &nbsp;·&nbsp; hold A, release to jump" +
+    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball" +
     "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 R3 grab &nbsp;·&nbsp; D-pad left starts a run" +
     " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; Menu pauses";
 const PAD_HINT =
     "Left stick carves, up or down on the snow for a manual &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake" +
-    " &nbsp;·&nbsp; hold A, release to jump" +
+    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball" +
     "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; D-pad left starts a run" +
     " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu pauses";
+
+/** First letter up: "a skier" opens a line as "A skier". */
+function cap(s) {
+    return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+/** A stamina meter: width, and amber then red as it empties (Road Rash's green to red). */
+function meter(bar, v) {
+    const k = Math.max(0, Math.min(1, v));
+    bar.style.width = (k * 100).toFixed(1) + "%";
+    bar.dataset.level = k < 0.25 ? "low" : k < 0.5 ? "mid" : "";
+}
 
 function el(tag, cls, parent) {
     const e = document.createElement(tag);
@@ -92,6 +105,21 @@ export class Hud {
         this.perfectEl = el("div", "hud-perfect", root);
         this.perfectEl.textContent = "Perfect!";
 
+        // Fights: the player's stamina and weapon, and the rider opposite.
+        this.fight = el("div", "hud-fight", root);
+        const you = el("div", "hud-fight-row", this.fight);
+        el("span", "hud-fight-name", you).textContent = "You";
+        this.fightWeapon = el("span", "hud-fight-weapon", you);
+        this.fightBar = el("i", "", el("div", "hud-meter", this.fight));
+        this.foeEl = el("div", "hud-fight-foe", this.fight);
+        const foeRow = el("div", "hud-fight-row", this.foeEl);
+        this.foeName = el("span", "hud-fight-name", foeRow);
+        this.foeWeapon = el("span", "hud-fight-weapon", foeRow);
+        this.foeBar = el("i", "", el("div", "hud-meter", this.foeEl));
+        /** @type {import("../combat/combat.js").Combat|null} */
+        this.combat = null;
+        this._fightKey = "";
+
         // Manual balance: a needle to keep centered.
         this.balanceEl = el("div", "hud-balance", root);
         this.balanceNeedle = el("i", "", el("div", "hud-balance-track", this.balanceEl));
@@ -153,6 +181,10 @@ export class Hud {
                 this.perfectEl.classList.add("on");
             }
             else if (ev.kind === "bank" && ev.count > 1) this._showBank(ev);
+            else if (ev.kind === "knockdown") {
+                this._card_("bank", "Knockdown", `+${ev.points.toLocaleString("en-US")}`,
+                    ev.took ? `${cap(ev.name)}, and you took the ${ev.took.toLowerCase()}` : cap(ev.name), null);
+            }
             this._logEvent(ev);
             if (ev.records && ev.records.length) {
                 for (const k of ev.records) if (this.recRows[k]) this.recRows[k].fresh = NEW_TIME;
@@ -196,6 +228,8 @@ export class Hud {
                 this.timer.classList.toggle("low", runs.state === "ending" || runs.left <= 10);
             }
         }
+
+        this._updateFight();
 
         // Manual balance.
         const pressing = !!ch.pressDir;
@@ -317,6 +351,13 @@ export class Hud {
         } else if (ev.kind === "slalom" && ev.passed > 0) {
             text = `Missed a gate after ${ev.passed}`;
             kind = "muted";
+        } else if (ev.kind === "knockdown") {
+            text = `Knocked down ${ev.name}` + (ev.took ? `, took the ${ev.took.toLowerCase()}` : "");
+            pts = "+" + ev.points.toLocaleString("en-US");
+            kind = "rank";
+        } else if (ev.kind === "note") {
+            text = ev.text;
+            kind = ev.tone || "muted";
         } else if (ev.kind === "perfect") {
             text = "Perfect pop";
             kind = "rank";
@@ -359,6 +400,33 @@ export class Hud {
             const place = ev.record ? "New best run" : `Run ${ev.place} of ${ev.of}`;
             this._logLine(`Run over · ${place}`, ev.run.score.toLocaleString("en-US"), "bank");
         }
+    }
+
+    /** The fight panel, bottom left: shown in a fight and while the player's bar refills. */
+    _updateFight() {
+        const c = this.combat;
+        const v = c ? c.view : null;
+        const on = !!(v && v.show);
+        this.fight.classList.toggle("on", on);
+        if (v && v.hurt > 0) {
+            this._hurt = Math.max(this._hurt, 0.35 * v.hurt);
+            this.hurt.style.opacity = (Math.min(1, this._hurt / 0.6)).toFixed(3);
+        }
+        if (!on) return;
+        meter(this.fightBar, v.stamina);
+        const w = v.weapon ? `${v.weapon} · ${v.uses}` : "Fists";
+        const foe = v.foe;
+        const key = w + "|" + (foe ? foe.name + "|" + foe.weapon : "");
+        if (key !== this._fightKey) {
+            this._fightKey = key;
+            this.fightWeapon.textContent = w;
+            if (foe) {
+                this.foeName.textContent = cap(foe.name);
+                this.foeWeapon.textContent = foe.weapon || "";
+            }
+        }
+        this.foeEl.classList.toggle("on", !!foe);
+        if (foe && foe.stamina >= 0) meter(this.foeBar, foe.stamina);
     }
 
     _showAir(on) {

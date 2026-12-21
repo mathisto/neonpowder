@@ -85,3 +85,34 @@ test("spin resets at landing are not swept through", () => {
     buf.sample(40, out);
     assert.equal(out.spin, 0);
 });
+
+test("an attack and a weapon survive the wire, clamped", async () => {
+    const { packState, unpackState } = await import("./protocol.js");
+    const ch = {
+        position: { x: 1, y: 2, z: 3 }, velocity: { x: 0, z: 5 }, boardNormal: { x: 0, y: 1, z: 0 },
+        grounded: true, _groundVy: 0, vy: 0, facing: 0, bodyYaw: 0, air01: 0, spin: 0, flip: 0,
+        grab: 0, grab01: 0, crouch01: 0, lean: 0, edge: 0, press01: 0, bail: 0, rail: null, switch: false,
+        atk01: 0.8, atkPhase: 0.4, atkKind: 1, atkDirX: 0.6, atkDirZ: 0.8, weapon: 3,
+    };
+    const s = unpackState(JSON.parse(JSON.stringify(packState(ch, "ab12", 1, 10))));
+    assert.equal(s.atkKind, 1);
+    assert.equal(s.weapon, 3);
+    assert.equal(s.atkPhase, 0.4);
+    // Idle riders send no attack field; a hostile one cannot send a weapon id past 3.
+    const idle = unpackState(packState({ ...ch, atk01: 0, weapon: 0 }, "ab12", 2, 20));
+    assert.equal(idle.atk01, 0);
+    assert.equal(idle.atkDirZ, 1);
+    assert.equal(unpackState({ w: 99, ak: [5, -2, 9] }).weapon, 3);
+    assert.equal(unpackState({ ak: [5, -2, 9] }).atkKind, 3);
+});
+
+test("an attack's phase restarts cleanly between snapshots", () => {
+    const b = new SnapshotBuffer();
+    b.push(snap(0, 0, 0, 0, 5, { atk01: 1, atkPhase: 0.9, atkKind: 1 }));
+    b.push(snap(50, 0, 0.25, 0, 5, { atk01: 1, atkPhase: 0.1, atkKind: 3 }));
+    const o = blankState();
+    b.sample(25, o);
+    // A new attack: take the new phase, never a lerp back through the old swing.
+    assert.equal(o.atkPhase, 0.1);
+    assert.equal(o.atkKind, 3);
+});

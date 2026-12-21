@@ -291,6 +291,24 @@
     .hud-hurt { position: absolute; inset: 0; opacity: 0;
         background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 10, 12, 0.55) 100%); }
 
+    /* Fights: the player's stamina and weapon, and the rider opposite (bottom left). */
+    .hud-fight { position: absolute; left: 28px; bottom: 104px; width: 240px; opacity: 0;
+        transition: opacity 250ms ease; font-size: 14px; font-weight: 700; color: #e8e2fb;
+        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
+    .hud-fight.on { opacity: 1; }
+    .hud-fight-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+    .hud-fight-name { color: var(--frost); font-weight: 800; }
+    .hud-fight-weapon { color: var(--accent); }
+    .hud-meter { height: 7px; border-radius: 4px; background: rgba(14, 6, 30, 0.45); overflow: hidden; }
+    .hud-meter > i { display: block; height: 100%; width: 100%; background: var(--accent);
+        transition: width 120ms linear; }
+    .hud-meter > i[data-level="mid"] { background: var(--amber); }
+    .hud-meter > i[data-level="low"] { background: var(--hazard); }
+    .hud-fight-foe { margin-top: 10px; display: none; }
+    .hud-fight-foe.on { display: block; }
+    .hud-fight-foe .hud-fight-name { color: var(--hazard); }
+    .hud-fight-foe .hud-meter > i { background: var(--hazard); }
+
     .hud-records { position: absolute; right: 28px; top: 22px; min-width: 210px;
         font-size: 14px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
     .hud-records-title { margin-bottom: 6px; font-size: 14px; font-weight: 800; color: var(--frost); }
@@ -305,6 +323,8 @@
         .hud-score { width: 150px; }
         .hud-slot { top: 118px; width: 92vw; }
         .hud-log { top: auto; bottom: 120px; width: 220px; font-size: 12px; }
+        /* The records panel is hidden here, so the fight panel takes its corner. */
+        .hud-fight { left: auto; right: 16px; top: 22px; bottom: auto; width: 150px; font-size: 12px; }
         .hud-log-row:nth-last-child(n + 5) { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {

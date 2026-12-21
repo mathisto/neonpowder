@@ -293,6 +293,40 @@ export class Sfx {
     // ------------------------------------------------------------ one-shots
 
     /** A short noise burst through a filter. */
+    /**
+     * Fight sounds (combat/combat.js): "whoosh" a swing, "throw" a snowball
+     * leaving the hand, "hit" a blow landing, "splat" a snowball landing.
+     * `level` already carries the distance falloff.
+     */
+    fight(kind, level) {
+        if (!this.ctx || level <= 0.01) return;
+        if (kind === "whoosh" || kind === "throw") this._whoosh(level * (kind === "throw" ? 0.22 : 0.32), kind === "throw" ? 0.14 : 0.2);
+        else if (kind === "hit") {
+            this._thump(level * 0.55, 140, 0.14);
+            this._crunch(level * 0.3, 0, 0.08, 2400);
+        } else if (kind === "splat") {
+            this._burst(level * 0.35, 1500, 0.12, "lowpass");
+            this._crunch(level * 0.18, 0.01, 0.07, 900);
+        }
+    }
+
+    /** Air past a moving arm: band-passed noise sweeping up. */
+    _whoosh(level, dur) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const bp = filter(ctx, "bandpass", 500, 1.4, null);
+        bp.frequency.setValueAtTime(450, t);
+        bp.frequency.exponentialRampToValueAtTime(2400, t + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(level, t + dur * 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(bp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.05);
+    }
+
     _burst(level, freq, dur, type, when = 0) {
         const ctx = this.ctx;
         const t = ctx.currentTime + when;

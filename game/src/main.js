@@ -23,6 +23,8 @@ import { PauseMenu } from "./ui/pauseMenu.js";
 import { RunResults } from "./ui/results.js";
 import { Coach } from "./ui/coach.js";
 import { AutoQuality } from "./core/autoQuality.js";
+import { Combat } from "./combat/combat.js";
+import { WeaponMeshes } from "./combat/weaponMesh.js";
 import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
@@ -235,7 +237,11 @@ async function boot() {
         // Friends are drawn like the AI riders: the player's own body and pose solver.
         createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
     });
-    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs });
+    // Fights on the open mountain: stamina, weapons, snowballs, rowdy riders.
+    const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net });
+    hud.combat = combat;
+    const weapons = new WeaponMeshes(scene, lifts, shadows, depthPass);
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
@@ -258,6 +264,7 @@ async function boot() {
     await rails.warmUp();
     await npcs.warmUp();
     await lifts.warmUp();
+    await weapons.warmUp();
     await trees.warmUp();
     await slalom.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
@@ -313,7 +320,9 @@ async function boot() {
         lifts.collide(character, rig);
         trees.collide(character, rig);
         npcs.update(dt, rig);
+        combat.update(dt);
         tricks.update(dt, character);
+        combat.report(tricks);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
@@ -374,6 +383,7 @@ async function boot() {
         // cascade matrices rather than last frame's.
         figure.sync(rig.camera.position);
         npcs.sync(rig.camera.position);
+        weapons.update(figure.figure.world, character.weapon | 0, npcs.crowd, combat);
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
@@ -412,7 +422,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons,
         S, input, perfStats: stats,
     };
 }

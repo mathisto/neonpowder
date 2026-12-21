@@ -76,6 +76,12 @@ export class Brain {
         this.drift = rand(-0.2, 0.2);
         /** Feature being ridden at, or null. */
         this.target = null;
+        /**
+         * Set by the fight system (combat/combat.js) while this rider goes
+         * after someone: { x, z, speed, ch } a point to ride at, the speed to
+         * hold, and the controller being chased (not steered around).
+         */
+        this.chase = null;
         this.plan = null;
         this.down = null;
         this.stuck = 0;
@@ -137,7 +143,11 @@ export class Brain {
         // ---------------------------------------------------- choose a line
         let want = 0;
         const p = ch.position;
-        if (r.kind === "beginner") {
+        const chase = this.chase;
+        if (chase) {
+            if (this.target) this.drop();
+            want = Math.atan2(chase.x - p.x, chase.z - p.z);
+        } else if (r.kind === "beginner") {
             this.turnIn -= dt;
             if (this.turnIn <= 0) {
                 this.side = -this.side;
@@ -180,7 +190,7 @@ export class Brain {
         I.moveX = Math.max(-K.steerMax, Math.min(K.steerMax, steer));
 
         // ---------------------------------------------------------- speed
-        const tgt = this.target ? Math.max(this.targetSpeed, 14) : this.targetSpeed;
+        const tgt = chase ? chase.speed : this.target ? Math.max(this.targetSpeed, 14) : this.targetSpeed;
         const ds = tgt - ch.speed;
         if (ds > 0.5) I.tuck = Math.min(1, ds * 0.25);
         else if (ds < -0.5 && ch.speed > 1.5) I.brake = Math.min(1, -ds * 0.22);
@@ -355,10 +365,11 @@ export class Brain {
         for (const o of sys.obstacles) {
             o.forEachSolidNear(p.x - look, p.z - look, p.x + look, p.z + look, (x, z, rad) => test(x, z, rad + 0.3, 1.2));
         }
+        const chased = this.chase ? this.chase.ch : null;
         const pl = sys.player.position;
-        test(pl.x, pl.z, this.K.avoidPlayer * 0.5, 0.8);
+        if (chased !== sys.player) test(pl.x, pl.z, this.K.avoidPlayer * 0.5, 0.8);
         for (const o of sys.riders) {
-            if (o === r) continue;
+            if (o === r || o.ch === chased) continue;
             const q = o.ch.position;
             if (Math.abs(q.x - p.x) < look && Math.abs(q.z - p.z) < look) test(q.x, q.z, 1.6, 0.6);
         }

@@ -16,7 +16,7 @@ import { OUTFITS } from "../net/protocol.js";
 const STORE = "neonpowder.options.v1";
 const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
-    runSeconds: 120, trickLog: 12, riders: 18,
+    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy",
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
 };
@@ -95,6 +95,7 @@ export class PauseMenu {
         set("runSeconds", o.runSeconds);
         set("trickLog", o.trickLog);
         this.npcs?.setCount(o.riders);
+        this.combat?.setMode(o.fights);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -181,6 +182,9 @@ export class PauseMenu {
             ...(this.npcs ? [this._select("Other riders", "riders", [
                 [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
             ], (v) => this.npcs.setCount(v))] : []),
+            ...(this.combat ? [this._select("Fights", "fights", [
+                ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
+            ], (v) => this.combat.setMode(v))] : []),
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
         ]);
 

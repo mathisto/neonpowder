@@ -330,7 +330,7 @@ export class CableRail {
 
 // ------------------------------------------------------------------ geometry
 
-function geo() {
+export function geo() {
     return { pos: [], nrm: [], col: [], idx: [] };
 }
 
@@ -341,7 +341,7 @@ function pushV(g, x, y, z, nx, ny, nz, c, a) {
 }
 
 /** An axis-aligned box: center and half-sizes. */
-function aabb(g, cx, cy, cz, hx, hy, hz, c, a = 0) {
+export function aabb(g, cx, cy, cz, hx, hy, hz, c, a = 0) {
     const faces = [
         [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
         [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [0, 0, -1], [1, 0, 0]],
@@ -397,7 +397,7 @@ function seg(g, ax, ay, az, bx, by, bz, hw, hh, c, a = 0) {
 }
 
 /** A round tube A-B, radius r0 at A and r1 at B, smooth sides, optional caps. */
-function tube(g, ax, ay, az, bx, by, bz, r0, r1, sides, c, a = 0, caps = false) {
+export function tube(g, ax, ay, az, bx, by, bz, r0, r1, sides, c, a = 0, caps = false) {
     let dx = bx - ax, dy = by - ay, dz = bz - az;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
@@ -1166,7 +1166,7 @@ function noCull(m) {
     return m;
 }
 
-function apply(mesh, g) {
+export function apply(mesh, g) {
     let { pos, nrm, col, idx } = g;
     if (!idx.length) {
         pos = [0, -1e4, 0, 0, -1e4, 0, 0, -1e4, 0];

@@ -15,6 +15,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
 | Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
 | Nose, tail manual | Left stick up or down on the snow | `Q`, `E` |
+| Swing, shove, snowball | X, B, Y on the snow | `J`, `K`, `L` on the snow |
 | Timed run | D-pad left starts or restarts | `R` |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Camera distance | D-pad up and down | Mouse wheel |
@@ -354,6 +355,24 @@ green-cyan tint on the snow and costs about 0.2 to 0.6 ms at 720p. The F1 overla
 (strength, speed, how far the colors push toward cyan and magenta, stars), and "Range haze" and "Mountain
 height" under Atmosphere.
 
+## Fights
+
+Fights follow Road Rash and SSX Tricky; the research and the numbers are in
+[research/14-combat.md](research/14-combat.md). On the snow, the grab buttons fight: X (or `J`) swings at the
+nearest rider in reach, B (or `K`) shoves with both hands, and Y (or `L`) throws a snowball along the view, with
+aim assist and lead on a moving rider. In the air they stay grabs.
+
+Every rider has a stamina bar. A hit takes some of it and pushes the rider sideways; an empty bar knocks them down,
+for points by who it was (a beginner 40, a rowdy rider 500), times the style rank. Knock down an armed rider
+bare-handed and their weapon is yours: the ski pole reaches furthest, the neon chain hits harder, and the shovel
+hits hardest and slowest. Each breaks after a set number of hits. A rider who gets up has a full bar again.
+
+A cruiser or park rider you hit may come after you; beginners never do. Rowdy riders, named and armed, start fights
+with you and with each other, ride alongside to swing, and throw snowballs from behind. The fight panel (bottom
+left, top right on a phone) shows your bar and weapon and the rider you are fighting. The pause menu's **Fights**
+option turns this off, limits it to riders you hit first, or leaves rowdy riders on (the default). In a
+multiplayer room, a hit on a friend's rider is applied by their game.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
@@ -367,3 +386,4 @@ height" under Atmosphere.
 - A public release needs the Black Crush font licensed from Figuree Studio or replaced: the file in use is the
   personal-use demo and stays out of the repository.
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
+- Fights between friends in a room are tested on the wire format only, not played on two machines.

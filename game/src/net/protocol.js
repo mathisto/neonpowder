@@ -9,6 +9,9 @@
  *                                           the room answers with reply: true
  *   s      {t, id, n, ts, ...state}         state snapshot, 20 Hz (see SEND_HZ)
  *   trick  {t, id, name, points, grade}     a landed trick, a bail, a banked chain
+ *   hit    {t, id, to, d, kx, kz, w}        id hit rider `to`: stamina d, a shove of
+ *                                           (kx, kz) m/s, with weapon w (combat/)
+ *   sb     {t, id, p, v}                    id threw a snowball from p at velocity v
  *   bye    {t, id}                          leaving on purpose
  *   welcome {t, room, peers}                relay only: you are in
  *   leave  {t, id}                          relay only: that socket closed
@@ -102,6 +105,10 @@ export function packState(ch, id, seq, ts, trick) {
         l: r2(ch.lean), e: r3(ch.edge), pr: r2(ch.press01),
         b: r2(ch.bail), r: ch.rail ? 1 : 0, sw: ch.switch ? 1 : 0,
     };
+    if (ch.atk01 > 0) {
+        m.ak = [r2(ch.atk01), r2(ch.atkPhase), ch.atkKind | 0, r2(ch.atkDirX), r2(ch.atkDirZ)];
+    }
+    if (ch.weapon) m.w = ch.weapon | 0;
     if (trick) m.k = trick;
     return m;
 }
@@ -122,6 +129,9 @@ export function unpackState(m) {
         grab: num(m.gr) | 0, grab01: num(m.g1), crouch01: num(m.c),
         lean: num(m.l), edge: num(m.e), press01: num(m.pr),
         bail: num(m.b), rail: !!m.r, switch: !!m.sw,
+        atk01: Math.min(1, Math.max(0, vec(m.ak, 0))), atkPhase: Math.min(1, Math.max(0, vec(m.ak, 1))),
+        atkKind: Math.min(3, Math.max(0, vec(m.ak, 2) | 0)), atkDirX: vec(m.ak, 3), atkDirZ: vec(m.ak, 4, 1),
+        weapon: Math.min(3, Math.max(0, num(m.w) | 0)),
         trick: typeof m.k === "string" ? m.k.slice(0, 60) : "",
     };
 }

@@ -55,6 +55,8 @@ class CrowdRemote {
         s.crouch = p.crouch01 || 0; s.air = p.air01 || 0;
         s.grab = p.grab | 0; s.spin = p.spin || 0; s.flip = p.flip || 0;
         s.bail = p.bail || 0;
+        s.atk = p.atk01 || 0; s.atkPhase = p.atkPhase || 0; s.atkKind = p.atkKind | 0;
+        s.atkDirX = p.atkDirX || 0; s.atkDirZ = p.atkDirZ ?? 1; s.weapon = p.weapon | 0;
         const t = performance.now() / 1000;
         const dt = this._t ? Math.min(0.1, t - this._t) : 1 / 60;
         this._t = t;

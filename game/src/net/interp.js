@@ -65,6 +65,8 @@ export function blankState() {
         spin: 0, flip: 0, grab: 0, grab01: 0, crouch01: 0,
         lean: 0, edge: 0, press01: 0,
         bail: 0, rail: false, switch: false,
+        /** A swing, shove or throw under way (combat/combat.js), and the weapon held. */
+        atk01: 0, atkPhase: 0, atkKind: 0, atkDirX: 0, atkDirZ: 1, weapon: 0,
         trick: "",
         /** True when this pose is extrapolated past the newest snapshot. */
         extrapolated: false,
@@ -202,6 +204,13 @@ function mix(s0, s1, t, dt, o) {
     o.rail = d.rail;
     o.switch = d.switch;
     o.trick = s1.trick || d.trick;
+    // An attack: lerp its phase within one swing, jump to the new one across a restart.
+    const fresh = s1.atkPhase < s0.atkPhase;
+    o.atk01 = fresh ? s1.atk01 : s0.atk01 + (s1.atk01 - s0.atk01) * t;
+    o.atkPhase = fresh ? s1.atkPhase : s0.atkPhase + (s1.atkPhase - s0.atkPhase) * t;
+    o.atkKind = s1.atkKind || s0.atkKind;
+    o.atkDirX = s1.atkDirX; o.atkDirZ = s1.atkDirZ;
+    o.weapon = d.weapon;
     o.extrapolated = false;
 }
 

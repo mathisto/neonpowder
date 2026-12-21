@@ -62,6 +62,15 @@ export const input = {
     grab: 0,
 
     /**
+     * One frame each, a face button pressed: on the snow they fight (see
+     * combat/combat.js). X or J swings, B or K shoves, Y or L throws a
+     * snowball. In the air the same buttons are grabs.
+     */
+    attackPressed: false,
+    shovePressed: false,
+    throwPressed: false,
+
+    /**
      * Right mouse held: mouse steering, as in World of Warcraft. Sideways
      * mouse motion carves (and spins in the air) instead of turning the view,
      * and the camera stays behind the rider.
@@ -122,6 +131,7 @@ export function suppressInput() {
     input.jumpHeld = false; input.jumpPressed = false; input.jumpReleased = false;
     input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false;
     input.mouseSteer = 0;
+    input.attackPressed = false; input.shovePressed = false; input.throwPressed = false;
 }
 
 /** Grab ids, in the order the HUD and the trick namer use them. */
@@ -144,6 +154,8 @@ let prevPadR3 = false;
 let prevPadRight = false;
 let prevPadMenu = false;
 let prevPadLeft = false;
+/** Face buttons (X/J, B/K, Y/L as bits 1, 2, 4) held last poll, for press edges. */
+let prevFace = 0;
 /** Advanced trigger lean, with hysteresis: +1 nose, -1 tail, 0 none. */
 let trigLean = 0;
 /** A trigger pulled past this is a manual; let back under LEAN_OFF to end it. */
@@ -440,6 +452,11 @@ export function pollInput() {
     input.jumpHeld = jumpHeld;
     // A face-button grab (or chord) wins over the nose and tail grabs.
     input.grab = face ? CHORD[face] : grab;
+    const pressed = face & ~prevFace;
+    prevFace = face;
+    input.attackPressed = !!(pressed & 1);
+    input.shovePressed = !!(pressed & 2);
+    input.throwPressed = !!(pressed & 4);
 }
 
 /** Clear per-frame accumulators. Called at the very end of the frame. */

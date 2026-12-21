@@ -139,3 +139,5 @@ Colyseus
 Fakie
 Zaugg
 Whitelines
+Freezenet
+Tricky

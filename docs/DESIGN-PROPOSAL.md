@@ -120,4 +120,5 @@ into it.
 6. The brawl race mode, once AI riders and stats exist.
 
 The decision that most shapes the rest is whether weapons live only in a separate race mode, as we recommend,
-or in free riding too.
+or in free riding too. **Decided (2026-12-21): free riding too.** Fights come to the open mountain, with a pause
+menu switch to turn them off or limit them to riders who were hit first; the brawl race stays on the list.

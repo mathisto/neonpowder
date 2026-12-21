@@ -205,6 +205,20 @@ export class NetSession {
         this.transport?.send(m);
     }
 
+    /** Our rider hit theirs (combat/combat.js): their game applies it. */
+    sendHit(to, d, kx, kz, w) {
+        if (this.state !== "in") return;
+        const r2 = (v) => Math.round(v * 100) / 100;
+        this._send({ t: "hit", id: this.id, to, d: r2(d), kx: r2(kx), kz: r2(kz), w: String(w).slice(0, 20) });
+    }
+
+    /** We threw a snowball: friends draw it. */
+    sendShot(p, v) {
+        if (this.state !== "in") return;
+        const r2 = (x) => Math.round(x * 100) / 100;
+        this._send({ t: "sb", id: this.id, p: p.map(r2), v: v.map(r2) });
+    }
+
     _sendBye() {
         if (this.state === "in") this._send({ t: "bye", id: this.id });
     }
@@ -267,6 +281,17 @@ export class NetSession {
                 const pts = typeof m.points === "number" && m.points > 0 ? "+" + Math.round(m.points).toLocaleString("en-US") : "";
                 if (m.grade === "bail") this.log(`${p.name}: Bail`, "", "bail");
                 else this.log(`${p.name}: ${name}`, pts, m.grade === "sketchy" ? "sketchy" : "");
+                break;
+            }
+            case "hit": {
+                const p = this.peers.get(m.id);
+                if (!p || m.to !== this.id) return;
+                p.heard = recvT;
+                this.onHit?.(m, p.name);
+                break;
+            }
+            case "sb": {
+                if (this.peers.has(m.id)) this.onShot?.(m);
                 break;
             }
             case "bye":
