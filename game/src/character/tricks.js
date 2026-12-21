@@ -397,6 +397,18 @@ export class TrickSystem {
             if (!name) continue;
             moves.push({ name, points: partPoints(p) * this._freshness(name) });
         }
+        // Halfpipe airs are named for how they come down: straight up and back
+        // is an Air to Fakie, one carried along the pipe a Frontside or
+        // Backside Air (by the wall the chest faced). A grab alone takes the same.
+        if (r.pipe && !r.spin && !r.flips) {
+            const fs = r.pipe.fs ? "Frontside" : "Backside";
+            if (!moves.length) {
+                const name = r.pipe.fakie ? "Air to Fakie" : `${fs} Air`;
+                moves.push({ name, points: 120 * this._freshness(name) });
+            } else if (moves.length === 1) {
+                moves[0].name = r.pipe.fakie ? `${moves[0].name} to Fakie` : `${fs} ${moves[0].name}`;
+            }
+        }
         // Popped off the nose: the first trick is a nollie one, worth a bit
         // more; a nollie with nothing else in it is a trick of its own.
         if (r.nollie) {
