@@ -257,6 +257,7 @@ async function boot() {
     await npcs.warmUp();
     await lifts.warmUp();
     await trees.warmUp();
+    await slalom.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);

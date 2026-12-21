@@ -36,6 +36,7 @@ import { S } from "../core/settings.js";
 import { rumble } from "../core/input.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
+import { whenReady } from "../core/gpuUtil.js";
 import { GateFlag, FLAG_VERTS, PANEL_W, PANEL_H, makeRider, riderShapes } from "./gateFlags.js";
 
 /** Share of the park's empty cells that hold a course. */
@@ -178,6 +179,11 @@ export class Slalom {
             if (prepass) opts.depthPass.registerCaster(m, prepass);
             this.slots.push({ mesh: m, course: null, pos: null, nrm: null, dirty: false });
         }
+    }
+
+    /** Compile the flag shader behind the loading screen, not on the first gate in view. */
+    async warmUp() {
+        await whenReady(this.material, "gates", [this.slots[0].mesh, false]);
     }
 
     /**
