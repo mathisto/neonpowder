@@ -430,7 +430,13 @@ export class PauseMenu {
     update(dt) {
         // The first press of anything starts the game proper; before that a
         // lost mouse capture is just the page loading.
-        if (input.moving || input.jumpPressed || input.locked) this.started = true;
+        if (input.moving || input.jumpPressed || input.locked) {
+            this.started = true;
+            // On a local dev server the saved mix starts with the first press,
+            // which is the user gesture browsers want before sound.
+            if (this.yt.autoStart && !this.yt.player) this.yt.play(this.yt.saved);
+            this.yt.autoStart = false;
+        }
 
         const overlayUp = this.overlay.visible;
         if (!this.isOpen) {

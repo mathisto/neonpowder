@@ -11,6 +11,12 @@
 
 const STORE = "neonpowder.youtube.v1";
 const API = "https://www.youtube.com/iframe_api";
+/**
+ * The owner's own mix, prefilled and started on a local dev server only
+ * (localhost); a hosted copy starts with an empty link and the built-in tracks.
+ */
+const DEV_MIX = "https://www.youtube.com/watch?v=XuEKNAYREPo&list=RDXuEKNAYREPo&start_radio=1";
+export const LOCAL_DEV = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
 /**
  * Read a video and/or playlist out of a link or a bare ID.
@@ -56,6 +62,9 @@ export class YouTubeMusic {
         /** Called when the status or the title changes (the menu listens). */
         this.onChange = null;
         try { this.saved = localStorage.getItem(STORE) || ""; } catch { this.saved = ""; }
+        if (!this.saved && LOCAL_DEV) this.saved = DEV_MIX;
+        /** Start the saved link at the first key press or click (localhost only; see DEV_MIX). */
+        this.autoStart = LOCAL_DEV && !!this.saved;
 
         this.box = document.createElement("div");
         this.box.className = "yt-box";
