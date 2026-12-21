@@ -39,7 +39,10 @@ export class Runs {
         this.tricks.resetForRun();
         this.state = "run";
         this.left = S.runSeconds;
-        this.stats = { tricks: 0, bails: 0, gates: 0, distance: 0, best: "", bestPts: 0 };
+        this.stats = {
+            tricks: 0, bails: 0, gates: 0, distance: 0, best: "", bestPts: 0,
+            perfects: 0, longestChain: 0, bestChain: 0, topSpeed: 0, maxAir: 0,
+        };
         this.events.push({ kind: "runStart", seconds: S.runSeconds });
     }
 
@@ -58,6 +61,7 @@ export class Runs {
             life.distance += ch.speed * dt;
             if (st) st.distance += ch.speed * dt;
         }
+        if (st) st.topSpeed = Math.max(st.topSpeed, ch.speed);
         for (const ev of this.tricks.events) {
             if (ev.kind === "land") {
                 life.tricks += ev.count;
@@ -74,6 +78,11 @@ export class Runs {
             } else if (ev.kind === "gate") {
                 life.gates++;
                 if (st) st.gates++;
+            } else if (ev.kind === "perfect") {
+                if (st) st.perfects++;
+            } else if (ev.kind === "bank" && st) {
+                st.longestChain = Math.max(st.longestChain, ev.count);
+                st.bestChain = Math.max(st.bestChain, ev.points);
             }
         }
 
@@ -106,6 +115,8 @@ export class Runs {
         const run = {
             at: Date.now(), seconds: S.runSeconds, score, tricks: st.tricks, bails: st.bails,
             gates: st.gates, distance: Math.round(st.distance), best: st.best, bestPts: st.bestPts,
+            perfects: st.perfects, longestChain: st.longestChain, bestChain: st.bestChain,
+            topSpeed: Math.round(st.topSpeed * 10) / 10,
         };
         // Place among runs of the same length.
         const same = this.history.filter((r) => r.seconds === run.seconds);

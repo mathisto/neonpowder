@@ -350,12 +350,8 @@ export class Hud {
             this.padNote.classList.add("on");
             this._padNote = 3;
         } else if (ev.kind === "runEnd") {
-            const r = ev.run;
+            // The results screen shows the rest.
             const place = ev.record ? "New best run" : `Run ${ev.place} of ${ev.of}`;
-            this._card_("bank", `Run over: ${r.score.toLocaleString("en-US")}`,
-                `${place}: ${r.tricks} tricks, ${r.bails} bail${r.bails === 1 ? "" : "s"}`,
-                r.best ? `Best trick: ${r.best} (${r.bestPts.toLocaleString("en-US")})` : "", null);
-            this._card = 7;
             this._logLine(`Run over · ${place}`, r.score.toLocaleString("en-US"), "bank");
         }
     }

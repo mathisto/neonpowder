@@ -20,6 +20,7 @@ import {
 } from "./core/perf.js";
 import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
 import { PauseMenu } from "./ui/pauseMenu.js";
+import { RunResults } from "./ui/results.js";
 import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
@@ -200,6 +201,7 @@ async function boot() {
     const overlay = new Overlay({ rig, character });
     const youtube = new YouTubeMusic(music);
     const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube });
+    const results = new RunResults(runs);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ------------------------------------------------------------- warm-up
@@ -253,8 +255,9 @@ async function boot() {
         time += dt;
 
         pollInput();
-        // The pause menu stops the world and takes the controls.
-        if (menu.update(dtMs / 1000)) {
+        // The results screen and the pause menu stop the world and take the
+        // controls. The menu cannot open over the results.
+        if (results.update(dtMs / 1000) || menu.update(dtMs / 1000)) {
             suppressInput();
             dt = 0;
         }
@@ -271,6 +274,7 @@ async function boot() {
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
         runs.update(dt, character, input.runPressed);
+        for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
         sfx.update(dt, character, tricks);
         music.update(dt, character);
         if (character.bailHit > 0) {
@@ -356,7 +360,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results,
         S, input, perfStats: stats,
     };
 }

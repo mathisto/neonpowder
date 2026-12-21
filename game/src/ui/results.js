@@ -1,0 +1,164 @@
+/**
+ * The end of a timed run: a full screen of what the run was worth, where it
+ * places against earlier runs of the same length, and the two things a rider
+ * wants next (ride again, or ride free). The world stands still while it is up.
+ *
+ * Pad: A presses the focused button, left and right move between them, B rides
+ * free. Keyboard: Enter or Space presses, Escape rides free.
+ */
+
+import { input } from "../core/input.js";
+
+const ORDINAL = (n) => {
+    const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+    return n + s;
+};
+const NUM = (n) => Math.round(n).toLocaleString("en-US");
+const LENGTH = (s) => (s % 60 === 0 ? `${s / 60}-minute` : `${s}-second`);
+
+function el(tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+}
+
+export class RunResults {
+    /** @param {import("../game/runs.js").Runs} runs */
+    constructor(runs) {
+        this.runs = runs;
+        this.isOpen = false;
+        this._prev = {};
+        this._wantRun = false;
+        // A held button from the last second of riding must not press "Ride again".
+        this._armed = 0;
+
+        const d = el("dialog", "pm pr", document.body);
+        d.setAttribute("aria-labelledby", "pr-title");
+        this.dialog = d;
+        const head = el("div", "pm-head", d);
+        el("h1", "", head, "Run over").id = "pr-title";
+        const body = el("div", "pm-body", d);
+
+        const top = el("div", "pr-top", body);
+        this.scoreEl = el("div", "pr-score", top);
+        this.placeEl = el("div", "pr-place", top);
+
+        this.statsEl = el("dl", "pr-stats", body);
+
+        const hist = el("section", "pr-hist", body);
+        this.histTitle = el("h2", "", hist);
+        this.histList = el("ol", "pr-list", hist);
+
+        const actions = el("div", "pm-actions pr-actions", body);
+        this.againBtn = el("button", "pm-primary", actions, "Ride again");
+        this.againBtn.type = "button";
+        this.freeBtn = el("button", "", actions, "Free ride");
+        this.freeBtn.type = "button";
+        el("div", "pm-hint", d, "Pad: A rides again, B rides free.");
+
+        this.againBtn.addEventListener("click", () => {
+            this._wantRun = true;
+            this.close();
+        });
+        this.freeBtn.addEventListener("click", () => this.close());
+        d.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            this.close();
+        });
+    }
+
+    show(ev) {
+        const r = ev.run;
+        this.scoreEl.textContent = NUM(r.score);
+        this.placeEl.textContent = ev.record
+            ? `New best ${LENGTH(r.seconds)} run`
+            : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} ${LENGTH(r.seconds)} runs` : `First ${LENGTH(r.seconds)} run`;
+        this.placeEl.classList.toggle("pr-record", !!ev.record);
+
+        const rows = [
+            ["Best trick", r.best ? `${r.best}, ${NUM(r.bestPts)}` : "None landed"],
+            ["Biggest chain", r.longestChain ? `${r.longestChain} tricks, ${NUM(r.bestChain)}` : "None banked"],
+            ["Tricks landed", NUM(r.tricks)],
+            ["Perfect pops", NUM(r.perfects || 0)],
+            ["Gates", NUM(r.gates)],
+            ["Bails", NUM(r.bails)],
+            ["Top speed", `${Math.round((r.topSpeed || 0) * 3.6)} km/h`],
+            ["Distance", `${NUM(r.distance)} m`],
+        ];
+        this.statsEl.replaceChildren();
+        for (const [k, v] of rows) {
+            el("dt", "", this.statsEl, k);
+            el("dd", "", this.statsEl, v);
+        }
+
+        // The best runs of this length, this one marked.
+        const same = this.runs.history.filter((h) => h.seconds === r.seconds)
+            .sort((a, b) => b.score - a.score).slice(0, 5);
+        this.histTitle.textContent = `Best ${LENGTH(r.seconds)} runs`;
+        this.histList.replaceChildren();
+        const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+        for (const h of same) {
+            const li = el("li", h === r ? "pr-this" : "", this.histList);
+            el("span", "pr-list-score", li, NUM(h.score));
+            el("span", "pr-list-when", li, h === r ? "This run" : fmtDate.format(new Date(h.at)));
+        }
+        this.open();
+    }
+
+    open() {
+        if (this.isOpen) return;
+        this.isOpen = true;
+        this._armed = 0.6;
+        if (document.pointerLockElement) document.exitPointerLock();
+        this.dialog.showModal();
+        this.againBtn.focus();
+    }
+
+    close() {
+        if (!this.isOpen) return;
+        this.isOpen = false;
+        this.dialog.close();
+        document.getElementById("view")?.focus();
+    }
+
+    /**
+     * Once a frame, before the game reads input. A "Ride again" press turns
+     * into the run button on the first frame after the screen closes.
+     * @returns {boolean} true while the world should stand still
+     */
+    update(dt) {
+        if (this._wantRun && !this.isOpen) {
+            this._wantRun = false;
+            input.runPressed = true;
+        }
+        if (!this.isOpen) return false;
+        this._armed -= dt;
+        this._pad();
+        return true;
+    }
+
+    _pad() {
+        const now = {};
+        for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
+            if (!p || !p.connected) continue;
+            const b = (i) => !!p.buttons[i]?.pressed;
+            const lx = p.axes[0] || 0;
+            now.left = now.left || b(14) || lx < -0.6;
+            now.right = now.right || b(15) || lx > 0.6;
+            now.a = now.a || b(0);
+            now.b = now.b || b(1);
+        }
+        if (this._armed <= 0) {
+            if ((now.left && !this._prev.left) || (now.right && !this._prev.right)) {
+                (document.activeElement === this.againBtn ? this.freeBtn : this.againBtn).focus();
+            }
+            if (now.a && !this._prev.a && document.activeElement instanceof HTMLButtonElement) {
+                document.activeElement.click();
+            }
+            if (now.b && !this._prev.b) this.close();
+        }
+        this._prev = now;
+    }
+}

@@ -360,6 +360,26 @@
     .yt-frame iframe { display: block; width: 356px; height: 200px; border: 0; }
     body.yt-on .hud-pad { right: 392px; }
     @media (max-width: 760px) { body.yt-on .hud-pad { display: none; } }
+
+    /* ---------------------------------------------------------- run results */
+    .pr { width: min(480px, 94vw); }
+    .pr-top { padding: 4px 0 12px; }
+    .pr-score { font-family: var(--display); font-size: 56px; line-height: 1; color: var(--frost);
+        font-variant-numeric: tabular-nums; }
+    .pr-place { margin-top: 6px; font-weight: 700; color: var(--frost-dim); }
+    .pr-place.pr-record { color: var(--acid); }
+    .pr-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; padding: 12px 0;
+        border-top: 1px solid rgba(242, 238, 254, 0.14); }
+    .pr-stats dt { color: var(--frost-dim); }
+    .pr-stats dd { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .pr-list { list-style: none; counter-reset: pr; }
+    .pr-list li { counter-increment: pr; display: grid; grid-template-columns: 2em minmax(0, 1fr) auto;
+        gap: 10px; padding: 3px 0; color: #e1dbf5; font-variant-numeric: tabular-nums; }
+    .pr-list li::before { content: counter(pr); color: var(--frost-dim); }
+    .pr-list li.pr-this { color: var(--accent); font-weight: 700; }
+    .pr-list-when { color: var(--frost-dim); }
+    .pr-this .pr-list-when { color: var(--accent); }
+    .pr-actions { padding-top: 14px; }
 </style>
 </head>
 <body>
