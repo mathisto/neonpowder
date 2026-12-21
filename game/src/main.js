@@ -27,6 +27,7 @@ import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
+import { Sfx } from "./audio/sfx.js";
 import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
@@ -158,6 +159,7 @@ async function boot() {
     // Trick names, points, combos and all-time records, and the HUD for them.
     const tricks = new TrickSystem();
     const hud = new Hud(character, tricks);
+    const sfx = new Sfx();
 
     // The breaking wave, its bow crest and the plume it sheds.
     const wake = new SurfWake(scene, sky, shadows, character, spray, terrain);
@@ -212,13 +214,19 @@ async function boot() {
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
     let time = 0;
+    // Hit-stop: a bail freezes the world to a crawl for a moment.
+    let hitStop = 0;
 
     engine.runRenderLoop(() => {
         const now = performance.now();
         let dtMs = now - prev;
         prev = now;
         if (dtMs > 100) dtMs = 100;
-        const dt = S.freezeTime ? 0 : dtMs / 1000;
+        let dt = S.freezeTime ? 0 : dtMs / 1000;
+        if (hitStop > 0) {
+            hitStop -= dt;
+            dt *= 0.22;
+        }
         time += dt;
 
         pollInput();
@@ -230,6 +238,15 @@ async function boot() {
 
         character.update(dt, rig);
         tricks.update(dt, character);
+        sfx.update(dt, character, tricks);
+        if (character.bailHit > 0) {
+            hitStop = 0.12 + 0.16 * character.bailHit;
+            snowBurst(spray, character, 60 + 120 * character.bailHit, 3.5 + 3 * character.bailHit);
+        } else if (character.pop > 0.15) {
+            snowBurst(spray, character, 10 + 40 * character.pop, 1.2 + 1.8 * character.pop);
+        } else if (character.landImpact > 7) {
+            snowBurst(spray, character, Math.min(70, character.landImpact * 4), 1 + character.landImpact * 0.12);
+        }
         park.update(character.position.x, character.position.z, terrain);
         rails.update(rig.camera.position);
         hud.update(dt);
@@ -300,10 +317,30 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, hud,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };
+}
+
+/** A ring of powder kicked up around the board: jumps, landings, bails. */
+function snowBurst(spray, ch, count, force) {
+    const p = ch.position;
+    for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 0.2 + Math.random() * 0.7;
+        const out = force * (0.3 + Math.random() * 0.7);
+        spray.emit(
+            p.x + Math.cos(a) * r, p.y + 0.05 + Math.random() * 0.3, p.z + Math.sin(a) * r,
+            Math.cos(a) * out + ch.velocity.x * 0.35,
+            0.8 + Math.random() * force * 0.8,
+            Math.sin(a) * out + ch.velocity.z * 0.35,
+            0.06 + Math.random() * 0.1,
+            0.8 + Math.random() * 1.4,
+            0,
+            3.5
+        );
+    }
 }
 
 boot().catch((err) => {

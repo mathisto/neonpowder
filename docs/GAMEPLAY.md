@@ -16,6 +16,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail; left click Indy |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Hold the view | n/a | Hold right click |
+| Mute | n/a | `M` |
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
 
@@ -26,8 +27,14 @@ The view swings back behind the rider 1.2 s after the mouse or stick stops movin
   harshest reviews. SSX Tricky and SSX 3 rotate with the movement stick, which keeps the right stick free for
   the camera. The controls agent recommended right-stick rotation; we rejected that because it would take
   the camera away from the player in the air.
-- **Hold to charge, release to jump.** SSX Tricky, SSX 3 and THPS all charge on a held button. A tap gives
-  a small pop, and a full 0.5 s charge pops about 60% harder.
+- **Hold to charge, release to jump.** SSX Tricky, SSX 3 and THPS all charge on a held button. The charge
+  curve eases in, so the last of a 0.6 s hold is worth the most: a tap clears about 0.7 m, half a charge
+  1.6 m, a full charge 3.4 m on the open slope. A bar under the rider fills while charging, the pad buzzes
+  harder as it builds and ticks when it is full, and the release kicks the camera. A berm or crest hop
+  keeps a held charge; let go in the air and the jump fires on touchdown.
+- **A held stick does not trick off a bump.** Holding W to tuck, or a carve, over a mogul used to throw a
+  flip or spin. Now an axis held at takeoff does nothing in the air until it returns near center. A
+  deliberate jump still lets a held carve pre-wind the spin, as in SSX; W and S always need a fresh press.
 - **Rotation finishes itself.** Releasing the stick carries a spin to the next 180 and a flip to the next 360,
   as SSX does. The skill is timing the input against the airtime. Spins run at 720°/s and flips at 576°/s,
   so a 360 fits a charged jump on the open slope and bigger spins need a kicker.
@@ -35,11 +42,33 @@ The view swings back behind the rider 1.2 s after the mouse or stick stops movin
   lost, half points), beyond that bails. Holding a grab into the landing makes it sketchy.
 - **Names follow real composition:** direction, flip family and count, spin, grab. For example "BS Double
   Cork 1080 Tweaked Indy". From switch, frontside spins are called Cab.
-- **Scoring borrows from SSX and Tony Hawk.** Points come from rotation, grab time and air. Off-axis tricks
-  get a 1.4x bonus. Repeating a trick within the last six decays it by 0.6x per repeat. A combo multiplier
-  grows by 0.25 per landed trick, up to 4x, and resets after 2.5 s on the snow without one or on a bail.
+- **One air can hold several tricks.** A rotation started after the last one finished is a new trick, so
+  "BS 180 Method + Switch Backflip" is two tricks in one air, each named and scored.
+- **Chains, as in Tony Hawk.** Every trick landed within 3.5 s of the last (on the snow; air and rails do not
+  count down) joins the chain. The chain's points multiply by how many tricks it holds, up to 12, and bank
+  into the score when the window runs out. A bail loses the whole chain. A small ollie with a grab counts as
+  a trick, which is how to link features that are far apart.
+- **Points.** Rotation (120 per 180°, 450 per flip, 1.4x when both), grabs (150 plus 250 per second held),
+  and the air itself (220 per second past 0.5 s, 25 per metre of height, 4 per metre of distance). A
+  sketchy landing halves the air's points. Repeating a trick within the last eight decays it by 0.6x per
+  repeat.
+- **Style rank.** A meter in the spirit of character-action rank meters, with our own snow ranks: Dusting,
+  Flurry, Squall, Blizzard, Whiteout, Avalanche. Tricks fill it; speed and hard carving slow its drain;
+  two seconds without a trick starts the drain; a bail takes most of it. The rank multiplies every chain
+  banked while it holds, from 1x to 3x.
+- **Bails hurt.** The body keeps its rotation and cartwheels down the hill for 1.7 s, the world drops to
+  a crawl for a moment, the screen flashes red at the edges, the pad slams twice, a ring of snow blows out
+  and the sound is a body hit with a run of bone cracks. The card names an injury.
 - **Records** persist in the browser's local storage: hang time, distance, height, top speed, rotation,
-  flips and best trick.
+  flips, best trick, best chain and longest chain.
+
+## Sound
+
+All sound is synthesized with the Web Audio API in `src/audio/sfx.js`; no samples ship yet. Wind is
+band-passed noise that rises with speed, gusts, and pans through a carve. The carve hiss is low and soft
+in powder and bright in a packed track. Rails scrape, spins whoosh, a charge rises in pitch, and landings,
+chains and rank changes each have a short cue. Candidate music and recorded effects, with licenses, are in
+`research/07-audio-sources.md`.
 
 ## The park
 
@@ -63,5 +92,5 @@ When persistence lands, recorded runs replace these generated ones.
 
 - Rail balance and rail tricks beyond 50-50 and boardslide.
 - Quarterpipes, halfpipes and step-downs.
-- Pre-winding a spin while crouched.
+- Music. The shortlist in the audio research has CC0 electronic tracks but no verified breakbeat yet.
 - Rumble works in Chrome and Edge through `dual-rumble`; it has not been felt on a real pad yet.

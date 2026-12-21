@@ -1,24 +1,53 @@
 /**
- * Trick naming, scoring and records.
+ * Trick naming, scoring, chains, the style meter and records.
  *
  * The controller reports each landing (and each rail) for one frame; this turns
- * the report into a name riders would recognize, points, a combo multiplier and
- * all-time records. See docs/research/06-park-and-tricks.md for the vocabulary
- * and how SSX and Tony Hawk score.
+ * the report into names riders would recognize and points. See
+ * docs/research/06-park-and-tricks.md for the vocabulary and how SSX and Tony
+ * Hawk score.
  *
  * Names follow the real composition: direction, flip family with its count,
  * spin degrees, then the grab. "BS Double Cork 1080 Indy". Frontside means the
- * chest turns down the hill first; from switch, frontside is a Cab.
+ * chest turns down the hill first; from switch, frontside is a Cab. One air can
+ * hold several tricks (a 360, then a backflip), and each is named on its own.
+ *
+ * Chains, Tony Hawk style: every trick landed within CHAIN_WINDOW seconds of
+ * the last joins the chain, and the chain's points multiply by how many tricks
+ * it holds. The chain banks into the score when the rider stays on the snow
+ * past the window. A bail loses the whole chain.
+ *
+ * Style, in the spirit of a character-action rank meter: landed tricks fill
+ * it, speed and hard carving keep it topped up, idling drains it and a bail
+ * knocks it down. The rank multiplies every chain banked while it holds.
  */
 
 import { GRABS } from "../core/input.js";
 
 const RECORDS_KEY = "corduroy.records.v1";
 
-/** Seconds on the snow without a trick before the combo resets. */
-const COMBO_WINDOW = 2.5;
-const COMBO_STEP = 0.25;
-const COMBO_MAX = 4;
+/** Seconds on the snow without a trick before the chain banks. */
+export const CHAIN_WINDOW = 3.5;
+const CHAIN_MULT_MAX = 12;
+
+export const RANKS = [
+    { name: "Dusting", at: 0, mult: 1 },
+    { name: "Flurry", at: 90, mult: 1.25 },
+    { name: "Squall", at: 210, mult: 1.5 },
+    { name: "Blizzard", at: 360, mult: 2 },
+    { name: "Whiteout", at: 540, mult: 2.5 },
+    { name: "Avalanche", at: 750, mult: 3 },
+];
+const FLOW_MAX = 950;
+/** Seconds after the last gain before the meter starts to drain. */
+const FLOW_HOLD = 2.0;
+
+const INJURIES = [
+    "Bruised tailbone", "Jammed wrist", "Rattled teeth", "Tweaked knee",
+    "Snow down the jacket", "Wind knocked out", "Bitten tongue", "Sprained thumb",
+];
+const BAD_INJURIES = [
+    "Cracked rib", "Separated shoulder", "Broken wrist", "Collarbone, probably", "Concussed",
+];
 
 export const RECORD_FIELDS = [
     { k: "hangTime", label: "Hang time", fmt: (v) => v.toFixed(2) + " s" },
@@ -28,10 +57,13 @@ export const RECORD_FIELDS = [
     { k: "rotation", label: "Rotation", fmt: (v) => v + "°" },
     { k: "flips", label: "Flips", fmt: (v) => String(v) },
     { k: "trick", label: "Best trick", fmt: (v) => v.toLocaleString("en-US") },
+    { k: "chain", label: "Best chain", fmt: (v) => v.toLocaleString("en-US") },
+    { k: "chainLen", label: "Longest chain", fmt: (v) => v + " tricks" },
 ];
 
 const MULT = ["", "", "Double ", "Triple ", "Quad "];
 
+/** Name of one trick: a rotation, its grabs, or both. "" if nothing was done. */
 export function trickName(r) {
     const deg = Math.abs(r.spin);
     const flips = Math.abs(r.flips);
@@ -62,42 +94,79 @@ export function trickName(r) {
     let grab = grabs.slice(0, 3).join(" to ");
     if (grab && held > 0.8) grab = "Tweaked " + grab;
 
-    const name = [core, grab].filter(Boolean).join(" ");
-    if (name) return name;
-    return r.airTime > 0.6 ? "Straight Air" : "";
+    return [core, grab].filter(Boolean).join(" ");
 }
 
-export function trickPoints(r) {
-    const deg = Math.abs(r.spin);
-    const flips = Math.abs(r.flips);
+/** Points for one trick's rotation and grabs, before grade and chain. */
+export function partPoints(p) {
+    const deg = Math.abs(p.spin);
+    const flips = Math.abs(p.flips);
     let rot = (deg / 180) * 120 + flips * 450;
     if (deg && flips) rot *= 1.4;
     let grab = 0;
-    for (const g of r.grabs || []) if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250;
-    const air = Math.max(0, r.airTime - 0.5) * 200 + r.height * 20;
-    return Math.round((rot + grab + air) / 10) * 10;
+    for (const g of p.grabs || []) if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250;
+    return rot + grab;
 }
+
+/** Points for the air itself: hang time, height and distance. */
+export function airPoints(r) {
+    return Math.max(0, r.airTime - 0.5) * 220 + r.height * 25 + r.distance * 4;
+}
+
+const round10 = (v) => Math.round(v / 10) * 10;
 
 export class TrickSystem {
     constructor() {
         this.score = 0;
-        this.combo = 1;
-        this._comboIdle = 0;
+        /** The open chain, or null: { moves: [{name, points}], base, idle }. */
+        this.chain = null;
+        this.flow = 0;
+        this.rank = 0;
+        this._flowHold = 0;
         this._recent = [];
         this.records = loadRecords();
-        /** Latest event for the HUD; the HUD clears what it consumed. */
-        this.event = null;
+        /** This frame's events, for the HUD and the sound. */
+        this.events = [];
+    }
+
+    get chainMult() {
+        return this.chain ? Math.min(CHAIN_MULT_MAX, this.chain.moves.length) : 0;
+    }
+
+    get rankMult() {
+        return RANKS[this.rank].mult;
+    }
+
+    /** Fraction of the way from this rank to the next, 0..1. */
+    get rank01() {
+        const a = RANKS[this.rank].at;
+        const b = this.rank + 1 < RANKS.length ? RANKS[this.rank + 1].at : FLOW_MAX;
+        return Math.min(1, Math.max(0, (this.flow - a) / (b - a)));
     }
 
     /** @param {number} dt @param {import("./controller.js").CharacterController} ch */
     update(dt, ch) {
-        if (ch.grounded && !ch.rail) {
-            this._comboIdle += dt;
-            if (this._comboIdle > COMBO_WINDOW) this.combo = 1;
-        } else {
-            this._comboIdle = 0;
+        this.events.length = 0;
+        const onSnow = ch.grounded && !ch.rail;
+
+        // ---------------------------------------------------------- chain
+        if (this.chain && onSnow && ch.bail <= 0) {
+            this.chain.idle += dt;
+            if (this.chain.idle > CHAIN_WINDOW) this._bank();
         }
 
+        // ----------------------------------------------------------- flow
+        // Speed and a loaded edge keep the meter warm; they never fill it far.
+        if (onSnow && ch.bail <= 0) {
+            const fast = Math.max(0, ch.speed - 16) * 0.5;
+            const carve = ch.speed > 12 ? Math.abs(ch.carve) * 9 : 0;
+            if (fast + carve > 0.5) this._gainFlow((fast + carve) * dt, false);
+        }
+        this._flowHold -= dt;
+        if (this._flowHold < 0) this.flow = Math.max(0, this.flow - (22 + this.flow * 0.04) * dt);
+        this._updateRank();
+
+        // --------------------------------------------------------- records
         const newRecords = [];
         if (ch.grounded && ch.speed > (this.records.topSpeed || 0) && ch.speed > 5) {
             // Speed is a quiet record: no popup for every 0.1 km/h.
@@ -108,8 +177,8 @@ export class TrickSystem {
         }
 
         const r = ch.report;
-        if (r) this._onReport(r, newRecords);
-        else if (newRecords.length) this.event = { kind: "records", records: newRecords };
+        if (r) this._onReport(r, newRecords, ch);
+        else if (newRecords.length) this.events.push({ kind: "records", records: newRecords });
 
         if (this._dirty) {
             this._saveSoon -= dt;
@@ -121,63 +190,145 @@ export class TrickSystem {
         }
     }
 
-    _onReport(r, newRecords) {
+    /** Feed the style meter. A trick holds it from draining; riding only slows the drain. */
+    _gainFlow(v, hold = true) {
+        this.flow = Math.min(FLOW_MAX, this.flow + v);
+        if (hold) this._flowHold = FLOW_HOLD;
+        else this._flowHold = Math.max(this._flowHold, 0.3);
+    }
+
+    _updateRank() {
+        let r = 0;
+        for (let i = 0; i < RANKS.length; i++) if (this.flow >= RANKS[i].at) r = i;
+        // Hysteresis: drop a rank only once clearly below it, so it never flickers.
+        if (r < this.rank && this.flow > RANKS[this.rank].at - 30) r = this.rank;
+        if (r !== this.rank) {
+            this.events.push({ kind: "rank", rank: r, up: r > this.rank });
+            this.rank = r;
+        }
+    }
+
+    /** Add tricks to the chain, opening one if needed. */
+    _addMoves(moves) {
+        if (!this.chain) this.chain = { moves: [], base: 0, idle: 0 };
+        for (const m of moves) {
+            this.chain.moves.push(m);
+            this.chain.base += m.points;
+        }
+        this.chain.idle = 0;
+    }
+
+    _bank() {
+        const c = this.chain;
+        this.chain = null;
+        if (!c || c.base <= 0) return;
+        const n = c.moves.length;
+        const mult = Math.min(CHAIN_MULT_MAX, n);
+        const total = Math.round(c.base * mult * this.rankMult);
+        this.score += total;
+        const recs = [];
+        if (n > 1 && total > (this.records.chain || 0)) {
+            this.records.chain = total;
+            recs.push("chain");
+        }
+        if (n > 1 && n > (this.records.chainLen || 0)) {
+            this.records.chainLen = n;
+            recs.push("chainLen");
+        }
+        if (recs.length) this._dirty = true;
+        this.events.push({ kind: "bank", points: total, count: n, base: c.base, mult, rankMult: this.rankMult, records: recs });
+    }
+
+    _lose(hit) {
+        const c = this.chain;
+        this.chain = null;
+        const lost = c ? Math.round(c.base * Math.min(CHAIN_MULT_MAX, c.moves.length) * this.rankMult) : 0;
+        const pool = hit > 0.7 ? BAD_INJURIES : INJURIES;
+        const injury = pool[(Math.random() * pool.length) | 0];
+        // The meter takes the hit too: most of it gone.
+        this.flow = Math.max(0, this.flow * 0.35 - 40);
+        this._flowHold = 0;
+        this._updateRank();
+        return { lost, count: c ? c.moves.length : 0, injury };
+    }
+
+    /** Repeats within the last eight tricks are worth less each time. */
+    _freshness(name) {
+        const seen = this._recent.filter((n) => n === name).length;
+        this._recent.push(name);
+        if (this._recent.length > 8) this._recent.shift();
+        return Math.pow(0.6, seen);
+    }
+
+    _onReport(r, newRecords, ch) {
         if (r.kind === "rail") {
-            const pts = Math.round((r.distance * 35 * (r.style === "Boardslide" ? 1.3 : 1)) / 10) * 10;
+            const name = (r.switch0 ? "Switch " : "") + r.style;
+            const pts = round10(r.distance * 35 * (r.style === "Boardslide" ? 1.3 : 1) * this._freshness(name));
             if (pts <= 0) return;
-            const total = Math.round(pts * this.combo);
-            this.score += total;
-            this.event = {
-                kind: "land", name: (r.switch0 ? "Switch " : "") + r.style, grade: "clean",
-                points: total, combo: this.combo, stats: `${r.distance.toFixed(1)} m of rail`,
-                records: newRecords,
-            };
-            this.combo = Math.min(COMBO_MAX, this.combo + COMBO_STEP);
+            this._addMoves([{ name, points: pts }]);
+            this._gainFlow(pts * 0.07);
+            this._updateRank();
+            this.events.push({
+                kind: "land", name, grade: "clean", points: pts, count: 1,
+                stats: `${r.distance.toFixed(1)} m of rail`, records: newRecords,
+            });
             return;
         }
 
-        // Hops and crests with nothing done in them stay quiet; a trick, or
-        // a straight air of 0.6 s or more, gets a card.
-        const name = trickName(r);
-        if (!name) return;
-
-        let pts = trickPoints(r);
-        const seen = this._recent.filter((n) => n === name).length;
-        if (name && name !== "Straight Air") pts = Math.round(pts * Math.pow(0.6, seen) / 10) * 10;
-        if (name) {
-            this._recent.push(name);
-            if (this._recent.length > 6) this._recent.shift();
+        // Each part of the air is its own trick.
+        const parts = r.parts && r.parts.length ? r.parts : [r];
+        const moves = [];
+        for (const p of parts) {
+            const name = trickName(p);
+            if (!name) continue;
+            moves.push({ name, points: partPoints(p) * this._freshness(name) });
         }
+        if (!moves.length && r.airTime > 0.6) moves.push({ name: "Straight Air", points: 0 });
 
-        const gradeK = r.grade === "clean" ? 1 : r.grade === "sketchy" ? 0.5 : 0;
-        const total = Math.round(pts * gradeK * this.combo);
-        this.score += total;
-
-        if (r.grade !== "bail") {
-            const rec = this.records;
-            const better = (k, v) => {
-                if (v > (rec[k] || 0) + 1e-6) {
-                    rec[k] = v;
-                    newRecords.push(k);
-                }
-            };
-            better("hangTime", r.airTime);
-            better("distance", r.distance);
-            better("height", r.height);
-            better("rotation", Math.abs(r.spin));
-            better("flips", Math.abs(r.flips));
-            better("trick", total);
-            if (newRecords.length) this._dirty = true;
+        if (r.grade === "bail") {
+            const hit = ch.bailHit || 0.5;
+            const loss = this._lose(hit);
+            this.events.push({
+                kind: "bail", name: moves.map((m) => m.name).join(" + "),
+                lost: loss.lost, count: loss.count, injury: loss.injury, hit,
+            });
+            return;
         }
+        // A hop or crest with nothing done in it stays quiet.
+        if (!moves.length) return;
+
+        // The air's own points ride on its last trick; a sketchy landing halves all of it.
+        moves[moves.length - 1].points += airPoints(r);
+        const gradeK = r.grade === "clean" ? 1 : 0.5;
+        let airTotal = 0;
+        for (const m of moves) {
+            m.points = round10(m.points * gradeK);
+            airTotal += m.points;
+        }
+        this._addMoves(moves);
+        this._gainFlow(airTotal * 0.07 + (r.grade === "clean" ? 12 : 0) + (moves.length > 1 ? 25 : 0));
+        this._updateRank();
+
+        const rec = this.records;
+        const better = (k, v) => {
+            if (v > (rec[k] || 0) + 1e-6) {
+                rec[k] = v;
+                newRecords.push(k);
+            }
+        };
+        better("hangTime", r.airTime);
+        better("distance", r.distance);
+        better("height", r.height);
+        better("rotation", Math.abs(r.spin));
+        better("flips", Math.abs(r.flips));
+        better("trick", airTotal);
+        if (newRecords.length) this._dirty = true;
 
         const stats = `${r.airTime.toFixed(2)} s air · ${r.distance.toFixed(1)} m · ${r.height.toFixed(1)} m high`;
-        this.event = {
-            kind: "land", name, grade: r.grade, points: total,
-            combo: this.combo, stats, records: newRecords, ontoRail: !!r.ontoRail,
-        };
-
-        if (r.grade === "bail") this.combo = 1;
-        else if (pts > 0) this.combo = Math.min(COMBO_MAX, this.combo + COMBO_STEP);
+        this.events.push({
+            kind: "land", name: moves.map((m) => m.name).join(" + "), grade: r.grade,
+            points: airTotal, stats, records: newRecords, count: moves.length, ontoRail: !!r.ontoRail,
+        });
     }
 }
 

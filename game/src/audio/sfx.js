@@ -1,0 +1,325 @@
+/**
+ * Sound, synthesized live with the Web Audio API. No samples.
+ *
+ * Continuous layers follow the rider every frame:
+ *   wind     band-passed noise whose pitch and level climb with speed, louder
+ *            and brighter in the air, gusting slowly, panned by how fast the
+ *            rider is turning so it swings across the ears through a carve.
+ *   carve    the hiss of the edge: noise, amplitude-modulated by slow noise so
+ *            it crunches. Powder sounds low and soft; a packed track is bright.
+ *   grind    a resonant metal scrape on rails.
+ *   spin     a whoosh that follows the rotation rate in the air.
+ *
+ * One-shots fire from the controller's one-frame flags and the trick system's
+ * events: jump pop, charge riser, landings, berm thumps, the bail (a body slam
+ * and a run of bone cracks) and short chimes for chains and ranks.
+ *
+ * Browsers start audio only after a user gesture, so the context is created on
+ * the first key press, click or touch. M toggles mute.
+ */
+
+import { input } from "../core/input.js";
+
+const MASTER = 0.8;
+
+export class Sfx {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this._chargeOn = false;
+        this._wasRail = false;
+        this._gust = 0;
+        const start = () => this._start();
+        for (const ev of ["keydown", "pointerdown", "touchend"]) window.addEventListener(ev, start, { passive: true });
+        window.addEventListener("keydown", (e) => {
+            if (e.code === "KeyM" && !e.repeat) this.setMuted(!this.muted);
+        });
+    }
+
+    setMuted(m) {
+        this.muted = m;
+        if (this.master) this.master.gain.setTargetAtTime(m ? 0 : MASTER, this.ctx.currentTime, 0.05);
+    }
+
+    _start() {
+        if (this.ctx) {
+            if (this.ctx.state === "suspended") this.ctx.resume();
+            return;
+        }
+        const ctx = (this.ctx = new AudioContext());
+        // Everything through a gentle compressor, so a bail does not clip.
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.2;
+        this.master = ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : MASTER;
+        this.master.connect(comp).connect(ctx.destination);
+
+        // Two seconds of white noise feeds every noisy voice.
+        const len = ctx.sampleRate * 2;
+        this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = this.noise.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+        // ---- wind
+        this.windPan = ctx.createStereoPanner();
+        this.windPan.connect(this.master);
+        this.windGain = gain(ctx, 0, this.windPan);
+        this.windBp = filter(ctx, "bandpass", 400, 0.6, this.windGain);
+        this._loop(this.windBp);
+        // A higher whistle on top, for speed.
+        this.whistleGain = gain(ctx, 0, this.windPan);
+        this.whistleBp = filter(ctx, "bandpass", 1800, 3.5, this.whistleGain);
+        this._loop(this.whistleBp);
+
+        // ---- carve: noise through a band-pass, gain wobbled by slow noise.
+        this.carveGain = gain(ctx, 0, this.master);
+        this.carveAm = gain(ctx, 0.6, this.carveGain);
+        this.carveBp = filter(ctx, "bandpass", 1800, 0.9, this.carveAm);
+        this._loop(this.carveBp);
+        const am = filter(ctx, "lowpass", 26, 0.7, null);
+        const amDepth = gain(ctx, 1.6, this.carveAm.gain);
+        am.connect(amDepth);
+        this._loop(am);
+
+        // ---- grind: resonant noise plus two detuned saws.
+        this.grindGain = gain(ctx, 0, this.master);
+        this.grindBp = filter(ctx, "bandpass", 2600, 9, this.grindGain);
+        this._loop(this.grindBp);
+        const grindTone = filter(ctx, "bandpass", 900, 4, this.grindGain);
+        this.grindOsc = [];
+        for (const f of [311, 467]) {
+            const o = ctx.createOscillator();
+            o.type = "sawtooth";
+            o.frequency.value = f;
+            const g = gain(ctx, 0.07, grindTone);
+            o.connect(g);
+            o.start();
+            this.grindOsc.push(o);
+        }
+
+        // ---- spin whoosh
+        this.spinGain = gain(ctx, 0, this.master);
+        this.spinBp = filter(ctx, "bandpass", 500, 1.4, this.spinGain);
+        this._loop(this.spinBp);
+
+        // ---- charge riser
+        this.chargeGain = gain(ctx, 0, this.master);
+        this.chargeOsc = ctx.createOscillator();
+        this.chargeOsc.type = "triangle";
+        this.chargeOsc.frequency.value = 160;
+        this.chargeOsc.connect(this.chargeGain);
+        this.chargeOsc.start();
+    }
+
+    _loop(dest) {
+        const s = this.ctx.createBufferSource();
+        s.buffer = this.noise;
+        s.loop = true;
+        s.loopStart = Math.random();
+        s.connect(dest);
+        s.start(0, Math.random() * 2);
+        return s;
+    }
+
+    /**
+     * @param {number} dt
+     * @param {import("../character/controller.js").CharacterController} ch
+     * @param {import("../character/tricks.js").TrickSystem} tricks
+     */
+    update(dt, ch, tricks) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running" || !(dt > 0)) return;
+        const t = ctx.currentTime;
+        const k = 0.06; // smoothing time constant, s
+        const sp = Math.min(1, ch.speed / 32);
+        const air = ch.grounded || ch.rail ? 0 : 1;
+
+        // Wind: gusts are a slow random walk.
+        this._gust += (Math.random() - 0.5) * dt * 3 - this._gust * dt * 0.8;
+        const gust = 1 + Math.max(-0.4, Math.min(0.6, this._gust));
+        this.windGain.gain.setTargetAtTime((0.07 + sp * sp * 0.8 + air * 0.18) * gust, t, 0.15);
+        this.windBp.frequency.setTargetAtTime(260 + sp * 900 + air * 300, t, 0.2);
+        this.whistleGain.gain.setTargetAtTime(Math.max(0, sp - 0.45) * 0.12 * gust, t, 0.2);
+        this.whistleBp.frequency.setTargetAtTime(1400 + sp * 1400, t, 0.3);
+        const turn = Math.max(-1, Math.min(1, ch.carve * 1.5));
+        this.windPan.pan.setTargetAtTime(turn * 0.6, t, 0.12);
+
+        // Carve: only with the board on the snow.
+        const onSnow = ch.grounded && !ch.rail ? 1 : 0;
+        const edge = 0.35 + 0.65 * Math.min(1, Math.abs(ch.carve) * 1.4);
+        const packed = ch.tracks && ch.tracks.inTrack ? 1 : 0;
+        this.carveGain.gain.setTargetAtTime(onSnow * Math.min(1, ch.speed / 18) * edge * (packed ? 0.7 : 0.6), t, k);
+        this.carveBp.frequency.setTargetAtTime(packed ? 3200 : 900 + 900 * edge, t, 0.08);
+        this.carveBp.Q.setTargetAtTime(packed ? 1.4 : 0.7, t, 0.1);
+
+        // Grind.
+        const rail = ch.rail ? 1 : 0;
+        this.grindGain.gain.setTargetAtTime(rail * 0.32, t, rail ? 0.01 : 0.05);
+        if (rail) {
+            const f = 0.8 + Math.min(1, ch.speed / 20) * 0.5;
+            this.grindOsc[0].frequency.setTargetAtTime(311 * f, t, 0.05);
+            this.grindOsc[1].frequency.setTargetAtTime(467 * f, t, 0.05);
+        }
+        if (rail && !this._wasRail) this._thump(0.5, 140, 0.12);
+        this._wasRail = !!ch.rail;
+
+        // Spin whoosh, from the rotation rate.
+        const rate = air ? Math.abs(ch.spinRate) + Math.abs(ch.flipRate) : 0;
+        const r01 = Math.min(1, rate / 14);
+        this.spinGain.gain.setTargetAtTime(r01 * 0.35, t, 0.04);
+        this.spinBp.frequency.setTargetAtTime(380 + r01 * 1100, t, 0.05);
+
+        // Charge riser.
+        const c = ch.charge01 || 0;
+        this.chargeGain.gain.setTargetAtTime(c > 0 ? 0.04 + 0.05 * c : 0, t, 0.03);
+        this.chargeOsc.frequency.setTargetAtTime(150 + 330 * c, t, 0.04);
+        if (c >= 1 && !this._chargeFull) this._tone(990, 0.08, 0.12, "sine");
+        this._chargeFull = c >= 1;
+
+        // One-shots from the controller.
+        if (ch.pop >= 0) {
+            this._burst(0.22 + 0.25 * ch.pop, 1400, 0.16, "lowpass");
+            this._drop(170, 60, 0.18, 0.35 + 0.3 * ch.pop);
+        }
+        if (ch.jumped === 2) this._burst(0.22, 2200, 0.2, "bandpass");
+        if (ch.bermHop > 0) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
+        if (ch.landImpact > 0 && !ch.bailHit) {
+            const i = Math.min(1, ch.landImpact / 14);
+            this._thump(0.25 + 0.5 * i, 95, 0.22);
+            this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
+        }
+        if (ch.bailHit > 0) this._bail(ch.bailHit);
+
+        // One-shots from the trick system.
+        for (const ev of tricks.events) {
+            if (ev.kind === "land") {
+                const n = tricks.chain ? tricks.chain.moves.length : 1;
+                const step = PENTA[Math.min(PENTA.length - 1, n - 1)];
+                this._tone(660 * step, 0.14, ev.grade === "clean" ? 0.16 : 0.09, "triangle");
+                if (ev.grade === "clean") this._tone(990 * step, 0.18, 0.1, "sine", 0.05);
+            } else if (ev.kind === "bank" && ev.count > 1) {
+                [523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.3, 0.12, "triangle", i * 0.06));
+            } else if (ev.kind === "rank" && ev.up) {
+                [784, 988, 1319].forEach((f, i) => this._tone(f, 0.22, 0.12, "sine", i * 0.07));
+            } else if (ev.kind === "rank" && !ev.up) {
+                this._tone(330, 0.3, 0.08, "triangle");
+            }
+        }
+        if (input.grab && !this._grab && air) this._burst(0.1, 900, 0.08, "bandpass");
+        this._grab = input.grab;
+    }
+
+    // ------------------------------------------------------------ one-shots
+
+    /** A short noise burst through a filter. */
+    _burst(level, freq, dur, type, when = 0) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const f = filter(ctx, type, freq, type === "bandpass" ? 1.2 : 0.7, null);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(level, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(f).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.05);
+    }
+
+    /** A sine that falls in pitch: the body of a thump. */
+    _drop(f0, f1, dur, level, when = 0) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f0, t);
+        o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(level, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        o.connect(g).connect(this.master);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+    }
+
+    _thump(level, freq, dur, when = 0) {
+        this._drop(freq, freq * 0.45, dur, level, when);
+        this._burst(level * 0.5, 500, dur * 0.7, "lowpass", when);
+    }
+
+    _tone(freq, dur, level, type, when = 0) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = freq;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        o.connect(g).connect(this.master);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+    }
+
+    /**
+     * The slam: a heavy body hit into packed snow, then a run of bone cracks,
+     * each a few milliseconds of bright noise, and a low crunch under them.
+     */
+    _bail(hit) {
+        this._drop(120, 38, 0.45, 0.6);
+        this._burst(0.5, 700, 0.35, "lowpass");
+        this._burst(0.32, 2600, 0.25, "bandpass", 0.02);
+        const cracks = 3 + Math.round(hit * 5);
+        let when = 0.03;
+        for (let i = 0; i < cracks; i++) {
+            const lvl = (0.3 + Math.random() * 0.3) * (0.6 + 0.4 * hit);
+            this._crack(lvl, when);
+            when += 0.012 + Math.random() * (i < 2 ? 0.03 : 0.07);
+        }
+        // Grinding crunch under the cracks.
+        for (let i = 0; i < 10; i++) this._burst(0.12 * hit, 1600 + Math.random() * 1500, 0.02, "bandpass", 0.05 + i * 0.016);
+        // A second, smaller tumble hit.
+        this._thump(0.45 * hit, 85, 0.3, 0.32);
+        this._burst(0.3 * hit, 900, 0.3, "lowpass", 0.32);
+    }
+
+    _crack(level, when) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const hp = filter(ctx, "highpass", 1200, 0.7, null);
+        const bp = filter(ctx, "peaking", 3200 + Math.random() * 2500, 2.5, null);
+        bp.gain.value = 10;
+        const g = ctx.createGain();
+        const dur = 0.018 + Math.random() * 0.025;
+        g.gain.setValueAtTime(level, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(hp).connect(bp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.02);
+        // The knock under the snap.
+        this._drop(260 + Math.random() * 200, 90, 0.05, level * 0.6, when);
+    }
+}
+
+/** Pentatonic steps, so a growing chain climbs a scale. */
+const PENTA = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3, 4];
+
+function gain(ctx, v, dest) {
+    const g = ctx.createGain();
+    g.gain.value = v;
+    if (dest) g.connect(dest);
+    return g;
+}
+
+function filter(ctx, type, freq, q, dest) {
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    if (dest) f.connect(dest);
+    return f;
+}

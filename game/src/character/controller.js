@@ -56,9 +56,9 @@ const GRIP = 7.5;
 
 const GRAVITY = 17;
 /** Jump pop: a tap gives the low end, a full charge (CHARGE_T s) the high end. */
-const JUMP_TAP = 5.6;
-const JUMP_FULL = 9.0;
-const CHARGE_T = 0.5;
+const JUMP_TAP = 4.8;
+const JUMP_FULL = 10.6;
+const CHARGE_T = 0.6;
 const DOUBLE_JUMP_V = 6.2;
 /** Crest test: how far ahead to look (s), and the clearance that means air (m). */
 const LOOK_T = 0.12;
@@ -82,7 +82,9 @@ const CLEAN_SPIN = 0.45; // 26 deg
 const CLEAN_FLIP = 0.5;
 const SKETCH_SPIN = 0.95; // 54 deg
 const SKETCH_FLIP = 0.95;
-const BAIL_TIME = 1.1;
+const BAIL_TIME = 1.7;
+/** Released stick below this frees a latched axis (see `_takeOff`). */
+const LATCH_FREE = 0.2;
 
 /** Rail lock: horizontal reach (m) and the vertical window around the rail. */
 const RAIL_FRICTION = 1.2;
@@ -153,6 +155,22 @@ export class CharacterController {
         this.crouch01 = 0;
         this._charge = 0;
         this._armed = false;
+        /** Jump charge 0..1 while crouched, for the HUD, sound and rumble. */
+        this.charge01 = 0;
+        /** Set for one frame on a ground jump: the charge it left with, 0..1. */
+        this.pop = -1;
+        /**
+         * Stick axes held when the board left the snow. A held axis does not
+         * rotate the rider until it comes back near center, so holding W (tuck)
+         * or a carve over a mogul does not throw a flip or a spin.
+         */
+        this._latchX = false;
+        this._latchZ = false;
+        /** Bail tumble rates, rad/s, decaying. */
+        this._tumbleFlip = 0;
+        this._tumbleSpin = 0;
+        /** Set for one frame on a bail: 0..1 severity. */
+        this.bailHit = 0;
 
         // -------------------------------------------------------- tricks
         /** Accumulated spin about the board normal, radians (+ = clockwise from above). */
@@ -223,6 +241,8 @@ export class CharacterController {
         this.jumped = 0;
         this.bermHop = 0;
         this.report = null;
+        this.pop = -1;
+        this.bailHit = 0;
         if (this.bail > 0) this.bail = Math.max(0, this.bail - h);
         const bailing = this.bail > 0;
 
@@ -250,17 +270,32 @@ export class CharacterController {
                 this._charge = Math.min(CHARGE_T, this._charge + h);
             }
             if (this._armed && (input.jumpReleased || !input.jumpHeld)) {
+                // Ease-in curve: the last of the charge is worth the most, so
+                // holding it pays and a tap stays a small ollie.
                 const c = this._charge / CHARGE_T;
-                this.vy = this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * c;
+                const k = c * (0.55 + 0.45 * c);
+                this.vy = this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k;
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
                 this.jumped = 1;
+                this.pop = c;
+                rig.addTrauma(0.06 + 0.22 * c);
+                rig.fovKick?.(0.035 + 0.07 * c);
+                rumble(0.25 + 0.55 * c, 0.2, 90);
+            } else if (this._armed) {
+                // Charging: a building buzz, and a tick when it is full.
+                const c = this._charge / CHARGE_T;
+                if (c >= 1 && this.charge01 < 1) rumble(0.35, 0.5, 70);
+                else if (Math.random() < 0.25) rumble(0, 0.08 + 0.3 * c, 40);
             }
         } else if (!this.grounded && input.jumpPressed && this.jumpsLeft > 0 && !bailing) {
             this.jumpsLeft--;
+            this._armed = false;
+            this._charge = 0;
             this.vy = Math.max(this.vy, 0) + DOUBLE_JUMP_V;
             this.jump.doubled = true;
             this.jumped = 2;
         }
+        this.charge01 = this._armed && this.grounded ? this._charge / CHARGE_T : 0;
         this.crouch01 = expDamp(
             this.crouch01, this.grounded && input.jumpHeld ? 0.4 + 0.6 * (this._charge / CHARGE_T) : 0, 12, h
         );
@@ -346,8 +381,12 @@ export class CharacterController {
         this.grounded = false;
         this.airTime = 0;
         this._prevGroundY = null;
-        this._armed = false;
-        this._charge = 0;
+        // A berm or a crest is not a jump: a charge being held survives it, and
+        // if the button is let go in the air the jump fires on touchdown.
+        if (why !== "berm" && why !== "crest") {
+            this._armed = false;
+            this._charge = 0;
+        }
         this.launch = why;
         this.jumpsLeft = 1;
         this.spinRate = 0;
@@ -361,6 +400,11 @@ export class CharacterController {
         this.jump.y0 = this.position.y;
         this.jump.switch0 = this.switch;
         this.jump.launch = why;
+        // A deliberate jump lets a held carve pre-wind the spin (SSX does the
+        // same). Everything else, and W/S always, needs a fresh input.
+        this._latchX = why !== "jump" && Math.abs(input.moveX) > ROT_IN;
+        this._latchZ = Math.abs(input.moveZ) > ROT_IN;
+        this.jump.parts.push(newPart(this.switch));
     }
 
     _airStep(h) {
@@ -368,10 +412,24 @@ export class CharacterController {
         j.maxClear = Math.max(j.maxClear, this.position.y - this.groundY);
 
         const bailing = this.bail > 0;
-        const ix = bailing ? 0 : input.moveX;
-        const iy = bailing ? 0 : -input.moveZ; // stick back (S) = backflip = +flip
+        if (this._latchX && Math.abs(input.moveX) < LATCH_FREE) this._latchX = false;
+        if (this._latchZ && Math.abs(input.moveZ) < LATCH_FREE) this._latchZ = false;
+        const ix = bailing || this._latchX ? 0 : input.moveX;
+        const iy = bailing || this._latchZ ? 0 : -input.moveZ; // stick back (S) = backflip = +flip
         const spinIn = Math.abs(ix) > ROT_IN ? ix : 0;
         const flipIn = Math.abs(iy) > ROT_IN ? iy : 0;
+
+        // One air can hold several tricks: a new rotation started after the
+        // last one finished is a new part ("BS 360, then a Backflip").
+        let part = j.parts[j.parts.length - 1];
+        const idle = this.spinRate === 0 && this.flipRate === 0;
+        if ((spinIn || flipIn) && idle && (this.spin !== part.spin0 || this.flip !== part.flip0)) {
+            part.done = true;
+            // Stance for the new part: switch if the spin so far ends backwards.
+            const halves = Math.round(this.spin / Math.PI);
+            part = newPart(j.switch0 !== (halves % 2 !== 0), this.spin, this.flip);
+            j.parts.push(part);
+        }
 
         const s = rotate(this.spin, this.spinRate, spinIn, SPIN_MAX, Math.PI, h);
         this.spin = s.angle;
@@ -379,13 +437,20 @@ export class CharacterController {
         const f = rotate(this.flip, this.flipRate, flipIn, FLIP_MAX, Math.PI * 2, h);
         this.flip = f.angle;
         this.flipRate = f.rate;
-        if (this.spinRate !== 0 && this.flipRate !== 0) j.offAxisTime += h;
+        if (this.spinRate !== 0 && this.flipRate !== 0) {
+            j.offAxisTime += h;
+            part.offAxisTime += h;
+        }
         j.maxSpin = Math.max(j.maxSpin, Math.abs(this.spin));
         j.maxFlip = Math.max(j.maxFlip, Math.abs(this.flip));
 
         // Grabs: hold the button to hold the grab.
         const g = bailing ? 0 : input.grab;
-        if (g && g !== this.grab) j.grabs.push({ id: g, t: 0 });
+        if (g && g !== this.grab) {
+            const gr = { id: g, t: 0 };
+            j.grabs.push(gr);
+            part.grabs.push(gr);
+        }
         if (g && j.grabs.length) j.grabs[j.grabs.length - 1].t += h;
         this.grab = g;
     }
@@ -411,14 +476,27 @@ export class CharacterController {
         // A hard landing costs a little speed; a sketchy one more; a bail most.
         let loss = Scalar.Clamp((this.landImpact - 10) * 0.012, 0, 0.2);
         if (grade === "sketchy") loss = Math.max(loss, 0.18);
-        if (grade === "bail") loss = 0.6;
+        if (grade === "bail") loss = 0.72;
+        const speedIn = this.speed;
         this.velocity.x *= 1 - loss;
         this.velocity.z *= 1 - loss;
 
+        // Parts are measured before the landing trims the angles.
+        const parts = partsReport(j, this.spin, this.flip);
+
         if (grade === "bail") {
             this.bail = BAIL_TIME;
-            rig.addTrauma(0.7);
-            rumble(1, 0.6, 380);
+            // Slammed: the body keeps the rotation it came in with and
+            // cartwheels down the hill, slowing.
+            const hit = Scalar.Clamp(0.35 + speedIn / 45 + this.landImpact / 35, 0.35, 1);
+            this.bailHit = hit;
+            const fr = this.flipRate || Math.sign(this.flip || 1) * FLIP_MAX * 0.5;
+            this._tumbleFlip = Math.sign(fr) * Math.PI * (2.2 + 2.6 * hit);
+            this._tumbleSpin = (this.spinRate || (Math.random() - 0.5) * 6) * 0.6;
+            rig.addTrauma(0.75 + 0.5 * hit);
+            rig.fovKick?.(-0.08 * hit);
+            rumble(1, 1, 260);
+            setTimeout(() => rumble(0.9 * hit, 0.5, 180), 300);
         } else {
             rig.addTrauma(Math.min(0.5, this.landImpact * 0.025));
             rumble(Math.min(1, this.landImpact / 16), 0.3, 120);
@@ -426,8 +504,10 @@ export class CharacterController {
 
         // Landed backwards: ride switch. Keep the small error and ease it out.
         if (grade !== "bail" && spinN % 2 !== 0) this.switch = !this.switch;
-        this.spin = grade === "bail" ? 0 : this.spin - spinN * Math.PI;
-        this.flip = grade === "bail" ? 0 : this.flip - flipN * Math.PI * 2;
+        if (grade !== "bail") {
+            this.spin -= spinN * Math.PI;
+            this.flip -= flipN * Math.PI * 2;
+        }
         this.spinRate = 0;
         this.flipRate = 0;
         this.grab = 0;
@@ -447,6 +527,7 @@ export class CharacterController {
             switch0: j.switch0,
             doubled: j.doubled,
             speed: this.speed,
+            parts,
         };
     }
 
@@ -468,12 +549,14 @@ export class CharacterController {
         // The air before the rail still counts as a trick, landed on the rail.
         if (this.airTime > 0.25) {
             const j = this.jump;
+            const deg = (across ? quarter - Math.sign(quarter) : half * 2) * 90;
             this.report = {
                 kind: "air", grade: "clean", launch: j.launch, airTime: this.airTime,
                 distance: Math.hypot(this.position.x - j.x0, this.position.z - j.z0),
-                height: j.maxClear, drop: 0, spin: (across ? quarter - Math.sign(quarter) : half * 2) * 90,
+                height: j.maxClear, drop: 0, spin: deg,
                 flips: flipN, offAxis: j.offAxisTime > 0.12, grabs: j.grabs,
                 switch0: j.switch0, doubled: j.doubled, speed: this.speed, ontoRail: true,
+                parts: partsReport(j, (deg * Math.PI) / 180, flipN * Math.PI * 2),
             };
         }
 
@@ -575,12 +658,24 @@ export class CharacterController {
         this.bodyYaw = this.facing + STANCE_YAW + (this.switch ? Math.PI : 0);
         this.streak01 = Scalar.Clamp((this.speed - 7) / 11, 0, 1);
 
-        // A sketchy landing's leftover angle eases out on the snow.
+        // A sketchy landing's leftover angle eases out on the snow. In a bail
+        // the body tumbles first, then rights itself.
         if (this.grounded) {
-            this.spin = expDamp(this.spin, 0, 10, h);
-            this.flip = expDamp(this.flip, 0, 10, h);
-            if (Math.abs(this.spin) < 1e-3) this.spin = 0;
-            if (Math.abs(this.flip) < 1e-3) this.flip = 0;
+            if (this.bail > 0 && Math.abs(this._tumbleFlip) + Math.abs(this._tumbleSpin) > 0.6) {
+                this.flip += this._tumbleFlip * h;
+                this.spin += this._tumbleSpin * h;
+                this._tumbleFlip = expDamp(this._tumbleFlip, 0, 2.2, h);
+                this._tumbleSpin = expDamp(this._tumbleSpin, 0, 2.2, h);
+            } else {
+                this._tumbleFlip = 0;
+                this._tumbleSpin = 0;
+                this.spin = wrapPi(this.spin);
+                this.flip = wrapPi(this.flip);
+                this.spin = expDamp(this.spin, 0, this.bail > 0 ? 5 : 10, h);
+                this.flip = expDamp(this.flip, 0, this.bail > 0 ? 5 : 10, h);
+                if (Math.abs(this.spin) < 1e-3) this.spin = 0;
+                if (Math.abs(this.flip) < 1e-3) this.flip = 0;
+            }
         }
 
         // The rigid trick rotation: spin about the board normal, then the
@@ -654,7 +749,32 @@ function newJump() {
     return {
         x0: 0, z0: 0, y0: 0, maxClear: 0, maxSpin: 0, maxFlip: 0,
         offAxisTime: 0, grabs: [], switch0: false, doubled: false, launch: "",
+        parts: [],
     };
+}
+
+/** One trick inside an air: the rotation from spin0/flip0, and its grabs. */
+function newPart(switch0, spin0 = 0, flip0 = 0) {
+    return { switch0, spin0, flip0, offAxisTime: 0, grabs: [], done: false };
+}
+
+/** Close an air's parts into report form: signed degrees and whole flips. */
+function partsReport(j, spinEnd, flipEnd) {
+    const out = [];
+    for (let i = 0; i < j.parts.length; i++) {
+        const p = j.parts[i];
+        const next = j.parts[i + 1];
+        const s1 = next ? next.spin0 : spinEnd;
+        const f1 = next ? next.flip0 : flipEnd;
+        out.push({
+            spin: Math.round((s1 - p.spin0) / Math.PI) * 180,
+            flips: Math.round((f1 - p.flip0) / (Math.PI * 2)),
+            offAxis: p.offAxisTime > 0.12,
+            grabs: p.grabs,
+            switch0: p.switch0,
+        });
+    }
+    return out;
 }
 
 /**
@@ -674,6 +794,14 @@ function rotate(angle, rate, stick, max, unit, h) {
     const next = angle + dir * speed * h;
     if ((dir > 0 && next >= target) || (dir < 0 && next <= target)) return { angle: target, rate: 0 };
     return { angle: next, rate: dir * speed };
+}
+
+/** An angle wrapped to [-PI, PI]. */
+function wrapPi(a) {
+    a %= Math.PI * 2;
+    if (a > Math.PI) a -= Math.PI * 2;
+    if (a < -Math.PI) a += Math.PI * 2;
+    return a;
 }
 
 /** Shortest signed delta from a to b, wrapped to [-PI, PI]. */

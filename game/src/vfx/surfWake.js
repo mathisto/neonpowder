@@ -52,7 +52,7 @@ const SPINE_STEP = 0.30;
  * Tying it to time rather than to distance is what makes a slow carve leave a
  * short wave and a fast one leave a long one, without a second constant.
  */
-const LIFE = 0.88;
+const LIFE = 0.6;
 
 /** How far ahead of the player the bow sits, metres. */
 const BOW_LEAD = 0.55;
@@ -65,7 +65,7 @@ const BOW_LEAD = 0.55;
  * back and slightly above, beside the 0.9 m of relief the trench and its berms
  * already have.
  */
-const MAX_HEIGHT = 2.4;
+const MAX_HEIGHT = 1.3; // Corduroy: lower, so the carve reads as powder, not surf
 
 // Mesh lattice. Columns are along the spine, rows across the wave section.
 const COLS = 128;
@@ -416,8 +416,9 @@ export class SurfWake {
             // far enough over that the lip hangs back across its own face.
             // A wall that is barely there does not curl; a hard carve throws snow
             // far enough over that the lip hangs back across its own face.
-            const curlL = clampRange(0.42 + 0.58 * biasL, 0.26, 1.0);
-            const curlR = clampRange(0.42 + 0.58 * biasR, 0.26, 1.0);
+            // Corduroy: powder does not curl over like water; keep the lip upright.
+            const curlL = clampRange(0.18 + 0.3 * biasL, 0.1, 0.48);
+            const curlR = clampRange(0.18 + 0.3 * biasR, 0.1, 0.48);
 
             if (ampL > maxAmp) maxAmp = ampL;
             if (ampR > maxAmp) maxAmp = ampR;
@@ -538,36 +539,37 @@ export class SurfWake {
                 // from it has to be twenty to forty centimetres across to be a
                 // shape at all. It dies before it can drift far enough for the
                 // size to look wrong.
-                if (Math.random() < 0.72) {
+                // Corduroy: a powder puff rises and hangs; it barely moves sideways.
+                if (Math.random() < 0.8) {
                     sp.emit(
                         px, py, pz,
-                        rx * side * (0.4 + Math.random() * 1.1) + ch.velocity.x * 0.16,
-                        0.9 + Math.random() * 1.8,
-                        rz * side * (0.4 + Math.random() * 1.1) + ch.velocity.z * 0.16,
-                        0.055 + Math.random() * 0.085,
-                        0.34 + Math.random() * 0.40,
+                        rx * side * (0.15 + Math.random() * 0.55) + ch.velocity.x * 0.22,
+                        0.6 + Math.random() * 1.2,
+                        rz * side * (0.15 + Math.random() * 0.55) + ch.velocity.z * 0.22,
+                        0.07 + Math.random() * 0.11,
+                        0.6 + Math.random() * 0.8,
                         0,
-                        4.5
+                        5.5
                     );
                     continue;
                 }
 
                 // ---- throw --------------------------------------------------
-                const out = 1.2 + Math.random() * 2.6;
-                const back = 0.4 + Math.random() * 2.2;
-                const clod = Math.random() < 0.18 ? 1 : 0;
+                const out = 0.5 + Math.random() * 1.2;
+                const back = 0.4 + Math.random() * 1.6;
+                const clod = Math.random() < 0.06 ? 1 : 0;
 
                 sp.emit(
                     px, py, pz,
                     rx * side * out - fx * back + ch.velocity.x * 0.30,
-                    1.6 + Math.random() * 3.4 + amp * 1.5,
+                    1.2 + Math.random() * 2.4 + amp * 1.0,
                     rz * side * out - fz * back + ch.velocity.z * 0.30,
                     clod ? 0.020 + Math.random() * 0.022 : 0.045 + Math.random() * 0.055,
                     clod ? 0.7 + Math.random() * 0.5 : 0.9 + Math.random() * 1.3,
                     clod,
                     // Ballistic. This is a mass of snow leaving a wave, and it
                     // has to actually clear the wave — see `drag` in particles.js.
-                    clod ? 0.7 : 1.0 + Math.random() * 0.8
+                    clod ? 0.7 : 2.2 + Math.random() * 1.2
                 );
             }
         }
@@ -575,11 +577,11 @@ export class SurfWake {
         // A separate, slower stream of fine powder hanging low over the trench.
         // The lip spray is all ballistic and gone in a second; this is the part
         // that leaves the trail looking like it is still smoking.
-        const driftPerMetre = 7 * S.wakeSpray;
+        const driftPerMetre = 16 * S.wakeSpray;
         let drift = (this._driftOwed * driftPerMetre) | 0;
         if (drift > 0) {
             this._driftOwed -= drift / driftPerMetre;
-            if (drift > 14) drift = 14;
+            if (drift > 30) drift = 30;
             const dspan = Math.min(n - 3, 22);
             for (let k = 0; k < drift; k++) {
                 const jf = 2 + Math.random() * dspan;
@@ -598,8 +600,8 @@ export class SurfWake {
                     (Math.random() - 0.5) * 1.1,
                     0.25 + Math.random() * 0.9,
                     (Math.random() - 0.5) * 1.1,
-                    0.026 + Math.random() * 0.036,
-                    1.5 + Math.random() * 1.6,
+                    0.04 + Math.random() * 0.06,
+                    2.2 + Math.random() * 2.2,
                     0,
                     // High drag: this stream is meant to hang over the trench
                     // and drift, not to fly.

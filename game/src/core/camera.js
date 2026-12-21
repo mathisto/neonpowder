@@ -109,6 +109,11 @@ export class CameraRig {
         this.trauma = Math.min(1, this.trauma + amount);
     }
 
+    /** A brief FOV punch, radians-fraction of the base FOV: + widens, - narrows. */
+    fovKick(amount) {
+        this._fovKick = (this._fovKick || 0) + amount;
+    }
+
     /**
      * @param {number} dt seconds
      * @param {Vector3} targetPos character world position (feet)
@@ -162,6 +167,10 @@ export class CameraRig {
         // -------------------------------------------------------------- fov
         const fovWant = this.baseFov * (1 + speed01 * 0.19);
         this.fov = expDamp(this.fov, fovWant, 3.2, dt);
+        if (this._fovKick) {
+            this._fovKick = expDamp(this._fovKick, 0, 7, dt);
+            if (Math.abs(this._fovKick) < 1e-4) this._fovKick = 0;
+        }
 
         // ------------------------------------------------------------- bank
         this.rollTarget = -lean * 0.085;
@@ -228,7 +237,7 @@ export class CameraRig {
 
         const cam = this.camera;
         cam.position.copyFrom(_desired);
-        cam.fov = this.fov;
+        cam.fov = this.fov * (1 + (this._fovKick || 0));
         cam.rotation.set(
             this.pitch + (shake > 0.0001 ? (noise1(this.shakeTime * 31 + 11) * 2 - 1) * shake * 0.02 : 0),
             this.yaw + (shake > 0.0001 ? (noise1(this.shakeTime * 29 + 53) * 2 - 1) * shake * 0.02 : 0),

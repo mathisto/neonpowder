@@ -1,11 +1,12 @@
 /**
- * The riding HUD: score and combo top left, all-time records top right, and
+ * The riding HUD: score and style rank top left, all-time records top right,
  * one slot at the top center that counts airtime while the rider is up and
- * names the trick when they land. Nothing sits over the middle of the screen.
+ * names the trick when they land, and under it the open chain. The jump charge
+ * is a bar low in the middle. Nothing sits over the middle of the screen.
  */
 
 import { input, GRABS } from "../core/input.js";
-import { RECORD_FIELDS } from "../character/tricks.js";
+import { RECORD_FIELDS, RANKS, CHAIN_WINDOW } from "../character/tricks.js";
 
 const CARD_TIME = 2.6;
 const NEW_TIME = 3.5;
@@ -36,10 +37,15 @@ export class Hud {
         const root = el("div", "hud", document.body);
         root.setAttribute("aria-live", "polite");
 
-        // Score and combo.
+        this.hurt = el("div", "hud-hurt", root);
+
+        // Score and the style rank.
         const score = el("div", "hud-score", root);
         this.scoreValue = el("div", "hud-score-value", score);
-        this.comboValue = el("div", "hud-combo", score);
+        this.rankEl = el("div", "hud-rank", score);
+        this.rankName = el("span", "hud-rank-name", this.rankEl);
+        this.rankMult = el("span", "hud-rank-mult", this.rankEl);
+        this.rankBar = el("i", "", el("div", "hud-bar", score));
 
         // The center slot: airtime live, the trick card on landing.
         const slot = el("div", "hud-slot", root);
@@ -51,6 +57,16 @@ export class Hud {
         this.cardPoints = el("div", "hud-card-points", this.card);
         this.cardStats = el("div", "hud-card-stats", this.card);
         this.cardRecords = el("div", "hud-card-records", this.card);
+
+        // The open chain.
+        this.chainEl = el("div", "hud-chain", root);
+        this.chainMoves = el("div", "hud-chain-moves", this.chainEl);
+        this.chainTotal = el("div", "hud-chain-total", this.chainEl);
+        this.chainBar = el("i", "", el("div", "hud-bar", this.chainEl));
+
+        // Jump charge.
+        this.chargeEl = el("div", "hud-charge", root);
+        this.chargeBar = el("i", "", el("div", "hud-bar", this.chargeEl));
 
         // Records.
         const rec = el("div", "hud-records", root);
@@ -67,7 +83,9 @@ export class Hud {
         this._pad = null;
         this._card = 0;
         this._lastScore = -1;
-        this._lastCombo = -1;
+        this._lastRank = -1;
+        this._chainKey = "";
+        this._hurt = 0;
         this._refreshRecords();
     }
 
@@ -79,22 +97,67 @@ export class Hud {
             this._lastScore = t.score;
             this.scoreValue.textContent = t.score.toLocaleString("en-US");
         }
-        if (t.combo !== this._lastCombo) {
-            this._lastCombo = t.combo;
-            this.comboValue.textContent = t.combo > 1 ? "×" + t.combo.toFixed(2).replace(/0$/, "") : "";
+        if (t.rank !== this._lastRank) {
+            const up = t.rank > this._lastRank && this._lastRank >= 0;
+            this._lastRank = t.rank;
+            this.rankName.textContent = RANKS[t.rank].name;
+            this.rankMult.textContent = t.rankMult > 1 ? "×" + t.rankMult : "";
+            this.rankEl.dataset.rank = String(t.rank);
+            this.rankEl.classList.remove("up");
+            if (up) {
+                void this.rankEl.offsetWidth;
+                this.rankEl.classList.add("up");
+            }
+        }
+        this.rankBar.style.width = (t.rank01 * 100).toFixed(1) + "%";
+
+        // Events: a landing, a bail, a banked chain, a quiet record.
+        for (const ev of t.events) {
+            if (ev.kind === "land") this._showCard(ev);
+            else if (ev.kind === "bail") this._showBail(ev);
+            else if (ev.kind === "bank" && ev.count > 1) this._showBank(ev);
+            if (ev.records && ev.records.length) {
+                for (const k of ev.records) if (this.recRows[k]) this.recRows[k].fresh = NEW_TIME;
+                this._refreshRecords();
+            }
         }
 
-        // Events: a landing card, or a quiet record.
-        const ev = t.event;
-        if (ev) {
-            t.event = null;
-            if (ev.kind === "land") this._showCard(ev);
-            for (const k of ev.records || []) if (this.recRows[k]) this.recRows[k].fresh = NEW_TIME;
-            this._refreshRecords();
+        // The chain: its tricks, its running total and how long is left.
+        const c = t.chain;
+        this.chainEl.classList.toggle("on", !!c);
+        if (c) {
+            const key = c.moves.length + ":" + c.base;
+            if (key !== this._chainKey) {
+                this._chainKey = key;
+                const names = c.moves.map((m) => m.name);
+                const shown = names.slice(-4);
+                const more = names.length - shown.length;
+                this.chainMoves.textContent = (more > 0 ? `${more} more + ` : "") + shown.join(" + ");
+                this.chainTotal.innerHTML =
+                    `${c.base.toLocaleString("en-US")} <b>× ${t.chainMult}</b>`;
+            }
+            const left = ch.grounded && !ch.rail ? 1 - c.idle / CHAIN_WINDOW : 1;
+            this.chainBar.style.width = (Math.max(0, left) * 100).toFixed(1) + "%";
+        } else {
+            this._chainKey = "";
+        }
+
+        // Jump charge.
+        const charging = ch.charge01 > 0.04 && ch.grounded;
+        this.chargeEl.classList.toggle("on", charging);
+        if (charging) {
+            this.chargeBar.style.width = (ch.charge01 * 100).toFixed(1) + "%";
+            this.chargeEl.classList.toggle("full", ch.charge01 >= 1);
+        }
+
+        // The bail flash fades out.
+        if (this._hurt > 0) {
+            this._hurt = Math.max(0, this._hurt - dt);
+            this.hurt.style.opacity = (Math.min(1, this._hurt / 0.6)).toFixed(3);
         }
 
         // Airtime counts while the rider is up; a rail shows its trick live.
-        const up = !ch.grounded && !ch.rail && ch.airTime > 0.3;
+        const up = !ch.grounded && !ch.rail && ch.airTime > 0.3 && ch.bail <= 0;
         if (ch.rail) {
             this.airValue.textContent = ch.railStyle;
             this.airSub.textContent = "";
@@ -143,13 +206,34 @@ export class Hud {
     }
 
     _showCard(ev) {
-        this.cardName.textContent = ev.name;
-        const grade = ev.grade === "clean" ? "Clean" : ev.grade === "sketchy" ? "Sketchy" : "Bail";
-        this.cardPoints.textContent =
-            ev.grade === "bail" ? "Bail" : `+${ev.points.toLocaleString("en-US")} · ${grade}`;
-        this.card.dataset.grade = ev.grade;
-        this.cardStats.textContent = ev.stats || "";
-        const recs = (ev.records || [])
+        const grade = ev.grade === "clean" ? "Clean" : "Sketchy";
+        const count = ev.count > 1 ? ` · ${ev.count} tricks` : "";
+        this._card_(ev.grade, ev.name, `+${ev.points.toLocaleString("en-US")} · ${grade}${count}`,
+            ev.stats || "", ev.records);
+    }
+
+    _showBail(ev) {
+        const lost = ev.lost > 0
+            ? `Lost ${ev.lost.toLocaleString("en-US")} · ${ev.count} trick${ev.count === 1 ? "" : "s"}`
+            : ev.name ? `Under-rotated ${ev.name}` : "";
+        this._card_("bail", "Bail", ev.injury, lost, null);
+        this._hurt = 0.5 + 0.7 * ev.hit;
+        this.hurt.style.opacity = "1";
+        this._card = CARD_TIME + 0.6;
+    }
+
+    _showBank(ev) {
+        const rank = ev.rankMult > 1 ? ` · style ×${ev.rankMult}` : "";
+        this._card_("bank", `Chain +${ev.points.toLocaleString("en-US")}`,
+            `${ev.count} tricks × ${ev.mult}${rank}`, "", ev.records);
+    }
+
+    _card_(grade, name, points, stats, records) {
+        this.cardName.textContent = name;
+        this.cardPoints.textContent = points;
+        this.card.dataset.grade = grade;
+        this.cardStats.textContent = stats;
+        const recs = (records || [])
             .map((k) => this.recRows[k] && RECORD_LABEL[k])
             .filter(Boolean);
         this.cardRecords.textContent = recs.length ? "New record: " + recs.join(", ") : "";

@@ -175,35 +175,67 @@
     #hint.show { opacity: 1; }
 
     /* -------------------------------------------------------------- hud */
+    /* HUD: heavy type with a tight dark drop shadow, so it reads on bright snow. */
     .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none;
-        font-variant-numeric: tabular-nums; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55); }
-    .hud-score { position: absolute; left: 28px; top: 24px; }
-    .hud-score-value { font-size: 22px; font-weight: 300; letter-spacing: 0.04em; color: var(--frost); }
-    .hud-combo { margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--accent); min-height: 1.2em; }
+        font-variant-numeric: tabular-nums; text-shadow: 0 2px 3px rgba(4, 10, 20, 0.6), 0 1px 12px rgba(4, 10, 20, 0.35); }
+    .hud-score { position: absolute; left: 28px; top: 22px; width: 220px; }
+    .hud-score-value { font-size: 32px; font-weight: 800; line-height: 1; color: #f4f8fc; }
+    .hud-rank { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
+    .hud-rank-name { font-size: 20px; font-weight: 800; color: #f4f8fc; }
+    .hud-rank-mult { font-size: 15px; font-weight: 700; color: var(--accent); }
+    .hud-rank[data-rank="0"] .hud-rank-name { color: rgba(219, 230, 242, 0.7); }
+    .hud-rank[data-rank="4"] .hud-rank-name, .hud-rank[data-rank="5"] .hud-rank-name { color: #ffe7a8; }
+    .hud-bar { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(8, 16, 28, 0.45); overflow: hidden; }
+    .hud-bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); }
+    .hud-rank.up .hud-rank-name { animation: hud-pop 420ms ease-out; }
+    @keyframes hud-pop { 0% { transform: scale(1.35); } 100% { transform: none; } }
+    .hud-rank-name { display: inline-block; transform-origin: left center; }
 
-    .hud-slot { position: absolute; left: 50%; top: 7vh; transform: translateX(-50%);
-        width: min(640px, 90vw); text-align: center; }
+    .hud-slot { position: absolute; left: 50%; top: 6vh; transform: translateX(-50%);
+        width: min(720px, 92vw); text-align: center; }
     .hud-air, .hud-card { position: absolute; left: 0; right: 0; top: 0; opacity: 0;
-        transition: opacity 220ms ease, transform 220ms ease; transform: translateY(-6px); }
+        transition: opacity 200ms ease, transform 200ms ease; transform: translateY(-6px); }
     .hud-air.on, .hud-card.on { opacity: 1; transform: none; }
-    .hud-air-value { font-size: clamp(40px, 6vw, 72px); font-weight: 200; line-height: 1; color: var(--frost); }
-    .hud-air-sub { margin-top: 6px; font-size: 13px; letter-spacing: 0.08em; color: rgba(219, 230, 242, 0.75); }
-    .hud-card-name { font-size: clamp(22px, 3vw, 34px); font-weight: 300; color: var(--frost); }
-    .hud-card-points { margin-top: 4px; font-size: 16px; font-weight: 500; color: var(--accent); }
-    .hud-card[data-grade="sketchy"] .hud-card-points { color: #e9c27a; }
-    .hud-card[data-grade="bail"] .hud-card-points { color: #ee8a86; }
-    .hud-card-stats { margin-top: 4px; font-size: 13px; color: rgba(219, 230, 242, 0.75); }
-    .hud-card-records { margin-top: 6px; font-size: 13px; color: var(--accent); min-height: 1em; }
+    .hud-air-value { font-size: clamp(48px, 7vw, 84px); font-weight: 800; line-height: 1; color: #f4f8fc; }
+    .hud-air-sub { margin-top: 6px; font-size: 16px; font-weight: 700; color: #e3ecf6; }
+    .hud-card-name { font-size: clamp(24px, 3.4vw, 38px); font-weight: 800; line-height: 1.15; color: #f4f8fc; text-wrap: balance; }
+    .hud-card-points { margin-top: 6px; font-size: 20px; font-weight: 800; color: var(--accent); }
+    .hud-card[data-grade="sketchy"] .hud-card-points { color: #f0c66e; }
+    .hud-card[data-grade="bail"] .hud-card-name { color: #ff8f86; font-size: clamp(34px, 5vw, 56px); }
+    .hud-card[data-grade="bail"] .hud-card-points { color: #ffd0cc; }
+    .hud-card[data-grade="bank"] .hud-card-name { color: #ffe7a8; }
+    .hud-card-stats { margin-top: 4px; font-size: 15px; font-weight: 600; color: #dfe8f2; }
+    .hud-card-records { margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--accent); min-height: 1em; }
 
-    .hud-records { position: absolute; right: 28px; top: 24px; min-width: 190px;
-        font-size: 12px; color: rgba(219, 230, 242, 0.7); }
-    .hud-records-title { margin-bottom: 6px; font-size: 11px; font-weight: 500; color: var(--frost); opacity: 0.7; }
+    .hud-chain { position: absolute; left: 50%; top: calc(6vh + 150px); transform: translateX(-50%);
+        width: min(720px, 92vw); text-align: center; opacity: 0; transition: opacity 200ms ease; }
+    .hud-chain.on { opacity: 1; }
+    .hud-chain-moves { font-size: 15px; font-weight: 700; color: #e3ecf6; line-height: 1.35; }
+    .hud-chain-total { margin-top: 4px; font-size: 24px; font-weight: 800; color: #f4f8fc; }
+    .hud-chain-total b { color: var(--accent); font-weight: 800; }
+    .hud-chain .hud-bar { width: 180px; margin: 6px auto 0; height: 4px; }
+
+    .hud-charge { position: absolute; left: 50%; bottom: 96px; width: 200px; transform: translateX(-50%);
+        opacity: 0; transition: opacity 120ms ease; }
+    .hud-charge.on { opacity: 1; }
+    .hud-charge .hud-bar { height: 7px; }
+    .hud-charge.full .hud-bar > i { background: #f4f8fc; }
+
+    .hud-hurt { position: absolute; inset: 0; opacity: 0;
+        background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 10, 12, 0.55) 100%); }
+
+    .hud-records { position: absolute; right: 28px; top: 22px; min-width: 210px;
+        font-size: 14px; font-weight: 600; color: rgba(225, 234, 244, 0.85); }
+    .hud-records-title { margin-bottom: 6px; font-size: 14px; font-weight: 800; color: #f4f8fc; }
     .hud-rec { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0;
         transition: color 300ms ease; }
-    .hud-rec-value { color: var(--frost); opacity: 0.8; }
-    .hud-rec.new, .hud-rec.new .hud-rec-value { color: var(--accent); opacity: 1; }
-    @media (max-width: 560px) { .hud-records { display: none; } }
-    @media (prefers-reduced-motion: reduce) { .hud-air, .hud-card { transition: none; transform: none; } }
+    .hud-rec-value { color: #f4f8fc; font-weight: 700; }
+    .hud-rec.new, .hud-rec.new .hud-rec-value { color: var(--accent); }
+    @media (max-width: 760px) { .hud-records { display: none; } .hud-score { width: 150px; } }
+    @media (prefers-reduced-motion: reduce) {
+        .hud-air, .hud-card { transition: none; transform: none; }
+        .hud-rank.up .hud-rank-name { animation: none; }
+    }
 </style>
 </head>
 <body>
