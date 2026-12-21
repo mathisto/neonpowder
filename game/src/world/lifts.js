@@ -76,7 +76,7 @@ const CLEAR = 6.2;
 /** Rope height at a terminal's bull wheel. */
 const TERM_H = 5.2;
 const H_MIN = 8.5;
-const H_MAX = 15;
+const H_MAX = 17;
 /** Mid-span sag as a fraction of the span. */
 const SAG = 0.022;
 const SEGS = 16;
@@ -785,17 +785,24 @@ export class Lifts {
     }
 
     _rebuild() {
-        const g = geo();
         this.rails = [];
         this.solids = [];
+        const parts = [];
         for (const L of this.active.values()) {
+            // Geometry is cached per lift and only rebuilt when its heights
+            // change: a moved mirror re-reads the same heights, so most
+            // rebuilds just splice the cached arrays together.
+            const sig = L.H.map((h, i) => (Number.isNaN(h) ? "x" : (L.g[i] + h).toFixed(2))).join(" ");
+            const fresh = L._sig !== sig;
+            if (fresh) L._sig = sig;
+            const g = fresh ? geo() : null;
             const { x, half, sites } = L;
             const n = sites.length;
             for (let i = 0; i < n; i++) {
                 if (Number.isNaN(L.H[i])) continue;
                 const z = sites[i], gy = L.g[i];
                 if (i === 0 || i === n - 1) {
-                    terminalGeo(g, L, z, gy, i === 0);
+                    if (g) terminalGeo(g, L, z, gy, i === 0);
                     this.solids.push({ c: true, x, z, r: 0.62, y0: gy - 1, y1: gy + TERM_H + 1.5, what: "Hit a lift terminal" });
                     const hx = x + L.upSide * (half + 3.4), hz = z + (i === 0 ? 2 : -2);
                     this.solids.push({
@@ -804,7 +811,7 @@ export class Lifts {
                     });
                 } else {
                     const yr = gy + L.H[i];
-                    towerGeo(g, x, z, gy, yr, half);
+                    if (g) towerGeo(g, x, z, gy, yr, half);
                     this.solids.push({ c: true, x, z, r: 0.42, y0: gy - 1, y1: yr - 0.6, what: "Hit a lift tower" });
                     this.solids.push({
                         x0: x - half - 0.55, x1: x + half + 0.55, z0: z - 0.17, z1: z + 0.17,
@@ -823,14 +830,40 @@ export class Lifts {
                         const f = s / SEGS;
                         xs.push(rx); ys.push(this._ropeY(L, i, f)); zs.push(za + (zb - za) * f);
                     }
-                    for (let s = 0; s < SEGS; s++) {
-                        tube(g, xs[s], ys[s] - ROPE_R, zs[s], xs[s + 1], ys[s + 1] - ROPE_R, zs[s + 1], ROPE_R, ROPE_R, 6, ROPE, 1);
+                    if (g) {
+                        for (let s = 0; s < SEGS; s++) {
+                            tube(g, xs[s], ys[s] - ROPE_R, zs[s], xs[s + 1], ys[s + 1] - ROPE_R, zs[s + 1],
+                                ROPE_R, ROPE_R, 6, ROPE, 1);
+                        }
                     }
                     this.rails.push(new CableRail(xs, ys, zs, L, i, side));
                 }
             }
+            if (g) {
+                L._geo = {
+                    pos: new Float32Array(g.pos), nrm: new Float32Array(g.nrm),
+                    col: new Float32Array(g.col), idx: new Uint32Array(g.idx),
+                };
+            }
+            parts.push(L._geo);
         }
-        apply(this.mesh, g);
+        // Splice the lifts into one mesh.
+        let nv = 0, ni = 0;
+        for (const q of parts) { nv += q.pos.length / 3; ni += q.idx.length; }
+        const out = {
+            pos: new Float32Array(nv * 3), nrm: new Float32Array(nv * 3),
+            col: new Float32Array(nv * 4), idx: new Uint32Array(ni),
+        };
+        let v = 0, k = 0;
+        for (const q of parts) {
+            out.pos.set(q.pos, v * 3);
+            out.nrm.set(q.nrm, v * 3);
+            out.col.set(q.col, v * 4);
+            for (let i = 0; i < q.idx.length; i++) out.idx[k + i] = q.idx[i] + v;
+            v += q.pos.length / 3;
+            k += q.idx.length;
+        }
+        apply(this.mesh, out);
     }
 
     /**
