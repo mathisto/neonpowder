@@ -82,6 +82,10 @@ export class Hud {
         }
 
         this.hint = document.getElementById("hint");
+        // Says when the browser starts or stops seeing a controller. Browsers
+        // only reveal a pad after a button press while the page has focus.
+        this.padNote = el("div", "hud-pad", root);
+        this._padNote = 0;
         this._pad = null;
         this._card = 0;
         this._lastScore = -1;
@@ -194,6 +198,17 @@ export class Hud {
             }
         }
 
+        if (this._pad !== input.pad && this._pad !== null) {
+            this.padNote.textContent = input.pad
+                ? "Controller connected: " + shortPadName(input.padId)
+                : "Controller disconnected";
+            this.padNote.classList.add("on");
+            this._padNote = 4;
+        }
+        if (this._padNote > 0) {
+            this._padNote -= dt;
+            if (this._padNote <= 0) this.padNote.classList.remove("on");
+        }
         if (this.hint && this._pad !== input.pad) {
             this._pad = input.pad;
             this.hint.innerHTML = input.pad ? PAD_HINT : KEYS_HINT;
@@ -253,6 +268,11 @@ export class Hud {
             r.v.textContent = v ? r.fmt(v) : "–";
         }
     }
+}
+
+/** "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e ...)" -> "Xbox Wireless Controller". */
+function shortPadName(id = "") {
+    return id.replace(/\s*\(.*$/, "").trim() || "gamepad";
 }
 
 const RECORD_LABEL = Object.fromEntries(RECORD_FIELDS.map((f) => [f.k, f.label.toLowerCase()]));

@@ -191,6 +191,7 @@ export function pollInput() {
     for (const pad of pads) {
         if (!pad || !pad.connected) continue;
         input.pad = true;
+        input.padId = pad.id;
         const b = (i) => !!pad.buttons[i]?.pressed;
         const [lx, ly] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
         x += lx;
