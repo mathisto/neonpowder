@@ -4,3 +4,13 @@ dist/
 
 # Black Crush is a personal-use demo font (Figuree Studio): never commit or redistribute it.
 game/public/fonts/black-crush.ttf
+
+# Frames and a transcript of a third-party video, and pages built from them:
+# research material that stays on this machine and out of the public repository.
+docs/research/video/
+site/
+
+# Public site build output and deploy bookkeeping.
+publish/dist/
+publish/.manifest.sha256
+publish/.staged

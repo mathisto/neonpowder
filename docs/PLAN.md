@@ -16,7 +16,8 @@ ride, reload the page, and the tracks are still there.
 ## What the video shows
 
 Mike Turitzin, "I'm making a game engine based on dynamic signed distance fields (SDFs)", January 2026,
-19 minutes, 627k views. Transcript: `research/video/transcript.txt`; frames: `research/video/frames/`.
+19 minutes, 627k views. Our transcript and frames of it stay on the working machine (`research/video/`,
+untracked): they are the video author's material, so they are not in the public repository.
 
 His pipeline, in the order he explains it:
 
@@ -246,4 +247,4 @@ All claims above carry URLs in the research notes:
 - `research/02-snow-and-riding.md`: snow in shipped games, rendering, MPM, carving physics, persistence.
 - `research/03-browser-stack.md`: WebGPU availability and limits, engines, physics, OPFS, input.
 - `research/04-beloved-game.md`: scores, rankings, design pillars, IP status.
-- `research/video/`: transcript, 28 frames and a contact sheet.
+- `research/video/` (local only, untracked): transcript, 28 frames and a contact sheet.
