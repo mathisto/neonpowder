@@ -111,7 +111,10 @@ fn resolve(uv: vec2f) -> vec3f {
     // offset before reconstructing is worth the one subtraction: at 0.5 px it is
     // the difference between history that lands on the same surface and history
     // that lands on the far side of a berm crest.
-    let z = textureSampleLevel(depthTex, depthTexSampler, uv, 0.0).r;
+    let pre = textureSampleLevel(depthTex, depthTexSampler, uv, 0.0);
+    let z = pre.r;
+    // Something that moves on its own (see prepassMoving): keep less history.
+    let moving = pre.b;
     let ndc = uv * 2.0 - 1.0 - uniforms.jitterNdc;
     let view = vec3f(ndc.x * uniforms.projInfo.x, ndc.y * uniforms.projInfo.y, 1.0)
              * min(z, POST_FAR);
@@ -165,7 +168,7 @@ fn resolve(uv: vec2f) -> vec3f {
     let motionFade = 1.0 - clamp(motion / 64.0, 0.0, 1.0) * 0.35;
     let clipFade = 1.0 - clamp(length(hist - raw) * 4.0, 0.0, 1.0) * 0.45;
 
-    let k = clamp(uniforms.feedback * motionFade * clipFade, 0.0, 0.97);
+    let k = clamp(uniforms.feedback * motionFade * clipFade * (1.0 - 0.6 * moving), 0.0, 0.97);
     return tonemapUnweight(mix(curW, hist, k));
 }
 

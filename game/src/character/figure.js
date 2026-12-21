@@ -266,7 +266,8 @@ export class Figure {
             + grab * 0.32 + (ch.bail > 0 ? 0.5 : 0);
         this.pitch = damp(this.pitch, pitchWant, 7, h);
 
-        const rollWant = -0.012 * clamp(fwdAcc, -12, 12) * (1 - air);
+        // A tweak rolls the body over the grab, so the pushed board reads.
+        const rollWant = -0.012 * clamp(fwdAcc, -12, 12) * (1 - air) + 0.38 * (ch.tweak01 || 0) * grab;
         this.roll = damp(this.roll, rollWant, 8, h);
 
         // Vertical bob: the pelvis drops through each stance and rises over the

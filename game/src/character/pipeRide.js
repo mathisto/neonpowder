@@ -153,7 +153,7 @@ export class PipeRide {
         c.perfect = false;
         c.lipZone = false;
         let lipCharge = -1;
-        if (!bailing) {
+        if (!bailing && !c._tweakHeld) {
             if (input.jumpHeld || input.jumpPressed) {
                 c._armed = true;
                 c._charge = Math.min(K.CHARGE_T, c._charge + h);
@@ -167,13 +167,20 @@ export class PipeRide {
                 c.jumped = 1;
                 rig.addTrauma(0.06 + 0.22 * ch);
                 rumble(0.25 + 0.55 * ch, 0.2, 90);
+                // A tap pop soon after the last landing: a bunny hop's speed.
+                const hop = c.hopGain(ch);
                 if (Math.abs(th) > 0.6 && up) {
                     // An ollie up the wall: faster to the lip, higher out of it.
-                    this.vs = Math.sign(th) * Math.sqrt(this.vs * this.vs + LIP_POP * pop * pop);
+                    this.vs = Math.sign(th) * (Math.sqrt(this.vs * this.vs + LIP_POP * pop * pop) + hop);
                 } else {
                     // An ollie off the floor or the way down: an ordinary jump.
                     const gvy = this.vs * sn + this.va * dHdz;
                     c.velocity.set(this.vs * Math.cos(th), 0, this.va);
+                    if (hop > 0) {
+                        const s = Math.max(Math.hypot(c.velocity.x, c.velocity.z), 0.5);
+                        c.velocity.x += (c.velocity.x / s) * hop;
+                        c.velocity.z += (c.velocity.z / s) * hop;
+                    }
                     this.active = false;
                     c._takeOff("jump");
                     c.vy = gvy + pop;

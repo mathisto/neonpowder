@@ -69,6 +69,10 @@ export class Hud {
         this.rankName = el("span", "hud-rank-name", this.rankEl);
         this.rankMult = el("span", "hud-rank-mult", this.rankEl);
         this.rankBar = el("i", "", el("div", "hud-bar", score));
+        // Speed, km/h, under the meter.
+        this.speedEl = el("div", "hud-speed", score);
+        this._speedShown = -1;
+        this._speedT = 0;
         // The run clock, under the meter while a timed run is on.
         this.timer = el("div", "hud-timer", score);
 
@@ -230,6 +234,17 @@ export class Hud {
         }
 
         this._updateFight();
+
+        // Speed: ten updates a second is plenty to read, and cheap.
+        this._speedT -= dt;
+        if (this._speedT <= 0) {
+            this._speedT = 0.1;
+            const kmh = Math.round(ch.speed * 3.6);
+            if (kmh !== this._speedShown) {
+                this._speedShown = kmh;
+                this.speedEl.textContent = kmh + " km/h";
+            }
+        }
 
         // Balance: a manual's front-to-back, or a grind's side to side.
         const pressing = !!ch.pressDir || !!ch.rail;

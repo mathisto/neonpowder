@@ -121,6 +121,15 @@ export class CameraRig {
      * @param {number} lean signed lean amount, -1..1, for banking
      * @param {number} speed01 normalised speed for FOV widening
      */
+    /** Back to the default view: behind the rider, default height and distance. */
+    resetView() {
+        this.lookYaw = 0;
+        this._lookIdle = 99;
+        this.pitch = BASE_PITCH;
+        this.distanceTarget = 6.2;
+        saveZoom(6.2);
+    }
+
     update(dt, targetPos, targetVel, lean, speed01) {
         // ------------------------------------------------------------- look
         // Free look rides on top of the chase heading. Once the mouse rests,

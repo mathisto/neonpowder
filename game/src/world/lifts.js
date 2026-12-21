@@ -671,8 +671,8 @@ export class Lifts {
 
     /** @param {import("../render/depthPass.js").DepthPass} depth */
     registerPrepass(depth) {
-        const make = () => noCull(new ShaderMaterial(
-            "liftsPrepass", this.scene, { vertex: "liftPrepass", fragment: "prepass" },
+        const make = (fragment = "prepass") => noCull(new ShaderMaterial(
+            "liftsPrepass", this.scene, { vertex: "liftPrepass", fragment },
             {
                 attributes: ["position"],
                 uniforms: ["world", "viewProjection"],
@@ -680,7 +680,8 @@ export class Lifts {
             }
         ));
         depth.registerCaster(this.mesh, make());
-        const chairPre = make();
+        // The chairs move along the rope: flag them for TAA (prepassMoving).
+        const chairPre = make("prepassMoving");
         for (const c of this.chairs) depth.registerCaster(c.mesh, chairPre);
     }
 

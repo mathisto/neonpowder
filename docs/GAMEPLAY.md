@@ -10,7 +10,8 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 |---|---|---|
 | Carve | Left stick | A / D or arrows, or hold right click and move the mouse sideways |
 | Tuck, brake | RT, LT | W, S on the snow |
-| Jump | Hold A to crouch, release | Hold Space or left click, release |
+| Jump | Hold A to crouch, release; tap it again on landing to bunny hop | Hold Space or left click, release |
+| Tweak a grab | Hold A in the air while grabbing | Hold Space in the air while grabbing |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
 | Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
@@ -18,14 +19,26 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Swing, shove, snowball | X, B, Y on the snow | `J`, `K`, `L` on the snow |
 | Rail balance, hop sideways | Left stick left or right; held at the release, the hop goes that way | A / D |
 | Timed run | D-pad left starts or restarts | `R` |
-| Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
+| Look | Right stick | Click to capture the mouse, then move it |
+| Reset the camera | Click the right stick (R3); in Advanced, on the snow only, since R3 is the Tail grab in the air | `C` |
 | Camera distance | D-pad up and down | Mouse wheel |
 | Night riding | D-pad right | `T` |
 | Mute | n/a | `M` |
 | Next music track | View (Back) | `N` |
 | Pad scheme | Menu (Start) switches Classic and Advanced | n/a |
 
-The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
+The view swings back behind the rider 1.2 s after the mouse or stick stops moving. Resetting the camera puts it
+behind the rider at the default height and distance at once. The HUD shows the speed in km/h under the style
+meter.
+
+A tap pop (under a third of a full charge) is a bunny hop: it adds 0.95 m/s along the board, and each further
+hop within 1.2 s adds 72% of the one before, so a burst is worth about 12 km/h and none adds past 22 m/s
+(79 km/h). On a downhill, hopping is slower than riding, because the board gains nothing from the slope in the
+air. In a halfpipe, one tap on the floor per crossing keeps the pendulum going.
+
+Holding jump through a grab in the air tweaks it: the body rolls over the grab, the trick is named "Tweaked"
+after 0.2 s of it, and each second of tweak adds 200 points (up to 300). Jump still held on landing does not
+start a new charge; the next jump waits for a fresh press.
 
 Mouse steering works like the right-drag in World of Warcraft: while right click is held, sideways mouse motion
 pushes a virtual stick that springs back to center (so a flick is a short carve and a steady drag holds one),
@@ -118,6 +131,8 @@ the WGSL the bake uses, so the two cannot drift apart.
 The snow carries the lines of earlier riders: deterministic S-curves stamped into the deformation buffer
 as they come into range. Crossing one at an angle pops the board up a little. Riding inside one is faster
 than breaking fresh powder: drag gives a top speed of about 31 m/s in a track and about 25 m/s in powder.
+Other riders' lines count too: the last 84 m each rider cut (45 s at most) is kept, and riding across one
+gives the same small hop as an old track, a little softer as the line ages (`npc/wakes.js`).
 When persistence lands, recorded runs replace these generated ones.
 
 ## Park markings, night riding and spray (M3)

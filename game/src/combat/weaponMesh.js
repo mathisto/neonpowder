@@ -99,7 +99,7 @@ export class WeaponMeshes {
             return m;
         };
         const pre = new ShaderMaterial(
-            "weaponPrepass", scene, { vertex: "liftPrepass", fragment: "prepass" },
+            "weaponPrepass", scene, { vertex: "liftPrepass", fragment: "prepassMoving" },
             { attributes: ["position"], uniforms: ["world", "viewProjection"], shaderLanguage: ShaderLanguage.WGSL }
         );
         pre.backFaceCulling = false;

@@ -94,7 +94,7 @@ export class PuppetKit {
         this.dark = this._material("puppetDark", DARK);
         this.base = this._material("puppetBase", BOARD_BASE);
         this.prepass = this.depthPass ? new ShaderMaterial(
-            "puppetPrepass", scene, { vertex: "boardPrepass", fragment: "prepass" },
+            "puppetPrepass", scene, { vertex: "boardPrepass", fragment: "prepassMoving" },
             { attributes: ["position"], uniforms: ["world", "viewProjection"], shaderLanguage: ShaderLanguage.WGSL }
         ) : null;
         this.puppets = new Set();

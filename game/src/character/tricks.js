@@ -93,14 +93,15 @@ export function trickName(r) {
     }
 
     const grabs = [];
-    let held = 0;
+    let held = 0, tweak = 0;
     for (const g of r.grabs || []) {
         held += g.t;
+        tweak += g.tw || 0;
         const n = GRABS[g.id];
         if (n && grabs[grabs.length - 1] !== n && g.t > 0.08) grabs.push(n);
     }
     let grab = grabs.slice(0, 3).join(" to ");
-    if (grab && held > 0.8) grab = "Tweaked " + grab;
+    if (grab && (held > 0.8 || tweak > 0.2)) grab = "Tweaked " + grab;
 
     return [core, grab].filter(Boolean).join(" ");
 }
@@ -113,7 +114,10 @@ export function partPoints(p) {
     if (deg && flips) rot *= 1.4;
     let grab = 0;
     // Chord grabs (two or three face buttons) are harder to hit, and worth more.
-    for (const g of p.grabs || []) if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250 + (g.id >= 6 ? 100 : 0);
+    // A tweak (jump held through the grab) adds up to 300 more.
+    for (const g of p.grabs || []) {
+        if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250 + (g.id >= 6 ? 100 : 0) + Math.min(g.tw || 0, 1.5) * 200;
+    }
     return rot + grab;
 }
 

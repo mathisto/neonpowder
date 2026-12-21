@@ -19,6 +19,7 @@ import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
 import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
+import { RiderWakes } from "./npc/wakes.js";
 import { PauseMenu } from "./ui/pauseMenu.js";
 import { RunResults } from "./ui/results.js";
 import { Coach } from "./ui/coach.js";
@@ -218,6 +219,8 @@ async function boot() {
 
     // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
     const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
+    const wakes = new RiderWakes(npcs);
+    character.wakes = wakes;
     npcs.obstacles.push(lifts, trees);
     npcs.registerPrepass(depthPass);
     night.addConsumers(npcs.material);
@@ -320,6 +323,7 @@ async function boot() {
         lifts.collide(character, rig);
         trees.collide(character, rig);
         npcs.update(dt, rig);
+        wakes.update(dt);
         combat.update(dt);
         tricks.update(dt, character);
         combat.report(tricks);
@@ -357,6 +361,8 @@ async function boot() {
         const tChar = performance.now();
 
         _vel.copyFrom(character.velocity);
+        // R3 or C: the default view. In Advanced, R3 is the Tail grab in the air.
+        if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) rig.resetView();
         rig.update(dt, character.position, _vel, character.lean, character.speed01);
 
         // Jitters the projection and republishes everything the screen-space

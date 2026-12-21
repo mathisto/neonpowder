@@ -61,6 +61,7 @@ import crystalFrag from "./crystal.fragment.wgsl?raw";
 import crystalDepthVert from "./crystalDepth.vertex.wgsl?raw";
 
 import prepassFrag from "./prepass.fragment.wgsl?raw";
+import prepassMovingFrag from "./prepassMoving.fragment.wgsl?raw";
 import terrainPrepassVert from "./terrainPrepass.vertex.wgsl?raw";
 import charPrepassVert from "./charPrepass.vertex.wgsl?raw";
 import clothPrepassVert from "./clothPrepass.vertex.wgsl?raw";
@@ -133,6 +134,7 @@ const SHADERS = {
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.
     prepassPixelShader: prepassFrag,
+    prepassMovingPixelShader: prepassMovingFrag,
     terrainPrepassVertexShader: terrainPrepassVert,
     charPrepassVertexShader: charPrepassVert,
     clothPrepassVertexShader: clothPrepassVert,

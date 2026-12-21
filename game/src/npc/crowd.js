@@ -651,7 +651,7 @@ export class Crowd {
     /** @param {import("../render/depthPass.js").DepthPass} depth */
     registerPrepass(depth) {
         this.prepassMat = new ShaderMaterial(
-            "npcPrepass", this.scene, { vertex: "npcPrepass", fragment: "prepass" },
+            "npcPrepass", this.scene, { vertex: "npcPrepass", fragment: "prepassMoving" },
             {
                 attributes: ["position", "boneIdx", "boneWt", "npc"],
                 uniforms: ["viewProjection"],

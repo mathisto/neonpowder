@@ -74,6 +74,20 @@ const GRAVITY = 17;
 const JUMP_TAP = 4.8;
 const JUMP_FULL = 10.6;
 const CHARGE_T = 0.6;
+
+/**
+ * Bunny hop: a tap pop (under HOP_TAP of a full charge) adds speed along the
+ * board. Each hop in a burst is worth HOP_DECAY of the one before, a burst
+ * ends after HOP_REST seconds without a hop, and nothing adds past HOP_CAP:
+ * a burst is worth about 12 km/h. One tap per halfpipe crossing keeps a pipe
+ * alive; hopping down a slope is still slower than riding it, because the
+ * board gains nothing from the slope while it is in the air.
+ */
+const HOP_TAP = 0.35;
+const HOP_REST = 1.2;
+const HOP_GAIN = 0.95;
+const HOP_DECAY = 0.72;
+const HOP_CAP = 22;
 /**
  * Perfect release: let go of a charged jump in this window (seconds of charge)
  * on the top of a kicker's ramp, Mario Kart mini-turbo style, for more height,
@@ -325,6 +339,10 @@ export class CharacterController {
         const h = Math.min(dt, 1 / 30);
         this.prevVelocity.copyFrom(this.velocity);
         this.landImpact = 0;
+        this._clock = (this._clock || 0) + h;
+        // Jump held through a tweak, still held on landing, is not a new
+        // charge: the next jump waits for a fresh press.
+        if (!input.jumpHeld) this._tweakHeld = false;
         this.jumped = 0;
         this.bermHop = 0;
         this.boostStart = false;
@@ -367,7 +385,7 @@ export class CharacterController {
         // Hold to crouch and charge, release to pop. There is no double jump.
         this.perfect = false;
         this.lipZone = this.grounded && !!this.park?.lipZone(this.position.x, this.position.z);
-        if (this.grounded && !bailing) {
+        if (this.grounded && !bailing && !this._tweakHeld) {
             if (input.jumpHeld || input.jumpPressed) {
                 this._armed = true;
                 this._charge = Math.min(CHARGE_T, this._charge + h);
@@ -378,6 +396,12 @@ export class CharacterController {
                 const c = this._charge / CHARGE_T;
                 const k = c * (0.55 + 0.45 * c);
                 const perfect = this.lipZone && this._charge >= PERFECT_LO && this._charge <= PERFECT_HI;
+                const hop = this.hopGain(c);
+                if (hop > 0) {
+                    const s = Math.max(this.speed, 0.5);
+                    this.velocity.x += (this.velocity.x / s) * hop;
+                    this.velocity.z += (this.velocity.z / s) * hop;
+                }
                 this.vy = (this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * (perfect ? PERFECT_LIFT : 1);
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
                 this.jump.perfect = perfect;
@@ -414,6 +438,11 @@ export class CharacterController {
         if (this.tracks) {
             this.tracks.sense(this);
             crossed = this.tracks.crossed;
+            // Other riders' fresh lines are tracks too (npc/wakes.js).
+            if (this.wakes) {
+                this.wakes.sense(this, px, pz);
+                crossed = Math.max(crossed, this.wakes.crossed);
+            }
             const want = this.tracks.inTrack ? TRACK_DRAG : POWDER_DRAG;
             this.snowDrag = expDamp(this.snowDrag, want, this.tracks.inTrack ? 6 : 2.5, h);
         }
@@ -664,12 +693,32 @@ export class CharacterController {
             j.grabs.push(gr);
             part.grabs.push(gr);
         }
-        if (g && j.grabs.length) j.grabs[j.grabs.length - 1].t += h;
+        if (g && j.grabs.length) {
+            const gr = j.grabs[j.grabs.length - 1];
+            gr.t += h;
+            // Jump held in the air is the tweak: the grab pushed further.
+            if (input.jumpHeld) gr.tw = (gr.tw || 0) + h;
+        }
         this.grab = g;
+        this.tweak = !!g && input.jumpHeld;
+    }
+
+    /**
+     * Speed a pop adds as a bunny hop, m/s (0 when it is not one), and the
+     * chain bookkeeping. `c` is the charge, 0..1. The pipe calls it too.
+     */
+    hopGain(c) {
+        if (c > HOP_TAP) return 0;
+        if (this._clock - (this._hopAt ?? -9) > HOP_REST) this.hopChain = 0;
+        const gain = HOP_GAIN * HOP_DECAY ** (this.hopChain || 0);
+        this.hopChain = (this.hopChain || 0) + 1;
+        this._hopAt = this._clock;
+        return Math.max(0, Math.min(gain, HOP_CAP - this.speed));
     }
 
     _land(gy, rig, impact) {
         const j = this.jump;
+        if (this.tweak && input.jumpHeld) this._tweakHeld = true;
         this.landImpact = impact ?? Math.max(0, this._groundVy - this.vy);
         this.position.y = gy;
         this.grounded = true;
@@ -940,6 +989,7 @@ export class CharacterController {
     _finish(h) {
         this.air01 = expDamp(this.air01, this.grounded || this.rail ? 0 : 1, this.grounded ? 14 : 8, h);
         this.grab01 = expDamp(this.grab01, this.grab ? 1 : 0, this.grab ? 14 : 8, h);
+        this.tweak01 = expDamp(this.tweak01 || 0, this.tweak && !this.grounded ? 1 : 0, 10, h);
 
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
         this.speed01 = Scalar.Clamp(this.speed / 19.5, 0, 1);

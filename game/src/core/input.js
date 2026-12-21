@@ -94,6 +94,12 @@ export const input = {
     flipAxis: 0,
     /** Right stick click this frame: swing the view back behind now. */
     recenter: false,
+    /**
+     * One frame: R3 (or C) pressed, to snap the camera back to its default
+     * view behind the rider. In Advanced, R3 is the Tail grab in the air, so
+     * main.js only acts on it on the snow there.
+     */
+    resetViewPressed: false,
 
     /** A gamepad was read this frame (for on-screen hints). */
     pad: false,
@@ -129,7 +135,7 @@ export function suppressInput() {
     input.nightPressed = false; input.runPressed = false;
     input.lean = 0; input.powerCarve = 0; input.tuck = 0; input.brake = 0;
     input.jumpHeld = false; input.jumpPressed = false; input.jumpReleased = false;
-    input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false;
+    input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false; input.resetViewPressed = false;
     input.mouseSteer = 0;
     input.attackPressed = false; input.shovePressed = false; input.throwPressed = false;
 }
@@ -269,6 +275,7 @@ export function initInput(canvas, hooks) {
         if (e.code === "Space") input.jumpPressed = true;
         if (e.code === "KeyT" && !e.repeat) input.nightPressed = true;
         if (e.code === "KeyR" && !e.repeat) input.runPressed = true;
+        if (e.code === "KeyC") input.resetViewPressed = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -416,6 +423,7 @@ export function pollInput() {
     prevPadRight = pRight;
     // R3 recenters the view in Classic; Advanced uses it for the Tail grab.
     if (pr3 && !prevPadR3 && !adv) input.recenter = true;
+    if (pr3 && !prevPadR3) input.resetViewPressed = true;
     prevPadR3 = pr3;
     if (pLeft && !prevPadLeft) input.runPressed = true;
     prevPadLeft = pLeft;
@@ -461,6 +469,7 @@ export function pollInput() {
 
 /** Clear per-frame accumulators. Called at the very end of the frame. */
 export function endFrame() {
+    input.resetViewPressed = false;
     input.lookX = 0;
     input.lookY = 0;
     input.zoomDelta = 0;
