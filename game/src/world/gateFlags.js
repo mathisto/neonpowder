@@ -11,9 +11,11 @@
  *           The rider pushes it by "pointing" the shaft at the pushed-out
  *           contact point, so it can fold almost flat and slides off the body.
  *   cloth   a 10 by 6 particle grid, position based (Verlet plus distance
- *           constraints: structure, shear and bend). Both side columns are
- *           pinned to the poles, as a sleeved panel is, so the panel follows
- *           the poles when they flex. Gravity, the game's wind with gusts and a
+ *           constraints: structure, shear and bend). Both side columns ride
+ *           the poles, as a sleeved panel does, so the panel follows the
+ *           poles when they flex; the sleeves also give a little under the
+ *           panel's pull and turn the poles, so riding through the panel
+ *           folds both poles. Gravity, the game's wind with gusts and a
  *           ripple traveling downwind, the rider's air wake, and the rider's
  *           body and board as capsules that push the fabric aside.
  *   tether  the panel holds the two poles together: when a hit pole pulls the
@@ -260,7 +262,7 @@ export class GateFlag {
         this.phase = (Math.sin(xl * 12.9898 + z * 78.233) * 43758.5453) % 1 * Math.PI * 2;
         this.poles = [xl, xr].map((x) => ({
             bx: x, by: ground(x, z) + PIVOT, bz: z,
-            tx: 0, tz: 0, vx: 0, vz: 0, touching: false, held: false,
+            tx: 0, tz: 0, vx: 0, vz: 0, touching: false, wasTouching: false,
         }));
         /** Rise of the snow per meter down the fall line, at this flag. */
         this.slope = (ground(this.cx, z + 1.5) - ground(this.cx, z - 1.5)) / 3;
