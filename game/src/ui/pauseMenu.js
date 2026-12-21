@@ -65,6 +65,23 @@ export class PauseMenu {
         if (this.net) this.net.onChange = () => this._syncNet();
     }
 
+    /** Set the quality preset from outside the menu (the first-run check). */
+    setQuality(name) {
+        this.opts.quality = name;
+        applyPreset(name);
+        this.opts.resolutionScale = S.resolutionScale;
+        this._save();
+        this._sync();
+    }
+
+    /** Set the render scale from outside the menu (the first-run check). */
+    setResolution(v) {
+        this.opts.resolutionScale = v;
+        set("resolutionScale", v);
+        this._save();
+        this._sync();
+    }
+
     _save() {
         try { localStorage.setItem(STORE, JSON.stringify(this.opts)); } catch { /* storage blocked */ }
     }
@@ -178,13 +195,15 @@ export class PauseMenu {
             this._select("Quality", "quality", [
                 ["ultra", "Ultra"], ["high", "High"], ["balanced", "Balanced"],
             ], (v) => {
+                // The player chose: the first-run check stands down for good.
+                this.opts.autoQuality = "done";
                 applyPreset(v);
                 // A preset sets its own scale; keep the slider in step.
                 this.opts.resolutionScale = S.resolutionScale;
                 this._save();
                 this._sync();
             }),
-            this._range("Resolution", "resolutionScale", 0.5, 1.5, 0.05, (v) => set("resolutionScale", v),
+            this._range("Resolution", "resolutionScale", 0.5, 1.5, 0.05, (v) => { this.opts.autoQuality = "done"; set("resolutionScale", v); },
                 (v) => Math.round(v * 100) + "%"),
             this._check("Bloom", "bloom", (v) => set("bloom", v)),
             this._check("Depth of field", "dof", (v) => set("dof", v)),

@@ -67,6 +67,14 @@ export class Coach {
         this._t = SHOW;
     }
 
+    /** A one-off notice in the tip line (not a tip: it is not remembered). */
+    say(text, seconds = SHOW) {
+        this.current = "note";
+        this.el.textContent = text;
+        this.el.classList.add("on");
+        this._t = seconds;
+    }
+
     _hide() {
         this.current = "";
         this.el.classList.remove("on");

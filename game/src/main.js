@@ -22,6 +22,7 @@ import { initInput, pollInput, endFrame, input, suppressInput } from "./core/inp
 import { PauseMenu } from "./ui/pauseMenu.js";
 import { RunResults } from "./ui/results.js";
 import { Coach } from "./ui/coach.js";
+import { AutoQuality } from "./core/autoQuality.js";
 import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
@@ -235,6 +236,7 @@ async function boot() {
         createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
     });
     const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs });
+    const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
@@ -299,6 +301,7 @@ async function boot() {
             suppressInput();
             dt = 0;
         }
+        autoQuality.update(dtMs, dt > 0);
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are
         // whole-frame, so the GPU row is a total and these are not subdivisions
