@@ -312,6 +312,30 @@ grabs score as usual. Lip airs come back to the same wall, so a rider can pump f
 An off-angle landing bails like anywhere else. At night a floodlight beside each pipe shines across onto its
 floor. AI park riders leave pipes alone for now. The research is in `research/12-halfpipe.md`.
 
+## Trees
+
+Pine forest lines both edges of wandering runs about 300 m apart, with clumped stands between them out to the
+horizon. Feature lanes, halfpipes, slalom courses, light towers and chairlift lines are cut clear. Trunks are
+solid: hitting one at 4 m/s or more is a bail ("Hit a tree") that turns the rider past the tree, and slower
+contact just leans the rider on it. Riding through low branches knocks snow off them and slows the rider
+slightly. About 70% of park cells with no feature and no slalom course hold a tree run: 5 to 8 pairs of
+garlanded pines (magenta and cyan string lights that glow at night) 15 m apart, with an alternating swing. Pass
+between each pair for gate points and a slalom bonus at the end; missing a pair after the first ends the run.
+The trees are code-built spruces at three levels of detail, about 13,000 in view for roughly 0.6 ms of GPU time.
+
+## Sky, far ranges and the aurora
+
+The distant mountains are drawn in the sky shader, not as geometry: a heightfield marched from 0.9 to 48 km
+that follows the rider at one fifth of their speed and sits in a valley that levels off below the run, so a run
+never reaches them. Haze pools on the valley floor and thickens with distance, which separates the ridges by
+depth. Below the horizon the sky now fades smoothly into the ground color, which removed the flat gray band.
+
+With night riding on, an aurora fades in: folded green curtains with vertical rays, pink and violet along the
+lower edge and cyan and magenta higher up, plus twinkling stars that dim under bright curtains. It casts a faint
+green-cyan tint on the snow and costs about 0.2 to 0.6 ms at 720p. The F1 overlay tunes it under "Night sky"
+(strength, speed, how far the colors push toward cyan and magenta, stars), and "Range haze" and "Mountain
+height" under Atmosphere.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
