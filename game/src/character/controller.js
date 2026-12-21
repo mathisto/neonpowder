@@ -573,8 +573,10 @@ export class CharacterController {
         this.launch = why;
         // A launch kicker (the lifts' cable kickers) sets the height it throws to.
         if (why === "kicker") {
-            const apex = this.park?.launchAt?.(this.position.x, this.position.z) || 0;
-            if (apex > this.position.y) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVITY * (apex - this.position.y)));
+            // null when this is not a launch kicker. Never 0: the snow sits
+            // below y = 0 down the mountain, so 0 is a height 350 m up.
+            const apex = this.park?.launchAt?.(this.position.x, this.position.z, this.position.y) ?? null;
+            if (apex !== null && apex > this.position.y) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVITY * (apex - this.position.y)));
         }
         this.spinRate = 0;
         this.flipRate = 0;

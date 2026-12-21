@@ -182,6 +182,9 @@ export function kickerHeight(k, x, z) {
     return k.H * t * w;
 }
 
+/** Most a cable kicker may throw a rider above its lip, m. */
+const LAUNCH_RISE_MAX = 14;
+
 /** Is (x, z) on kicker k's top stretch, 55% of the way up to just past the lip? */
 function inLip(k, x, z) {
     if (k.pipe) return false;
@@ -485,18 +488,25 @@ export class Park {
 
     /**
      * A built kicker that sets its own launch: the apex height (world y) a
-     * rider leaving its lip at (x, z) should reach, or 0. The lifts' cable
+     * rider leaving its lip at (x, z) should reach, or null (y: the rider's height, for a sanity check). The lifts' cable
      * kickers use it to put a rider over the rope at any sensible speed.
      */
-    launchAt(x, z) {
+    launchAt(x, z, y) {
         const b = this.built;
         for (let i = 0; i < b.length; i++) {
             const k = b[i];
             if (!k.apex) continue;
             const u = z - k.z, v = x - k.x;
-            if (Math.abs(v) < k.W * 0.5 + 0.5 && u > k.L - 2 && u < k.L + 1.5) return k.apex;
+            if (Math.abs(v) < k.W * 0.5 + 0.5 && u > k.L - 2 && u < k.L + 1.5) {
+                // A rope a sane height over the lip, or no launch at all. The
+                // lift's heights come from the CPU mirror, and a stretch it has
+                // only just started to cover can read as 0 for a frame or two:
+                // that once put the apex 350 m over the rider.
+                const rise = k.apex - y;
+                return rise > 0 && rise < LAUNCH_RISE_MAX ? k.apex : null;
+            }
         }
-        return 0;
+        return null;
     }
 
     /** Every feature whose footprint may touch the rectangle. */
