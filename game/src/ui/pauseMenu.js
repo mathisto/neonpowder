@@ -11,6 +11,7 @@
 
 import { S, set, applyPreset } from "../core/settings.js";
 import { input, setScheme } from "../core/input.js";
+import { OUTFITS } from "../net/protocol.js";
 
 const STORE = "neonpowder.options.v1";
 const DEFAULTS = {
@@ -49,7 +50,7 @@ function el(tag, props = {}, kids = []) {
 
 export class PauseMenu {
     /**
-     * @param {{ night: any, music: any, sfx: any, runs: any, overlay: any, yt: any }} deps
+     * @param {{ night: any, music: any, sfx: any, runs: any, overlay: any, yt: any, net?: any }} deps
      */
     constructor(deps) {
         Object.assign(this, deps);
@@ -61,6 +62,7 @@ export class PauseMenu {
         this._build();
         this._applyAll();
         this.yt.onChange = () => this._syncMusic();
+        if (this.net) this.net.onChange = () => this._syncNet();
     }
 
     _save() {
@@ -188,7 +190,10 @@ export class PauseMenu {
             el("div", { className: "pm-buttons" }, [all]),
         ]);
 
-        const body = el("div", { className: "pm-body" }, [actions, music, game, gfx]);
+        const sections = [actions, music, game];
+        if (this.net) sections.push(this._buildNet());
+        sections.push(gfx);
+        const body = el("div", { className: "pm-body" }, sections);
         const hint = el("p", {
             className: "pm-hint",
             textContent: "Pad: D-pad moves, left and right change, A selects, B resumes.",
@@ -196,6 +201,108 @@ export class PauseMenu {
         d.append(head, body, hint);
         document.body.appendChild(d);
         this.resumeBtn = resume;
+    }
+
+    // ---- multiplayer
+    _buildNet() {
+        const net = this.net;
+        const text = (props, onEnter) => {
+            const t = el("input", { type: "text", spellcheck: false, autocomplete: "off", ...props });
+            t.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") onEnter?.();
+                e.stopPropagation();
+            });
+            return t;
+        };
+        const wide = (label, control, id) => {
+            const r = row(label, control, id);
+            r.classList.add("pm-wide");
+            return r;
+        };
+
+        const name = text({ value: net.prefs.name, maxLength: 16, placeholder: "Shown over your rider" });
+        name.addEventListener("change", () => net.savePrefs({ name: name.value }));
+        name._read = () => net.prefs.name;
+        const code = text({
+            value: net.prefs.lastRoom, maxLength: 6, placeholder: "4 to 6 letters",
+            autocapitalize: "characters",
+        }, () => net.join(code.value));
+        code.addEventListener("input", () => (code.value = code.value.toUpperCase()));
+        this.netCode = code;
+
+        const kids = [
+            el("h2", { textContent: "Multiplayer" }),
+            wide("Your name", name, "pm-net-name"),
+            this._select("Outfit color", null, OUTFITS.map((o) => [o[0], o[1]]),
+                (v) => net.savePrefs({ color: v }), () => net.prefs.color),
+        ];
+        const avail = net.constructor.transports();
+        if (avail.local && avail.relay) {
+            const relay = text({ value: net.prefs.relayUrl, placeholder: "ws://localhost:8787" },
+                () => net.savePrefs({ relayUrl: relay.value.trim() }));
+            relay.addEventListener("change", () => net.savePrefs({ relayUrl: relay.value.trim() }));
+            relay._read = () => net.prefs.relayUrl;
+            this.netRelayRow = wide("Relay address", relay, "pm-net-relay");
+            this.netRelay = relay;
+            kids.push(this._select("Connection", null, [
+                ["local", "Same computer (another tab)"],
+                ["relay", "Relay server"],
+            ], (v) => {
+                net.savePrefs({ transport: v });
+                this._syncNet();
+            }, () => net.prefs.transport), this.netRelayRow);
+        }
+        kids.push(wide("Room code", code, "pm-net-code"));
+
+        const host = el("button", { textContent: "Host", type: "button" });
+        host.onclick = async () => {
+            this._netFromFields();
+            await net.host();
+            code.value = net.room;
+        };
+        const join = el("button", { textContent: "Join", type: "button" });
+        join.onclick = () => {
+            this._netFromFields();
+            net.join(code.value);
+        };
+        const leave = el("button", { textContent: "Leave", type: "button" });
+        leave.onclick = () => net.leave();
+        this.netHost = host;
+        this.netJoin = join;
+        this.netLeave = leave;
+        this.netStatus = el("p", { className: "pm-status" });
+        this.netStatus.setAttribute("role", "status");
+        kids.push(el("div", { className: "pm-buttons" }, [host, join, leave]), this.netStatus);
+        return el("section", {}, kids);
+    }
+
+    /** Take what is typed in the name and relay fields, even without a change event. */
+    _netFromFields() {
+        const n = this.dialog.querySelector("#pm-net-name");
+        const patch = {};
+        if (n && n.value !== this.net.prefs.name) patch.name = n.value;
+        if (this.netRelay && this.netRelay.value.trim() !== this.net.prefs.relayUrl) {
+            patch.relayUrl = this.netRelay.value.trim();
+        }
+        if (Object.keys(patch).length) this.net.savePrefs(patch);
+    }
+
+    _syncNet() {
+        const net = this.net;
+        if (!net || !this.netStatus) return;
+        const busy = net.state === "joining";
+        const inRoom = net.state === "in";
+        this.netHost.disabled = busy;
+        this.netJoin.disabled = busy;
+        this.netLeave.disabled = !inRoom && !busy;
+        if (this.netRelayRow) {
+            const on = net.prefs.transport === "relay";
+            // .pm-row sets display, which beats the hidden attribute.
+            this.netRelayRow.style.display = on ? "" : "none";
+            this.netRelay.disabled = !on;
+        }
+        if (inRoom && document.activeElement !== this.netCode) this.netCode.value = net.room;
+        this.netStatus.textContent = net.status();
     }
 
     _check(label, key, apply, read) {
@@ -259,6 +366,7 @@ export class PauseMenu {
             if (c._out) c._out.textContent = c._fmt(Number(v));
         }
         this._syncMusic();
+        this._syncNet();
     }
 
     _syncMusic() {

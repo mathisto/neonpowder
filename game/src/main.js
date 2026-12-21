@@ -37,6 +37,7 @@ import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
 import { Slalom } from "./world/slalom.js";
 import { Runs } from "./game/runs.js";
+import { NetSession } from "./net/session.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -199,7 +200,13 @@ async function boot() {
 
     const overlay = new Overlay({ rig, character });
     const youtube = new YouTubeMusic(music);
-    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube });
+    // Multiplayer: other riders in the same room, drawn from their snapshots.
+    const net = new NetSession({
+        scene, sky, night, depthPass, character,
+        log: (text, pts, kind) => hud._logLine(text, pts, kind),
+        groundAt: (x, z) => terrain.heightAt(x, z),
+    });
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net });
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ------------------------------------------------------------- warm-up
@@ -270,6 +277,7 @@ async function boot() {
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
+        net.update(tricks.events);
         runs.update(dt, character, input.runPressed);
         sfx.update(dt, character, tricks);
         music.update(dt, character);
@@ -313,6 +321,7 @@ async function boot() {
         // render (it fills the light pool every lit material reads).
         night.update(dt, rig.camera, character.position, input.nightPressed);
         board.update(rig.camera.position);
+        net.draw(rig.camera);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
         const tTerrain = performance.now();
@@ -356,7 +365,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, net,
         S, input, perfStats: stats,
     };
 }
