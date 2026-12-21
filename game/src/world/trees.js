@@ -77,7 +77,7 @@ const PYLON_Z = 70;
 
 // -------------------------------------------------------------- tree runs
 /** Share of the empty, course-free park cells that hold a tree run. */
-const P_TREERUN = 0.5;
+const P_TREERUN = 0.7;
 const RUN_SPACING = 15;
 /** Half the trunk-to-trunk gap of a gate; ride inside GATE_PASS of its center. */
 const GATE_HALF = 3.3;
@@ -423,38 +423,50 @@ export class Trees {
         if (cj === 0 && (ci === 0 || ci === -1)) return null;
         if (cellFeature(ci, cj) || courseAt(ci, cj)) return null;
         if (hash(ci, cj, 81) >= P_TREERUN) return null;
-        const n = 6 + Math.floor(hash(ci, cj, 82) * 3);
         const cx = (ci + 0.5 + (hash(ci, cj, 83) - 0.5) * 0.16) * CELL_X;
         const swing = 3.0 + 1.4 * hash(ci, cj, 84);
         const first = hash(ci, cj, 85) < 0.5 ? -1 : 1;
-        const z0 = (cj + 0.08) * CELL_Z;
-        const z1 = z0 + (n - 1) * RUN_SPACING;
-        const halfW = swing + GATE_HALF + 6.5;
-        const box = { x0: cx - halfW, x1: cx + halfW, z0: z0 - 14, z1: z1 + 14 };
-        const clear = clearances(this.park, box.x0, box.z0, box.x1, box.z1, this);
+        const halfW = swing + GATE_HALF + 7;
+        // Eight gate slots down the cell. The park is dense, and a neighbor's
+        // lead-in or landing often crosses part of the cell, so the run takes
+        // the longest unbroken stretch of clear slots, if it is five or more.
+        const zs = (cj + 0.05) * CELL_Z;
+        const clear = clearances(this.park, cx - halfW, zs - 14, cx + halfW, zs + 7 * RUN_SPACING + 14, this);
+        const r = rng(ci, cj, 86);
+        const slots = [];
+        for (let i = 0; i < 8; i++) {
+            const gx = cx + swing * (i % 2 === 0 ? first : -first);
+            const gz = zs + i * RUN_SPACING;
+            const pair = [-1, 1].map((s) => [gx + s * GATE_HALF, gz + (r() - 0.5) * 0.6]);
+            slots.push({ gx, gz, pair, ok: !pair.some(([x, z]) => blocked(x, z, clear)) });
+        }
+        let best = [0, 0];
+        for (let i = 0, start = 0; i <= 8; i++) {
+            if (i === 8 || !slots[i].ok) {
+                if (i - start > best[1] - best[0]) best = [start, i];
+                start = i + 1;
+            }
+        }
+        if (best[1] - best[0] < 5) return null;
+        const use = slots.slice(best[0], best[1]);
+        const box = { x0: cx - halfW, x1: cx + halfW, z0: use[0].gz - 14, z1: use[use.length - 1].gz + 14 };
         // A tower in the corridor would sit in the line: no run here.
         for (const p of clear.pylons) {
             if (p.x > box.x0 - 3 && p.x < box.x1 + 3 && p.z > box.z0 - 3 && p.z < box.z1 + 3) return null;
         }
-        const r = rng(ci, cj, 86);
         const gates = [];
         const trees = [];
-        for (let i = 0; i < n; i++) {
-            const gx = cx + swing * (i % 2 === 0 ? first : -first);
-            const gz = z0 + i * RUN_SPACING;
-            for (const s of [-1, 1]) {
-                const x = gx + s * GATE_HALF, z = gz + (r() - 0.5) * 0.6;
-                if (blocked(x, z, clear)) return null;
-                trees.push(tree(x, z, 6.5 + 2.5 * r(), 0.74 + 0.08 * r(), r, 1 + (i % 2)));
-            }
-            gates.push({ x: gx, z: gz });
-        }
-        // The walls: a pine every 5 to 7 m down both sides.
+        use.forEach((g, i) => {
+            for (const [x, z] of g.pair) trees.push(tree(x, z, 6.5 + 2.5 * r(), 0.74 + 0.08 * r(), r, 1 + (i % 2)));
+            gates.push({ x: g.gx, z: g.gz });
+        });
+        const z1 = gates[gates.length - 1].z;
+        // The walls: a pine every 8 to 12 m down both sides, clear of the line.
         for (const s of [-1, 1]) {
-            for (let z = box.z0 + 2; z < box.z1 - 2; z += 5 + 2 * r()) {
-                const x = cx + s * (swing + GATE_HALF + 3.4 + 2.6 * r());
+            for (let z = box.z0 + 3; z < box.z1 - 2; z += 8 + 4 * r()) {
+                const x = cx + s * (swing + GATE_HALF + 4.5 + 2.5 * r());
                 if (blocked(x, z, clear)) continue;
-                trees.push(tree(x, z, 7 + 6 * r(), 0.85 + 0.25 * r(), r));
+                trees.push(tree(x, z, 7 + 5 * r(), 0.85 + 0.2 * r(), r));
             }
         }
         return { key: "t" + ci + "," + cj, ci, cj, gates, trees, box, z0: gates[0].z, z1 };
@@ -630,7 +642,9 @@ export class Trees {
         }
         const sky = this.sky, sh = this.shadows;
         this._splits.set(sh.splits[0], sh.splits[1], sh.splits[2], sh.splits[3]);
-        const glow = this.night ? this.night._daySun * 0.05 * this.night.amount : 0;
+        // Gate garlands glow a little by day and like the rail LEDs at night.
+        const day = this.night ? this.night._daySun : 20;
+        const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
         for (const m of this.materials) {
             m.setVector3("cameraPos", cameraPos);
             m.setVector3("sunDir", sky.sunDir);

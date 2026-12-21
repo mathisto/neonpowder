@@ -57,7 +57,7 @@ uniform spellLightCount: f32;
 
 #include<snowShadowLookup>
 
-const SNOW: vec3f = vec3f(0.80, 0.84, 0.90);
+const SNOW: vec3f = vec3f(0.86, 0.89, 0.94);
 const MAGENTA: vec3f = vec3f(0.82, 0.03, 0.50);
 const CYAN: vec3f = vec3f(0.02, 0.62, 0.86);
 
@@ -114,23 +114,43 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     } else if (part > 1.5) {
         // Snow pads: white, a little lumpy, thinning at the edge.
         snow = 1.0;
-        let edge = smoothstep(0.55, 0.95, s);
+        // `s` runs to 0.7 on a pad (it covers the inner 70% of its tier).
+        let edge = smoothstep(0.35, 0.68, s);
         let n = noise2(wp * 2.7 + seed * 13.0) * 0.5 + 0.5;
-        snow = 1.0 - edge * (0.6 - 0.5 * load) * n;
+        snow = 1.0 - edge * (0.75 - 0.5 * load) * n;
     } else {
-        // Needles. Upward faces hold snow; the drooping tips shed it.
+        // Needles. Upward faces hold snow; the drooping tips shed it, so each
+        // tier ends in a dark fringe under its white load.
         trans = 0.35;
+        let ang = atan2(input.vLocal.z, input.vLocal.x);
         if (!under) {
             let n1 = noise2(wp * 1.9 + vec2f(seed * 31.0, input.vLocal.y * 17.0));
-            let n2 = noise2(wp * 6.3 + seed * 7.0);
-            let lift = N.y + 0.32 * n1 + 0.12 * n2 + (load - 0.5) * 0.6;
-            snow = smoothstep(0.42, 0.72, lift) * (1.0 - 0.55 * smoothstep(0.8, 1.0, s));
+            let n2 = noise2(vec2f(ang * 9.0, s * 5.0 + input.vAux.w * 3.1 + seed * 11.0));
+            let lift = N.y + 0.28 * n1 + 0.22 * n2 + (load - 0.5) * 0.5;
+            snow = smoothstep(0.5, 0.82, lift) * (1.0 - smoothstep(0.6, 0.97, s));
         }
-        // Needle clumps: break the green up so a tier is not a flat sheet.
+        // Branch fronds: streaks running out along the branches, and clumps,
+        // so a tier is not a flat sheet.
+        let frond = noise2(vec2f(ang * 26.0, s * 9.0 + input.vAux.w * 1.7)) * 0.5 + 0.5;
         let tuft = noise2(wp * 4.1 + input.vLocal.y * 23.0) * 0.5 + 0.5;
-        albedo *= 0.7 + 0.6 * tuft;
+        albedo *= 0.55 + 0.5 * frond + 0.35 * tuft;
         if (under) {
             ao *= 0.55;
+        }
+        // Tree-run gates wear a garland of LED string lights: a helix of
+        // bulbs round the outside of the crown, magenta or cyan.
+        if (input.vInst.z > 0.5 && s > 0.45) {
+            let turn = ang / 6.28318530718 + input.vLocal.y * 7.0 + seed;
+            let wire = abs(fract(turn) - 0.5);
+            let bulb = abs(fract(ang * 4.0 + input.vLocal.y * 30.0) - 0.5);
+            if (wire < 0.035) {
+                var c = MAGENTA;
+                if (input.vInst.z > 1.5) { c = CYAN; }
+                let lit = smoothstep(0.3, 0.12, bulb);
+                albedo = mix(vec3f(0.02), c, lit);
+                snow = 0.0;
+                emissive = c * uniforms.ribbonGlow * (0.15 + 0.85 * lit);
+            }
         }
     }
     snow = clamp(snow, 0.0, 1.0);

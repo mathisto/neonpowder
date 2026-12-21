@@ -58,7 +58,7 @@ export function buildTree(lod) {
         const y = CROWN_BASE + (CROWN_TOP - CROWN_BASE) * (1 - Math.pow(1 - f, 1.25));
         const R = crownRadius(y) * (lod === 2 ? 1.04 : 1);
         // Height of the skirt from where it leaves the trunk to its tips.
-        const drop = 0.55 * R + 0.035;
+        const drop = 0.62 * R + 0.04;
         const twist = rnd(j, lod + 3) * Math.PI * 2;
         const ao = 0.55 + 0.45 * f;
         skirt(g, spec, j, y, R, drop, twist, ao, false);
@@ -85,7 +85,7 @@ function skirt(g, spec, tier, y, R, drop, twist, ao, pad) {
     const cols = spec.spokes * 2;
     const rings = pad ? spec.pad : spec.rings;
     const base = g.pos.length / 3;
-    const reach = pad ? 0.8 : 1;
+    const reach = pad ? 0.7 : 1;
     // Snow sits on the branches: lift it clear of the needles it covers.
     const lift = pad ? 0.010 + 0.06 * R : 0;
     for (let i = 0; i <= cols; i++) {
