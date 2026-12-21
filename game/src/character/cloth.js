@@ -527,7 +527,7 @@ export class ClothSolver {
                 t = t < 0 ? 0 : t > 1 ? 1 : t;
                 const cx = ax + ex * t, cy = ay + ey * t, cz = az + ez * t;
                 let dx = pos[o] - cx, dy = pos[o + 1] - cy, dz = pos[o + 2] - cz;
-                const d = Math.hypot(dx, dy, dz);
+                const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
                 if (d >= r || d < 1e-6) continue;
                 const push = (r - d) / d;
                 pos[o] += dx * push;
@@ -560,7 +560,7 @@ function solveLink(pos, ka, kb, rest, pinRate, stiffness) {
     const dx = pos[b] - pos[a];
     const dy = pos[b + 1] - pos[a + 1];
     const dz = pos[b + 2] - pos[a + 2];
-    const d = Math.hypot(dx, dy, dz);
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < 1e-7) return;
     const diff = ((d - rest) / d) * stiffness;
 

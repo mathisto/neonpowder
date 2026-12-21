@@ -290,7 +290,8 @@ export class GateFlag {
         this.rest = new Float32Array(CLOTH.k.length);
         for (let c = 0; c < this.rest.length; c++) {
             const a = pr[c * 2] * 3, b = pr[c * 2 + 1] * 3;
-            const l = Math.hypot(this.p[b] - this.p[a], this.p[b + 1] - this.p[a + 1], this.p[b + 2] - this.p[a + 2]);
+            const ex = this.p[b] - this.p[a], ey = this.p[b + 1] - this.p[a + 1], ez = this.p[b + 2] - this.p[a + 2];
+            const l = Math.sqrt(ex * ex + ey * ey + ez * ez);
             const kind = CLOTH.kind[c];
             this.rest[c] = l * (kind === 0 || kind === 3 ? SLACK : kind === 2 ? Math.sqrt(SLACK) : 1);
         }
@@ -552,7 +553,7 @@ export class GateFlag {
                 const ux = p[U] - p[D], uy = p[U + 1] - p[D + 1], uz = p[U + 2] - p[D + 2];
                 const ax = p[Rr] - p[L], ay = p[Rr + 1] - p[L + 1], az = p[Rr + 2] - p[L + 2];
                 let nx = uy * az - uz * ay, ny = uz * ax - ux * az, nz = ux * ay - uy * ax;
-                const l = Math.hypot(nx, ny, nz) || 1;
+                const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
                 const k = (j * NX + i) * 3;
                 n[k] = nx / l; n[k + 1] = ny / l; n[k + 2] = nz / l;
             }
