@@ -1,0 +1,1 @@
+upstream: https://github.com/Noniv/snowflow_demo @ 545039733b74eec742862f161990142c7ca7c7ec (MIT)
