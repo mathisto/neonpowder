@@ -58,6 +58,8 @@ export function cleanCode(text) {
 }
 
 export function cleanName(text) {
+    // Strip control characters from a name another rider sent: deliberate.
+    // eslint-disable-next-line no-control-regex
     const n = String(text || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
     return n || "Rider";
 }
