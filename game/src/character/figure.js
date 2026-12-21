@@ -339,7 +339,8 @@ export class Figure {
         this.headPitch = damp(this.headPitch, -chestPitch * 0.62 + surf * 0.10, 9, h);
         // The head turns back over the leading shoulder to look down the nose.
         // Riding switch the body has turned round, so it is the other shoulder.
-        this.headYaw = damp(this.headYaw, (ch.switch ? 1.15 : -1.15) + ch.lean * -0.22, 6, h);
+        // A skier (an AI rider with `ch.ski`) faces down the hill already.
+        this.headYaw = damp(this.headYaw, (ch.ski ? 0 : ch.switch ? 1.15 : -1.15) + ch.lean * -0.22, 6, h);
         composeBasis(yaw + chestTwist + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
         const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
         this._setBone(B_HEAD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
@@ -479,10 +480,12 @@ export class Figure {
         if (surf > 0.001) {
             const n = ch.boardNormal;
             for (let f = 0; f < 2; f++) {
-                // Riding switch the right foot leads.
-                const along = (f === 0 ? 0.25 : -0.25) * (ch.switch ? -1 : 1);
-                const sx = ch.position.x + fwdX * along;
-                const sz = ch.position.z + fwdZ * along;
+                // Riding switch the right foot leads. On skis (`ch.ski`, AI
+                // riders) the feet stand side by side, the left a little ahead.
+                const along = ch.ski ? (f === 0 ? 0.04 : -0.04) : (f === 0 ? 0.25 : -0.25) * (ch.switch ? -1 : 1);
+                const lat = ch.ski ? (f === 0 ? -0.13 : 0.13) : 0;
+                const sx = ch.position.x + fwdX * along + rgtX * lat;
+                const sz = ch.position.z + fwdZ * along + rgtZ * lat;
                 const dx = sx - ch.position.x, dz = sz - ch.position.z;
                 const sy = ch.position.y - (n.x * dx + n.z * dz) / Math.max(n.y, 0.2)
                     - this.sink + 0.03;

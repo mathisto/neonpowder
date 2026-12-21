@@ -38,6 +38,7 @@ import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
 import { Slalom } from "./world/slalom.js";
+import { NpcSystem } from "./npc/npcs.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
 import { Overlay } from "./ui/overlay.js";
@@ -198,6 +199,11 @@ async function boot() {
     // Ambient snowfall: heavier at night, and lit by the floodlights.
     spray.snowfall.attachNight(night);
 
+    // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
+    const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
+    npcs.registerPrepass(depthPass);
+    night.addConsumers(npcs.material);
+
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
 
@@ -231,6 +237,7 @@ async function boot() {
     board.update(rig.camera.position);
     await board.warmUp();
     await rails.warmUp();
+    await npcs.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -280,6 +287,7 @@ async function boot() {
 
         character.update(dt, rig);
         night.collide(character, rig);
+        npcs.update(dt, rig);
         tricks.update(dt, character);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
@@ -337,6 +345,7 @@ async function boot() {
         // After the shadow refit, so the figure's uniforms carry this frame's
         // cascade matrices rather than last frame's.
         figure.sync(rig.camera.position);
+        npcs.sync(rig.camera.position);
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
@@ -359,6 +368,7 @@ async function boot() {
         stats.triangles =
             (terrain.mesh.metadata ? terrain.mesh.metadata.triangles : 0) +
             (S.showCharacter ? figure.triangles : 0) +
+            npcs.riders.length * npcs.crowd.trianglesPerRider +
             (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
             spray.liveCount * 2;
 
@@ -374,7 +384,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs,
         S, input, perfStats: stats,
     };
 }
