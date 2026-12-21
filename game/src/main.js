@@ -28,6 +28,7 @@ import { RailMeshes } from "./terrain/railMeshes.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
 import { Sfx } from "./audio/sfx.js";
+import { Music } from "./audio/music.js";
 import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
@@ -160,6 +161,7 @@ async function boot() {
     const tricks = new TrickSystem();
     const hud = new Hud(character, tricks);
     const sfx = new Sfx();
+    const music = new Music(sfx);
 
     // The breaking wave, its bow crest and the plume it sheds.
     const wake = new SurfWake(scene, sky, shadows, character, spray, terrain);
@@ -239,6 +241,7 @@ async function boot() {
         character.update(dt, rig);
         tricks.update(dt, character);
         sfx.update(dt, character, tricks);
+        music.update(dt, character);
         if (character.bailHit > 0) {
             hitStop = 0.12 + 0.16 * character.bailHit;
             snowBurst(spray, character, 60 + 120 * character.bailHit, 3.5 + 3 * character.bailHit);
@@ -317,7 +320,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, hud,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };

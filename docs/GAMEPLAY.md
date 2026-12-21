@@ -17,6 +17,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Hold the view | n/a | Hold right click |
 | Mute | n/a | `M` |
+| Next music track | View (Back) | `N` |
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
 
@@ -67,8 +68,9 @@ The view swings back behind the rider 1.2 s after the mouse or stick stops movin
 All sound is synthesized with the Web Audio API in `src/audio/sfx.js`; no samples ship yet. Wind is
 band-passed noise that rises with speed, gusts, and pans through a carve. The carve hiss is low and soft
 in powder and bright in a packed track. Rails scrape, spins whoosh, a charge rises in pitch, and landings,
-chains and rank changes each have a short cue. Candidate music and recorded effects, with licenses, are in
-`research/07-audio-sources.md`.
+chains and rank changes each have a short cue. Music is a shuffled playlist of four CC0 tracks from OpenGameArt, credited in
+`game/public/music/CREDITS.md` and on screen as each starts. A bail muffles and ducks the music for a
+moment. Other candidates, with licenses, are in `research/07-audio-sources.md`.
 
 ## The park
 
@@ -92,5 +94,5 @@ When persistence lands, recorded runs replace these generated ones.
 
 - Rail balance and rail tricks beyond 50-50 and boardslide.
 - Quarterpipes, halfpipes and step-downs.
-- Music. The shortlist in the audio research has CC0 electronic tracks but no verified breakbeat yet.
+- A breakbeat track. None of the verified CC0 candidates is one yet.
 - Rumble works in Chrome and Edge through `dual-rumble`; it has not been felt on a real pad yet.
