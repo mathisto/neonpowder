@@ -50,6 +50,7 @@ import { whenReady } from "../core/gpuUtil.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
+import { spotFor } from "./night.js";
 
 import liftVert from "../shaders/lift.vertex.wgsl?raw";
 import liftFrag from "../shaders/lift.fragment.wgsl?raw";
@@ -57,13 +58,10 @@ import liftDepthVert from "../shaders/liftDepth.vertex.wgsl?raw";
 import liftPrepassVert from "../shaders/liftPrepass.vertex.wgsl?raw";
 
 /** Column spacing: must match PX in night.js, whose pylons keep off its boundaries. */
-const COL = 56;
-const BLOCK = 1000;
+export const COL = 56;
+export const BLOCK = 1000;
 const P_LIFT = 0.6;
 const LEN_MIN = 300;
-/** Ramp spotlights (night.js `_spotFor`): set-back and side offset. Must match. */
-const SPOT_BACK = 14;
-const SPOT_SIDE = 6.5;
 /** A spotlight tower nearer the line than this splits the lift. */
 const SPOT_CLEAR = 5.2;
 
@@ -132,13 +130,6 @@ function registerLiftShaders() {
 
 // ----------------------------------------------------------------- placement
 
-/** The spotlight tower night.js puts before a feature (same formula). */
-function spotOf(k) {
-    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
-    const side = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
-    const u = -SPOT_BACK, v = side * (k.W * 0.5 + SPOT_SIDE);
-    return { x: k.x + u * sy + v * cy, z: k.z + u * cy - v * sy };
-}
 
 /** Can a tower (or, `wide`, a terminal and its hut) stand at (x, z)? */
 function siteClear(park, x, z, half, wide) {
@@ -174,7 +165,7 @@ export function liftAt(k, j, park) {
     // longest clear stretch.
     const cuts = [];
     for (const f of park.featuresIn(x - 30, z0 - 30, x + 30, z1 + 30)) {
-        const s = spotOf(f);
+        const s = spotFor(f);
         if (Math.abs(s.x - x) < SPOT_CLEAR && s.z > z0 - 12 && s.z < z1 + 12) cuts.push(s.z);
     }
     cuts.sort((a, b) => a - b);

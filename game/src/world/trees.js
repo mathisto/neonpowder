@@ -50,6 +50,7 @@ import { CASCADE_COUNT } from "../render/shadows.js";
 import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
 import { courseAt, coursesIn } from "./slalom.js";
 import { pylonAt } from "./night.js";
+import { liftAt, COL as LIFT_COL, BLOCK as LIFT_BLOCK } from "./lifts.js";
 import { buildTree, crownRadius, TRUNK_R } from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
@@ -173,8 +174,15 @@ function density(x, z) {
 // ------------------------------------------------------------ clearances
 /**
  * Everything trees must keep off, near a rectangle: park features, slalom
- * courses, light towers and tree runs.
+ * courses, light towers, chairlift lines and tree runs.
  */
+const _lifts = new Map();
+function liftCached(k, j, park) {
+    const key = k * 4096 + j;
+    if (!_lifts.has(key)) _lifts.set(key, liftAt(k, j, park));
+    return _lifts.get(key);
+}
+
 function clearances(park, x0, z0, x1, z1, runs) {
     const features = [...park.featuresIn(x0 - 30, z0 - 70, x1 + 30, z1 + 70)];
     const courses = coursesIn(x0 - 8, z0 - 8, x1 + 8, z1 + 8);
@@ -185,7 +193,15 @@ function clearances(park, x0, z0, x1, z1, runs) {
             if (p) pylons.push(p);
         }
     }
-    return { features, courses, pylons };
+    // Chairlift lines: a corridor under the ropes and round the terminals.
+    const lifts = [];
+    for (let k = Math.round((x0 - 12) / LIFT_COL); k <= Math.round((x1 + 12) / LIFT_COL); k++) {
+        for (let j = Math.floor((z0 - 40) / LIFT_BLOCK); j <= Math.floor((z1 + 40) / LIFT_BLOCK); j++) {
+            const L = liftCached(k, j, park);
+            if (L) lifts.push({ x: L.x, w: L.half + 7, z0: L.sites[0] - 14, z1: L.sites[L.sites.length - 1] + 14 });
+        }
+    }
+    return { features, courses, pylons, lifts };
 }
 
 /** True if a tree at (x, z) would stand somewhere it must not. */
@@ -206,6 +222,9 @@ function blocked(x, z, c) {
     for (const p of c.pylons) {
         const dx = x - p.x, dz = z - p.z;
         if (dx * dx + dz * dz < 4.5 * 4.5) return true;
+    }
+    for (const l of c.lifts) {
+        if (Math.abs(x - l.x) < l.w && z > l.z0 && z < l.z1) return true;
     }
     return false;
 }

@@ -83,6 +83,30 @@ export function pylonAt(ci, cj, park) {
     return { key: ci + "," + cj, x, z, h: 10 + 3 * hash(ci, cj, 64) };
 }
 
+/**
+ * The ramp spotlight tower for a park feature: where it stands and where it
+ * aims. Exported so the lifts can keep their lines clear of these towers.
+ */
+export function spotFor(k) {
+    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+    const side = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
+    if (k.pipe) {
+        // A pipe: a tower beside the deck a third of the way down, shining
+        // across and down onto the floor further along.
+        const v = side * (k.W * 0.5 + SPOT_SIDE), u = k.L * 0.3, ua = k.L * 0.6;
+        return {
+            key: "s" + k.ci + "," + k.cj, spot: true, x: k.x + v, z: k.z + u, h: SPOT_H,
+            tx: k.x, tz: k.z + ua, tH: 0.5,
+        };
+    }
+    const u = -SPOT_BACK, v = side * (k.W * 0.5 + SPOT_SIDE);
+    const x = k.x + u * sy + v * cy, z = k.z + u * cy - v * sy;
+    // Aim: the lip, or a third of the way along a rail.
+    const ua = k.rail ? k.L + k.railLen * 0.35 : k.L;
+    const tx = k.x + ua * sy, tz = k.z + ua * cy;
+    return { key: "s" + k.ci + "," + k.cj, spot: true, x, z, h: SPOT_H, tx, tz, tH: k.rail ? 0.6 : k.H * 0.7 };
+}
+
 export class Night {
     /**
      * @param {import("@babylonjs/core/scene").Scene} scene
@@ -244,23 +268,7 @@ export class Night {
 
     /** The spotlight for one park feature: a tower before it, aimed at its lip. */
     _spotFor(k) {
-        const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
-        const side = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
-        if (k.pipe) {
-            // A pipe: a tower beside the deck a third of the way down, shining
-            // across and down onto the floor further along.
-            const v = side * (k.W * 0.5 + SPOT_SIDE), u = k.L * 0.3, ua = k.L * 0.6;
-            return {
-                key: "s" + k.ci + "," + k.cj, spot: true, x: k.x + v, z: k.z + u, h: SPOT_H,
-                tx: k.x, tz: k.z + ua, tH: 0.5,
-            };
-        }
-        const u = -SPOT_BACK, v = side * (k.W * 0.5 + SPOT_SIDE);
-        const x = k.x + u * sy + v * cy, z = k.z + u * cy - v * sy;
-        // Aim: the lip, or a third of the way along a rail.
-        const ua = k.rail ? k.L + k.railLen * 0.35 : k.L;
-        const tx = k.x + ua * sy, tz = k.z + ua * cy;
-        return { key: "s" + k.ci + "," + k.cj, spot: true, x, z, h: SPOT_H, tx, tz, tH: k.rail ? 0.6 : k.H * 0.7 };
+        return spotFor(k);
     }
 
     /** Keep pylons built for the stretch around the rider. */
