@@ -182,6 +182,15 @@ export function kickerHeight(k, x, z) {
     return k.H * t * w;
 }
 
+/** Is (x, z) on kicker k's top stretch, 55% of the way up to just past the lip? */
+function inLip(k, x, z) {
+    if (k.pipe) return false;
+    const dx = x - k.x, dz = z - k.z;
+    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+    const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
+    return Math.abs(v) < k.W * 0.5 && u > k.L * 0.55 && u < k.L + 0.4;
+}
+
 function smoothstep(a, b, x) {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -469,13 +478,8 @@ export class Park {
      * lip: where a perfectly timed release counts (see the controller).
      */
     lipZone(x, z) {
-        for (const k of [...this.featuresIn(x - 2, z - 2, x + 2, z + 2), ...this.built]) {
-            if (k.pipe) continue;
-            const dx = x - k.x, dz = z - k.z;
-            const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
-            const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
-            if (Math.abs(v) < k.W * 0.5 && u > k.L * 0.55 && u < k.L + 0.4) return true;
-        }
+        for (const k of this.featuresIn(x - 2, z - 2, x + 2, z + 2)) if (inLip(k, x, z)) return true;
+        for (let i = 0; i < this.built.length; i++) if (inLip(this.built[i], x, z)) return true;
         return false;
     }
 
