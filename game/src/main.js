@@ -23,6 +23,10 @@ import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
 import { Character } from "./character/character.js";
 import { SnowContact } from "./character/snowContact.js";
+import { OldTracks } from "./character/oldTracks.js";
+import { RailMeshes } from "./terrain/railMeshes.js";
+import { TrickSystem } from "./character/tricks.js";
+import { Hud } from "./ui/hud.js";
 import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
@@ -130,6 +134,7 @@ async function boot() {
     // Facing straight down the fall line (+Z), camera behind.
     character.facing = 0;
     rig.yaw = 0;
+    rig.chaseYaw = 0;
     // Drop in already moving, so a dune face at the start cannot stall the run.
     character.velocity.z = 10;
 
@@ -143,6 +148,16 @@ async function boot() {
 
     // Feet and the surf groove write into the terrain state buffer through here.
     const contact = new SnowContact(character, terrain.deform, figure.figure, spray);
+    // Earlier riders' lines: stamped into the snow, felt as hops and fast lanes.
+    const tracks = new OldTracks(terrain.deform);
+    character.tracks = tracks;
+    const park = terrain.heightfield.park;
+    character.park = park;
+    const rails = new RailMeshes(scene, sky, shadows, park);
+    rails.registerPrepass(depthPass);
+    // Trick names, points, combos and all-time records, and the HUD for them.
+    const tricks = new TrickSystem();
+    const hud = new Hud(character, tricks);
 
     // The breaking wave, its bow crest and the plume it sheds.
     const wake = new SurfWake(scene, sky, shadows, character, spray, terrain);
@@ -177,6 +192,7 @@ async function boot() {
     await wake.warmUp();
     board.update(rig.camera.position);
     await board.warmUp();
+    await rails.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -213,6 +229,10 @@ async function boot() {
         const tFrame = performance.now();
 
         character.update(dt, rig);
+        tricks.update(dt, character);
+        park.update(character.position.x, character.position.z, terrain);
+        rails.update(rig.camera.position);
+        hud.update(dt);
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
@@ -220,6 +240,7 @@ async function boot() {
         // Board base sits under the ankles, which the figure sinks into the snow.
         character.boardLift = -figure.figure.sink - 0.06;
         contact.update(dt);
+        tracks.update();
         const tChar = performance.now();
 
         _vel.copyFrom(character.velocity);
@@ -279,7 +300,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };

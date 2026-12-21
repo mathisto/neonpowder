@@ -28,6 +28,7 @@ import { ProceduralTexture } from "@babylonjs/core/Materials/Textures/Procedural
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Park, kickerHeight } from "./park.js";
 import { S } from "../core/settings.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { bakeOnce } from "../core/gpuUtil.js";
@@ -46,6 +47,8 @@ const CPU_SPAN = 1024;
 export class Heightfield {
     /** @param {import("@babylonjs/core/scene").Scene} scene */
     constructor(scene) {
+        /** Kickers and rails. The bake draws them; the CPU adds them exactly. */
+        this.park = new Park();
         this.scene = scene;
         this.origin = new Vector2(-WORLD_SIZE / 2, AHEAD - WORLD_SIZE / 2);
         this.size = WORLD_SIZE;
@@ -191,6 +194,24 @@ export class Heightfield {
         // field, which then shows up as the character sinking into slopes.
         const stride = Math.max(1, Math.round(src.length / (span * span)));
 
+        // Take the park's kickers back out: the CPU adds them exactly in
+        // `heightAt`, so its smoothed grid carries only the landform.
+        if (this.park) {
+            const x1 = ox + span * t, z1 = oz + span * t;
+            for (const k of this.park.featuresIn(ox, oz, x1, z1)) {
+                const r = k.L + Math.max(0.8, 0.7 * k.H) + k.W;
+                const i0 = Math.max(0, Math.floor((k.x - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((k.x + r - ox) / t));
+                const j0 = Math.max(0, Math.floor((k.z - r - oz) / t)), j1 = Math.min(span - 1, Math.ceil((k.z + r - oz) / t));
+                for (let j = j0; j <= j1; j++) {
+                    const wz = oz + (j + 0.5) * t;
+                    for (let i = i0; i <= i1; i++) {
+                        const kh = kickerHeight(k, ox + (i + 0.5) * t, wz);
+                        if (kh > 0) src[(j * span + i) * stride] -= kh;
+                    }
+                }
+            }
+        }
+
         // Keep only R, at half resolution: 1 m spacing is ample for grounding
         // and avoids holding 67 MB resident forever.
         //
@@ -253,6 +274,11 @@ export class Heightfield {
      * @param {number} x @param {number} z
      */
     heightAt(x, z) {
+        return this.baseAt(x, z) + (this.park ? this.park.kickerHeight(x, z) : 0);
+    }
+
+    /** The landform alone: the smoothed grid, without park features. */
+    baseAt(x, z) {
         const h = this.heightCPU;
         if (!h) return 0;
         const res = this.cpuRes;
@@ -290,10 +316,17 @@ export class Heightfield {
      * @param {number} x @param {number} z @param {Vector3} out
      */
     normalAt(x, z, out) {
+        // The landform's slope over a grid cell; the kickers' over 5 cm, so a
+        // lip's angle is the lip's and not smeared into the drop behind it.
         const e = this.cpuTexel || 1;
-        const hx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
-        const hz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
-        out.set(-hx / (2 * e), 1, -hz / (2 * e));
+        let gx = (this.baseAt(x + e, z) - this.baseAt(x - e, z)) / (2 * e);
+        let gz = (this.baseAt(x, z + e) - this.baseAt(x, z - e)) / (2 * e);
+        if (this.park) {
+            const k = 0.05;
+            gx += (this.park.kickerHeight(x + k, z) - this.park.kickerHeight(x - k, z)) / (2 * k);
+            gz += (this.park.kickerHeight(x, z + k) - this.park.kickerHeight(x, z - k)) / (2 * k);
+        }
+        out.set(-gx, 1, -gz);
         out.normalize();
         return out;
     }

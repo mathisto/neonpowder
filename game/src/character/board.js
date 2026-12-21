@@ -104,6 +104,7 @@ const _m = new Matrix();
 const _x = new Vector3();
 const _y = new Vector3();
 const _z = new Vector3();
+const _t = new Vector3();
 
 export class Board {
     /**
@@ -129,7 +130,7 @@ export class Board {
                 attributes: ["position", "normal"],
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor",
+                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
@@ -137,6 +138,7 @@ export class Board {
         this.material.backFaceCulling = true;
         this.material.setColor3("topColor", new Color3(0.62, 0.05, 0.06));
         this.material.setColor3("stripeColor", new Color3(0.93, 0.9, 0.82));
+        this.material.setFloat("propMode", 0);
         this.mesh.material = this.material;
 
         shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(
@@ -188,6 +190,16 @@ export class Board {
 
         const p = r.position;
         const lift = r.boardLift;
+        let bx = p.x + n.x * lift, by = p.y + n.y * lift, bz = p.z + n.z * lift;
+        // Spins and flips: the same rigid rotation the figure gets.
+        if (r.trickActive) {
+            const m = r.trickMatrix, q = r.trickPivot;
+            Vector3.TransformNormalToRef(_x, m, _x);
+            Vector3.TransformNormalToRef(_y, m, _y);
+            Vector3.TransformNormalToRef(_z, m, _z);
+            Vector3.TransformNormalFromFloatsToRef(bx - q.x, by - q.y, bz - q.z, m, _t);
+            bx = q.x + _t.x; by = q.y + _t.y; bz = q.z + _t.z;
+        }
         Matrix.FromValuesToRef(
             _x.x, _x.y, _x.z, 0,
             _y.x, _y.y, _y.z, 0,
@@ -197,7 +209,7 @@ export class Board {
         );
         if (!this.mesh.rotationQuaternion) this.mesh.rotationQuaternion = new Quaternion();
         Quaternion.FromRotationMatrixToRef(_m, this.mesh.rotationQuaternion);
-        this.mesh.position.set(p.x + n.x * lift, p.y + n.y * lift, p.z + n.z * lift);
+        this.mesh.position.set(bx, by, bz);
 
         const m = this.material;
         m.setVector3("cameraPos", cameraPos);

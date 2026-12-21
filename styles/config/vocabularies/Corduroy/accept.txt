@@ -29,3 +29,9 @@ Komissarov
 Jentschura
 OPFS
 SSX
+[Gg]ameplay
+[Ff]rontside
+[Bb]ackside
+[Bb]oardslides?
+[Qq]uarterpipes?
+[Hh]alfpipes?

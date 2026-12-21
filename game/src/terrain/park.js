@@ -1,0 +1,275 @@
+/**
+ * The park: kickers and rails scattered down the endless slope.
+ *
+ * Placement is a deterministic cell grid (CELL_X by CELL_Z metres). Each cell
+ * holds nothing, a kicker, or a rail with a small feed ramp in front of it, so
+ * the same stretch of mountain always has the same features.
+ *
+ * Kickers are terrain. The height bake adds them on the GPU (so they render as
+ * snow, take shadows and get carved), and the CPU evaluates the very same
+ * formula exactly for the physics. This file is the single source for both:
+ * `PARK_WGSL` below is spliced into the bake shader by the shader registry, and
+ * its constants are generated from the ones here.
+ *
+ * Sizes follow docs/research/06-park-and-tricks.md: small to large kickers of
+ * roughly 1 to 2.6 m, rails of 9 to 17 m, spaced so a rider at speed meets a
+ * feature every few seconds and can pick a line between them.
+ */
+
+export const CELL_X = 34;
+export const CELL_Z = 120;
+const P_KICKER = 0.4;
+const P_RAIL = 0.62; // cumulative
+
+const FEED_L = 3.0;
+const FEED_H = 0.45;
+const FEED_W = 2.2;
+
+/** Rail sits this far above the feed's lip, and its far end this high off the snow. */
+const RAIL_LIP_GAP = 0.1;
+const RAIL_HEIGHT = 0.55;
+const RAIL_MIN_CLEAR = 0.35;
+
+/** Rail magnetism: lateral reach (m), vertical window (m), and heading (cos). */
+const RAIL_REACH = 0.75;
+const RAIL_WINDOW = 0.9;
+const RAIL_ALIGN = 0.6;
+
+export function hash(a, b, c) {
+    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+}
+
+/**
+ * The cell's feature, or null. Kicker cells get a kicker; rail cells get the
+ * feed ramp as their kicker, plus a rail.
+ */
+export function cellFeature(ci, cj) {
+    if (cj === 0 && (ci === 0 || ci === -1)) return null; // keep the start clear
+    const r = hash(ci, cj, 21);
+    if (r >= P_RAIL) return null;
+    const rail = r >= P_KICKER;
+    const s = hash(ci, cj, 25);
+    return {
+        ci, cj, rail,
+        x: (ci + 0.2 + 0.6 * hash(ci, cj, 22)) * CELL_X,
+        z: (cj + 0.1 + 0.55 * hash(ci, cj, 23)) * CELL_Z,
+        yaw: (hash(ci, cj, 24) - 0.5) * 0.5,
+        L: rail ? FEED_L : 4.5 + 4.0 * s,
+        H: rail ? FEED_H : 1.1 + 1.5 * s,
+        W: rail ? FEED_W : 4.2 + 2.0 * s,
+        railLen: rail ? 9 + 8 * hash(ci, cj, 26) : 0,
+    };
+}
+
+/** One kicker's height above the slope at (x, z). */
+export function kickerHeight(k, x, z) {
+    const dx = x - k.x, dz = z - k.z;
+    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+    const u = dx * sy + dz * cy;
+    const v = dx * cy - dz * sy;
+    const back = Math.max(0.8, 0.7 * k.H);
+    if (u < 0 || u > k.L + back) return 0;
+    const w = 1 - smoothstep(k.W * 0.5 - 0.7, k.W * 0.5 + 0.3, Math.abs(v));
+    if (w <= 0) return 0;
+    const t = u <= k.L ? (u / k.L) * (u / k.L) : 1 - (u - k.L) / back;
+    return k.H * t * w;
+}
+
+function smoothstep(a, b, x) {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+}
+
+/**
+ * WGSL for the bake: the same placement and profile, line for line. Integer
+ * hashing wraps identically in JS (Math.imul) and WGSL (u32 multiply).
+ */
+export const PARK_WGSL = /* wgsl */ `
+fn parkHash(a: i32, b: i32, c: i32) -> f32 {
+    var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u);
+    h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+    h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
+    h = h ^ (h >> 16u);
+    return f32(h) / 4294967296.0;
+}
+
+fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
+    if (cj == 0 && (ci == 0 || ci == -1)) { return 0.0; }
+    let r = parkHash(ci, cj, 21);
+    if (r >= ${P_RAIL}) { return 0.0; }
+    let rail = r >= ${P_KICKER};
+    let s = parkHash(ci, cj, 25);
+    let kx = (f32(ci) + 0.2 + 0.6 * parkHash(ci, cj, 22)) * ${CELL_X}.0;
+    let kz = (f32(cj) + 0.1 + 0.55 * parkHash(ci, cj, 23)) * ${CELL_Z}.0;
+    let yaw = (parkHash(ci, cj, 24) - 0.5) * 0.5;
+    var L = 4.5 + 4.0 * s;
+    var H = 1.1 + 1.5 * s;
+    var W = 4.2 + 2.0 * s;
+    if (rail) { L = ${FEED_L.toFixed(3)}; H = ${FEED_H.toFixed(3)}; W = ${FEED_W.toFixed(3)}; }
+    let d = p - vec2f(kx, kz);
+    let sy = sin(yaw);
+    let cy = cos(yaw);
+    let u = d.x * sy + d.y * cy;
+    let v = d.x * cy - d.y * sy;
+    let back = max(0.8, 0.7 * H);
+    if (u < 0.0 || u > L + back) { return 0.0; }
+    let w = 1.0 - smoothstep(W * 0.5 - 0.7, W * 0.5 + 0.3, abs(v));
+    var t = 1.0 - (u - L) / back;
+    if (u <= L) { t = (u / L) * (u / L); }
+    return H * t * w;
+}
+
+fn parkHeight(p: vec2f) -> f32 {
+    let ci = i32(floor(p.x / ${CELL_X}.0));
+    let cj = i32(floor(p.y / ${CELL_Z}.0));
+    var h = 0.0;
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            h = max(h, parkCell(ci + i, cj + j, p));
+        }
+    }
+    return h;
+}
+`;
+
+export class Park {
+    constructor() {
+        /** Rails near the rider, keyed by cell. */
+        this.rails = new Map();
+        /** Bumped whenever the set of rails changes, so the mesh can rebuild. */
+        this.version = 0;
+        this.terrain = null;
+    }
+
+    /** Height of the park features alone at (x, z). */
+    kickerHeight(x, z) {
+        const ci = Math.floor(x / CELL_X), cj = Math.floor(z / CELL_Z);
+        let h = 0;
+        for (let j = -1; j <= 1; j++) {
+            for (let i = -1; i <= 1; i++) {
+                const k = cellFeature(ci + i, cj + j);
+                if (k) h = Math.max(h, kickerHeight(k, x, z));
+            }
+        }
+        return h;
+    }
+
+    /** True on or very near a kicker or feed ramp. */
+    kickerAt(x, z) {
+        return this.kickerHeight(x, z) > 0.03;
+    }
+
+    /** Every feature whose footprint may touch the rectangle. */
+    *featuresIn(x0, z0, x1, z1) {
+        const i0 = Math.floor(x0 / CELL_X) - 1, i1 = Math.floor(x1 / CELL_X) + 1;
+        const j0 = Math.floor(z0 / CELL_Z) - 1, j1 = Math.floor(z1 / CELL_Z) + 1;
+        for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+                const k = cellFeature(i, j);
+                if (k) yield k;
+            }
+        }
+    }
+
+    /**
+     * Keep rails built for the stretch around the rider.
+     * @param {number} x @param {number} z
+     * @param {{ heightAt(x:number,z:number):number }} terrain
+     */
+    update(x, z, terrain) {
+        const keep = new Set();
+        let changed = false;
+        for (const k of this.featuresIn(x - 90, z - 60, x + 90, z + 260)) {
+            if (!k.rail) continue;
+            const key = k.ci + "," + k.cj;
+            keep.add(key);
+            if (!this.rails.has(key)) {
+                this.rails.set(key, buildRail(k, terrain));
+                changed = true;
+            }
+        }
+        for (const key of this.rails.keys()) {
+            if (!keep.has(key)) {
+                this.rails.delete(key);
+                changed = true;
+            }
+        }
+        if (changed) this.version++;
+    }
+
+    /**
+     * Should the rider lock onto a rail this frame?
+     * @returns {{ rail: Rail, s: number, dir: number } | null}
+     */
+    railContact(px, py, pz, pos, vel, vy, grounded) {
+        const sp = Math.hypot(vel.x, vel.z);
+        if (sp < 3) return null;
+        for (const r of this.rails.values()) {
+            const hx = pos.x - r.x0, hz = pos.z - r.z0;
+            const s = (hx * r.hx + hz * r.hz) / r.hh; // along, in 3D metres
+            if (s < 0 || s > r.length - 0.5) continue;
+            const lat = Math.abs(hx * r.hz - hz * r.hx);
+            if (lat > RAIL_REACH) continue;
+            const ry = r.y0 + r.dy * s;
+            const dyNow = pos.y - ry;
+            if (dyNow < -RAIL_WINDOW || dyNow > RAIL_WINDOW) continue;
+            const along = (vel.x * r.hx + vel.z * r.hz) / sp;
+            if (Math.abs(along) < RAIL_ALIGN) continue;
+            // Onto the first few metres from the feed at any vertical speed;
+            // further along only when coming down onto it.
+            if (!grounded && s > 3 && vy > 2) continue;
+            return { rail: r, s, dir: Math.sign(along) };
+        }
+        return null;
+    }
+}
+
+/**
+ * A straight rail from the feed's lip down the hill, lifted where the snow
+ * would poke through it.
+ */
+function buildRail(k, terrain) {
+    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+    const x0 = k.x + sy * k.L, z0 = k.z + cy * k.L;
+    const x1 = x0 + sy * k.railLen, z1 = z0 + cy * k.railLen;
+    let y0 = terrain.heightAt(x0, z0) + RAIL_LIP_GAP;
+    let y1 = terrain.heightAt(x1, z1) + RAIL_HEIGHT;
+    // Lift the far end until the whole span clears the snow.
+    for (let i = 1; i <= 16; i++) {
+        const t = i / 16;
+        const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        const g = terrain.heightAt(x, z) + RAIL_MIN_CLEAR;
+        const y = y0 + (y1 - y0) * t;
+        if (y < g) y1 += (g - y) / t;
+    }
+    return new Rail(x0, y0, z0, x1, y1, z1, terrain);
+}
+
+export class Rail {
+    constructor(x0, y0, z0, x1, y1, z1, terrain) {
+        this.x0 = x0; this.y0 = y0; this.z0 = z0;
+        this.x1 = x1; this.y1 = y1; this.z1 = z1;
+        const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        this.length = Math.hypot(dx, dy, dz);
+        this.dx = dx / this.length; this.dy = dy / this.length; this.dz = dz / this.length;
+        const hl = Math.hypot(this.dx, this.dz);
+        /** Horizontal unit direction, and the horizontal length per 3D metre. */
+        this.hx = this.dx / hl; this.hz = this.dz / hl; this.hh = hl;
+        /** Posts: [x, z, ground y] at a few points along the rail. */
+        this.posts = [0.12, 0.5, 0.88].map((t) => {
+            const x = x0 + dx * t, z = z0 + dz * t;
+            return [x, y0 + dy * t, z, terrain.heightAt(x, z) - 0.3];
+        });
+    }
+
+    pointAt(s, out) {
+        out.x = this.x0 + this.dx * s;
+        out.y = this.y0 + this.dy * s;
+        out.z = this.z0 + this.dz * s;
+        return out;
+    }
+}

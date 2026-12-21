@@ -159,10 +159,13 @@
         bottom: 38px;
         z-index: 50;
         transform: translateX(-50%);
-        font-size: 10px;
-        letter-spacing: 0.24em;
-        text-transform: uppercase;
-        color: rgba(219, 230, 242, 0.42);
+        width: max-content;
+        max-width: 92vw;
+        text-align: center;
+        line-height: 1.8;
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        color: rgba(219, 230, 242, 0.6);
         text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
         pointer-events: none;
         opacity: 0;
@@ -170,12 +173,43 @@
     }
 
     #hint.show { opacity: 1; }
+
+    /* -------------------------------------------------------------- hud */
+    .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none;
+        font-variant-numeric: tabular-nums; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55); }
+    .hud-score { position: absolute; left: 28px; top: 24px; }
+    .hud-score-value { font-size: 22px; font-weight: 300; letter-spacing: 0.04em; color: var(--frost); }
+    .hud-combo { margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--accent); min-height: 1.2em; }
+
+    .hud-slot { position: absolute; left: 50%; top: 7vh; transform: translateX(-50%);
+        width: min(640px, 90vw); text-align: center; }
+    .hud-air, .hud-card { position: absolute; left: 0; right: 0; top: 0; opacity: 0;
+        transition: opacity 220ms ease, transform 220ms ease; transform: translateY(-6px); }
+    .hud-air.on, .hud-card.on { opacity: 1; transform: none; }
+    .hud-air-value { font-size: clamp(40px, 6vw, 72px); font-weight: 200; line-height: 1; color: var(--frost); }
+    .hud-air-sub { margin-top: 6px; font-size: 13px; letter-spacing: 0.08em; color: rgba(219, 230, 242, 0.75); }
+    .hud-card-name { font-size: clamp(22px, 3vw, 34px); font-weight: 300; color: var(--frost); }
+    .hud-card-points { margin-top: 4px; font-size: 16px; font-weight: 500; color: var(--accent); }
+    .hud-card[data-grade="sketchy"] .hud-card-points { color: #e9c27a; }
+    .hud-card[data-grade="bail"] .hud-card-points { color: #ee8a86; }
+    .hud-card-stats { margin-top: 4px; font-size: 13px; color: rgba(219, 230, 242, 0.75); }
+    .hud-card-records { margin-top: 6px; font-size: 13px; color: var(--accent); min-height: 1em; }
+
+    .hud-records { position: absolute; right: 28px; top: 24px; min-width: 190px;
+        font-size: 12px; color: rgba(219, 230, 242, 0.7); }
+    .hud-records-title { margin-bottom: 6px; font-size: 11px; font-weight: 500; color: var(--frost); opacity: 0.7; }
+    .hud-rec { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0;
+        transition: color 300ms ease; }
+    .hud-rec-value { color: var(--frost); opacity: 0.8; }
+    .hud-rec.new, .hud-rec.new .hud-rec-value { color: var(--accent); opacity: 1; }
+    @media (max-width: 560px) { .hud-records { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .hud-air, .hud-card { transition: none; transform: none; } }
 </style>
 </head>
 <body>
     <canvas id="view" tabindex="0"></canvas>
 
-    <div id="hint">a d to steer &nbsp;·&nbsp; w tuck &nbsp;·&nbsp; s brake &nbsp;·&nbsp; space to jump, again to double jump &nbsp;·&nbsp; f1 for settings</div>
+    <div id="hint">A/D carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake &nbsp;·&nbsp; hold Space, release to jump &nbsp;·&nbsp; F1 settings</div>
 
     <div id="boot">
         <div class="boot-inner">

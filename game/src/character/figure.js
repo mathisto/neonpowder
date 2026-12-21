@@ -21,6 +21,9 @@
  */
 
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+
+const _tv = new Vector3();
 
 // --------------------------------------------------------------- bone indices
 export const B_ROOT = 0;
@@ -256,9 +259,11 @@ export class Figure {
         // in the body's own frame is pitch; braking and pushing tilt the body
         // toward tail or nose, which is roll.
         const air = ch.air01 || 0;
+        const grab = ch.grab01 || 0;
         const pitchWant =
             0.14 + 0.06 * ch.speed01
-            + ch.lean * 0.55 * (1 - air);
+            + ch.lean * 0.55 * (1 - air)
+            + grab * 0.32 + (ch.bail > 0 ? 0.5 : 0);
         this.pitch = damp(this.pitch, pitchWant, 7, h);
 
         const rollWant = -0.012 * clamp(fwdAcc, -12, 12) * (1 - air);
@@ -271,8 +276,10 @@ export class Figure {
             (1 - surf) * (-0.028 * run * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
         this.bob = damp(this.bob, bobWant, 18, h);
 
-        // Crouch: a lot on the board, and a tuck in the air.
-        const crouch = surf * (0.13 + 0.05 * ch.speed01) + air * 0.16;
+        // Crouch: a lot on the board, a tuck in the air, deeper still loading
+        // a jump or reaching for a grab.
+        const crouch = surf * (0.13 + 0.05 * ch.speed01) + air * 0.16
+            + (ch.crouch01 || 0) * 0.2 + grab * 0.3 + (ch.bail > 0 ? 0.25 : 0);
         this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 9, h);
 
         // The figure settles into the snow it is standing on. Reading the real
@@ -327,7 +334,8 @@ export class Figure {
         // it sits on. Real necks do this and it is very obvious when missing.
         this.headPitch = damp(this.headPitch, -chestPitch * 0.62 + surf * 0.10, 9, h);
         // The head turns back over the leading shoulder to look down the nose.
-        this.headYaw = damp(this.headYaw, -1.15 + ch.lean * -0.22, 6, h);
+        // Riding switch the body has turned round, so it is the other shoulder.
+        this.headYaw = damp(this.headYaw, (ch.switch ? 1.15 : -1.15) + ch.lean * -0.22, 6, h);
         composeBasis(yaw + chestTwist + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
         const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
         this._setBone(B_HEAD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
@@ -345,6 +353,22 @@ export class Figure {
         // -------------------------------------------------------------- legs
         this._poseLeg(0, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
         this._poseLeg(1, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
+
+        // ----------------------------------------------------------- tricks
+        // Spins and flips rotate the whole posed rider rigidly about the
+        // centre of mass; the board gets the same rotation (see Board).
+        if (ch.trickActive) {
+            const m = ch.trickMatrix, p = ch.trickPivot, w = this.world;
+            for (let b = 0; b < BONE_COUNT; b++) {
+                const o = b * 16;
+                for (let k = 0; k < 12; k += 4) {
+                    Vector3.TransformNormalFromFloatsToRef(w[o + k], w[o + k + 1], w[o + k + 2], m, _tv);
+                    w[o + k] = _tv.x; w[o + k + 1] = _tv.y; w[o + k + 2] = _tv.z;
+                }
+                Vector3.TransformNormalFromFloatsToRef(w[o + 12] - p.x, w[o + 13] - p.y, w[o + 14] - p.z, m, _tv);
+                w[o + 12] = p.x + _tv.x; w[o + 13] = p.y + _tv.y; w[o + 14] = p.z + _tv.z;
+            }
+        }
 
         // ------------------------------------------------------------- skin
         for (let b = 0; b < BONE_COUNT; b++) {
@@ -451,7 +475,8 @@ export class Figure {
         if (surf > 0.001) {
             const n = ch.boardNormal;
             for (let f = 0; f < 2; f++) {
-                const along = f === 0 ? 0.25 : -0.25;
+                // Riding switch the right foot leads.
+                const along = (f === 0 ? 0.25 : -0.25) * (ch.switch ? -1 : 1);
                 const sx = ch.position.x + fwdX * along;
                 const sz = ch.position.z + fwdZ * along;
                 const dx = sx - ch.position.x, dz = sz - ch.position.z;
@@ -590,6 +615,28 @@ export class Figure {
                 tx += (sx - tx) * surf;
                 ty += (sy - ty) * surf;
                 tz += (sz - tz) * surf;
+            }
+
+            // ---- grab target: a hand on the board ----------------------------
+            // Indy: back hand, toe edge. Melon and method: front hand, heel
+            // edge. Nose and tail: the hand nearest that end.
+            const g = ch.grab;
+            const gk = ch.grab01 || 0;
+            if (g && gk > 0.001) {
+                const front = ch.switch ? 1 : 0; // left arm leads riding regular
+                const want = g === 1 || g === 5 ? 1 - front : front;
+                if (a === want) {
+                    const tf = Math.sin(ch.facing), tz2 = Math.cos(ch.facing);
+                    const cxd = Math.sin(ch.bodyYaw), czd = Math.cos(ch.bodyYaw); // chest side = toe edge
+                    const along = g === 4 ? 0.62 : g === 5 ? -0.62 : g === 3 ? -0.05 : 0.02;
+                    const side = g === 1 ? 0.14 : g === 2 || g === 3 ? -0.14 : 0;
+                    const bx = ch.position.x + tf * along + cxd * side;
+                    const bz = ch.position.z + tz2 * along + czd * side;
+                    const by = ch.position.y + 0.06;
+                    tx += (bx - tx) * gk;
+                    ty += (by - ty) * gk;
+                    tz += (bz - tz) * gk;
+                }
             }
 
             // Elbows point back and out.

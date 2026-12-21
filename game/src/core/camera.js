@@ -30,6 +30,10 @@ const PITCH_MIN = -0.62; // looking up
 const PITCH_MAX = 1.05; // looking down
 const DIST_MIN = 2.6;
 const DIST_MAX = 11.0;
+/** Seconds without mouse or stick look before the view swings back behind. */
+const RECENTER_DELAY = 1.2;
+/** Resting pitch behind the rider: a little above, looking down the run. */
+const BASE_PITCH = 0.2;
 
 export class CameraRig {
     /**
@@ -49,7 +53,12 @@ export class CameraRig {
         this.scene = scene;
 
         this.yaw = 2.4;
-        this.pitch = 0.17;
+        this.pitch = BASE_PITCH;
+        /** Heading the chase camera follows; the rider's controller eases it. */
+        this.chaseYaw = 0;
+        /** Free-look offset from the chase heading, from the mouse or stick. */
+        this.lookYaw = 0;
+        this._lookIdle = 99;
 
         this.distance = 6.2;
         this.distanceTarget = 6.2;
@@ -109,8 +118,19 @@ export class CameraRig {
      */
     update(dt, targetPos, targetVel, lean, speed01) {
         // ------------------------------------------------------------- look
-        this.yaw += input.lookX;
+        // Free look rides on top of the chase heading. Once the mouse rests,
+        // the view swings back behind the rider, unless right-click holds it.
+        const looked = input.lookX !== 0 || input.lookY !== 0;
+        this._lookIdle = looked ? 0 : this._lookIdle + dt;
+        if (input.recenter) this._lookIdle = 99;
+        this.lookYaw += input.lookX;
+        this.lookYaw = Math.atan2(Math.sin(this.lookYaw), Math.cos(this.lookYaw));
         this.pitch = Scalar.Clamp(this.pitch + input.lookY, PITCH_MIN, PITCH_MAX);
+        if (this._lookIdle > RECENTER_DELAY && !input.holdView) {
+            this.lookYaw = expDamp(this.lookYaw, 0, 2.6, dt);
+            this.pitch = expDamp(this.pitch, BASE_PITCH, 2.6, dt);
+        }
+        this.yaw = this.chaseYaw + this.lookYaw;
 
         // ------------------------------------------------------------- zoom
         this.distanceTarget = Scalar.Clamp(

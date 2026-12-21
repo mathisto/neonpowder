@@ -16,6 +16,8 @@ uniform shR: array<vec4f, 9>;
 uniform ambientIntensity: f32;
 uniform topColor: vec3f;
 uniform stripeColor: vec3f;
+// 1 for props (rails): one material all over, no top sheet or stripe.
+uniform propMode: f32;
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
@@ -28,7 +30,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let isTop = lp.y > 0.004;
     var albedo = vec3f(0.035, 0.037, 0.045);       // sintered base
     var rough = 0.55;
-    if (isTop) {
+    if (uniforms.propMode > 0.5) {
+        albedo = uniforms.topColor;
+        rough = 0.3;
+    } else if (isTop) {
         albedo = uniforms.topColor;
         // A chevron stripe down the middle, pointing at the nose.
         let chev = abs(lp.x) * 1.6 + lp.z;

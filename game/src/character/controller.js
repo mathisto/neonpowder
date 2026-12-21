@@ -1,25 +1,49 @@
 /**
  * Rider physics: always on the board, on an endless downhill.
  *
- * Grounded, the board carries momentum: gravity along the slope pulls it down
- * the fall line, the edge grips hard against sideways slip (the residual reads
- * as a drift when a turn is pushed), and quadratic drag sets a terminal speed.
- * Airborne, the rider is ballistic. Air comes two ways: a jump (Space, plus
- * one double jump in the air), or the ground falling away faster than gravity
- * can follow, which is what launches the rider off a dune crest.
+ * Snow. The board carries momentum: gravity along the slope pulls it down the
+ * fall line, the edge grips hard against sideways slip, and quadratic drag sets
+ * a terminal speed that depends on the snow (fresh powder is slow, a packed old
+ * track is fast). Crossing an old track's berm pops the board a little.
+ *
+ * Air. Ballistic. Air comes from a jump (hold to crouch and charge, release to
+ * pop, press again in the air for one double jump), from a kicker's lip, or from
+ * the ground falling away faster than gravity can follow. In the air the left
+ * stick (or A/D and W/S) rotates the rider, SSX-style: sideways spins, forward
+ * and back flips, diagonals go off-axis. Let go and the rotation finishes to the
+ * next landable angle by itself; the skill is having enough air for it. Grab
+ * buttons hold a grab. The landing is judged on how far the rotation is from a
+ * clean angle: clean, sketchy (speed lost) or bail.
+ *
+ * Rails. Come down onto one while moving roughly along it and the board locks
+ * to it: a 50-50 if the board is in line, a boardslide if it is across. Ride it
+ * off the end or jump off.
  *
  * Derived from SNOWFLOW's surf controller (MIT); the walk mode is gone.
  */
 
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
-import { input } from "../core/input.js";
+import { input, rumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
 
 const _n = new Vector3();
+const _r = new Vector3();
+const _ms = new Matrix();
+const _mf = new Matrix();
+const _rail = { x: 0, y: 0, z: 0 };
 
-/** Board speed limit, m/s (about 100 km/h). Drag makes ~26 the natural top. */
-const RIDE_MAX = 28;
+/**
+ * Board speed limit, m/s (about 130 km/h). Drag sets the real top speed, and
+ * it depends on the snow: about 25 m/s breaking fresh powder, about 31 riding
+ * a packed old track, more in a tuck.
+ */
+const RIDE_MAX = 36;
+/** Quadratic drag multiplier: fresh powder, and inside a packed track. */
+const POWDER_DRAG = 1.4;
+const TRACK_DRAG = 0.9;
+/** Vertical pop from crossing an old track's berm square-on, m/s. */
+const BERM_HOP = 3.2;
 /** Gravity's pull along the slope, scaled up from 9.8 for an arcade feel. */
 const SLOPE_PULL = 26;
 /** Small push on flats, so a dune trough never stalls the run. */
@@ -31,11 +55,37 @@ const TURN = 2.35; // rad/s at full steer
 const GRIP = 7.5;
 
 const GRAVITY = 17;
-const JUMP_V = 7.0;
+/** Jump pop: a tap gives the low end, a full charge (CHARGE_T s) the high end. */
+const JUMP_TAP = 5.6;
+const JUMP_FULL = 9.0;
+const CHARGE_T = 0.5;
 const DOUBLE_JUMP_V = 6.2;
 /** Crest test: how far ahead to look (s), and the clearance that means air (m). */
 const LOOK_T = 0.12;
 const LIFT_GAP = 0.12;
+
+/**
+ * Air rotation, rad/s at full stick: 720 deg/s spins, 576 deg/s flips. A 360
+ * fits in a charged jump on the open slope; a 1080 needs a kicker.
+ */
+const SPIN_MAX = Math.PI * 4;
+const FLIP_MAX = Math.PI * 3.2;
+/** Slowest a released rotation finishes at, rad/s. */
+const FINISH_MIN = Math.PI * 1.4;
+/** Stick past this counts as rotation input. */
+const ROT_IN = 0.35;
+/** Rider's centre of mass above the board, metres: the trick pivot. */
+const PIVOT_H = 0.85;
+
+/** Landing judgment, radians off the nearest clean angle. */
+const CLEAN_SPIN = 0.45; // 26 deg
+const CLEAN_FLIP = 0.5;
+const SKETCH_SPIN = 0.95; // 54 deg
+const SKETCH_FLIP = 0.95;
+const BAIL_TIME = 1.1;
+
+/** Rail lock: horizontal reach (m) and the vertical window around the rail. */
+const RAIL_FRICTION = 1.2;
 
 /** Body yaw off the direction of travel: regular stance, chest to the right. */
 export const STANCE_YAW = Math.PI * 0.46;
@@ -96,6 +146,48 @@ export class CharacterController {
         this.landImpact = 0;
         /** Set for one frame on a jump: 1 for the first, 2 for the double. */
         this.jumped = 0;
+        /** What threw the rider into the air: "jump", "kicker", "crest", "berm", "rail". */
+        this.launch = "";
+
+        /** Crouch for a charged jump, 0..1, eased. */
+        this.crouch01 = 0;
+        this._charge = 0;
+        this._armed = false;
+
+        // -------------------------------------------------------- tricks
+        /** Accumulated spin about the board normal, radians (+ = clockwise from above). */
+        this.spin = 0;
+        /** Accumulated flip about the lateral axis, radians (+ = backflip). */
+        this.flip = 0;
+        this.spinRate = 0;
+        this.flipRate = 0;
+        /** Grab held now: 0 or a GRABS id. */
+        this.grab = 0;
+        this.grab01 = 0;
+        /** Riding switch (backwards). Flips on every odd-180 landing. */
+        this.switch = false;
+        /** Rigid trick rotation for the figure and board, about `trickPivot`. */
+        this.trickMatrix = Matrix.Identity();
+        this.trickPivot = new Vector3();
+        this.trickActive = false;
+        /** Seconds left in a bail. */
+        this.bail = 0;
+        /** Per-jump stats, reset on takeoff. */
+        this.jump = newJump();
+        /** Landing or rail report for one frame, for the trick system. Else null. */
+        this.report = null;
+
+        // ---------------------------------------------------------- rails
+        /** Park features (Park), set by main. */
+        this.park = null;
+        /** The rail being ridden, or null. */
+        this.rail = null;
+        this._railS = 0;
+        this._railDir = 1;
+        this._railSpeed = 0;
+        this.railStyle = "";
+        this._railStart = 0;
+        this._railTime = 0;
 
         // ---------------------------------------------------------- board
         /** Board plane normal: the ground's on the snow, held in the air. */
@@ -107,6 +199,15 @@ export class CharacterController {
 
         this._groundVy = 0;
         this._prevGroundY = null;
+
+        /** Old-track sensor (OldTracks), set by main. */
+        this.tracks = null;
+        /** Eased drag multiplier from the snow underfoot. */
+        this.snowDrag = POWDER_DRAG;
+        /** Set for one frame when a berm hop fires: 0..1 strength. */
+        this.bermHop = 0;
+        /** Highest ground speed seen this session, m/s. */
+        this.topSpeed = 0;
     }
 
     /**
@@ -120,36 +221,63 @@ export class CharacterController {
         this.prevVelocity.copyFrom(this.velocity);
         this.landImpact = 0;
         this.jumped = 0;
+        this.bermHop = 0;
+        this.report = null;
+        if (this.bail > 0) this.bail = Math.max(0, this.bail - h);
+        const bailing = this.bail > 0;
 
         // ------------------------------------------------------- steering
-        // Keys steer, and the camera swings round behind. With the pointer
-        // locked, the mouse aims the camera and the rider carves toward it.
-        const mouse = input.locked ? angleDelta(this.facing, rig.yaw) * 1.25 : 0;
-        const steer = Scalar.Clamp(input.moveX + mouse, -1, 1);
-        const turnRate = this.grounded ? TURN : TURN * 0.6;
-        this.facing += steer * turnRate * h;
-        if (!input.locked) rig.yaw = angleDamp(rig.yaw, this.facing, 2.2, h);
+        // Keys or stick steer on the snow and spin in the air (see _airStep).
+        // The mouse only looks around (see CameraRig), it never steers.
+        const steer = bailing ? 0 : Scalar.Clamp(input.moveX, -1, 1);
+        if (this.grounded) this.facing += steer * TURN * h;
+        rig.chaseYaw = angleDamp(rig.chaseYaw, this.facing, this.rail ? 4 : 2.2, h);
+
+        if (this.rail) {
+            this._railStep(h, rig);
+            this._finish(h);
+            return;
+        }
 
         if (this.grounded) this._rideStep(h, rig, steer);
 
         // ---------------------------------------------------------- jump
-        if (input.jumpPressed) {
-            if (this.grounded) {
-                // Relative to the ground's own vertical speed: on a downhill
-                // the snow is already falling away, so the pop is all air.
-                this.vy = this._groundVy + JUMP_V;
-                this._leaveGround();
-                this.jumped = 1;
-            } else if (this.jumpsLeft > 0) {
-                this.jumpsLeft--;
-                this.vy = Math.max(this.vy, 0) + DOUBLE_JUMP_V;
-                this.jumped = 2;
+        // Hold to crouch and charge, release to pop. In the air, a press is
+        // the double jump.
+        if (this.grounded && !bailing) {
+            if (input.jumpHeld || input.jumpPressed) {
+                this._armed = true;
+                this._charge = Math.min(CHARGE_T, this._charge + h);
             }
+            if (this._armed && (input.jumpReleased || !input.jumpHeld)) {
+                const c = this._charge / CHARGE_T;
+                this.vy = this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * c;
+                this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
+                this.jumped = 1;
+            }
+        } else if (!this.grounded && input.jumpPressed && this.jumpsLeft > 0 && !bailing) {
+            this.jumpsLeft--;
+            this.vy = Math.max(this.vy, 0) + DOUBLE_JUMP_V;
+            this.jump.doubled = true;
+            this.jumped = 2;
         }
+        this.crouch01 = expDamp(
+            this.crouch01, this.grounded && input.jumpHeld ? 0.4 + 0.6 * (this._charge / CHARGE_T) : 0, 12, h
+        );
 
         // ------------------------------------------------------ integrate
+        const px = this.position.x, py = this.position.y, pz = this.position.z;
         this.position.x += this.velocity.x * h;
         this.position.z += this.velocity.z * h;
+
+        // Old tracks: a packed floor to run in, and berms that pop the board.
+        let crossed = 0;
+        if (this.tracks) {
+            this.tracks.sense(this);
+            crossed = this.tracks.crossed;
+            const want = this.tracks.inTrack ? TRACK_DRAG : POWDER_DRAG;
+            this.snowDrag = expDamp(this.snowDrag, want, this.tracks.inTrack ? 6 : 2.5, h);
+        }
 
         const gy = this.terrain.heightAt(this.position.x, this.position.z);
         this.terrain.normalAt(this.position.x, this.position.z, this.groundNormal);
@@ -162,17 +290,37 @@ export class CharacterController {
             const n = this.groundNormal;
             const gvy = -(n.x * this.velocity.x + n.z * this.velocity.z) / Math.max(n.y, 0.2);
             // Look a short way ahead: if the snow there is clearly below where
-            // a ballistic board would be, the crest is throwing us. Lift off.
-            const ax = this.position.x + this.velocity.x * LOOK_T;
-            const az = this.position.z + this.velocity.z * LOOK_T;
-            const ballistic = gy + gvy * LOOK_T - 0.5 * GRAVITY * LOOK_T * LOOK_T;
+            // a ballistic board would be, the crest (or a kicker's lip) is
+            // throwing us. Lift off.
+            // On a kicker look only half a metre ahead, so the board leaves
+            // from the lip at the lip's angle instead of a few metres early.
+            const onKick = this.park && this.park.kickerAt(this.position.x, this.position.z);
+            const T = onKick ? Math.min(LOOK_T, 0.5 / Math.max(this.speed, 1)) : LOOK_T;
+            const ax = this.position.x + this.velocity.x * T;
+            const az = this.position.z + this.velocity.z * T;
+            const ballistic = gy + gvy * T - 0.5 * GRAVITY * T * T;
             const ahead = this.terrain.heightAt(ax, az);
             this.position.y = gy;
             this._groundVy = gvy;
             this.boardNormal.copyFrom(this.groundNormal);
             if (this.speed > 8 && ahead < ballistic - LIFT_GAP) {
                 this.vy = gvy;
-                this._leaveGround();
+                const k = this.park?.kickerAt(this.position.x, this.position.z);
+                this._takeOff(k ? "kicker" : "crest");
+            } else if (crossed > 0 && this.speed > 6) {
+                // Hitting a berm: a little hop and a little speed lost.
+                const k = crossed * Math.min(1, this.speed / 18);
+                this.vy = gvy + BERM_HOP * k;
+                this.velocity.x *= 1 - 0.035 * k;
+                this.velocity.z *= 1 - 0.035 * k;
+                this.bermHop = k;
+                this._takeOff("berm");
+                rumble(0.15 * k, 0.35 * k, 90);
+            }
+            // Riding straight into a rail's feed: onto the rail.
+            if (this.grounded && this.park && !bailing && this._tryRail(px, py, pz, rig)) {
+                this._finish(h);
+                return;
             }
         }
 
@@ -180,26 +328,237 @@ export class CharacterController {
             this.airTime += h;
             this.vy -= GRAVITY * h;
             this.position.y += this.vy * h;
-            if (this.position.y <= gy) {
-                this.landImpact = Math.max(0, this._groundVy - this.vy);
-                this.position.y = gy;
-                this.grounded = true;
-                this.jumpsLeft = 1;
-                this._groundVy = 0;
-                this.boardNormal.copyFrom(this.groundNormal);
-                // A hard landing costs a little speed; a clean one costs none.
-                const loss = Scalar.Clamp((this.landImpact - 6) * 0.015, 0, 0.25);
-                this.velocity.x *= 1 - loss;
-                this.velocity.z *= 1 - loss;
-                rig.addTrauma(Math.min(0.5, this.landImpact * 0.03));
+            this._airStep(h);
+            // Coming down onto a rail?
+            if (this.park && !bailing && this.vy < 2 && this._tryRail(px, py, pz, rig)) {
+                this._finish(h);
+                return;
             }
+            if (this.position.y <= gy) this._land(gy, rig);
         }
         this._prevGroundY = gy;
-        this.air01 = expDamp(this.air01, this.grounded ? 0 : 1, this.grounded ? 14 : 8, h);
+        this._finish(h);
+    }
 
-        // --------------------------------------------------- bookkeeping
+    // ------------------------------------------------------------------ air
+
+    _takeOff(why) {
+        this.grounded = false;
+        this.airTime = 0;
+        this._prevGroundY = null;
+        this._armed = false;
+        this._charge = 0;
+        this.launch = why;
+        this.jumpsLeft = 1;
+        this.spinRate = 0;
+        this.flipRate = 0;
+        // Spin and flip keep whatever residue a sketchy landing left: zero them.
+        this.spin = 0;
+        this.flip = 0;
+        this.jump = newJump();
+        this.jump.x0 = this.position.x;
+        this.jump.z0 = this.position.z;
+        this.jump.y0 = this.position.y;
+        this.jump.switch0 = this.switch;
+        this.jump.launch = why;
+    }
+
+    _airStep(h) {
+        const j = this.jump;
+        j.maxClear = Math.max(j.maxClear, this.position.y - this.groundY);
+
+        const bailing = this.bail > 0;
+        const ix = bailing ? 0 : input.moveX;
+        const iy = bailing ? 0 : -input.moveZ; // stick back (S) = backflip = +flip
+        const spinIn = Math.abs(ix) > ROT_IN ? ix : 0;
+        const flipIn = Math.abs(iy) > ROT_IN ? iy : 0;
+
+        const s = rotate(this.spin, this.spinRate, spinIn, SPIN_MAX, Math.PI, h);
+        this.spin = s.angle;
+        this.spinRate = s.rate;
+        const f = rotate(this.flip, this.flipRate, flipIn, FLIP_MAX, Math.PI * 2, h);
+        this.flip = f.angle;
+        this.flipRate = f.rate;
+        if (this.spinRate !== 0 && this.flipRate !== 0) j.offAxisTime += h;
+        j.maxSpin = Math.max(j.maxSpin, Math.abs(this.spin));
+        j.maxFlip = Math.max(j.maxFlip, Math.abs(this.flip));
+
+        // Grabs: hold the button to hold the grab.
+        const g = bailing ? 0 : input.grab;
+        if (g && g !== this.grab) j.grabs.push({ id: g, t: 0 });
+        if (g && j.grabs.length) j.grabs[j.grabs.length - 1].t += h;
+        this.grab = g;
+    }
+
+    _land(gy, rig) {
+        const j = this.jump;
+        this.landImpact = Math.max(0, this._groundVy - this.vy);
+        this.position.y = gy;
+        this.grounded = true;
+        this.jumpsLeft = 1;
+        this._groundVy = 0;
+        this.boardNormal.copyFrom(this.groundNormal);
+
+        // Judge the rotation against the nearest clean angle.
+        const spinN = Math.round(this.spin / Math.PI);
+        const flipN = Math.round(this.flip / (Math.PI * 2));
+        const spinErr = Math.abs(this.spin - spinN * Math.PI);
+        const flipErr = Math.abs(this.flip - flipN * Math.PI * 2);
+        let grade = "clean";
+        if (spinErr > SKETCH_SPIN || flipErr > SKETCH_FLIP) grade = "bail";
+        else if (spinErr > CLEAN_SPIN || flipErr > CLEAN_FLIP || this.grab) grade = "sketchy";
+
+        // A hard landing costs a little speed; a sketchy one more; a bail most.
+        let loss = Scalar.Clamp((this.landImpact - 10) * 0.012, 0, 0.2);
+        if (grade === "sketchy") loss = Math.max(loss, 0.18);
+        if (grade === "bail") loss = 0.6;
+        this.velocity.x *= 1 - loss;
+        this.velocity.z *= 1 - loss;
+
+        if (grade === "bail") {
+            this.bail = BAIL_TIME;
+            rig.addTrauma(0.7);
+            rumble(1, 0.6, 380);
+        } else {
+            rig.addTrauma(Math.min(0.5, this.landImpact * 0.025));
+            rumble(Math.min(1, this.landImpact / 16), 0.3, 120);
+        }
+
+        // Landed backwards: ride switch. Keep the small error and ease it out.
+        if (grade !== "bail" && spinN % 2 !== 0) this.switch = !this.switch;
+        this.spin = grade === "bail" ? 0 : this.spin - spinN * Math.PI;
+        this.flip = grade === "bail" ? 0 : this.flip - flipN * Math.PI * 2;
+        this.spinRate = 0;
+        this.flipRate = 0;
+        this.grab = 0;
+
+        this.report = {
+            kind: "air",
+            grade,
+            launch: j.launch,
+            airTime: this.airTime,
+            distance: Math.hypot(this.position.x - j.x0, this.position.z - j.z0),
+            height: j.maxClear,
+            drop: j.y0 - gy,
+            spin: spinN * 180,
+            flips: flipN,
+            offAxis: j.offAxisTime > 0.12,
+            grabs: j.grabs,
+            switch0: j.switch0,
+            doubled: j.doubled,
+            speed: this.speed,
+        };
+    }
+
+    // ---------------------------------------------------------------- rails
+
+    _tryRail(px, py, pz, rig) {
+        const hit = this.park.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
+        if (!hit) return false;
+        // Upside down is not a landing.
+        const flipN = Math.round(this.flip / (Math.PI * 2));
+        if (Math.abs(this.flip - flipN * Math.PI * 2) > SKETCH_FLIP) return false;
+
+        // Board across the rail: boardslide. In line: 50-50.
+        const quarter = Math.round(this.spin / (Math.PI / 2));
+        const across = quarter % 2 !== 0;
+        const half = Math.round(this.spin / Math.PI);
+        if (!across && half % 2 !== 0) this.switch = !this.switch;
+
+        // The air before the rail still counts as a trick, landed on the rail.
+        if (this.airTime > 0.25) {
+            const j = this.jump;
+            this.report = {
+                kind: "air", grade: "clean", launch: j.launch, airTime: this.airTime,
+                distance: Math.hypot(this.position.x - j.x0, this.position.z - j.z0),
+                height: j.maxClear, drop: 0, spin: (across ? quarter - Math.sign(quarter) : half * 2) * 90,
+                flips: flipN, offAxis: j.offAxisTime > 0.12, grabs: j.grabs,
+                switch0: j.switch0, doubled: j.doubled, speed: this.speed, ontoRail: true,
+            };
+        }
+
+        const r = hit.rail;
+        this.rail = r;
+        this.grounded = false;
+        this._railS = hit.s;
+        this._railDir = hit.dir;
+        // Speed along the rail: the 3D velocity projected onto it.
+        const v3 = this.velocity.x * r.dx + this.vy * r.dy + this.velocity.z * r.dz;
+        this._railSpeed = Math.max(6, Math.abs(v3));
+        this.railStyle = across ? "Boardslide" : "50-50";
+        this.spin = across ? Math.sign(this.spin || 1) * Math.PI / 2 : 0;
+        this.flip = 0;
+        this.spinRate = 0;
+        this.flipRate = 0;
+        this.grab = 0;
+        this._railStart = hit.s;
+        this._railTime = 0;
+        this.vy = 0;
+        this.jumpsLeft = 1;
+        this.facing = Math.atan2(r.dx * hit.dir, r.dz * hit.dir);
+        this.boardNormal.set(0, 1, 0);
+        rig.addTrauma(0.15);
+        rumble(0.25, 0.6, 140);
+        this._snapToRail();
+        return true;
+    }
+
+    _snapToRail() {
+        this.rail.pointAt(this._railS, _rail);
+        this.position.set(_rail.x, _rail.y, _rail.z);
+        this.groundY = this.terrain.heightAt(_rail.x, _rail.z);
+    }
+
+    _railStep(h, rig) {
+        const r = this.rail;
+        // Gravity along the rail, minus a little friction.
+        const downhill = -r.dy * this._railDir; // >0 when travelling down it
+        this._railSpeed += (GRAVITY * downhill - RAIL_FRICTION) * h;
+        this._railSpeed = Math.max(2, this._railSpeed);
+        this._railS += this._railSpeed * this._railDir * h;
+        this._railTime += h;
+        if (this.spin !== 0) this.spin = Math.sign(this.spin) * Math.PI / 2;
+        if (Math.random() < 0.3) rumble(0.05, 0.25, 40);
+
+        const off = this._railS < 0 || this._railS > r.length;
+        const hop = input.jumpPressed;
+        if (off) this._railS = Scalar.Clamp(this._railS, 0, r.length);
+        this._snapToRail();
+
+        const vx = r.dx * this._railDir * this._railSpeed;
+        const vy = r.dy * this._railDir * this._railSpeed;
+        const vz = r.dz * this._railDir * this._railSpeed;
+        this.velocity.set(vx, 0, vz);
+
+        if (off || hop) {
+            this.report = {
+                kind: "rail",
+                style: this.railStyle,
+                distance: Math.abs(this._railS - this._railStart),
+                time: this._railTime,
+                switch0: this.switch,
+            };
+            const spin = this.spin;
+            this.rail = null;
+            this._takeOff("rail");
+            // Coming off a boardslide the board turns back in line by itself.
+            this.spin = spin;
+            if (spin !== 0) this.spinRate = -Math.sign(spin) * FINISH_MIN;
+            this.vy = vy + (hop ? JUMP_TAP : 1.0);
+            this.jumped = hop ? 1 : 0;
+            this.jumpsLeft = 1;
+        }
+    }
+
+    // ---------------------------------------------------------- bookkeeping
+
+    _finish(h) {
+        this.air01 = expDamp(this.air01, this.grounded || this.rail ? 0 : 1, this.grounded ? 14 : 8, h);
+        this.grab01 = expDamp(this.grab01, this.grab ? 1 : 0, this.grab ? 14 : 8, h);
+
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
         this.speed01 = Scalar.Clamp(this.speed / 19.5, 0, 1);
+        if (this.grounded) this.topSpeed = Math.max(this.topSpeed, this.speed);
 
         this.acceleration.x = (this.velocity.x - this.prevVelocity.x) / h;
         this.acceleration.z = (this.velocity.z - this.prevVelocity.z) / h;
@@ -212,14 +571,34 @@ export class CharacterController {
         this.carve = expDamp(this.carve, leanWant, 9, h);
         this.edge = this.lean * 0.55;
 
-        this.bodyYaw = this.facing + STANCE_YAW;
+        // Riding switch, the body faces the other way over the same board.
+        this.bodyYaw = this.facing + STANCE_YAW + (this.switch ? Math.PI : 0);
         this.streak01 = Scalar.Clamp((this.speed - 7) / 11, 0, 1);
-    }
 
-    _leaveGround() {
-        this.grounded = false;
-        this.airTime = 0;
-        this._prevGroundY = null;
+        // A sketchy landing's leftover angle eases out on the snow.
+        if (this.grounded) {
+            this.spin = expDamp(this.spin, 0, 10, h);
+            this.flip = expDamp(this.flip, 0, 10, h);
+            if (Math.abs(this.spin) < 1e-3) this.spin = 0;
+            if (Math.abs(this.flip) < 1e-3) this.flip = 0;
+        }
+
+        // The rigid trick rotation: spin about the board normal, then the
+        // spinning rider tipped by the flip about the lateral axis. Babylon
+        // matrices compose left to right: spin first, then flip.
+        this.trickActive = this.spin !== 0 || this.flip !== 0;
+        if (this.trickActive) {
+            const n = this.boardNormal;
+            _r.set(Math.cos(this.facing), 0, -Math.sin(this.facing));
+            Matrix.RotationAxisToRef(n, this.spin, _ms);
+            Matrix.RotationAxisToRef(_r, -this.flip, _mf);
+            _ms.multiplyToRef(_mf, this.trickMatrix);
+            this.trickPivot.set(
+                this.position.x + n.x * PIVOT_H,
+                this.position.y + n.y * PIVOT_H,
+                this.position.z + n.z * PIVOT_H
+            );
+        }
     }
 
     _rideStep(h, rig, steer) {
@@ -236,9 +615,10 @@ export class CharacterController {
         this.terrain.normalAt(this.position.x, this.position.z, _n);
         const pull = (_n.x * fx + _n.z * fz) * SLOPE_PULL;
 
-        let thrust = CRUISE + pull;
-        if (input.moveZ > 0) thrust += TUCK;
-        if (input.moveZ < 0) thrust -= BRAKE;
+        const bailing = this.bail > 0;
+        const tuck = bailing ? 0 : input.tuck;
+        const brake = bailing ? 0.6 : input.brake;
+        const thrust = CRUISE + pull + TUCK * tuck - BRAKE * brake;
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
@@ -251,11 +631,11 @@ export class CharacterController {
         this.velocity.x -= rx * lat * grip;
         this.velocity.z -= rz * lat * grip;
 
-        // Quadratic drag, lighter in a tuck.
+        // Quadratic drag, lighter in a tuck, heavier in fresh powder.
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            const k0 = input.moveZ > 0 ? 0.7 : 1;
-            const drag = DRAG * k0 * s * s * 0.02 + 0.9;
+            const k0 = 1 - 0.3 * tuck;
+            const drag = DRAG * k0 * this.snowDrag * s * s * 0.02 + 0.9;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
@@ -269,6 +649,32 @@ export class CharacterController {
 }
 
 // ------------------------------------------------------------------ helpers
+
+function newJump() {
+    return {
+        x0: 0, z0: 0, y0: 0, maxClear: 0, maxSpin: 0, maxFlip: 0,
+        offAxisTime: 0, grabs: [], switch0: false, doubled: false, launch: "",
+    };
+}
+
+/**
+ * One rotation axis, SSX-style. With the stick held the rate eases toward the
+ * stick's; let go and the rotation carries on to the next multiple of `unit`
+ * in the direction it was going, then stops there.
+ */
+function rotate(angle, rate, stick, max, unit, h) {
+    if (stick !== 0) {
+        rate = expDamp(rate, stick * max, 16, h);
+        return { angle: angle + rate * h, rate };
+    }
+    if (rate === 0) return { angle, rate };
+    const dir = Math.sign(rate);
+    const target = (dir > 0 ? Math.ceil(angle / unit - 1e-4) : Math.floor(angle / unit + 1e-4)) * unit;
+    const speed = Math.max(Math.abs(rate), FINISH_MIN * (unit > Math.PI ? 1.2 : 1));
+    const next = angle + dir * speed * h;
+    if ((dir > 0 && next >= target) || (dir < 0 && next <= target)) return { angle: target, rate: 0 };
+    return { angle: next, rate: dir * speed };
+}
 
 /** Shortest signed delta from a to b, wrapped to [-PI, PI]. */
 export function angleDelta(a, b) {
