@@ -28,7 +28,7 @@ import { ProceduralTexture } from "@babylonjs/core/Materials/Textures/Procedural
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Park, kickerHeight } from "./park.js";
+import { Park, kickerHeight, pipeBakeHeight, pipeCell, CELL_X, CELL_Z, PIPE_LIP } from "./park.js";
 import { S } from "../core/settings.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { bakeOnce } from "../core/gpuUtil.js";
@@ -202,6 +202,7 @@ export class Heightfield {
         if (this.park) {
             const x1 = ox + span * t, z1 = oz + span * t;
             for (const k of this.park.featuresIn(ox, oz, x1, z1)) {
+                if (k.pipe) continue;
                 const r = k.L + Math.max(0.8, 0.7 * k.H) + k.W;
                 const i0 = Math.max(0, Math.floor((k.x - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((k.x + r - ox) / t));
                 const j0 = Math.max(0, Math.floor((k.z - r - oz) / t)), j1 = Math.min(span - 1, Math.ceil((k.z + r - oz) / t));
@@ -210,6 +211,25 @@ export class Heightfield {
                     for (let i = i0; i <= i1; i++) {
                         const kh = kickerHeight(k, ox + (i + 0.5) * t, wz);
                         if (kh > 0) src[(j * span + i) * stride] -= kh;
+                    }
+                }
+            }
+            // And the halfpipes, as the bake stored them (prefiltered). The
+            // flattened landform under them stays: it is smooth.
+            const ci0 = Math.floor(ox / CELL_X), ci1 = Math.floor(x1 / CELL_X);
+            const cj0 = Math.floor(oz / CELL_Z), cj1 = Math.floor(z1 / CELL_Z);
+            for (let cj = cj0; cj <= cj1; cj++) {
+                for (let ci = ci0; ci <= ci1; ci++) {
+                    if (!pipeCell(ci, cj)) continue;
+                    const xc = (ci + 0.5) * CELL_X, r = PIPE_LIP + 1;
+                    const i0 = Math.max(0, Math.floor((xc - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((xc + r - ox) / t));
+                    const j0 = Math.max(0, Math.floor((cj * CELL_Z - oz) / t)), j1 = Math.min(span - 1, Math.ceil(((cj + 1) * CELL_Z - oz) / t));
+                    for (let j = j0; j <= j1; j++) {
+                        const wz = oz + (j + 0.5) * t;
+                        for (let i = i0; i <= i1; i++) {
+                            const ph = pipeBakeHeight(ox + (i + 0.5) * t, wz);
+                            if (ph !== 0) src[(j * span + i) * stride] -= ph;
+                        }
                     }
                 }
             }
@@ -278,7 +298,7 @@ export class Heightfield {
      * @param {number} x @param {number} z
      */
     heightAt(x, z) {
-        return this.baseAt(x, z) + (this.park ? this.park.kickerHeight(x, z) : 0);
+        return this.baseAt(x, z) + (this.park ? this.park.featureHeight(x, z) : 0);
     }
 
     /** The landform alone: the smoothed grid, without park features. */
@@ -327,15 +347,15 @@ export class Heightfield {
      * @param {number} x @param {number} z @param {Vector3} out
      */
     normalAt(x, z, out) {
-        // The landform's slope over a grid cell; the kickers' over 5 cm, so a
-        // lip's angle is the lip's and not smeared into the drop behind it.
+        // The landform's slope over a grid cell; the kickers' and pipes' over
+        // 5 cm, so a lip's angle is the lip's and not smeared into the drop behind it.
         const e = this.cpuTexel || 1;
         let gx = (this.baseAt(x + e, z) - this.baseAt(x - e, z)) / (2 * e);
         let gz = (this.baseAt(x, z + e) - this.baseAt(x, z - e)) / (2 * e);
         if (this.park) {
             const k = 0.05;
-            gx += (this.park.kickerHeight(x + k, z) - this.park.kickerHeight(x - k, z)) / (2 * k);
-            gz += (this.park.kickerHeight(x, z + k) - this.park.kickerHeight(x, z - k)) / (2 * k);
+            gx += (this.park.featureHeight(x + k, z) - this.park.featureHeight(x - k, z)) / (2 * k);
+            gz += (this.park.featureHeight(x, z + k) - this.park.featureHeight(x, z - k)) / (2 * k);
         }
         out.set(-gx, 1, -gz);
         out.normalize();
