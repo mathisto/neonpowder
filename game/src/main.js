@@ -36,6 +36,7 @@ import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
 import { Slalom } from "./world/slalom.js";
+import { Lifts } from "./world/lifts.js";
 import { Runs } from "./game/runs.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
@@ -184,12 +185,18 @@ async function boot() {
     const slalom = new Slalom(scene, terrain);
     hud.slalom = slalom;
     night.glowMats.push(rails.material);
+    // Chairlifts: solid towers, moving chairs, and haul ropes the rider can grind.
+    const lifts = new Lifts(scene, sky, terrain, shadows);
+    lifts.registerPrepass(depthPass);
+    character.railSources = [lifts];
+    night.glowMats.push(lifts.material, lifts.chairMaterial);
     const runs = new Runs(tricks);
     hud.runs = runs;
     sfx.runs = runs;
     night.addConsumers(
         terrain.material, wake.material, spray.material,
-        figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials
+        figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials,
+        lifts.material, lifts.chairMaterial
     );
 
     // The rig needs ground heights to keep the spring arm above the snow.
@@ -218,6 +225,7 @@ async function boot() {
     board.update(rig.camera.position);
     await board.warmUp();
     await rails.warmUp();
+    await lifts.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -266,6 +274,7 @@ async function boot() {
 
         character.update(dt, rig);
         night.collide(character, rig);
+        lifts.collide(character, rig);
         tricks.update(dt, character);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
@@ -312,6 +321,7 @@ async function boot() {
         // Before the spray uploads (it emits the falling snow) and before the
         // render (it fills the light pool every lit material reads).
         night.update(dt, rig.camera, character.position, input.nightPressed);
+        lifts.update(dt, rig.camera, character, rig);
         board.update(rig.camera.position);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
@@ -355,7 +365,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, runs,
         overlay, terrain, sky, shadows, post, depthPass, menu, youtube,
         S, input, perfStats: stats,
     };

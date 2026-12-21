@@ -700,7 +700,11 @@ export class CharacterController {
     // ---------------------------------------------------------------- rails
 
     _tryRail(px, py, pz, rig) {
-        const hit = this.park.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
+        let hit = this.park.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
+        // Other rail sources (the lift cables) answer the same question.
+        for (const src of this.railSources || []) {
+            if (!hit) hit = src.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
+        }
         if (!hit) return false;
         // Upside down is not a landing.
         const flipN = Math.round(this.flip / (Math.PI * 2));
@@ -735,6 +739,7 @@ export class CharacterController {
         const v3 = this.velocity.x * r.dx + this.vy * r.dy + this.velocity.z * r.dz;
         this._railSpeed = Math.max(6, Math.abs(v3));
         this.railStyle = across ? "Boardslide" : "50-50";
+        if (r.styleTag) this.railStyle = r.styleTag + " " + this.railStyle;
         this.spin = across ? Math.sign(this.spin || 1) * Math.PI / 2 : 0;
         this.flip = 0;
         this.spinRate = 0;
@@ -772,6 +777,7 @@ export class CharacterController {
         // Gravity along the rail, minus a little friction.
         const downhill = -r.dy * this._railDir; // >0 when travelling down it
         this._railSpeed += (GRAVITY * downhill - RAIL_FRICTION) * h;
+        if (r.drag) this._railSpeed -= r.drag * this._railSpeed * this._railSpeed * h;
         this._railSpeed = Math.max(2, this._railSpeed);
         this._railS += this._railSpeed * this._railDir * h;
         this._railTime += h;
