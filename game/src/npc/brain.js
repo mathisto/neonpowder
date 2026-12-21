@@ -35,20 +35,20 @@ export function newControls() {
 }
 
 /**
- * Per kind: speed band (m/s), mass (kg), balance (0..1, staying upright), the
+ * Per kind: speed band (m/s), mass (kg), poise (0..1, staying upright), the
  * share on skis, falls per second on open snow, and trick ambition.
  */
 export const KINDS = {
     beginner: {
-        speed: [2.2, 4.8], mass: [50, 95], balance: [0.12, 0.32], ski: 0.45,
+        speed: [2.2, 4.8], mass: [50, 95], poise: [0.12, 0.32], ski: 0.45,
         falls: 0.07, steerMax: 0.55, steerGain: 1.4, avoidPlayer: 7,
     },
     cruiser: {
-        speed: [9, 14.5], mass: [60, 95], balance: [0.45, 0.7], ski: 0.4,
+        speed: [9, 14.5], mass: [60, 95], poise: [0.45, 0.7], ski: 0.4,
         falls: 0.004, steerMax: 1, steerGain: 2.4, avoidPlayer: 4.5,
     },
     park: {
-        speed: [13, 19], mass: [55, 85], balance: [0.6, 0.85], ski: 0.15,
+        speed: [13, 19], mass: [55, 85], poise: [0.6, 0.85], ski: 0.15,
         falls: 0, steerMax: 1, steerGain: 3, avoidPlayer: 2.5,
     },
 };
@@ -187,7 +187,7 @@ export class Brain {
 
         // --------------------------------------------------- the odd fall
         if (K.falls > 0 && ch.speed > 1) {
-            const risk = K.falls * (1 + ch.speed / 5 + Math.abs(I.moveX) * 1.5) * (1.2 - r.balance);
+            const risk = K.falls * (1 + ch.speed / 5 + Math.abs(I.moveX) * 1.5) * (1.2 - r.poise);
             if (Math.random() < risk * dt) this.fall();
         }
     }
@@ -279,7 +279,9 @@ export class Brain {
         // Time to the snow from here.
         const hAbove = Math.max(0, ch.position.y - ch.groundY);
         const tLand = (ch.vy + Math.sqrt(Math.max(0, ch.vy * ch.vy + 2 * G * hAbove))) / G;
-        if (P.spin && Math.abs(ch.spin) < P.spin - 0.55 && tLand > 0.12) I.moveX = P.dir;
+        // A greedy rider keeps winding until the snow comes up: that lands
+        // wherever the rotation happens to be, often a bail.
+        if (P.greedy ? tLand > 0.06 : P.spin && Math.abs(ch.spin) < P.spin - 0.55 && tLand > 0.12) I.moveX = P.dir;
         if (P.flip && Math.abs(ch.flip) < P.flip - 1.0 && tLand > 0.2) I.moveZ = P.flipDir;
         if (P.grab && P.t > 0.12 && tLand > P.letGo) I.grab = P.grab;
     }
@@ -297,10 +299,10 @@ export class Brain {
             const budget = SPIN_RATE * Math.max(0, T - 0.32);
             let halves = Math.floor(budget / Math.PI);
             halves = Math.min(halves, 6);
-            // Sometimes one too many.
-            if (halves > 0 && Math.random() < 0.12 + 0.25 * (1 - r.balance)) halves++;
             if (Math.random() < 0.15) halves = 0;
             P.spin = halves * Math.PI;
+            // Sometimes one too many: keep spinning into the landing.
+            P.greedy = halves > 0 && Math.random() < 0.08 + 0.3 * (1 - r.poise);
             if (T > 1.25 && Math.random() < 0.35) {
                 P.flip = Math.PI * 2;
                 P.flipDir = Math.random() < 0.6 ? -1 : 1;
@@ -362,18 +364,27 @@ export class Brain {
 
     // --------------------------------------------------------------- falls
 
-    /** Sit down in the snow (or go onto the knees), stay there, get up. */
+    /**
+     * Sit down in the snow, or go onto the knees, stay there a while, get up.
+     * A snowboarder goes over sideways (heel side onto the backside, toe side
+     * onto the knees), a skier backward or forward.
+     */
     fall() {
         const ch = this.r.ch;
         const back = Math.random() < 0.65;
         const lie = this.r.kind === "beginner" ? rand(1.4, 3.4) : rand(0.6, 1.2);
-        this.down = { t: 0, lie, rise: 0.9, flip: back ? rand(1.2, 1.45) : -rand(0.9, 1.15) };
+        const board = this.r.gear === "board";
+        this.down = {
+            t: 0, lie, rise: 0.9, cur: 0,
+            axis: board ? "roll" : "flip",
+            to: board ? (back ? -rand(1.2, 1.4) : rand(1.0, 1.2)) : (back ? rand(1.15, 1.35) : -rand(0.9, 1.1)),
+        };
         ch.bail = lie + 1.1;
         ch._tumbleFlip = 0;
         ch._tumbleSpin = 0;
         ch.velocity.x *= 0.5;
         ch.velocity.z *= 0.5;
-        this._fellAt = this.r.system._t;
+        this.falls = (this.falls || 0) + 1;
     }
 
     /** Knocked over by another rider: the controller's crash, scaled to the hit. */
@@ -389,27 +400,25 @@ export class Brain {
         this.knockedAt = this.r.system._t;
     }
 
-    /** After the controller: hold a sit-down pose and bleed off the slide. */
+    /** After the controller: ease into the sit-down and out of it, and stop the slide. */
     after(dt) {
         const d = this.down, ch = this.r.ch;
         if (!d) return;
         d.t += dt;
         const h = Math.min(dt, 1 / 30);
-        const k = Math.exp(-3.5 * h);
+        const k = Math.exp(-(d.t < 0.35 ? 3 : 9) * h);
         ch.velocity.x *= k;
         ch.velocity.z *= k;
-        if (d.t < d.lie) {
-            ch.flip += (d.flip - ch.flip) * (1 - Math.exp(-7 * h));
-        } else if (d.t > d.lie + d.rise) {
-            this.down = null;
-        }
+        const want = d.t < d.lie ? d.to : 0;
+        d.cur += (want - d.cur) * (1 - Math.exp(-(d.t < d.lie ? 9 : 4) * h));
+        if (d.t > d.lie + d.rise) this.down = null;
     }
 
-    /** Last touches to the drawn state: the low pivot of a sit-down. */
+    /** Last touches to the drawn state: the sit-down rotation, about a low pivot. */
     dress(s) {
         const d = this.down;
         if (!d) return;
-        const up = Math.min(1, Math.max(0, (d.t - d.lie) / d.rise));
-        s.pivot = 0.3 + 0.55 * up;
+        s[d.axis] = d.cur;
+        s.pivot = 0.85 - 0.55 * Math.min(1, Math.abs(d.cur / d.to));
     }
 }

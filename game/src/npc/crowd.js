@@ -28,6 +28,7 @@
  *   air          0 on the snow, 1 in the air (eased)
  *   grab         grab id (core/input.js GRABS), 0 none
  *   spin, flip   trick rotation, radians (spin about the board normal, + flip = backflip)
+ *   roll         roll about the travel direction, radians (a snowboarder sitting down)
  *   bail         seconds left in a bail, 0 riding
  *   pivot        height of the trick pivot over the board, metres (0.85; lower to sit down)
  *
@@ -364,6 +365,8 @@ function buildCrowdMesh(scene) {
 
 const _ms = new Matrix();
 const _mf = new Matrix();
+const _mr = new Matrix();
+const _mt = new Matrix();
 const _r = new Vector3();
 const _x = new Vector3();
 const _y = new Vector3();
@@ -375,7 +378,7 @@ export function newPuppetState() {
     return {
         x: 0, y: 0, z: 0, vx: 0, vz: 0, facing: 0, sw: 0,
         nx: 0, ny: 1, nz: 0, edge: 0, lean: 0, crouch: 0, air: 0,
-        grab: 0, spin: 0, flip: 0, bail: 0, pivot: PIVOT_H,
+        grab: 0, spin: 0, flip: 0, roll: 0, bail: 0, pivot: PIVOT_H,
     };
 }
 
@@ -387,7 +390,7 @@ export function stateFromController(ch, out) {
     out.nx = ch.boardNormal.x; out.ny = ch.boardNormal.y; out.nz = ch.boardNormal.z;
     out.edge = ch.edge; out.lean = ch.lean;
     out.crouch = ch.crouch01; out.air = ch.air01;
-    out.grab = ch.grab; out.spin = ch.spin; out.flip = ch.flip;
+    out.grab = ch.grab; out.spin = ch.spin; out.flip = ch.flip; out.roll = 0;
     out.bail = ch.bail; out.pivot = PIVOT_H;
     return out;
 }
@@ -463,13 +466,21 @@ export class Puppet {
         m.bail = s.bail;
 
         // The rigid trick rotation, as the controller builds it.
-        m.trickActive = s.spin !== 0 || s.flip !== 0;
+        const roll = s.roll || 0;
+        m.trickActive = s.spin !== 0 || s.flip !== 0 || roll !== 0;
         if (m.trickActive) {
             const n = m.boardNormal;
             _r.set(Math.cos(s.facing), 0, -Math.sin(s.facing));
             Matrix.RotationAxisToRef(n, s.spin, _ms);
             Matrix.RotationAxisToRef(_r, -s.flip, _mf);
-            _ms.multiplyToRef(_mf, m.trickMatrix);
+            if (roll !== 0) {
+                _ms.multiplyToRef(_mf, _mt);
+                _r.set(Math.sin(s.facing), 0, Math.cos(s.facing));
+                Matrix.RotationAxisToRef(_r, roll, _mr);
+                _mt.multiplyToRef(_mr, m.trickMatrix);
+            } else {
+                _ms.multiplyToRef(_mf, m.trickMatrix);
+            }
             const ph = s.pivot || PIVOT_H;
             m.trickPivot.set(s.x + n.x * ph, s.y + RIDE_LIFT + n.y * ph, s.z + n.z * ph);
         }

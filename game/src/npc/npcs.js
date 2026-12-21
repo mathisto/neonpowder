@@ -12,9 +12,10 @@
  * into new ones. Collisions between any two riders, the player included,
  * knock the one who takes the bigger hit down; see COLLIDE.
  *
- * Every rider carries `mass` (kg) and `balance` (0..1), which decide who stays
+ * Every rider carries `mass` (kg) and `poise` (0..1), which decide who stays
  * up. The player's live on the player's controller (`character.mass`,
- * `character.balance`), defaulted here, for later stats to raise.
+ * `character.poise`), defaulted here, for later stats to raise. (Not
+ * `balance`: the controller already uses that name for the rail balance.)
  */
 
 import { CharacterController } from "../character/controller.js";
@@ -28,7 +29,7 @@ import { courseAt } from "../world/slalom.js";
 /**
  * Collision tuning. A hit's push on a rider is the velocity change an elastic
  * bump would give it: closing speed times 2 m_other / (m_self + m_other). It
- * knocks the rider down past BASE + PER_BALANCE * balance. A rider moving more
+ * knocks the rider down past BASE + PER_POISE * poise. A rider moving more
  * than MUCH_FASTER times the other's speed (and at least MARGIN m/s faster)
  * plows through and stays up whatever the push.
  */
@@ -39,20 +40,20 @@ export const COLLIDE = {
     /** Closing speed under this just shoves, m/s. */
     minClosing: 1.6,
     base: 2.0,
-    perBalance: 9.0,
+    perPoise: 9.0,
     muchFaster: 1.8,
     margin: 4.0,
     /** Player defaults until stats exist. */
     playerMass: 75,
-    playerBalance: 0.6,
+    playerPoise: 0.6,
 };
 
 /** The ring: spawn bands along the player's line of travel, m. */
-const AHEAD_NEAR = 95, AHEAD_FAR = 170;
+const AHEAD_NEAR = 75, AHEAD_FAR = 150;
 const BEHIND_NEAR = 35, BEHIND_FAR = 60;
 const LATERAL = 60;
 const DROP_BEHIND = 75, DROP_AHEAD = 240, DROP_LATERAL = 140;
-export const DEFAULT_COUNT = 16;
+export const DEFAULT_COUNT = 18;
 
 /** Kinds by share of the crowd. */
 const MIX = [["beginner", 0.32], ["cruiser", 0.38], ["park", 0.30]];
@@ -70,7 +71,7 @@ export class NpcRider {
         this.puppet = puppet;
         const K = KINDS[kind];
         this.mass = rand(K.mass[0], K.mass[1]);
-        this.balance = rand(K.balance[0], K.balance[1]);
+        this.poise = rand(K.poise[0], K.poise[1]);
         this.ch = new CharacterController(system.terrain);
         this.ch.input = newControls();
         this.ch.park = system.park;
@@ -100,7 +101,7 @@ export class NpcSystem {
         this.spray = o.spray;
         this.player = o.player;
         if (this.player.mass === undefined) this.player.mass = COLLIDE.playerMass;
-        if (this.player.balance === undefined) this.player.balance = COLLIDE.playerBalance;
+        if (this.player.poise === undefined) this.player.poise = COLLIDE.playerPoise;
         this.crowd = new Crowd(o.scene, o.terrain, o.sky, o.shadows);
         /** @type {NpcRider[]} */
         this.riders = [];
@@ -205,12 +206,21 @@ export class NpcSystem {
 
     // ----------------------------------------------------------- spawning
 
+    /**
+     * The kind furthest below its share of MIX. Riders leave at different
+     * rates (the player passes beginners, park rats outrun the player), so a
+     * plain weighted draw lets the slow and the fast thin out over a run.
+     */
     _pickKind() {
-        let r = Math.random();
+        const have = { beginner: 0, cruiser: 0, park: 0 };
+        for (const r of this.riders) have[r.kind]++;
+        const n = this.riders.length + 1;
+        let best = "cruiser", gap = -Infinity;
         for (const [k, w] of MIX) {
-            if ((r -= w) < 0) return k;
+            const g = w * n - have[k] + Math.random() * 0.5;
+            if (g > gap) { gap = g; best = k; }
         }
-        return "cruiser";
+        return best;
     }
 
     /** The player's line of travel: velocity, leaning on the fall line. */
@@ -241,7 +251,9 @@ export class NpcSystem {
             if (why === "init") along = rand(-BEHIND_NEAR, AHEAD_FAR);
             else if (fast && Math.random() < 0.45) along = -rand(BEHIND_NEAR, BEHIND_FAR);
             else along = rand(AHEAD_NEAR, AHEAD_FAR);
-            const lat = rand(-LATERAL, LATERAL) * (along < 0 ? 0.6 : 1);
+            // Triangular across the hill: most riders land near the line
+            // the player is riding, where the camera sees them.
+            const lat = (rand(-LATERAL, LATERAL) + rand(-LATERAL, LATERAL)) * 0.5 * (along < 0 ? 0.6 : 1);
             if (Math.abs(along) < 14 && Math.abs(lat) < 10) continue;
             const x = p.x + f.dx * along + f.dz * lat;
             const z = p.z + f.dz * along - f.dx * lat;
@@ -408,7 +420,7 @@ export class NpcSystem {
         const nx = d2 > 1e-6 ? dx / d : 1, nz = d2 > 1e-6 ? dz / d : 0;
         const closing = (b.velocity.x - a.velocity.x) * nx + (b.velocity.z - a.velocity.z) * nz;
         const ma = ra ? ra.mass : a.mass, mb = rb.mass;
-        const ba = ra ? ra.balance : a.balance, bb = rb.balance;
+        const ba = ra ? ra.poise : a.poise, bb = rb.poise;
 
         // Out of each other, the lighter one moved further.
         const push = C.radius - d;
@@ -420,10 +432,14 @@ export class NpcSystem {
         const sa = a.speed, sb = b.speed;
         const hitA = closing * 2 * mb / (ma + mb);
         const hitB = closing * 2 * ma / (ma + mb);
-        const plowA = sa > sb * C.muchFaster && sa - sb > C.margin;
-        const plowB = sb > sa * C.muchFaster && sb - sa > C.margin;
-        const downA = a.bail <= 0 && !plowA && hitA > C.base + C.perBalance * ba;
-        const downB = b.bail <= 0 && !plowB && hitB > C.base + C.perBalance * bb;
+        // Plowing through a much slower rider keeps you up, unless that rider
+        // was coming at you: a head-on hit puts both down.
+        const along = (a.velocity.x * b.velocity.x + a.velocity.z * b.velocity.z);
+        const headOn = along < -C.margin * Math.max(1, Math.min(sa, sb));
+        const plowA = !headOn && sa > sb * C.muchFaster && sa - sb > C.margin;
+        const plowB = !headOn && sb > sa * C.muchFaster && sb - sa > C.margin;
+        const downA = a.bail <= 0 && !plowA && hitA > C.base + C.perPoise * ba;
+        const downB = b.bail <= 0 && !plowB && hitB > C.base + C.perPoise * bb;
 
         // Who stays up still trades momentum along the contact (restitution 0.3).
         const j = closing * 1.3;
