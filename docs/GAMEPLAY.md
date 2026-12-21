@@ -19,6 +19,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Night riding | D-pad right | `T` |
 | Mute | n/a | `M` |
 | Next music track | View (Back) | `N` |
+| Pad scheme | Menu (Start) switches Classic and Advanced | n/a |
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
 
@@ -28,6 +29,20 @@ the camera stays behind the rider, and in the air the same motion spins. With le
 whole run can be ridden with the mouse alone: steer with the right button held, then charge a jump with the
 left. The game reads every connected gamepad and ignores one until it sends input, because Windows (and
 Steam's controller proxy) can list a silent device ahead of the pad in hand.
+
+The table shows the Classic pad scheme, which copies SSX: the left stick does everything in the air. The
+Advanced scheme gives each rotation its own control, so spin and flip can be held at different strengths:
+
+| Action | Advanced pad |
+|---|---|
+| Spin clockwise, counterclockwise (seen from above) | RB, LB |
+| Lean forward | RT: a tuck on the snow, a front flip in the air |
+| Lean back | LT: a brake on the snow, a backflip in the air |
+| Nose, Tail grab | L3, D-pad left (the bumpers are busy spinning) |
+
+Trigger pressure sets the flip speed, and the left stick still spins and flips on top of the buttons. A
+trigger held through takeoff does not flip until it is let off, the same latch the stick has, so tucking into
+a jump does not throw a front flip. The scheme is saved between sessions.
 
 ## Decisions
 

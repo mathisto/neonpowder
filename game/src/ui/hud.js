@@ -16,10 +16,14 @@ const KEYS_HINT =
     " &nbsp;·&nbsp; hold Space or left click, release to jump" +
     "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; Move the mouse to look" +
     " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track";
+const PAD_HINT_ADV =
+    "Left stick carves &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake) &nbsp;·&nbsp; hold A, release to jump" +
+    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 D-pad left grab &nbsp;·&nbsp; Menu switches to Classic" +
+    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; View next track";
 const PAD_HINT =
     "Left stick carves &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake &nbsp;·&nbsp; hold A, release to jump" +
     "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; Right stick looks" +
-    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; View next track";
+    " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu for Advanced &nbsp;·&nbsp; View next track";
 
 function el(tag, cls, parent) {
     const e = document.createElement(tag);
@@ -210,9 +214,18 @@ export class Hud {
             this._padNote -= dt;
             if (this._padNote <= 0) this.padNote.classList.remove("on");
         }
-        if (this.hint && this._pad !== input.pad) {
+        if (input.schemeChanged) {
+            this.padNote.textContent = input.scheme === "advanced"
+                ? "Advanced controls: bumpers spin, triggers flip"
+                : "Classic controls: left stick spins and flips";
+            this.padNote.classList.add("on");
+            this._padNote = 4;
+        }
+        const scheme = input.pad ? input.scheme : "keys";
+        if (this.hint && (this._pad !== input.pad || this._scheme !== scheme)) {
             this._pad = input.pad;
-            this.hint.innerHTML = input.pad ? PAD_HINT : KEYS_HINT;
+            this._scheme = scheme;
+            this.hint.innerHTML = !input.pad ? KEYS_HINT : input.scheme === "advanced" ? PAD_HINT_ADV : PAD_HINT;
         }
     }
 

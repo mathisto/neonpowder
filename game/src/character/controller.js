@@ -402,8 +402,8 @@ export class CharacterController {
         this.jump.launch = why;
         // A deliberate jump lets a held carve pre-wind the spin (SSX does the
         // same). Everything else, and W/S always, needs a fresh input.
-        this._latchX = why !== "jump" && Math.abs(input.moveX) > ROT_IN;
-        this._latchZ = Math.abs(input.moveZ) > ROT_IN;
+        this._latchX = why !== "jump" && Math.abs(rotX()) > ROT_IN;
+        this._latchZ = Math.abs(rotZ()) > ROT_IN;
         this.jump.parts.push(newPart(this.switch));
     }
 
@@ -412,10 +412,11 @@ export class CharacterController {
         j.maxClear = Math.max(j.maxClear, this.position.y - this.groundY);
 
         const bailing = this.bail > 0;
-        if (this._latchX && Math.abs(input.moveX) < LATCH_FREE) this._latchX = false;
-        if (this._latchZ && Math.abs(input.moveZ) < LATCH_FREE) this._latchZ = false;
-        const ix = bailing || this._latchX ? 0 : input.moveX;
-        const iy = bailing || this._latchZ ? 0 : -input.moveZ; // stick back (S) = backflip = +flip
+        const ax = rotX(), az = rotZ();
+        if (this._latchX && Math.abs(ax) < LATCH_FREE) this._latchX = false;
+        if (this._latchZ && Math.abs(az) < LATCH_FREE) this._latchZ = false;
+        const ix = bailing || this._latchX ? 0 : ax;
+        const iy = bailing || this._latchZ ? 0 : -az; // stick back (S) = backflip = +flip
         const spinIn = Math.abs(ix) > ROT_IN ? ix : 0;
         const flipIn = Math.abs(iy) > ROT_IN ? iy : 0;
 
@@ -782,6 +783,17 @@ function partsReport(j, spinEnd, flipEnd) {
  * stick's; let go and the rotation carries on to the next multiple of `unit`
  * in the direction it was going, then stops there.
  */
+/**
+ * Air rotation input: the stick plus the Advanced scheme's buttons (bumpers
+ * spin, triggers flip), clamped to one axis's worth.
+ */
+function rotX() {
+    return Math.max(-1, Math.min(1, input.moveX + input.spinAxis));
+}
+function rotZ() {
+    return Math.max(-1, Math.min(1, input.moveZ + input.flipAxis));
+}
+
 function rotate(angle, rate, stick, max, unit, h) {
     if (stick !== 0) {
         rate = expDamp(rate, stick * max, 16, h);

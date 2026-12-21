@@ -55,6 +55,20 @@ export const input = {
     holdView: false,
     /** The mouse steering stick, -1..1; springs back to center. */
     mouseSteer: 0,
+
+    /**
+     * Pad scheme: "classic" (SSX: the left stick spins and flips) or
+     * "advanced" (bumpers spin, triggers lean into flips). Menu switches.
+     */
+    scheme: loadScheme(),
+    /** One frame: the scheme was just switched. */
+    schemeChanged: false,
+    /**
+     * Air rotation from buttons, added to the stick in the air: +1 spins
+     * clockwise seen from above (RB), +1 flips forward (RT). Advanced only.
+     */
+    spinAxis: 0,
+    flipAxis: 0,
     /** Right stick click this frame: swing the view back behind now. */
     recenter: false,
 
@@ -80,6 +94,7 @@ const padSeen = new Map();
 let prevPadA = false;
 let prevPadR3 = false;
 let prevPadRight = false;
+let prevPadMenu = false;
 let lastPoll = 0;
 
 const LOOK_SCALE = 0.0022;
@@ -241,7 +256,9 @@ export function pollInput() {
     // once it has shown life: a button press, or an axis moved well away from
     // where it sat when first seen, so a device with a stuck axis cannot steer.
     input.pad = false;
-    let pa = false, pr3 = false, pRight = false, lookMag = 0;
+    let pa = false, pr3 = false, pRight = false, pMenu = false, lookMag = 0;
+    const adv = input.scheme === "advanced";
+    let spinAxis = 0, flipAxis = 0;
     let lx = 0, ly = 0, rx = 0, ry = 0, mag = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -277,12 +294,21 @@ export function pollInput() {
         pr3 = pr3 || b(11);
         pRight = pRight || b(15);
 
+        pMenu = pMenu || b(9);
+        if (adv) {
+            // Bumpers spin, triggers lean: forward (RT) is a front flip in the
+            // air and a tuck on the snow, back (LT) a backflip and a brake.
+            spinAxis += (b(5) ? 1 : 0) - (b(4) ? 1 : 0);
+            flipAxis += (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0);
+        }
         if (!grab) {
             if (b(2)) grab = 1;
             else if (b(1)) grab = 2;
             else if (b(3)) grab = 3;
-            else if (b(5)) grab = 4;
-            else if (b(4)) grab = 5;
+            // Nose and Tail sit on the bumpers in Classic; Advanced needs the
+            // bumpers for spin, so they move to L3 and D-pad left.
+            else if (adv ? b(10) : b(5)) grab = 4;
+            else if (adv ? b(14) : b(4)) grab = 5;
         }
 
         // D-pad up/down zooms the camera in and out.
@@ -303,6 +329,14 @@ export function pollInput() {
     prevPadRight = pRight;
     if (pr3 && !prevPadR3) input.recenter = true;
     prevPadR3 = pr3;
+    if (pMenu && !prevPadMenu) {
+        input.scheme = input.scheme === "advanced" ? "classic" : "advanced";
+        input.schemeChanged = true;
+        try { localStorage.setItem(SCHEME_KEY, input.scheme); } catch { /* storage blocked */ }
+    }
+    prevPadMenu = pMenu;
+    input.spinAxis = Math.max(-1, Math.min(1, spinAxis));
+    input.flipAxis = Math.max(-1, Math.min(1, flipAxis));
 
     // Clamp to a unit disc so diagonals aren't faster.
     const len = Math.sqrt(x * x + z * z);
@@ -325,6 +359,7 @@ export function endFrame() {
     input.lookY = 0;
     input.zoomDelta = 0;
     input.nightPressed = false;
+    input.schemeChanged = false;
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.jumpReleased = false;
@@ -350,5 +385,15 @@ export function rumble(strong, weak, ms) {
             weakMagnitude: Math.min(1, weak),
         }).catch(() => {});
         return;
+    }
+}
+
+const SCHEME_KEY = "corduroy.padScheme.v1";
+
+function loadScheme() {
+    try {
+        return localStorage.getItem(SCHEME_KEY) === "advanced" ? "advanced" : "classic";
+    } catch {
+        return "classic";
     }
 }
