@@ -274,6 +274,19 @@ do not collide yet, and nobody's score affects anyone else's. Leaving, or closin
 the others' view. Internet play needs the relay hosted behind TLS; that is not set up. The design and research
 are in `research/13-multiplayer.md`.
 
+## Other riders
+
+About eighteen AI riders share the mountain: beginners who traverse slowly and fall often, cruisers who carve
+at medium speed, and park riders who hit kickers and rails with spins, flips and grabs. Some ride skis. Each
+wears its own colors. They steer around park features, gates, light towers, the player and each other, and
+appear and vanish out of sight ahead of and behind the player. Each rider runs the player's own controller,
+driven by a small brain instead of a pad. Collisions knock down whoever takes the bigger hit, weighed by mass
+and poise (the player: 75 kg, 0.6). A much faster player plows through a rider who is not coming at them; a
+crossing or head-on hit puts the player down too ("Ran into a rider"). The pause menu's "Other riders" sets
+how many (none, a few, some, busy). All riders draw in one call through the crowd renderer
+(`src/npc/crowd.js`), and multiplayer friends draw through it too, wearing their chosen color; when every
+slot is taken, a friend replaces an AI rider.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.

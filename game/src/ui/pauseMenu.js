@@ -16,7 +16,7 @@ import { OUTFITS } from "../net/protocol.js";
 const STORE = "neonpowder.options.v1";
 const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
-    runSeconds: 120, trickLog: 12,
+    runSeconds: 120, trickLog: 12, riders: 18,
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
 };
@@ -50,7 +50,7 @@ function el(tag, props = {}, kids = []) {
 
 export class PauseMenu {
     /**
-     * @param {{ night: any, music: any, sfx: any, runs: any, overlay: any, yt: any, net?: any }} deps
+     * @param {{ night: any, music: any, sfx: any, runs: any, overlay: any, yt: any, net?: any, npcs?: any }} deps
      */
     constructor(deps) {
         Object.assign(this, deps);
@@ -77,6 +77,7 @@ export class PauseMenu {
         if (!o.builtIn) this.music.setEnabled(false);
         set("runSeconds", o.runSeconds);
         set("trickLog", o.trickLog);
+        this.npcs?.setCount(o.riders);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -160,6 +161,9 @@ export class PauseMenu {
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
             ], (v) => set("runSeconds", v)),
             this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
+            ...(this.npcs ? [this._select("Other riders", "riders", [
+                [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
+            ], (v) => this.npcs.setCount(v))] : []),
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
         ]);
 

@@ -39,6 +39,7 @@ import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
 import { Slalom } from "./world/slalom.js";
 import { NpcSystem } from "./npc/npcs.js";
+import { CrowdPuppetKit } from "./net/crowdKit.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
 import { Overlay } from "./ui/overlay.js";
@@ -216,8 +217,10 @@ async function boot() {
         scene, sky, night, depthPass, character,
         log: (text, pts, kind) => hud._logLine(text, pts, kind),
         groundAt: (x, z) => terrain.heightAt(x, z),
+        // Friends are drawn like the AI riders: the player's own body and pose solver.
+        createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
     });
-    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net });
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs });
     const results = new RunResults(runs);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
