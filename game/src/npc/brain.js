@@ -265,7 +265,10 @@ export class Brain {
     /** On a rail: ride it, pop off the end with a charge. */
     _rail(dt, wasHeld) {
         const ch = this.r.ch, I = this.in, rl = ch.rail;
-        I.moveX = 0;
+        // Keep the board level: push against the balance needle. Less poised
+        // riders correct late and weakly, and sometimes fall off.
+        const k = 0.2 + 0.7 * this.r.poise * this.r.poise;
+        I.moveX = Math.max(-1, Math.min(1, -(ch.railBal * 2.4 + ch._railBalV * 0.7) * k));
         const s = ch._railS || 0, dir = ch._railDir || 1;
         const left = dir > 0 ? rl.length - s : s;
         const sp = Math.max(4, ch.speed);

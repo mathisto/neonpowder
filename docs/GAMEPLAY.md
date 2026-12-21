@@ -16,6 +16,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
 | Nose, tail manual | Left stick up or down on the snow | `Q`, `E` |
 | Swing, shove, snowball | X, B, Y on the snow | `J`, `K`, `L` on the snow |
+| Rail balance, hop sideways | Left stick left or right; held at the release, the hop goes that way | A / D |
 | Timed run | D-pad left starts or restarts | `R` |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Camera distance | D-pad up and down | Mouse wheel |
@@ -165,8 +166,8 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
 - **Manuals.** A lean puts the board on one end, Tony Hawk style. The front end is the nose riding regular and
   the tail riding switch. A manual holds the chain open, so it links an air to the next one, and one held
   0.4 s or longer scores by its length. A balance needle drifts away from center, faster the longer the press
-  lasts; steering pushes it back. With no correction it reaches an end in about 2.5 s and the rider washes
-  out, losing the chain. A hop off a bump under 0.4 s does not end it. Leaving a manual on the front end with a
+  lasts; steering pushes it back. With no correction it reaches an end in 2 to 3 s (1.8 to 2.9 s measured)
+  and the rider washes out, losing the chain. A hop off a bump under 0.4 s does not end it. Leaving a manual on the front end with a
   jump is a nollie, which names and lifts the first trick of the air ("Nollie BS 360"), or scores on its own.
 - **Slalom.** Some of the park's empty cells hold a course of 6 to 8 gates, 16 m apart down the fall line and
   offset to alternate sides, red and blue in turn as on a race hill. Each gate holds the chain open and adds to
@@ -311,6 +312,14 @@ passes their grips with a knock in the pad, since bailing on every chair would e
 Towers, terminals and huts are solid day and night, by the light towers' rule. At night the ropes glow cyan like
 the rails, and each tower carries a magenta beacon.
 
+Rails and ropes ask for balance. A needle under the rider drifts side to side, a little faster the longer the
+grind, and steering pushes it back; at either end the rider falls off the side it leaned to, which counts as a
+bail. With no correction a rider falls off a rope in 2.6 to 3.6 s; one who keeps the needle centered rides an
+81 m span to its end. Holding left or right as the jump is released hops that way, 4.7 m at full stick whatever
+the charge, which carries a rider from one rope of a lift to the other on a double chair (4.2 m apart) or a quad
+(5.2 m). A straight hop lands back on the same rope. AI riders balance by themselves, the less poised ones more
+loosely.
+
 Cable kickers put the ropes in reach. Most lifts have one or two: a built ramp with a packed-snow deck, steel
 skirts and cyan LED edges, standing under the downhill rope 10 m below a tower. It throws a rider to 1.4 m over
 the rope 16 m past its lip, whatever their speed, so riding it straight drops the board onto the cable. Measured
@@ -376,7 +385,7 @@ multiplayer room, a hit on a friend's rider is applied by their game.
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
-- Rail balance and rail tricks beyond 50-50 and boardslide.
+- Rail tricks beyond 50-50 and boardslide.
 - Quarterpipes and step-downs. Halfpipes run straight down the fall line only, and just outside a pipe's lip the
   drawn deck sits up to 0.28 m below the physics for a few centimeters, where the bake smooths the corner.
 - A breakbeat track. None of the verified CC0 candidates is one yet.

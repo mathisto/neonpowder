@@ -119,9 +119,9 @@ const PRESS_HALF = 0.72;
 /** A press shorter than this does not count as a trick. */
 export const PRESS_MIN = 0.4;
 /** Balance dynamics: instability, its growth per second, noise, steer push, damping. */
-const BAL_FALL = 4.2;
-const BAL_GROW = 0.3;
-const BAL_NOISE = 3.2;
+const BAL_FALL = 4.8;
+const BAL_GROW = 0.34;
+const BAL_NOISE = 3.9;
 /** A hop off a bump this short does not end a manual. */
 const PRESS_HOP = 0.4;
 const BAL_STEER = 5.5;
@@ -135,6 +135,25 @@ const LATCH_FREE = 0.2;
 
 /** Rail lock: horizontal reach (m) and the vertical window around the rail. */
 const RAIL_FRICTION = 1.2;
+/**
+ * Rail balance: the manual's inverted pendulum turned sideways. The needle
+ * falls away from center, a little faster the longer the grind, and steering
+ * pushes it the way you steer; at either end the rider falls off. Slower to
+ * fall than a manual, since a grind on a long lift cable lasts many seconds.
+ */
+const RAIL_BAL_FALL = 3.0;
+const RAIL_BAL_GROW = 0.1;
+const RAIL_BAL_NOISE = 3.4;
+const RAIL_BAL_STEER = 5.0;
+const RAIL_BAL_DAMP = 1.2;
+/**
+ * A hop off a rail with the stick held left or right goes that way, this far
+ * (m) at full stick whatever the charge: the gap between a chairlift's two
+ * ropes is 4.2 m on a double and 5.2 m on a quad, and each rope reaches 1 m.
+ */
+const RAIL_SIDE_HOP = 4.7;
+/** Stick past this at the release steers the hop. */
+const RAIL_SIDE_MIN = 0.35;
 
 /** Body yaw off the direction of travel: regular stance, chest to the right. */
 export const STANCE_YAW = Math.PI * 0.46;
@@ -268,6 +287,9 @@ export class CharacterController {
         this.railStyle = "";
         this._railStart = 0;
         this._railTime = 0;
+        /** Rail balance needle, -1..1 (left to right); at either end the rider falls off. */
+        this.railBal = 0;
+        this._railBalV = 0;
 
         // ---------------------------------------------------------- board
         /** Board plane normal: the ground's on the snow, held in the air. */
@@ -737,6 +759,7 @@ export class CharacterController {
     // ---------------------------------------------------------------- rails
 
     _tryRail(px, py, pz, rig) {
+        if (this.bail > 0) return false;
         let hit = this.park.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
         // Other rail sources (the lift cables) answer the same question.
         for (const src of this.railSources || []) {
@@ -784,6 +807,9 @@ export class CharacterController {
         this.grab = 0;
         this._railStart = hit.s;
         this._railTime = 0;
+        // A clean landing on the rail starts near level; a sketchy one tilted.
+        this.railBal = (Math.random() - 0.5) * 0.16;
+        this._railBalV = 0;
         // A charge held onto the rail carries on; one from before a launch
         // that cleared it comes back.
         if (input.jumpHeld) {
@@ -821,6 +847,18 @@ export class CharacterController {
         if (this.spin !== 0) this.spin = Math.sign(this.spin) * Math.PI / 2;
         if (Math.random() < 0.3) rumble(0.05, 0.25, 40);
 
+        // Balance side to side (see RAIL_BAL_*). Faster riding shakes harder.
+        const steer = Scalar.Clamp(input.moveX || 0, -1, 1);
+        const fall = RAIL_BAL_FALL * (1 + RAIL_BAL_GROW * this._railTime);
+        const shake = RAIL_BAL_NOISE * (0.75 + Math.min(1, this._railSpeed / 24) * 0.5);
+        this._railBalV += (this.railBal * fall + (Math.random() - 0.5) * shake + steer * RAIL_BAL_STEER) * h;
+        this._railBalV *= Math.exp(-RAIL_BAL_DAMP * h);
+        this.railBal += this._railBalV * h;
+        if (Math.abs(this.railBal) >= 1) {
+            this._railFall(rig);
+            return;
+        }
+
         const off = this._railS < 0 || this._railS > r.length;
         // Hold to charge on the rail too; letting go pops off it. Holding to
         // the end fires the charged jump there.
@@ -856,6 +894,17 @@ export class CharacterController {
             // A pop goes up off the rail, whatever its slope; rolling off
             // the end keeps the rail's own line.
             this.vy = hop ? Math.max(vy, 0) + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * c * (0.55 + 0.45 * c) : vy + 1.0;
+            // Stick left or right at the release: hop that way, RAIL_SIDE_HOP
+            // at full stick. The flight lasts until the rider comes back down
+            // to the height the rope has fallen to by then.
+            if (hop && Math.abs(steer) > RAIL_SIDE_MIN) {
+                const T = Math.max(0.3, (2 * (this.vy - vy)) / GRAVITY);
+                const k = (Math.abs(steer) - RAIL_SIDE_MIN) / (1 - RAIL_SIDE_MIN);
+                const lat = Math.sign(steer) * (0.35 + 0.65 * k) * RAIL_SIDE_HOP / T;
+                const f = Math.atan2(vx, vz);
+                this.velocity.x += Math.cos(f) * lat;
+                this.velocity.z -= Math.sin(f) * lat;
+            }
             this.jumped = hop ? 1 : 0;
             if (hop) {
                 this.pop = c;
@@ -863,6 +912,27 @@ export class CharacterController {
                 rumble(0.25 + 0.55 * c, 0.2, 90);
             }
             }
+    }
+
+    /** The rail balance needle hit an end: off the side it leaned to, and down. */
+    _railFall(rig) {
+        const side = Math.sign(this.railBal);
+        const r = this.rail;
+        const f = Math.atan2(r.dx * this._railDir, r.dz * this._railDir);
+        this.rail = null;
+        this.railBal = 0;
+        this._railBalV = 0;
+        this._takeOff("rail");
+        this.vy = 0;
+        this.velocity.x = this.velocity.x * 0.7 + Math.cos(f) * side * 2.2;
+        this.velocity.z = this.velocity.z * 0.7 - Math.sin(f) * side * 2.2;
+        this.bail = BAIL_TIME * 0.8;
+        this.bailHit = 0.45;
+        this.crashReport = { what: "Fell off the rail", hit: 0.45 };
+        this._tumbleFlip = -Math.PI * 1.6;
+        this._tumbleSpin = side * 2.5;
+        rig.addTrauma(0.5);
+        rumble(0.8, 0.7, 220);
     }
 
     // ---------------------------------------------------------- bookkeeping

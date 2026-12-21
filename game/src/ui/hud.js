@@ -231,11 +231,11 @@ export class Hud {
 
         this._updateFight();
 
-        // Manual balance.
-        const pressing = !!ch.pressDir;
+        // Balance: a manual's front-to-back, or a grind's side to side.
+        const pressing = !!ch.pressDir || !!ch.rail;
         this.balanceEl.classList.toggle("on", pressing);
         if (pressing) {
-            const b = Math.max(-1, Math.min(1, ch.balance));
+            const b = Math.max(-1, Math.min(1, ch.rail ? ch.railBal : ch.balance));
             this.balanceNeedle.style.left = ((b + 1) * 50).toFixed(1) + "%";
             this.balanceEl.classList.toggle("edge", Math.abs(b) > 0.7);
         }
