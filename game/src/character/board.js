@@ -22,7 +22,9 @@ const WAIST = 0.245;
 const THICK = 0.018;
 const KICK = 0.06; // nose and tail rise, metres
 const KICK_LEN = 0.17;
-const SEG_U = 40;
+const SEG_U = 64;
+/** Where the tip curve starts, as a fraction of the half length: the contact point. */
+const TIP = 0.8;
 const SEG_V = 6;
 
 /** Half-width at a point along the board, u in [-1, 1]. */
@@ -30,11 +32,18 @@ function halfWidth(u) {
     const a = Math.abs(u);
     // Sidecut: a shallow arc from tip width to waist width.
     const side = WAIST + (WIDTH - WAIST) * a * a;
-    // Rounded ends over the last 6% of the length.
-    const end = 0.94;
-    if (a <= end) return side / 2;
-    const t = (a - end) / (1 - end);
+    // A real board's tip: past the contact point the outline closes on an
+    // elliptical curve over the last fifth of each half, so the end reads
+    // round instead of cut (the old 6% rounding drew a hexagon).
+    if (a <= TIP) return side / 2;
+    const t = (a - TIP) / (1 - TIP);
     return (side / 2) * Math.sqrt(Math.max(0, 1 - t * t));
+}
+
+/** Station i of SEG_U along the board, u in [-1, 1], packed toward the tips. */
+function uAt(i) {
+    const s = (i / SEG_U) * 2 - 1;
+    return Math.sign(s) * (1 - (1 - Math.abs(s)) ** 1.6);
 }
 
 /** Rise of the base at a point along the board. */
@@ -54,7 +63,7 @@ function buildGeometry(mesh) {
     for (const top of [true, false]) {
         const base = pos.length / 3;
         for (let i = 0; i <= SEG_U; i++) {
-            const u = (i / SEG_U) * 2 - 1;
+            const u = uAt(i);
             const hw = halfWidth(u);
             const y = kick(u) + (top ? THICK : 0);
             for (let j = 0; j <= SEG_V; j++) {
@@ -77,7 +86,7 @@ function buildGeometry(mesh) {
     // the rounded outline collapsing to zero width.
     const wallBase = pos.length / 3;
     for (let i = 0; i <= SEG_U; i++) {
-        const u = (i / SEG_U) * 2 - 1;
+        const u = uAt(i);
         const hw = halfWidth(u);
         const y = kick(u);
         const z = u * (LENGTH / 2);
@@ -132,12 +141,16 @@ export class Board {
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
                     "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
+                    "edgeColor", "edgeGlow",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
         this.material.backFaceCulling = true;
+        // A neon rim around the board's outline, bright enough to bloom.
+        this.material.setColor3("edgeColor", new Color3(1.0, 0.17, 0.82));
+        this.material.setFloat("edgeGlow", 2.8);
         // Black topsheet, orange and yellow chevrons (research 09).
         this.material.setColor3("topColor", new Color3(0.018, 0.019, 0.022));
         this.material.setColor3("stripeColor", new Color3(0.02, 0.62, 0.78)); // cyan graphic

@@ -234,6 +234,14 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   own trench and berms fade out within about 2 m of the board, where the board packs the snow flat. They were
   not in the physics height and used to bury the board to the shins. The trench still shows behind.
 
+## The board
+
+The board is 1.56 m long with a sidecut from 27 cm tips to a 24.5 cm waist. Past each contact point, the last
+fifth of each half closes on an elliptical curve, so the tips read round (they were cut almost square before,
+which drew a hexagon). The geometry packs its stations toward the tips. A neon magenta rim, 2.5 cm of the top
+sheet plus the side wall, glows around the outline bright enough to bloom; the shader recomputes the outline
+to place it, so `boardHalfWidth` in `board.fragment.wgsl` must follow `halfWidth` in `character/board.js`.
+
 ## Name, type and palette
 
 - **The game is called Neon Powder.** The folder and the saved-data keys (`corduroy.*`) keep the first name, so

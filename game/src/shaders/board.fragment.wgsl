@@ -17,6 +17,9 @@ uniform shR: array<vec4f, 9>;
 uniform ambientIntensity: f32;
 uniform topColor: vec3f;
 uniform stripeColor: vec3f;
+// The neon rim around the board's outline (0 for props).
+uniform edgeColor: vec3f;
+uniform edgeGlow: f32;
 // 1 for props (rails): one material all over, no top sheet or stripe.
 uniform propMode: f32;
 // Corduroy: an LED strip's emission, for rails at night. 0 everywhere else.
@@ -27,6 +30,17 @@ uniform glowColor: vec3f;
 uniform spellLightPos: array<vec4f, 8>;
 uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
+
+// The board's half width at z (metres along it), as character/board.js
+// builds it: sidecut from 0.27 m tips to a 0.245 m waist, elliptical tips past
+// the contact point at 0.8 of the half length.
+fn boardHalfWidth(z: f32) -> f32 {
+    let a = min(abs(z) / 0.78, 1.0);
+    let side = 0.245 + (0.27 - 0.245) * a * a;
+    if (a <= 0.8) { return side * 0.5; }
+    let t = (a - 0.8) / 0.2;
+    return side * 0.5 * sqrt(max(0.0, 1.0 - t * t));
+}
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
@@ -72,6 +86,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (uniforms.glow > 0.0) {
         let side = 1.0 - abs(N.y);
         col += uniforms.glowColor * uniforms.glow * (0.25 + 0.75 * side * side);
+    }
+
+    // Neon rim: the side wall, and a 2.5 cm band of the top sheet along the
+    // outline, measured from the outline itself so it follows the tips.
+    if (uniforms.edgeGlow > 0.0 && uniforms.propMode < 0.5) {
+        let inset = boardHalfWidth(lp.z) - abs(lp.x);
+        let wall = 1.0 - abs(N.y);
+        let rim = select(0.0, 1.0 - smoothstep(0.014, 0.026, inset), isTop);
+        col += uniforms.edgeColor * uniforms.edgeGlow * max(rim, wall * wall);
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);
