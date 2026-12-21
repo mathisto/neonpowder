@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Publish (or republish) the game to neonpowder.mattkelly.io.
-# Content only: it never touches Caddy, cloudflared, Campo or DNS (host setup: homelab doc 2026-12-21-neonpowder-site.md).
-# Runs from this machine; reaches the web VM through hopper (ssh hopper -> ssh web, root on web).
+# Content only: it never touches nginx, Caddy, cloudflared, Campo or DNS.
+# Runs from this machine and reaches the host through hopper (ssh hopper -> ssh <host>).
 #
-#   bash deploy.sh stage      upload dist/ to /opt/neonpowder/dist.new-<stamp> and verify every SHA-256
+# The site lives on marge since 2026-12-21 (nginx, /srv/neonpowder/dist; homelab doc
+# 2026-12-21-neonpowder-marge.md). NEONPOWDER_HOST=web targets the old homelab host
+# (web VM 100, Campo, /opt/neonpowder/dist; homelab doc 2026-12-21-neonpowder-site.md).
+#
+#   bash deploy.sh stage      upload dist/ to $ROOT/dist.new-<stamp> and verify every SHA-256
 #   bash deploy.sh activate   swap the staged tree in (previous tree kept as dist.rollback-<stamp>)
 #   bash deploy.sh verify     compare the public HTTPS bodies with the local hashes
 #   bash deploy.sh rollback   swap the most recent dist.rollback-* back in
@@ -12,9 +16,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 HOST=neonpowder.mattkelly.io
-ROOT=/opt/neonpowder
-# Two hops: quote the command for hopper's shell so every && and | runs on web, not on hopper.
-web() { ssh -o BatchMode=yes hopper "ssh -o BatchMode=yes web $(printf '%q' "$1")"; }
+TARGET=${NEONPOWDER_HOST:-marge}
+case "$TARGET" in
+  marge) ROOT=/srv/neonpowder; OWN=: ;;  # mathisto owns the tree; nginx reads it world-readable
+  web)   ROOT=/opt/neonpowder; OWN="chown -R www-data:www-data" ;;
+  *) echo "NEONPOWDER_HOST must be marge or web" >&2; exit 2 ;;
+esac
+# Two hops: quote the command for hopper's shell so every && and | runs on the target, not on hopper.
+web() { ssh -o BatchMode=yes hopper "ssh -o BatchMode=yes $TARGET $(printf '%q' "$1")"; }
 
 manifest() { (cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum); }
 
@@ -23,7 +32,7 @@ case "${1:-}" in
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     manifest > .manifest.sha256
     echo "staging $(wc -l < .manifest.sha256) files as $ROOT/dist.new-$stamp"
-    tar -C dist -czf - . | web "mkdir -p $ROOT/dist.new-$stamp && tar -C $ROOT/dist.new-$stamp -xzf - && chown -R www-data:www-data $ROOT/dist.new-$stamp"
+    tar -C dist -czf - . | web "mkdir -p $ROOT/dist.new-$stamp && tar -C $ROOT/dist.new-$stamp -xzf - && $OWN $ROOT/dist.new-$stamp"
     web "cd $ROOT/dist.new-$stamp && sha256sum -c --quiet -" < .manifest.sha256
     echo "$stamp" > .staged
     echo "staged and verified: $ROOT/dist.new-$stamp"
@@ -47,5 +56,5 @@ case "${1:-}" in
   rollback)
     web "set -e; cd $ROOT; last=\$(ls -d dist.rollback-* | tail -1); mv dist dist.failed-\$(date -u +%Y%m%dT%H%M%SZ); mv \$last dist; ls -ld dist"
     ;;
-  *) sed -n 2,12p "$0"; exit 2 ;;
+  *) sed -n 2,15p "$0"; exit 2 ;;
 esac
