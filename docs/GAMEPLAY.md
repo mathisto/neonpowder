@@ -236,6 +236,23 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   356 by 200 px with a "Now playing" line, as YouTube's terms require (at least 200 by 200). The built-in tracks
   pause while it plays. A video whose owner blocks embedding says so, and a playlist skips past it.
 
+## Results screen
+
+A timed run ends on a results screen that stops the world: the score, its place among earlier runs of the same
+length (or "New best 2-minute run"), the best trick, the biggest banked chain, tricks landed, perfect pops,
+gates, bails, top speed and distance, and the five best runs of that length with this one marked. "Ride again"
+starts another run of the same length; "Free ride" closes it. On a pad, A presses the focused button and B rides
+free. Buttons held through the buzzer are ignored for 0.6 s so a held jump cannot restart the run.
+
+## Falling snow
+
+Snow in the air is world-space: flakes in three boxes (8, 18 and 40 m) wrap around the camera and stay put in
+the world, so riding fast slides them past instead of streaming them out of the center like a starfield. A fast
+flake shows as a short dash, never longer than twice its width. Flakes fade in from 0.4 m and never get smaller
+than 1.5 px. Snowfall is light by day and three times heavier at night, where the floodlights pick it out. The
+F1 "Snowfall" group sets the amount, the night multiplier, flake size and flake wind. The old radial speed
+strands drawn in the final screen pass are gone; the peripheral speed blur stays at half its old strength.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
