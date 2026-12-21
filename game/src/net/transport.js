@@ -131,7 +131,7 @@ export class RelayTransport {
                     }, wait);
                 } else {
                     this._closed = true;
-                    this.onClose?.("Lost the relay.");
+                    this.onClose?.(`Lost the relay at ${this.url}. Join again once it is back.`);
                 }
             };
             ws.onerror = () => {}; // onclose follows with the useful part

@@ -25,9 +25,12 @@ export const TIMEOUT = 12000;
 /** Riders in one room, the local one included. Matches the relay's cap. */
 export const ROOM_MAX = 8;
 
-/** Room codes: letters only, no I, L or O (they read as 1 and 0). */
+/**
+ * Room codes: 4 to 6 letters. Made-up codes skip I, L and O (they read as 1
+ * and 0), but any letters work, so a typed code like HELLO is fine.
+ */
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
-export const CODE_RE = /^[A-HJKMNP-Z]{4,6}$/;
+export const CODE_RE = /^[A-Z]{4,6}$/;
 export const ID_RE = /^[a-z0-9]{6,16}$/;
 
 function randomInts(n) {

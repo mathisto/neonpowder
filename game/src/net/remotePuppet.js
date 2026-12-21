@@ -60,13 +60,13 @@ const _z = new Vector3();
 const _r = new Vector3();
 const _n = new Vector3();
 const _t = new Vector3();
-const _a = new Vector3();
-const _b = new Vector3();
 const _m = new Matrix();
 const _ms = new Matrix();
 const _mf = new Matrix();
 const _trick = new Matrix();
 const _up = new Vector3(0, 1, 0);
+/** Joint scratch for posing: no allocation per frame. */
+const _j = Array.from({ length: 9 }, () => new Vector3());
 
 /** Geometry for a unit segment along +Y, centered on the origin, 1 m long, `hw` half-width. */
 function unitSegment(mesh, hw, hh) {
@@ -215,6 +215,7 @@ export class RemotePuppet {
         this.name = o.name;
         this.color = o.color;
         this._seg = new Vector3();
+        this._tagLocal = new Vector3(0, 2, 0);
     }
 
     setOutfit(o) {
@@ -260,7 +261,8 @@ export class RemotePuppet {
 
         // Board frame, as board.js builds it: z along the nose, y the normal.
         _z.set(Math.sin(facing), 0, Math.cos(facing));
-        _z.subtractInPlace(_n.scale(Vector3.Dot(_z, _n))).normalize();
+        const dn = Vector3.Dot(_z, _n);
+        _z.set(_z.x - _n.x * dn, _z.y - _n.y * dn, _z.z - _n.z * dn).normalize();
         Vector3.CrossToRef(_n, _z, _x).normalize();
         const edge = pose.edge || 0;
         const c = Math.cos(edge), sn = Math.sin(edge);
@@ -312,24 +314,22 @@ export class RemotePuppet {
         const bail = Math.min(1, (pose.bail || 0) / 0.6);
         const lean = pose.lean || 0;
         const front = pose.switch ? -1 : 1;
+        const [foot, hip, knee, chest, neck, top, sh, hand, aim] = _j;
 
-        this._segment(this.board, _a.set(0, 0.016, -0.78), _b.set(0, 0.016, 0.78));
-        this.board.scaling.x = 1;
+        this._segment(this.board, foot.set(0, 0.016, -0.78), hip.set(0, 0.016, 0.78));
 
         // Hips drop with the crouch; knees go forward over the toes. A bail
         // tips the whole body over onto the snow beside the board.
         const hipH = 0.92 - 0.34 * crouch - 0.55 * bail;
         const hipX = 0.04 * crouch + 0.45 * bail;
-        const tagLocal = (this._tagLocal ||= new Vector3());
         for (let i = 0; i < 2; i++) {
             const side = i === 0 ? -1 : 1;
-            const fz = 0.26 * side;
-            const foot = _a.set(0, 0.05, fz);
-            const hip = new Vector3(hipX, hipH, 0.11 * side);
-            const knee = new Vector3(
+            foot.set(0, 0.05, 0.26 * side);
+            hip.set(hipX, hipH, 0.11 * side);
+            knee.set(
                 (foot.x + hip.x) / 2 + 0.07 + 0.2 * crouch,
                 (foot.y + hip.y) / 2 + 0.02,
-                (fz + hip.z) / 2 + 0.03 * side
+                (foot.z + hip.z) / 2 + 0.03 * side
             );
             this._segment(this.shins[i], foot, knee);
             this._segment(this.thighs[i], knee, hip);
@@ -337,26 +337,31 @@ export class RemotePuppet {
 
         // Torso leans toward the chest side with the crouch and the carve, and
         // lies flat in a bail.
-        const hipC = _a.set(hipX, hipH, 0);
         const tl = 0.15 * crouch + 0.12 * lean + 0.75 * bail;
-        const chest = new Vector3(hipX + Math.sin(tl) * 0.58, hipH + Math.cos(tl) * 0.58, 0.02 * front);
-        this._segment(this.torso, hipC, chest);
-        const headTop = new Vector3(chest.x + Math.sin(tl) * 0.3, chest.y + Math.cos(tl) * 0.3, chest.z);
-        this._segment(this.head, new Vector3(chest.x + Math.sin(tl) * 0.04, chest.y + Math.cos(tl) * 0.04, chest.z), headTop);
-        tagLocal.set(headTop.x, headTop.y + 0.35, headTop.z);
+        const sx = Math.sin(tl), cy = Math.cos(tl);
+        hip.set(hipX, hipH, 0);
+        chest.set(hipX + sx * 0.58, hipH + cy * 0.58, 0.02 * front);
+        this._segment(this.torso, hip, chest);
+        neck.set(chest.x + sx * 0.04, chest.y + cy * 0.04, chest.z);
+        top.set(chest.x + sx * 0.3, chest.y + cy * 0.3, chest.z);
+        this._segment(this.head, neck, top);
+        this._tagLocal.set(top.x, top.y + 0.35, top.z);
 
         // Arms: out for balance on the snow, the front hand down to the board
         // in a grab, flung up in a bail.
         const grab = pose.grab ? (pose.grab01 || 1) : 0;
         for (let i = 0; i < 2; i++) {
             const side = i === 0 ? -1 : 1;
-            const sh = new Vector3(chest.x - 0.02, chest.y - 0.06, 0.2 * side);
-            let hand = new Vector3(sh.x + 0.12, sh.y - 0.42 + 0.1 * (pose.air01 || 0), sh.z + 0.22 * side);
+            sh.set(chest.x - 0.02, chest.y - 0.06, 0.2 * side);
+            hand.set(sh.x + 0.12, sh.y - 0.42 + 0.1 * (pose.air01 || 0), sh.z + 0.22 * side);
             if (grab > 0 && side === front) {
-                const g = new Vector3(0.14, 0.06, 0.32 * side);
-                hand = Vector3.Lerp(hand, g, grab);
+                aim.set(0.14, 0.06, 0.32 * side);
+                Vector3.LerpToRef(hand, aim, grab, hand);
             }
-            if (bail > 0) hand = Vector3.Lerp(hand, new Vector3(sh.x + 0.1, sh.y + 0.45, sh.z + 0.15 * side), bail);
+            if (bail > 0) {
+                aim.set(sh.x + 0.1, sh.y + 0.45, sh.z + 0.15 * side);
+                Vector3.LerpToRef(hand, aim, bail, hand);
+            }
             this._segment(this.arms[i], sh, hand);
         }
     }

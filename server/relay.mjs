@@ -24,7 +24,7 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 
-const ROOM_RE = /^[A-HJKMNP-Z]{4,6}$/;
+const ROOM_RE = /^[A-Z]{4,6}$/;
 const ID_RE = /^[a-z0-9]{6,16}$/;
 const ROOM_MAX = 8;
 const MAX_BYTES = 8 * 1024;
