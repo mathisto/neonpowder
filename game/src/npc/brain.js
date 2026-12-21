@@ -201,7 +201,7 @@ export class Brain {
             if (ez < FEATURE_AHEAD_MIN || ez > FEATURE_AHEAD_MAX) return;
             // Reachable: no further across than the hill ahead allows.
             if (Math.abs(ex) > ez * 0.55 + 2) return;
-            if (sys.claims.has(k.key)) return;
+            if (k.pipe || sys.claims.has(k.key)) return;
             if (k.rail && !sys.park.rails.has(k.ci + "," + k.cj)) return;
             const d = ez + Math.abs(ex) * 1.5;
             if (d < bestD) { bestD = d; best = k; }

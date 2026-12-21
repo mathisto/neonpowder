@@ -301,6 +301,17 @@ passes their grips with a knock in the pad, since bailing on every chair would e
 Towers, terminals and huts are solid day and night, by the light towers' rule. At night the ropes glow cyan like
 the rails, and each tower carries a magenta beacon. Kickers aimed at a cable are not built yet.
 
+## Halfpipes
+
+Some park columns are lanes of long superpipes (4 m flat bottom, 5.5 m transitions to an 80° lip, 4.5 m deep),
+marked by magenta coping, violet lines at the foot of each wall, and dashed magenta lead-ins above each run. Drop
+in and carve across: the walls launch the rider on their own, and holding jump to charge on the way up adds
+height. Straight up and back down is an Air to Fakie (the rider lands switch), while an air carried along the
+pipe is a Frontside or Backside Air. A grab alone takes the same names ("Indy to Fakie"), and spins, flips and
+grabs score as usual. Lip airs come back to the same wall, so a rider can pump from wall to wall down the lane.
+An off-angle landing bails like anywhere else. At night a floodlight beside each pipe shines across onto its
+floor. AI park riders leave pipes alone for now. The research is in `research/12-halfpipe.md`.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
