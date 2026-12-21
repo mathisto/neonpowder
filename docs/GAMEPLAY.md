@@ -14,6 +14,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Double jump | A in the air | Space or left click in the air |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
+| Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
 | Nose, tail manual | Left stick up or down on the snow | `Q`, `E` |
 | Timed run | D-pad left starts or restarts | `R` |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
@@ -180,10 +181,22 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
 - **The center of the HUD** is one column: the live readout and the trick card share the top, and the chain
   sits under them, so a long trick name pushes the chain down instead of running into it.
 
+## Solid towers, glowing rails, chord grabs
+
+- **Light towers are solid** at night: running into a pole at 4 m/s or more crashes the rider (a bail that
+  costs the chain), bounces them back off it, and turns them past it so getting up is not a second run at it.
+  Sliding or drifting against a pole only leans on it.
+- **Rails glow** at night like amber LED strips, brightest on their sides, so a rail reads as a lit line from up
+  the hill.
+- **Chord grabs.** X, B and Y act as modifiers: two or three held together pick one of four more grabs, worth
+  100 more than a one-button grab. A one-button grab held for a frame or two before the second button lands
+  is too short to be named, so a chord never reads as "Indy to Stalefish".
+- **Bails sound harsher:** a driven, clipped crunch on impact, more bone cracks on a hard hit, and a gritty
+  stuttering scrape as the body slides.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
-- Pylons are scenery: the rider passes through them.
 - Rail balance and rail tricks beyond 50-50 and boardslide.
 - Quarterpipes, halfpipes and step-downs.
 - A breakbeat track. None of the verified CC0 candidates is one yet.

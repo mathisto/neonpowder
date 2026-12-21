@@ -618,18 +618,20 @@ export class Figure {
             }
 
             // ---- grab target: a hand on the board ----------------------------
-            // Indy: back hand, toe edge. Melon and method: front hand, heel
-            // edge. Nose and tail: the hand nearest that end.
+            // See GRAB_POSE: which hand, how far along the board (+ toward the
+            // nose) and to which edge (+ toe, the chest side).
             const g = ch.grab;
             const gk = ch.grab01 || 0;
-            if (g && gk > 0.001) {
+            const gp = GRAB_POSE[g];
+            if (g && gk > 0.001 && gp) {
                 const front = ch.switch ? 1 : 0; // left arm leads riding regular
-                const want = g === 1 || g === 5 ? 1 - front : front;
-                if (a === want) {
+                const want = gp.hand === "back" ? 1 - front : front;
+                if (gp.hand === "both" || a === want) {
                     const tf = Math.sin(ch.facing), tz2 = Math.cos(ch.facing);
                     const cxd = Math.sin(ch.bodyYaw), czd = Math.cos(ch.bodyYaw); // chest side = toe edge
-                    const along = g === 4 ? 0.62 : g === 5 ? -0.62 : g === 3 ? -0.05 : 0.02;
-                    const side = g === 1 ? 0.14 : g === 2 || g === 3 ? -0.14 : 0;
+                    const along = gp.along;
+                    // Two hands on one spot sit either side of it.
+                    const side = gp.hand === "both" ? (a === front ? 0.07 : -0.07) : gp.side;
                     const bx = ch.position.x + tf * along + cxd * side;
                     const bz = ch.position.z + tz2 * along + czd * side;
                     const by = ch.position.y + 0.06;
@@ -670,5 +672,22 @@ export class Figure {
         xformPoint(this.world, b * 16, 0, 0.09, 0, out, od);
     }
 }
+
+/**
+ * Where each grab puts a hand (ids as in GRABS): which hand, metres along the
+ * board toward the nose, and metres toward the toe edge (negative: heel).
+ */
+const GRAB_POSE = [
+    null,
+    { hand: "back", along: 0.02, side: 0.14 },   // Indy: back hand, toe edge
+    { hand: "front", along: 0.02, side: -0.14 }, // Melon: front hand, heel edge
+    { hand: "front", along: -0.05, side: -0.14 },// Method: front hand, heel edge, board pulled up behind
+    { hand: "front", along: 0.62, side: 0 },     // Nose
+    { hand: "back", along: -0.62, side: 0 },     // Tail
+    { hand: "back", along: -0.15, side: -0.14 }, // Stalefish: back hand round the back leg, heel edge
+    { hand: "front", along: 0.12, side: 0.14 },  // Mute: front hand, toe edge
+    { hand: "front", along: 0.35, side: 0.14 },  // Japan: front hand, toe edge toward the nose
+    { hand: "both", along: 0.6, side: 0 },       // Rocket: both hands on the nose
+];
 
 export { HIP_HEIGHT };

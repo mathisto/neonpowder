@@ -205,6 +205,8 @@ export class CharacterController {
         this._balV = 0;
         /** A press that just ended, for one frame: { end, time, washout }. Else null. */
         this.pressReport = null;
+        /** Hit something solid this frame: { what, hit }. Else null. */
+        this.crashReport = null;
 
         // -------------------------------------------------------- tricks
         /** Accumulated spin about the board normal, radians (+ = clockwise from above). */
@@ -276,6 +278,7 @@ export class CharacterController {
         this.bermHop = 0;
         this.report = null;
         this.pressReport = null;
+        this.crashReport = null;
         this.pop = -1;
         this.bailHit = 0;
         if (this.bail > 0) this.bail = Math.max(0, this.bail - h);
@@ -464,6 +467,32 @@ export class CharacterController {
         this.pressDir = 0;
         this.balance = 0;
         this._balV = 0;
+    }
+
+    /**
+     * Ran into something solid (a light tower): stopped dead, bounced off
+     * along `nx, nz` (the push-out direction), and down hard.
+     * @param {string} what for the trick log
+     * @param {number} nx @param {number} nz unit push-out direction
+     */
+    crash(what, nx, nz, rig) {
+        if (this.bail > 0) return;
+        const into = -(this.velocity.x * nx + this.velocity.z * nz);
+        const hit = Scalar.Clamp(0.45 + Math.max(0, into) / 22, 0.45, 1);
+        if (this.pressDir) this._endPress(false);
+        this.bail = BAIL_TIME;
+        this.bailHit = hit;
+        this.crashReport = { what, hit };
+        // Bounce back off it with a fraction of the speed.
+        const k = Math.max(0, into);
+        this.velocity.x = (this.velocity.x + nx * k * 1.35) * 0.35;
+        this.velocity.z = (this.velocity.z + nz * k * 1.35) * 0.35;
+        this._tumbleFlip = -Math.PI * (2.4 + 2.4 * hit);
+        this._tumbleSpin = (Math.random() - 0.5) * 8;
+        rig.addTrauma(0.9 + 0.4 * hit);
+        rig.fovKick?.(-0.1 * hit);
+        rumble(1, 1, 320);
+        setTimeout(() => rumble(0.8 * hit, 0.6, 200), 280);
     }
 
     /** Lost the balance: over the nose or onto the tail, and down. */

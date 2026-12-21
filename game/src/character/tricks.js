@@ -109,7 +109,8 @@ export function partPoints(p) {
     let rot = (deg / 180) * 120 + flips * 450;
     if (deg && flips) rot *= 1.4;
     let grab = 0;
-    for (const g of p.grabs || []) if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250;
+    // Chord grabs (two or three face buttons) are harder to hit, and worth more.
+    for (const g of p.grabs || []) if (g.t > 0.08) grab += 150 + Math.min(g.t, 2) * 250 + (g.id >= 6 ? 100 : 0);
     return rot + grab;
 }
 
@@ -192,6 +193,13 @@ export class TrickSystem {
         }
 
         if (ch.pressReport) this._onPress(ch.pressReport);
+        if (ch.crashReport) {
+            const loss = this._lose(ch.crashReport.hit);
+            this.events.push({
+                kind: "bail", name: ch.crashReport.what, lost: loss.lost, count: loss.count,
+                injury: loss.injury, hit: ch.crashReport.hit, crash: true,
+            });
+        }
         const r = ch.report;
         if (r) this._onReport(r, newRecords, ch);
         else if (newRecords.length) this.events.push({ kind: "records", records: newRecords });
@@ -307,7 +315,8 @@ export class TrickSystem {
         if (p.washout) {
             const loss = this._lose(0.4);
             this.events.push({
-                kind: "bail", name, lost: loss.lost, count: loss.count, injury: loss.injury, hit: 0.4,
+                kind: "bail", name: `Washed out of a ${name}`, lost: loss.lost, count: loss.count,
+                injury: loss.injury, hit: 0.4, crash: true,
             });
             return;
         }

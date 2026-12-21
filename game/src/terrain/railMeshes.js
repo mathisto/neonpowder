@@ -42,7 +42,7 @@ export class RailMeshes {
                 attributes: ["position", "normal"],
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
+                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -52,6 +52,8 @@ export class RailMeshes {
         this.material.setColor3("topColor", new Color3(0.96, 0.70, 0.06)); // powder-coated yellow, matching the dye
         this.material.setColor3("stripeColor", new Color3(0.96, 0.70, 0.06));
         this.material.setFloat("propMode", 1);
+        // Warm amber LED, a shade off the yellow paint so it reads as light.
+        this.material.setColor3("glowColor", new Color3(1.0, 0.62, 0.12));
         this.mesh.material = this.material;
 
         shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(

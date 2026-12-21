@@ -99,7 +99,15 @@ export const input = {
 };
 
 /** Grab ids, in the order the HUD and the trick namer use them. */
-export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail"];
+export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail", "Stalefish", "Mute", "Japan", "Rocket"];
+
+/**
+ * Face-button chords: X, B and Y (J, K, L on the keyboard) are modifiers, so
+ * two or three held together pick a different grab. Indexed by a bit mask:
+ * 1 = X / J, 2 = B / K, 4 = Y / L. A one-button grab held for a few frames
+ * before the second button lands is too short to be named (see trickName).
+ */
+const CHORD = [0, 1, 2, 6, 3, 7, 8, 9];
 
 const keys = Object.create(null);
 let mouseJump = false;
@@ -266,11 +274,9 @@ export function pollInput() {
         input.recenter = true;
     }
 
+    let face = (keys.KeyJ ? 1 : 0) | (keys.KeyK ? 2 : 0) | (keys.KeyL ? 4 : 0);
     let grab = 0;
-    if (keys.KeyJ) grab = 1;
-    else if (keys.KeyK) grab = 2;
-    else if (keys.KeyL) grab = 3;
-    else if (keys.KeyI) grab = 4;
+    if (keys.KeyI) grab = 4;
     else if (keys.KeyU) grab = 5;
 
     // Every connected pad is read and merged. Windows can list a silent
@@ -341,13 +347,11 @@ export function pollInput() {
             spinAxis += (b(5) ? 1 : 0) - (b(4) ? 1 : 0);
             flipAxis += (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0);
         }
+        face |= (b(2) ? 1 : 0) | (b(1) ? 2 : 0) | (b(3) ? 4 : 0);
         if (!grab) {
-            if (b(2)) grab = 1;
-            else if (b(1)) grab = 2;
-            else if (b(3)) grab = 3;
             // Nose and Tail sit on the bumpers in Classic; Advanced needs the
             // bumpers for spin, so they move to the stick clicks, L3 and R3.
-            else if (adv ? b(10) : b(5)) grab = 4;
+            if (adv ? b(10) : b(5)) grab = 4;
             else if (adv ? b(11) : b(4)) grab = 5;
         }
 
@@ -403,7 +407,8 @@ export function pollInput() {
     input.tuck = tuck;
     input.brake = brake;
     input.jumpHeld = jumpHeld;
-    input.grab = grab;
+    // A face-button grab (or chord) wins over the nose and tail grabs.
+    input.grab = face ? CHORD[face] : grab;
 }
 
 /** Clear per-frame accumulators. Called at the very end of the frame. */

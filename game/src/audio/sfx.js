@@ -278,10 +278,15 @@ export class Sfx {
      * each a few milliseconds of bright noise, and a low crunch under them.
      */
     _bail(hit) {
+        // Corduroy: the impact itself is a driven, clipped crunch, and the body
+        // then scrapes across crust and rock.
+        this._crunch(0.55 + 0.45 * hit, 0, 0.22 + 0.18 * hit, 1400);
+        this._crunch(0.35 + 0.35 * hit, 0.06, 0.12, 3200);
+        this._scrape(0.22 + 0.3 * hit, 0.12, 0.45 + 0.6 * hit);
         this._drop(120, 38, 0.45, 0.6);
         this._burst(0.5, 700, 0.35, "lowpass");
         this._burst(0.32, 2600, 0.25, "bandpass", 0.02);
-        const cracks = 3 + Math.round(hit * 5);
+        const cracks = 4 + Math.round(hit * 8);
         let when = 0.03;
         for (let i = 0; i < cracks; i++) {
             const lvl = (0.3 + Math.random() * 0.3) * (0.6 + 0.4 * hit);
@@ -293,6 +298,44 @@ export class Sfx {
         // A second, smaller tumble hit.
         this._thump(0.45 * hit, 85, 0.3, 0.32);
         this._burst(0.3 * hit, 900, 0.3, "lowpass", 0.32);
+    }
+
+    /** Noise driven hard through a clipper: a crunch with grit in it. */
+    _crunch(level, when, dur, freq) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const drive = ctx.createWaveShaper();
+        drive.curve = this._clipCurve || (this._clipCurve = clipCurve(6));
+        const lp = filter(ctx, "lowpass", freq, 0.9, null);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(level, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(drive).connect(lp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.05);
+    }
+
+    /** A body sliding over crust: a gritty band of noise that stutters and fades. */
+    _scrape(level, when, dur) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const bp = filter(ctx, "bandpass", 1100, 1.6, null);
+        bp.frequency.setValueAtTime(1600, t);
+        bp.frequency.exponentialRampToValueAtTime(500, t + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, t);
+        // Stutter: the body bounces as it slides.
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const k = i / steps;
+            const v = level * (1 - k) * (0.45 + 0.55 * Math.random());
+            g.gain.linearRampToValueAtTime(Math.max(0.0005, v), t + k * dur);
+        }
+        s.connect(bp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.05);
     }
 
     _crack(level, when) {
@@ -331,4 +374,15 @@ function filter(ctx, type, freq, q, dest) {
     f.Q.value = q;
     if (dest) f.connect(dest);
     return f;
+}
+
+/** A soft-clip curve (tanh) for the crunch's waveshaper. */
+function clipCurve(drive) {
+    const n = 1024;
+    const c = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const x = (i / (n - 1)) * 2 - 1;
+        c[i] = Math.tanh(x * drive) / Math.tanh(drive);
+    }
+    return c;
 }

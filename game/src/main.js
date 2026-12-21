@@ -181,6 +181,7 @@ async function boot() {
     // Slalom gates in some of the park's empty cells.
     const slalom = new Slalom(scene, terrain);
     hud.slalom = slalom;
+    night.glowMats.push(rails.material);
     const runs = new Runs(tricks);
     hud.runs = runs;
     sfx.runs = runs;
@@ -255,6 +256,7 @@ async function boot() {
         const tFrame = performance.now();
 
         character.update(dt, rig);
+        night.collide(character, rig);
         tricks.update(dt, character);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.

@@ -19,6 +19,11 @@ uniform topColor: vec3f;
 uniform stripeColor: vec3f;
 // 1 for props (rails): one material all over, no top sheet or stripe.
 uniform propMode: f32;
+// Corduroy: an LED strip's emission, for rails at night. 0 everywhere else.
+// The side faces carry the strip; the top glows less, so the rail reads as a
+// lit line from up the hill without turning into a light saber.
+uniform glow: f32;
+uniform glowColor: vec3f;
 uniform spellLightPos: array<vec4f, 8>;
 uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
@@ -62,6 +67,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             input.vWorld, N, V, albedo, vec3f(0.04), rough, 0.2,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         );
+    }
+
+    if (uniforms.glow > 0.0) {
+        let side = 1.0 - abs(N.y);
+        col += uniforms.glowColor * uniforms.glow * (0.25 + 0.75 * side * side);
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);

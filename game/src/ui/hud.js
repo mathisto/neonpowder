@@ -361,7 +361,7 @@ export class Hud {
     _showBail(ev) {
         const lost = ev.lost > 0
             ? `Lost ${ev.lost.toLocaleString("en-US")} · ${ev.count} trick${ev.count === 1 ? "" : "s"}`
-            : ev.name ? `Under-rotated ${ev.name}` : "";
+            : ev.crash ? ev.name : ev.name ? `Under-rotated ${ev.name}` : "";
         this._card_("bail", "Bail", ev.injury, lost, null);
         this._hurt = 0.5 + 0.7 * ev.hit;
         this.hurt.style.opacity = "1";

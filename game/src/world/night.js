@@ -99,6 +99,8 @@ export class Night {
         this.lights = new SpellLights();
         /** Materials that read the light pool. */
         this.consumers = [];
+        /** Materials that glow like LED strips at night (the rails). */
+        this.glowMats = [];
         /** 0 by day, 1 at night; eased so the switch is a fade. */
         this.amount = 0;
         this.enabled = false;
@@ -122,7 +124,7 @@ export class Night {
                 attributes: ["position", "normal"],
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
+                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -217,6 +219,8 @@ export class Night {
         }
 
         for (const m of this.consumers) this.lights.apply(m);
+        // Rails light up as LED strips, scaled like the lamps against the day sun.
+        for (const m of this.glowMats) m.setFloat("glow", this._daySun * 0.05 * this.amount);
 
         const sky = this.sky;
         const pm = this.poleMat;
@@ -309,6 +313,47 @@ export class Night {
         } else {
             p.dir = [0, -1, 0];
             p.len = p.h * 0.95;
+        }
+    }
+
+    /**
+     * Light towers are solid: a rider who runs into a pole crashes. Only
+     * while they stand, at night.
+     * @param {import("../character/controller.js").CharacterController} ch
+     */
+    collide(ch, rig) {
+        if (this.amount < 0.5 || ch.rail) return;
+        const p = ch.position;
+        for (const t of this.pylons.values()) {
+            const dx = p.x - t.x, dz = p.z - t.z;
+            const r = t.spot ? 0.1 : 0.13;
+            const reach = r + 0.32;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > reach * reach) continue;
+            if (p.y > t.ly + 0.5) continue; // cleared the top
+            const d = Math.sqrt(d2) || 1e-3;
+            const nx = dx / d, nz = dz / d;
+            // Out of the pole, then down.
+            p.x = t.x + nx * reach;
+            p.z = t.z + nz * reach;
+            // Drifting or sliding into it slowly (getting up after a crash,
+            // scraping round it) just leans on it: only a real hit crashes.
+            const into = ch.velocity.x * nx + ch.velocity.z * nz;
+            if (-into < 4 || ch.bail > 0) {
+                if (into < 0) {
+                    ch.velocity.x -= nx * into;
+                    ch.velocity.z -= nz * into;
+                }
+                return;
+            }
+            ch.crash(t.spot ? "Hit a spotlight tower" : "Hit a light tower", nx, nz, rig);
+            // Knocked aside and turned past it, so getting up is not a
+            // second run at the same pole.
+            const side = (Math.sin(ch.facing) * nz - Math.cos(ch.facing) * nx) >= 0 ? 1 : -1;
+            ch.facing += side * 0.9;
+            p.x = t.x + nx * (reach + 0.5);
+            p.z = t.z + nz * (reach + 0.5);
+            return;
         }
     }
 

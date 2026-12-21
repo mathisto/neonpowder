@@ -131,7 +131,7 @@ export class Board {
                 attributes: ["position", "normal"],
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
+                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
