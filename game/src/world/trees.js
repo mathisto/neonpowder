@@ -86,6 +86,11 @@ const GATE_PASS = 2.95;
 // --------------------------------------------------------------- drawing
 /** Camera distance (m) at which each level of detail ends. */
 const LOD_FAR = [72, 200, 820];
+/** A numeric map key for grid cell (i, j): no string is built per lookup. */
+const ckey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+
+/** Which shadow cascades each band of detail draws into. */
+const CASTS = [[0, 1], [1, 2], [2]];
 const LOD_CAP = [4000, 12000, 48000];
 /** Rebuild the buckets when the camera has moved this far (m). */
 const REBUILD_MOVE = 6;
@@ -94,7 +99,7 @@ const SPAN_X = 820;
 const SPAN_BACK = 380;
 const SPAN_AHEAD = 860;
 /** Chunk generation budget per frame, ms. */
-const GEN_BUDGET = 2.5;
+const GEN_BUDGET = 1.5;
 
 // ----------------------------------------------------------- collision
 const REACH = 0.32;
@@ -317,6 +322,14 @@ export class Trees {
             this.materials.push(mat);
 
             shadows.registerCaster(m, (c) => this._makeDepth("treesDepth" + lod + "_" + c, c));
+            // Each band only feeds the cascades its distances fall in (the
+            // splits are about 26, 95 and 330 m): the near trees skip the far
+            // map and the 12 000 far ones skip the two near maps.
+            shadows.maps.forEach((map, c) => {
+                if (CASTS[lod].includes(c)) return;
+                const at = map.renderList.indexOf(m);
+                if (at >= 0) map.renderList.splice(at, 1);
+            });
         }
         // Prepass materials come from `registerPrepass`.
         this._generateAll(0, 0);
@@ -400,7 +413,7 @@ export class Trees {
 
     // ------------------------------------------------------------ placement
     pylon(ci, cj) {
-        const key = ci + "," + cj;
+        const key = ckey(ci, cj);
         let p = this._pylons.get(key);
         if (p === undefined) {
             p = pylonAt(ci, cj, this.park);
@@ -411,7 +424,7 @@ export class Trees {
 
     /** The tree run in park cell (ci, cj), or null. Cached. */
     runAt(ci, cj) {
-        const key = ci + "," + cj;
+        const key = ckey(ci, cj);
         let run = this._runs.get(key);
         if (run !== undefined) return run;
         run = this._buildRun(ci, cj);
@@ -533,7 +546,7 @@ export class Trees {
         const r = this._range(cx, cz);
         for (let cj = r.j0; cj <= r.j1; cj++) {
             for (let ci = r.i0; ci <= r.i1; ci++) {
-                const key = ci + "," + cj;
+                const key = ckey(ci, cj);
                 if (!this.chunks.has(key)) this.chunks.set(key, this._chunk(ci, cj));
             }
         }
@@ -550,7 +563,7 @@ export class Trees {
             const missing = [];
             for (let cj = r.j0; cj <= r.j1; cj++) {
                 for (let ci = r.i0; ci <= r.i1; ci++) {
-                    if (!this.chunks.has(ci + "," + cj)) {
+                    if (!this.chunks.has(ckey(ci, cj))) {
                         const dx = (ci + 0.5) * CHUNK - cx, dz = (cj + 0.5) * CHUNK - cz;
                         missing.push([dx * dx + dz * dz, ci, cj]);
                     }
@@ -572,7 +585,7 @@ export class Trees {
         const t0 = performance.now();
         while (this._missing.length && performance.now() - t0 < GEN_BUDGET) {
             const [, ci, cj] = this._missing.pop();
-            const key = ci + "," + cj;
+            const key = ckey(ci, cj);
             if (this.chunks.has(key)) continue;
             this.chunks.set(key, this._chunk(ci, cj));
             this._dirty = true;
@@ -676,11 +689,14 @@ export class Trees {
     update(dt, ch, tricks, camera) {
         this._time += dt;
         const cam = camera.position;
-        this._stream(cam.x, cam.z);
         this._sinceBuild += dt;
         const lb = this._lastBuild;
         const moved = !lb || Math.hypot(cam.x - lb.x, cam.z - lb.z) > REBUILD_MOVE;
-        if (moved || (this._dirty && this._sinceBuild > 0.25)) {
+        const rebuild = moved || (this._dirty && this._sinceBuild > 0.25);
+        // Generation and re-sorting never share a frame, so neither adds to
+        // the other's spike.
+        if (!rebuild) this._stream(cam.x, cam.z);
+        if (rebuild) {
             this._bucket(cam.x, cam.z);
             this._lastBuild = { x: cam.x, z: cam.z };
             this._dirty = false;
@@ -738,10 +754,31 @@ export class Trees {
         const j0 = Math.floor((z - r - 2) / CHUNK), j1 = Math.floor((z + r + 2) / CHUNK);
         for (let j = j0; j <= j1; j++) {
             for (let i = i0; i <= i1; i++) {
-                const c = this.chunks.get(i + "," + j);
+                const c = this.chunks.get(ckey(i, j));
                 if (!c) continue;
                 for (const t of c.trees) {
                     if (Math.abs(t.x - x) < r + 3 && Math.abs(t.z - z) < r + 3) yield t;
+                }
+            }
+        }
+    }
+
+    /**
+     * Calls `cb(x, z, radius)` for every trunk standing inside the XZ box.
+     * Allocation-free, for AI riders steering round obstacles.
+     * @param {(x: number, z: number, radius: number) => void} cb
+     */
+    forEachSolidNear(x0, z0, x1, z1, cb) {
+        const i0 = Math.floor(x0 / CHUNK), i1 = Math.floor(x1 / CHUNK);
+        const j0 = Math.floor(z0 / CHUNK), j1 = Math.floor(z1 / CHUNK);
+        for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+                const c = this.chunks.get(ckey(i, j));
+                if (!c) continue;
+                const trees = c.trees;
+                for (let k = 0; k < trees.length; k++) {
+                    const t = trees[k];
+                    if (t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1) cb(t.x, t.z, t.trunk);
                 }
             }
         }
