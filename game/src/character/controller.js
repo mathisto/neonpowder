@@ -922,10 +922,19 @@ export class CharacterController {
         const boost = this._boost > 0 && !bailing ? BOOST * (this._boost / BOOST_T) : 0;
         this._boost = Math.max(0, (this._boost || 0) - h);
         this.boosting = boost > 0;
-        const thrust = CRUISE + pull + TUCK * tuck - BRAKE * brake + boost;
+        const thrust = CRUISE + pull + TUCK * tuck + boost;
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
+
+        // The brake bleeds forward speed and stops there. As a thrust it kept
+        // pushing once the rider stood still and sent them back up the hill.
+        const vf = this.velocity.x * fx + this.velocity.z * fz;
+        if (vf > 0 && brake > 0) {
+            const cut = Math.min(vf, BRAKE * brake * h);
+            this.velocity.x -= fx * cut;
+            this.velocity.z -= fz * cut;
+        }
 
         // Edge grip: kill sideways velocity, but not entirely.
         const rx = Math.cos(this.facing);
