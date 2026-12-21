@@ -44,6 +44,14 @@ export const RANKS = [
 const FLOW_MAX = 950;
 /** Seconds after the last gain before the meter starts to drain. */
 const FLOW_HOLD = 2.0;
+/**
+ * Gate streak: every gate pays GATE_BASE times the streak multiplier, which
+ * steps up by one every GATE_MULT_EVERY gates in a row (across courses and
+ * tree runs), to GATE_MULT_MAX.
+ */
+const GATE_BASE = 50;
+const GATE_MULT_EVERY = 3;
+const GATE_MULT_MAX = 8;
 
 /**
  * Injuries by what hit the snow (or the tree) first, mild then bad, each
@@ -171,9 +179,16 @@ export class TrickSystem {
         this._recent = [];
         /** Slalom gates passed in a row, across courses; a miss or a bail resets it. */
         this.gateStreak = 0;
+        /** The gate run being ridden, for the HUD: { passed, total } or null. */
+        this.gateRun = null;
         this.records = loadRecords();
         /** This frame's events, for the HUD and the sound. */
         this.events = [];
+    }
+
+    /** The gate streak's multiplier: x1 for the first gates, one more every few. */
+    get gateMult() {
+        return Math.min(GATE_MULT_MAX, 1 + Math.floor(Math.max(0, this.gateStreak - 1) / GATE_MULT_EVERY));
     }
 
     get chainMult() {
@@ -301,6 +316,7 @@ export class TrickSystem {
         this._flowHold = 0;
         this._recent = [];
         this.gateStreak = 0;
+        this.gateRun = null;
         this._updateRank();
     }
 
@@ -346,6 +362,7 @@ export class TrickSystem {
         const inj = TrickSystem.injury(site, hit);
         const injury = inj.name;
         this.gateStreak = 0;
+        this.gateRun = null;
         // The meter takes the hit too: most of it gone.
         this.flow = Math.max(0, this.flow * 0.35 - 40);
         this._flowHold = 0;
@@ -396,28 +413,38 @@ export class TrickSystem {
         this.events.push({ kind: "knockdown", name, points: pts, took });
     }
 
-    /** A slalom gate passed: the chain stays open and the meter holds. */
+    /**
+     * A slalom gate passed: the chain stays open and the meter holds. `passed`
+     * and `total` count from the gate the rider joined the run at.
+     */
     gate(passed, total) {
         if (this.chain) this.chain.idle = 0;
-        this._gainFlow(4);
-        // The streak pays straight into the score, more for each gate in it.
+        // The streak pays straight into the score and the meter, more at
+        // each step of its multiplier.
+        const was = this.gateStreak > 0 ? this.gateMult : 0;
         this.gateStreak++;
-        const points = 20 * Math.min(this.gateStreak, 25);
+        const mult = this.gateMult;
+        this._gainFlow(3 + 1.5 * mult);
+        const points = GATE_BASE * mult;
         this.score += points;
+        this.gateRun = { passed, total };
         const records = [];
         if (this.gateStreak > (this.records.gateStreak || 0)) {
             this.records.gateStreak = this.gateStreak;
             this._dirty = true;
             if (this.gateStreak > 3) records.push("gateStreak");
         }
-        this.events.push({ kind: "gate", passed, total, streak: this.gateStreak, points, records });
+        this.events.push({ kind: "gate", passed, total, streak: this.gateStreak, points, mult, multUp: was > 0 && mult > was, records });
     }
 
     /**
      * A slalom course ended. Three gates or more in a row score; a clean
-     * course scores half again.
+     * course scores half again. `full` is false when the rider joined it
+     * partway down: then `total` is the gates left from there, and the clean
+     * bonus is a quarter.
      */
-    slalom(passed, total, time) {
+    slalom(passed, total, time, full = true) {
+        this.gateRun = null;
         if (passed < total) this.gateStreak = 0;
         if (passed < 3) {
             this.events.push({ kind: "slalom", passed, total, points: 0 });
@@ -425,7 +452,8 @@ export class TrickSystem {
         }
         const clean = passed === total;
         const name = clean ? `Slalom ${total} gates` : `Slalom ${passed}/${total}`;
-        const pts = round10(passed * 110 * (clean ? 1.5 : 1) * this._freshness(name));
+        const bonus = clean ? (full ? 1.5 : 1.25) : 1;
+        const pts = round10(passed * 110 * bonus * this._freshness(name));
         this._addMoves([{ name, points: pts }]);
         this._gainFlow(pts * 0.07 + (clean ? 20 : 0));
         this._updateRank();

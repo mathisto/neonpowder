@@ -12,7 +12,8 @@
  *
  * Every gate also builds a gate streak of its own, apart from the chain: each
  * gate in an unbroken run of gates (across courses) is worth more, and a miss
- * or a bail resets it.
+ * or a bail resets it. A course can be joined at any gate, and after a miss
+ * it can be picked up again at the next one.
  *
  * Passing a gate keeps the trick chain open (so a slalom links a jump before it
  * to a jump after it) and holds the style meter. Missing one ends the run of
@@ -238,6 +239,7 @@ export class Slalom {
             if (!this.courses.has(c.key)) {
                 c.next = 0;
                 c.passed = 0;
+                c.start = 0;
                 c.done = false;
                 this._buildFlags(c);
                 this.courses.set(c.key, c);
@@ -276,28 +278,30 @@ export class Slalom {
             const t = (g.z - prev.z) / (z - prev.z);
             const gx = prev.x + (x - prev.x) * t;
             const inside = Math.abs(gx - g.x) <= GATE_HALF && ch.bail <= 0;
+            c.next++;
             if (inside) {
+                // Joined here (any gate counts as the start), or carried on.
+                if (c.passed === 0) {
+                    c.start = c.next - 1;
+                    this.active = { passed: 0, total: c.gates.length - c.start, t: 0, course: c };
+                }
                 c.passed++;
-                c.next++;
-                if (c.passed === 1) this.active = { passed: 0, total: c.gates.length, t: 0, course: c };
                 this.active.passed = c.passed;
-                tricks.gate(c.passed, c.gates.length);
+                tricks.gate(c.passed, c.gates.length - c.start);
                 if (c.next >= c.gates.length) this._finish(c, tricks);
             } else if (c.passed > 0) {
+                // A miss ends this run of gates; the next gate can start another.
                 this._finish(c, tricks);
-            } else if (c.next === 0) {
-                // Rode past the first gate without going through it: not
-                // racing this course.
-                c.done = true;
             }
+            if (c.next >= c.gates.length) c.done = true;
         }
     }
 
     _finish(c, tricks) {
-        c.done = true;
         const t = this.active && this.active.course === c ? this.active.t : 0;
-        tricks.slalom(c.passed, c.gates.length, t);
+        tricks.slalom(c.passed, c.gates.length - c.start, t, c.start === 0);
         if (this.active && this.active.course === c) this.active = null;
+        c.passed = 0;
     }
 
     /** The flags of a new course: two per gate, already hanging in the wind. */

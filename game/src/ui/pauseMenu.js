@@ -2,9 +2,11 @@
  * The pause menu: Start / Menu / + on a pad, Escape or P on the keyboard, or
  * losing the mouse capture. The world stops while it is open.
  *
- * A native <dialog> (shown modal) carries focus and Escape. A pad drives it
- * too: D-pad or left stick moves between rows, left and right change a value,
- * A activates, B or Start resumes.
+ * A native <dialog> (shown modal) carries focus and Escape. Resume and the
+ * timed run sit at the top; under them the settings are split into pages
+ * (Game, Music, Graphics, Multiplayer) so none of them scrolls. A pad drives
+ * it too: D-pad or left stick moves between rows, left and right change a
+ * value, LB and RB turn the page, A activates, B or Start resumes.
  *
  * Options are saved in localStorage and applied at load.
  */
@@ -14,9 +16,11 @@ import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
 
 const STORE = "neonpowder.options.v1";
+/** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
+const SNOW_BASE = S.snowfall;
 const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
-    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy",
+    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy", snow: 1,
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
 };
@@ -94,6 +98,7 @@ export class PauseMenu {
         if (!o.builtIn) this.music.setEnabled(false);
         set("runSeconds", o.runSeconds);
         set("trickLog", o.trickLog);
+        set("snowfall", SNOW_BASE * o.snow);
         this.npcs?.setCount(o.riders);
         this.combat?.setMode(o.fights);
         if (o.quality !== "ultra") applyPreset(o.quality);
@@ -150,7 +155,6 @@ export class PauseMenu {
         urlRow.classList.add("pm-wide");
 
         const music = el("section", {}, [
-            el("h2", { textContent: "Music" }),
             urlRow,
             el("div", { className: "pm-buttons" }, [play, pause, next, stop]),
             this.ytStatus,
@@ -173,7 +177,6 @@ export class PauseMenu {
             ["classic", "Classic: the stick spins and flips"],
         ], (v) => setScheme(v), () => input.scheme);
         const game = el("section", {}, [
-            el("h2", { textContent: "Game" }),
             scheme,
             this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
@@ -186,6 +189,8 @@ export class PauseMenu {
                 ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
             ], (v) => this.combat.setMode(v))] : []),
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
+            this._range("Snowfall", "snow", 0, 5, 0.25, (v) => set("snowfall", SNOW_BASE * v),
+                (v) => (v === 0 ? "Off" : Math.round(v * 100) + "%")),
         ]);
 
         // ---- graphics
@@ -195,7 +200,6 @@ export class PauseMenu {
             this.overlay.toggle();
         };
         const gfx = el("section", {}, [
-            el("h2", { textContent: "Graphics" }),
             this._select("Quality", "quality", [
                 ["ultra", "Ultra"], ["high", "High"], ["balanced", "Balanced"],
             ], (v) => {
@@ -217,17 +221,57 @@ export class PauseMenu {
             el("div", { className: "pm-buttons" }, [all]),
         ]);
 
-        const sections = [actions, music, game];
-        if (this.net) sections.push(this._buildNet());
-        sections.push(gfx);
-        const body = el("div", { className: "pm-body" }, sections);
+        const pages = [["Game", game], ["Music", music], ["Graphics", gfx]];
+        if (this.net) pages.push(["Multiplayer", this._buildNet()]);
+        const tabs = el("div", { className: "pm-tabs" });
+        tabs.setAttribute("role", "tablist");
+        tabs.setAttribute("aria-label", "Settings");
+        this.pages = pages.map(([name, panel], i) => {
+            const tab = el("button", { type: "button", textContent: name, id: "pm-tab-" + i, className: "pm-tab" });
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", "pm-page-" + i);
+            tab.onclick = () => this._page(i);
+            tab.addEventListener("keydown", (e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                this._turn(e.key === "ArrowLeft" ? -1 : 1);
+            });
+            tabs.append(tab);
+            panel.id = "pm-page-" + i;
+            panel.setAttribute("role", "tabpanel");
+            panel.setAttribute("aria-labelledby", tab.id);
+            return { tab, panel };
+        });
+        const body = el("div", { className: "pm-body" }, [actions, tabs, ...pages.map((p) => p[1])]);
         const hint = el("p", {
             className: "pm-hint",
-            textContent: "Pad: D-pad moves, left and right change, A selects, B resumes.",
+            textContent: "Pad: D-pad moves, left and right change, LB and RB turn the page, A selects, B or Start resumes.",
         });
         d.append(head, body, hint);
+        this._page(0);
         document.body.appendChild(d);
         this.resumeBtn = resume;
+    }
+
+    /** Show settings page `i` (wrapping), and keep focus inside what is shown. */
+    _page(i) {
+        const n = this.pages.length;
+        i = ((i % n) + n) % n;
+        this.pageIndex = i;
+        this.pages.forEach((p, k) => {
+            const on = k === i;
+            p.panel.hidden = !on;
+            p.tab.setAttribute("aria-selected", String(on));
+            p.tab.tabIndex = on ? 0 : -1;
+        });
+        const a = document.activeElement;
+        if (a && this.dialog.contains(a) && a.offsetParent === null) this.pages[i].tab.focus();
+    }
+
+    /** Turn the page from its tab, keeping focus on the tabs. */
+    _turn(step) {
+        this._page(this.pageIndex + step);
+        this.pages[this.pageIndex].tab.focus();
     }
 
     // ---- multiplayer
@@ -258,7 +302,6 @@ export class PauseMenu {
         this.netCode = code;
 
         const kids = [
-            el("h2", { textContent: "Multiplayer" }),
             wide("Your name", name, "pm-net-name"),
             this._select("Outfit color", null, OUTFITS.map((o) => [o[0], o[1]]),
                 (v) => net.savePrefs({ color: v }), () => net.prefs.color),
@@ -442,8 +485,9 @@ export class PauseMenu {
         if (!this.isOpen) {
             if (input.menuPressed && !overlayUp) this.open();
             else if (input.lockLost && this.started && !overlayUp) this.open();
-        } else if (input.menuPressed && !(document.activeElement instanceof HTMLInputElement
-            && document.activeElement.type === "text")) {
+        } else if (input.menuPressed && (input.menuFromPad || !(document.activeElement instanceof HTMLInputElement
+            && document.activeElement.type === "text"))) {
+            // Start always resumes. P typed into a text field is just a letter.
             this.close();
         }
         if (this._wantRun && !this.isOpen) {
@@ -468,6 +512,8 @@ export class PauseMenu {
             now.right = now.right || b(15) || lx > 0.6;
             now.a = now.a || b(0);
             now.b = now.b || b(1);
+            now.lb = now.lb || b(4);
+            now.rb = now.rb || b(5);
         }
         // Held directions repeat after a short delay.
         const dir = now.up ? "up" : now.down ? "down" : now.left ? "left" : now.right ? "right" : "";
@@ -486,11 +532,15 @@ export class PauseMenu {
         if (fire === "left" || fire === "right") this._change(fire === "left" ? -1 : 1);
         if (now.a && !this._prev.a) this._activate();
         if (now.b && !this._prev.b) this.close();
+        if (now.lb && !this._prev.lb) this._page(this.pageIndex - 1);
+        if (now.rb && !this._prev.rb) this._page(this.pageIndex + 1);
         this._prev = now;
     }
 
     _focusables() {
-        return [...this.dialog.querySelectorAll("button, input, select")].filter((e) => !e.disabled);
+        // Only what is on the shown page, and only the selected page tab.
+        return [...this.dialog.querySelectorAll("button, input, select")]
+            .filter((e) => !e.disabled && e.offsetParent !== null && !(e.role === "tab" && e.tabIndex < 0));
     }
 
     _move(step) {
@@ -513,6 +563,8 @@ export class PauseMenu {
         } else if (e instanceof HTMLInputElement && e.type === "checkbox") {
             e.checked = step > 0;
             e.dispatchEvent(new Event("change"));
+        } else if (e instanceof HTMLButtonElement && e.role === "tab") {
+            this._turn(step);
         } else if (e instanceof HTMLButtonElement) {
             // Side by side buttons: left and right step through them.
             this._move(step);

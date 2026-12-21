@@ -11,8 +11,9 @@
  *   spin     a whoosh that follows the rotation rate in the air.
  *
  * One-shots fire from the controller's one-frame flags and the trick system's
- * events: jump pop, landings, berm thumps, the bail (a body slam
- * and a run of bone cracks) and short chimes for chains and ranks.
+ * events: jump pop, landings, berm thumps, the bail (a body slam and, on a
+ * hard one, a break that sounds like the part that hit) and short chimes for
+ * chains and ranks.
  *
  * Browsers start audio only after a user gesture, so the context is created on
  * the first key press, click or touch. M toggles mute.
@@ -24,6 +25,9 @@ const MASTER = 0.8;
 /** Carve voices for other riders, and how far away they can be heard (m). */
 const OTHER_VOICES = 3;
 const OTHER_RANGE = 30;
+/** A slam this hard breaks a bone (the injury table's "bad" line). */
+const BREAK_HIT = 0.7;
+const BREAK_SITES = ["wrist", "shoulder", "knee", "chest", "back", "hip", "tailbone", "head"];
 
 export class Sfx {
     constructor() {
@@ -203,7 +207,11 @@ export class Sfx {
             this._thump(0.25 + 0.5 * i, 95, 0.22);
             this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
         }
-        if (ch.bailHit > 0) this._bail(ch.bailHit);
+        if (ch.bailHit > 0) {
+            // The site the injury table uses: a crash's own, else the slam's.
+            const cr = ch.crashReport;
+            this._bail(ch.bailHit, cr && cr.hit === ch.bailHit ? cr.site : ch.bailSite);
+        }
         // Each bounce of a tumbling body: a crunch and a body thump.
         if (ch.thud > 0.1) {
             this._crunch(0.25 + 0.45 * ch.thud, 0, 0.1 + 0.1 * ch.thud, 900);
@@ -222,6 +230,8 @@ export class Sfx {
             } else if (ev.kind === "gate") {
                 // A rising tick per gate, so a clean line climbs a scale.
                 this._tone(523 * PENTA[Math.min(PENTA.length - 1, ev.passed - 1)], 0.09, 0.09, "square");
+                // The streak's multiplier stepped up: a short rising pair on top.
+                if (ev.multUp) [1047, 1568].forEach((f, i) => this._tone(f, 0.14, 0.08, "triangle", 0.06 + i * 0.05));
             } else if (ev.kind === "rank" && ev.up) {
                 [784, 988, 1319].forEach((f, i) => this._tone(f, 0.22, 0.12, "sine", i * 0.07));
             } else if (ev.kind === "rank" && !ev.up) {
@@ -391,30 +401,136 @@ export class Sfx {
     }
 
     /**
-     * The slam: a heavy body hit into packed snow, then a run of bone cracks,
-     * each a few milliseconds of bright noise, and a low crunch under them.
+     * The slam: a heavy body hit into packed snow, and a body that scrapes
+     * across the crust. Over BREAK_HIT (where the injury table turns "bad") a
+     * bone goes too, and the break sounds like the part that hit: a wrist
+     * snaps clean and high, ribs crackle under a hollow thump, a shoulder or a
+     * knee pops out of its socket, a spine or a pelvis grinds low. Every break
+     * is drawn fresh (pitches, counts and gaps), so no two sound alike.
+     * @param {number} hit 0.35..1
+     * @param {string} [site] the injury table's site; unknown picks one
      */
-    _bail(hit) {
-        // Corduroy: the impact itself is a driven, clipped crunch, and the body
-        // then scrapes across crust and rock.
+    _bail(hit, site) {
         this._crunch(0.55 + 0.45 * hit, 0, 0.22 + 0.18 * hit, 1400);
         this._crunch(0.35 + 0.35 * hit, 0.06, 0.12, 3200);
         this._scrape(0.22 + 0.3 * hit, 0.12, 0.45 + 0.6 * hit);
         this._drop(120, 38, 0.45, 0.6);
         this._burst(0.5, 700, 0.35, "lowpass");
         this._burst(0.32, 2600, 0.25, "bandpass", 0.02);
-        const cracks = 4 + Math.round(hit * 8);
-        let when = 0.03;
-        for (let i = 0; i < cracks; i++) {
-            const lvl = (0.3 + Math.random() * 0.3) * (0.6 + 0.4 * hit);
-            this._crack(lvl, when);
-            when += 0.012 + Math.random() * (i < 2 ? 0.03 : 0.07);
-        }
-        // Grinding crunch under the cracks.
-        for (let i = 0; i < 10; i++) this._burst(0.12 * hit, 1600 + Math.random() * 1500, 0.02, "bandpass", 0.05 + i * 0.016);
         // A second, smaller tumble hit.
         this._thump(0.45 * hit, 85, 0.3, 0.32);
         this._burst(0.3 * hit, 900, 0.3, "lowpass", 0.32);
+        if (hit < BREAK_HIT) {
+            // Bruised, not broken: a knock and a grunt of snow, no crack.
+            this._thump(0.3 + 0.3 * hit, 140 + Math.random() * 60, 0.12, 0.03);
+            if (site === "head") this._ring(0.08, 0.05);
+            return;
+        }
+        const k = (hit - BREAK_HIT) / (1 - BREAK_HIT); // 0 a clean break .. 1 a bad one
+        const at = 0.035 + Math.random() * 0.03;
+        const BREAKS = {
+            // Thin long bones: one bright snap, then splinters.
+            wrist: () => { this._snap(0.7, at, 4200, 1.7); this._splinter(0.35, at + 0.02, 5 + 4 * k, 5200); },
+            // A collarbone or a joint out: a mid snap and the hollow pop.
+            shoulder: () => {
+                if (Math.random() < 0.5) this._socketPop(0.6, at);
+                else { this._snap(0.65, at, 2600, 2.1); this._splinter(0.3, at + 0.025, 4 + 3 * k, 3800); }
+            },
+            knee: () => { this._socketPop(0.55, at); this._splinter(0.25, at + 0.05, 3 + 3 * k, 3000); },
+            // Ribs: several small cracks over a hollow chest.
+            chest: () => {
+                this._drop(150, 70, 0.22, 0.5, at - 0.01);
+                const n = 2 + Math.round(Math.random() + 2 * k);
+                let w = at;
+                for (let i = 0; i < n; i++) { this._snap(0.4 + 0.2 * Math.random(), w, 2200 + Math.random() * 1400, 2.4); w += 0.05 + Math.random() * 0.08; }
+            },
+            // Heavy, short bones: a low grinding crunch.
+            back: () => { this._grind(0.55, at, 0.18 + 0.12 * k, 1500); this._snap(0.45, at + 0.04, 1700, 2.6); },
+            hip: () => { this._grind(0.5, at, 0.16 + 0.1 * k, 1300); this._snap(0.4, at + 0.05, 1500, 2.8); },
+            tailbone: () => { this._grind(0.45, at, 0.12 + 0.08 * k, 1200); this._snap(0.4, at + 0.02, 1900, 2.5); },
+            // A skull does not crack audibly: a dull knock and a ring.
+            head: () => { this._thump(0.7, 180, 0.09, at); this._ring(0.12 + 0.06 * k, at + 0.03); this._splinter(0.15, at + 0.01, 2, 2400); },
+        };
+        (BREAKS[site] || BREAKS[BREAK_SITES[(Math.random() * BREAK_SITES.length) | 0]])();
+    }
+
+    /**
+     * One bone snap: a broadband click into three damped resonances at
+     * inharmonic ratios, like a stick breaking. `pitch` sets the bone's size
+     * (high is thin), `spread` how far the modes sit apart.
+     */
+    _snap(level, when, pitch, spread) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const p = pitch * (0.85 + 0.3 * Math.random());
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(level, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.006);
+        s.connect(g);
+        // The click itself, so the attack has its crack.
+        const hp = filter(ctx, "highpass", 1800, 0.7, null);
+        g.connect(hp).connect(this.master);
+        for (const r of [1, spread * (0.9 + 0.2 * Math.random()), spread * spread * (0.85 + 0.3 * Math.random())]) {
+            const bp = filter(ctx, "bandpass", Math.min(14000, p * r), 18 + Math.random() * 14, null);
+            const out = ctx.createGain();
+            out.gain.value = 5 / r;
+            g.connect(bp).connect(out).connect(this.master);
+        }
+        s.start(t, Math.random() * 1.5, 0.08);
+        // The knock of the body behind it.
+        this._drop(p * 0.09, 70, 0.06, level * 0.5, when);
+    }
+
+    /** Fibres giving way after a snap: clicks that thin out and drop in pitch. */
+    _splinter(level, when, count, pitch) {
+        let w = when;
+        for (let i = 0; i < count; i++) {
+            const f = i / Math.max(1, count);
+            this._click(level * (1 - 0.7 * f) * (0.5 + 0.5 * Math.random()), w, pitch * (1 - 0.4 * f) * (0.8 + 0.4 * Math.random()));
+            w += 0.006 + Math.random() * 0.02 * (1 + 2 * f);
+        }
+    }
+
+    /** One tiny crackle grain. */
+    _click(level, when, freq) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const bp = filter(ctx, "bandpass", freq, 6, null);
+        const g = ctx.createGain();
+        const dur = 0.004 + Math.random() * 0.008;
+        g.gain.setValueAtTime(level * 3, t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(bp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.01);
+    }
+
+    /** A dense run of low, clipped grains: bone grinding on bone. */
+    _grind(level, when, dur, freq) {
+        const n = Math.round(dur / 0.009);
+        for (let i = 0; i < n; i++) {
+            const w = when + (i / n) * dur + Math.random() * 0.006;
+            this._click(level * (0.4 + 0.6 * Math.random()) * (1 - 0.5 * (i / n)), w, freq * (0.6 + 0.8 * Math.random()));
+        }
+        this._crunch(level * 0.6, when, dur, freq * 0.8);
+    }
+
+    /** A joint leaving its socket: a hollow, wet pop that drops in pitch. */
+    _socketPop(level, when) {
+        const f = 420 + Math.random() * 180;
+        this._drop(f, f * 0.35, 0.07, level, when);
+        this._click(level * 0.8, when, 1300 + Math.random() * 500);
+        this._burst(level * 0.25, 600, 0.05, "lowpass", when + 0.01);
+    }
+
+    /** Bell rung: a faint, detuned ring that fades. */
+    _ring(level, when) {
+        const f = 1900 + Math.random() * 500;
+        this._tone(f, 1.1, level, "sine", when);
+        this._tone(f * 1.006 + 3, 1.0, level * 0.7, "sine", when);
     }
 
     /** Noise driven hard through a clipper: a crunch with grit in it. */
@@ -453,24 +569,6 @@ export class Sfx {
         }
         s.connect(bp).connect(g).connect(this.master);
         s.start(t, Math.random() * 1.5, dur + 0.05);
-    }
-
-    _crack(level, when) {
-        const ctx = this.ctx;
-        const t = ctx.currentTime + when;
-        const s = ctx.createBufferSource();
-        s.buffer = this.noise;
-        const hp = filter(ctx, "highpass", 1200, 0.7, null);
-        const bp = filter(ctx, "peaking", 3200 + Math.random() * 2500, 2.5, null);
-        bp.gain.value = 10;
-        const g = ctx.createGain();
-        const dur = 0.018 + Math.random() * 0.025;
-        g.gain.setValueAtTime(level, t);
-        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-        s.connect(hp).connect(bp).connect(g).connect(this.master);
-        s.start(t, Math.random() * 1.5, dur + 0.02);
-        // The knock under the snap.
-        this._drop(260 + Math.random() * 200, 90, 0.05, level * 0.6, when);
     }
 
     // ---- trees and gates

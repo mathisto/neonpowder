@@ -903,11 +903,12 @@ export class Trees {
         this._prev = { x, z };
         for (const a of this.active.values()) a.t += dt;
         if (!prev || Math.hypot(x - prev.x, z - prev.z) > 20) return;
-        // Pick up runs ahead of the rider; forget ones well behind.
+        // Pick up runs with a gate still ahead of the rider, at that gate (a
+        // run can be joined partway, or again after a miss); forget the rest.
         for (const run of this.runsIn(x - 20, z - 10, x + 20, z + 40)) {
-            if (!this.active.has(run.key) && z < run.z0) {
-                this.active.set(run.key, { run, next: 0, passed: 0, t: 0, done: false });
-            }
+            if (this.active.has(run.key) || z >= run.z1) continue;
+            const next = run.gates.findIndex((g) => g.z > z);
+            if (next >= 0) this.active.set(run.key, { run, next, start: next, passed: 0, t: 0, done: false });
         }
         for (const [k, a] of this.active) {
             if (a.done || z > a.run.z1 + 30) { this.active.delete(k); continue; }
@@ -916,24 +917,28 @@ export class Trees {
             const t = (g.z - prev.z) / (z - prev.z);
             const gx = prev.x + (x - prev.x) * t;
             const inside = Math.abs(gx - g.x) <= GATE_PASS && ch.bail <= 0;
+            a.next++;
             if (inside) {
+                if (a.passed === 0) {
+                    a.start = a.next - 1;
+                    a.t = 0;
+                }
                 a.passed++;
-                a.next++;
-                if (a.passed === 1) a.t = 0;
-                tricks.gate(a.passed, a.run.gates.length);
+                tricks.gate(a.passed, a.run.gates.length - a.start);
                 if (a.next >= a.run.gates.length) this._finish(a, tricks);
             } else if (a.passed > 0) {
+                // A miss ends this run of gates; the next gate can start another.
                 this._finish(a, tricks);
-            } else {
-                // Rode past the first gate outside it: not racing this one.
-                a.done = true;
+                a.passed = 0;
+                a.done = false;
             }
+            if (a.next >= a.run.gates.length) a.done = true;
         }
     }
 
     _finish(a, tricks) {
         a.done = true;
-        tricks.slalom(a.passed, a.run.gates.length, a.t);
+        tricks.slalom(a.passed, a.run.gates.length - a.start, a.t, a.start === 0);
     }
 
     // ------------------------------------------------------------ contact

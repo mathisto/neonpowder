@@ -274,7 +274,8 @@ export class Hud {
 
         // Airtime counts while the rider is up; a rail shows its trick live.
         const up = !ch.grounded && !ch.rail && ch.airTime > 0.3 && ch.bail <= 0;
-        const sl = this.slalom && this.slalom.active;
+        // A slalom course or a tree run: the trick system tracks both.
+        const sl = t.gateRun;
         // A landing card has the spot until it times out; only a new air (below)
         // takes it early. Landing from an air straight onto a rail would
         // otherwise draw the rail's name over the card.
@@ -290,7 +291,8 @@ export class Hud {
             this._showAir(true);
         } else if (sl && !up) {
             this.airValue.textContent = `${sl.passed} / ${sl.total}`;
-            this.airSub.textContent = t.gateStreak > sl.passed ? `gates · streak ${t.gateStreak}` : "gates";
+            const streak = t.gateStreak > sl.passed ? ` · streak ${t.gateStreak}` : "";
+            this.airSub.textContent = `gates${streak} · \u00d7${t.gateMult}`;
             this._showAir(true);
         } else if (up) {
             this.airValue.textContent = ch.airTime.toFixed(2);
@@ -363,6 +365,10 @@ export class Hud {
             text = ev.name ? `Bail: ${ev.name}` : `Bail: ${ev.injury}`;
             pts = ev.lost > 0 ? "\u2212" + ev.lost.toLocaleString("en-US") : "";
             kind = "bail";
+        } else if (ev.kind === "gate" && ev.multUp) {
+            text = `Gate streak ${ev.streak}, now \u00d7${ev.mult}`;
+            pts = "+" + ev.points.toLocaleString("en-US");
+            kind = "rank";
         } else if (ev.kind === "slalom" && ev.passed > 0) {
             text = `Missed a gate after ${ev.passed}`;
             kind = "muted";

@@ -24,8 +24,12 @@ if (existsSync(join(out, "fonts")) && readdirSync(join(out, "fonts")).length ===
 const index = join(out, "index.html");
 const before = readFileSync(index, "utf8");
 // The built CSS is minified: match the rule itself, whatever the whitespace.
-const after = before.replace(/@font-face\s*\{[^}]*black-crush\.ttf[^}]*\}/i, "");
+let after = before.replace(/@font-face\s*\{[^}]*black-crush\.ttf[^}]*\}/i, "");
 if (after === before) throw new Error("publish/build: the Black Crush @font-face block was not found");
+// And its preload link, which would only fetch a 404.
+const noPreload = after.replace(/<link[^>]*black-crush\.ttf[^>]*>\s*/i, "");
+if (noPreload === after) throw new Error("publish/build: the Black Crush preload link was not found");
+after = noPreload;
 writeFileSync(index, after);
 
 function* walk(dir) {

@@ -46,6 +46,31 @@ const LAND_IN = 0.4;
  * pop's energy to the climb: a full charge lifts a 4 m air to about 6 m.
  */
 const LIP_POP = 0.5;
+/**
+ * Down the pipe regardless of facing. The ride step pulls along the board,
+ * and edge grip removes the rest, so a rider carving across the pipe (facing
+ * near +-90 degrees) got no downhill pull at all and could stall on the floor.
+ * This share of the slope's pull builds a separate down-pipe drift, scaled by
+ * how far the board points across, which edge grip does not touch (the board
+ * slides down the fall line on its base, as a real traverse drifts). When the
+ * board turns down the pipe the drift hands its speed to the ride (DRIFT_HAND
+ * per second at full alignment). DRIFT_DRAG and DRIFT_MAX keep it a drift.
+ */
+const PIPE_DRIFT = 0.55;
+const DRIFT_HAND = 4;
+const DRIFT_DRAG = 0.35;
+const DRIFT_MAX = 7;
+/**
+ * A clean landing with a real trick in it (a grab, a spin of 180 or more, a
+ * flip) feeds this much speed back into the wall, m/s, so a good run keeps
+ * its flow into the next hit. It fades with each boosted hit in a row
+ * (BOOST_FADE^n) and resets after a bail, a sketchy landing or leaving the
+ * pipe, so a hands-off air-to-fakie pendulum gets none of it.
+ */
+const TRICK_BOOST = 1.6;
+const BOOST_FADE = 0.6;
+/** Seconds without a boosted landing that start the chain over. */
+const BOOST_GAP = 4;
 
 const _A = new Vector3(0, 0, 1);
 const _up = new Vector3(0, 1, 0);
@@ -81,6 +106,12 @@ export class PipeRide {
         this.airs = 0;
         /** The last pipe air: { height, vy, fakie, grade }. */
         this.last = null;
+        /** Boosted trick landings in a row this run, and the last boost, m/s. */
+        this.boostChain = 0;
+        this.lastBoost = 0;
+        this._boostAt = -1e9;
+        /** Down-pipe speed edge grip does not see, m/s (part of `va`). */
+        this.drift = 0;
     }
 
     /**
@@ -101,6 +132,7 @@ export class PipeRide {
         this._pz = c.position.z;
         this.va = c.velocity.z;
         this.vs = c.velocity.x;
+        this.drift = 0;
         this._pva = this.va;
         this._pvs = this.vs;
         if (c.pressDir) c._endPress(false);
@@ -111,6 +143,7 @@ export class PipeRide {
     _exit() {
         const c = this.c;
         this.active = false;
+        this.boostChain = 0;
         c.velocity.set(this.vs * Math.cos(this.angle), 0, this.va);
         c.terrain.normalAt(c.position.x, c.position.z, c.groundNormal);
         c.boardNormal.copyFrom(c.groundNormal);
@@ -144,9 +177,19 @@ export class PipeRide {
         const dHdz = (c.terrain.heightAt(x, z + 0.25) - c.terrain.heightAt(x, z - 0.25)) / 0.5;
         const pull = (-dHdz / Math.sqrt(1 + dHdz * dHdz)) * Math.cos(c.facing) * SLOPE_PULL;
 
-        c.velocity.set(this.vs, 0, this.va);
+        // The ride step sees only the board's own speed; the drift rides along.
+        c.velocity.set(this.vs, 0, this.va - this.drift);
         c._rideStep(h, rig, steer, pull);
-        this.va = c.velocity.z;
+        // The slope's pull the board's facing could not carry (see PIPE_DRIFT).
+        const fall = -dHdz / Math.sqrt(1 + dHdz * dHdz);
+        const across = 1 - Math.abs(Math.cos(c.facing));
+        let d = this.drift + fall * SLOPE_PULL * PIPE_DRIFT * across * h;
+        d -= d * Math.min(1, DRIFT_DRAG * h);
+        d = Math.max(-DRIFT_MAX, Math.min(DRIFT_MAX, d));
+        // Pointed down the pipe, the board takes the drift over as ride speed.
+        const hand = d * Math.min(1, DRIFT_HAND * (1 - across) * h);
+        this.drift = d - hand;
+        this.va = c.velocity.z + hand + this.drift;
         this.vs = c.velocity.x + ga * free * h;
 
         // ------------------------------------------------------------- jump
@@ -330,9 +373,27 @@ export class PipeRide {
         }
         const th = P.angle;
         // _land has already taken its speed loss from the horizontal part.
-        const k = c.report ? (c.report.grade === "bail" ? 0.28 : c.report.grade === "sketchy" ? 0.82 : 1) : 1;
+        const r = c.report;
+        const k = r ? (r.grade === "bail" ? 0.28 : r.grade === "sketchy" ? 0.82 : 1) : 1;
         this.vs = c.velocity.x * Math.cos(th) + c.vy * k * Math.sin(th);
+        // A clean trick feeds the flow; a plain air, a sketchy landing or a
+        // bail does not, and the last two end the chain.
+        this.lastBoost = 0;
+        if (a && r) {
+            const trick = (r.grabs && r.grabs.length > 0) || r.spin >= 180 || r.flips > 0;
+            if (r.grade === "bail" || r.grade === "sketchy" || c._clock - this._boostAt > BOOST_GAP) this.boostChain = 0;
+            if (r.grade !== "bail" && r.grade !== "sketchy" && trick) {
+                this._boostAt = c._clock;
+                const b = TRICK_BOOST * BOOST_FADE ** this.boostChain;
+                this.boostChain++;
+                this.lastBoost = b;
+                // Down the wall it landed on: toward the other wall's lip.
+                this.vs += (this.vs !== 0 ? Math.sign(this.vs) : -Math.sign(th)) * b;
+                rumble(0.15, 0.35, 120);
+            }
+        }
         this.va = c.velocity.z;
+        this.drift = 0;
         this._pva = this.va;
         this._pvs = this.vs;
         this.angle = th;

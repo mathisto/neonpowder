@@ -113,6 +113,8 @@ export const input = {
     locked: false,
     /** One frame: open or close the pause menu (Start/Menu/+, Escape, P). */
     menuPressed: false,
+    /** This frame's menu press came from a pad's Start, not a key. */
+    menuFromPad: false,
     /** One frame: the mouse capture was lost (Escape while captured). */
     lockLost: false,
 };
@@ -441,7 +443,10 @@ export function pollInput() {
     input.lean = lean;
     input.powerCarve = powerCarve;
     // Start / Menu / + opens the pause menu (the scheme switch lives there).
-    if (pMenu && !prevPadMenu) input.menuPressed = true;
+    if (pMenu && !prevPadMenu) {
+        input.menuPressed = true;
+        input.menuFromPad = true;
+    }
     prevPadMenu = pMenu;
     input.spinAxis = Math.max(-1, Math.min(1, spinAxis));
     input.flipAxis = Math.max(-1, Math.min(1, flipAxis));
@@ -481,6 +486,7 @@ export function endFrame() {
     input.jumpReleased = false;
     input.recenter = false;
     input.menuPressed = false;
+    input.menuFromPad = false;
     input.lockLost = false;
 }
 

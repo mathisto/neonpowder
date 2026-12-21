@@ -63,6 +63,13 @@ const _vel = new Vector3();
 
 async function boot() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
+    // Let the display font land before the heavy work starts, so the boot
+    // screen never shows the fallback face. Without the font (the public
+    // build) this resolves at once; a slow fetch gives up after a second.
+    await Promise.race([
+        document.fonts?.load('1em "Black Crush"').catch(() => {}),
+        new Promise((r) => setTimeout(r, 1000)),
+    ]);
 
     if (!navigator.gpu) {
         loading.fail("WebGPU is not available in this browser.");

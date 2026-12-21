@@ -103,7 +103,7 @@ carve cannot start a manual by accident. The scheme is saved between sessions.
   banked while it holds, from 1x to 3x.
 - **Bails hurt.** The body keeps its rotation and cartwheels down the hill for 1.7 s, the world drops to
   a crawl for a moment, the screen flashes red at the edges, the pad slams twice, a ring of snow blows out
-  and the sound is a body hit with a run of bone cracks. The body is thrown up off the snow and bounces
+  and the sound is a body hit; a hard one (over 0.7) breaks a bone too. The body is thrown up off the snow and bounces
   two or three times, each bounce lower, with its own crunch, thump, puff of snow and camera kick. The card
   names an injury from what hit first: the head when the rider lands upside down, the back or chest when
   the flip is half round, a shoulder when the spin is off, the knees or a hip otherwise; a rider or a punch
@@ -230,8 +230,11 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   jump is a nollie, which names and lifts the first trick of the air ("Nollie BS 360"), or scores on its own.
 - **Slalom.** Some of the park's empty cells hold a course of 6 to 8 gates, 16 m apart down the fall line and
   offset to alternate sides, red and blue in turn as on a race hill. Each gate holds the chain open and adds to
-  a gate streak, which pays more per gate the longer it runs and resets on a miss or a bail. Three gates or
-  more in a row score as a trick; a clean course scores half again. An autopilot cleared a whole course at 13
+  a gate streak, which resets on a miss or a bail. Each gate pays 50 points times the streak's multiplier, which
+  starts at ×1 and steps up one every three gates in a row, to ×8; the gate card shows the count and the
+  multiplier, and each step up gets a log line and a chime. A course or a tree run can be joined at any gate, and
+  after a miss it picks up again at the next one. Three gates or more in a row score as a trick; a clean course
+  scores half again, or a quarter when it was joined partway down. An autopilot cleared a whole course at 13
   to 17 m/s, using the power carve for 6% of the time.
 - **Power carve.** Advanced only: the stick and the bumper on the same side turn two and a half times as hard
   and brake hard, for snapping between gates.
@@ -251,8 +254,11 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
 - **Chord grabs.** X, B and Y act as modifiers: two or three held together pick one of four more grabs, worth
   100 more than a one-button grab. A one-button grab held for a frame or two before the second button lands
   is too short to be named, so a chord never reads as "Indy to Stalefish".
-- **Bails sound harsher:** a driven, clipped crunch on impact, more bone cracks on a hard hit, and a gritty
-  stuttering scrape as the body slides.
+- **Bails sound harsher:** a driven, clipped crunch on impact and a gritty stuttering scrape as the body
+  slides. A hit over 0.7, where the injury list turns bad, breaks a bone, and the break sounds like the part
+  that hit: a wrist snaps clean and high, ribs crackle over a hollow thump, a shoulder or knee pops out of its
+  socket, a back, hip or tailbone grinds low, and a head takes a dull knock and a ring. Each break is synthesized
+  fresh, so no two sound alike. A milder bail gets a knock and no crack.
 
 ## Perfect release, rail pops, the board on the snow
 
@@ -293,11 +299,15 @@ to place it, so `boardHalfWidth` in `board.fragment.wgsl` must follow `halfWidth
 ## Pause menu and YouTube music
 
 - **Opening it:** Start, Menu or + on a pad, Escape or P on the keyboard, or losing the mouse capture once riding
-  has started. The world stops while it is open; B, Start or Resume closes it. The scheme switch moved here
-  from the Menu button.
-- **Pad navigation:** the D-pad or left stick moves between rows, left and right change a value, A selects.
+  has started. The world stops while it is open; B, Start or Resume closes it (Start works even from a text
+  field). The scheme switch moved here from the Menu button.
+- **Pages:** Resume and the timed run sit on top; the settings below are split into Game, Music, Graphics and
+  Multiplayer pages, so none of them scrolls.
+- **Pad navigation:** the D-pad or left stick moves between rows, left and right change a value, LB and RB turn
+  the page, A selects.
 - **Options, saved between visits:** YouTube music, built-in tracks on or off, music and master volume, pad
-  scheme, timed run length (1, 2, 3 or 5 minutes), trick log lines, night riding, quality preset, resolution,
+  scheme, timed run length (1, 2, 3 or 5 minutes), trick log lines, night riding, snowfall (off to 500% of
+  the usual amount), quality preset, resolution,
   bloom, depth of field, reflections, film grain and distant mountains. "All settings (F1)" opens the full
   developer panel.
 - **First-run quality check:** the game starts on Ultra. Four seconds into the first ride it measures the median
@@ -406,6 +416,10 @@ in and carve across: the walls launch the rider on their own, and holding jump t
 height. Straight up and back down is an Air to Fakie (the rider lands switch), while an air carried along the
 pipe is a Frontside or Backside Air. A grab alone takes the same names ("Indy to Fakie"), and spins, flips and
 grabs score as usual. Lip airs come back to the same wall, so a rider can pump from wall to wall down the lane.
+The pipe's slope pulls the rider down it whichever way the board points, so a rider carving straight across
+still drifts downhill (up to 7 m/s) instead of stalling on the floor. A clean landing with a trick in it (a
+grab, a spin of 180 or more, or a flip) adds speed into the wall: 1.6 m/s, then 60% of the last boost on each
+boosted landing in a row. A sketchy landing, a bail, leaving the pipe or 4 s without one starts it over.
 An off-angle landing bails like anywhere else. At night a floodlight beside each pipe shines across onto its
 floor. AI park riders leave pipes alone for now. The research is in `research/12-halfpipe.md`.
 
