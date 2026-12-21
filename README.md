@@ -17,6 +17,19 @@ npx vite
 Open the printed local address in a browser with WebGPU (Chrome or Edge 113 or later on a desktop GPU). A
 gamepad works; so do the keyboard and mouse. `docs/GAMEPLAY.md` lists the controls and every scoring rule.
 
+Two tabs in one browser can ride together with no server (pause, Multiplayer, "Same computer"). Riding with
+friends on other machines goes through the room relay, a small WebSocket server:
+
+```sh
+cd server
+npm install
+npm start          # listens on 127.0.0.1:8787
+```
+
+It binds to 127.0.0.1, so a local run exposes nothing. Hosting it for internet play means running it behind a
+TLS proxy (`wss://`) with `--host` set and `--origin` limited to the game's site; `node relay.mjs --help` lists
+the flags.
+
 ## Credits
 
 - **SNOWFLOW** by Noniv (<https://github.com/Noniv/snowflow_demo>, MIT) is the snow renderer this game grew out
