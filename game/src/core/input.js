@@ -47,8 +47,14 @@ export const input = {
     /** Grab held this frame: 0 none, else a GRAB id (see GRABS). */
     grab: 0,
 
-    /** Right mouse held: the free-look view stays put instead of recentering. */
+    /**
+     * Right mouse held: mouse steering, as in World of Warcraft. Sideways
+     * mouse motion carves (and spins in the air) instead of turning the view,
+     * and the camera stays behind the rider.
+     */
     holdView: false,
+    /** The mouse steering stick, -1..1; springs back to center. */
+    mouseSteer: 0,
     /** Right stick click this frame: swing the view back behind now. */
     recenter: false,
 
@@ -68,13 +74,18 @@ export const input = {
 export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail"];
 
 const keys = Object.create(null);
-let mouseGrab = false;
+let mouseJump = false;
+/** Per pad index: axes as first seen, and whether the pad has shown life. */
+const padSeen = new Map();
 let prevPadA = false;
 let prevPadR3 = false;
 let prevPadRight = false;
 let lastPoll = 0;
 
 const LOOK_SCALE = 0.0022;
+/** Mouse steering: stick travel per pixel, and how fast it springs back (1/s). */
+const MOUSE_STEER = 0.006;
+const STEER_RETURN = 2.2;
 /** Right-stick look speed, rad/s at full deflection. */
 const STICK_LOOK = 3.0;
 /** Radial deadzone for both sticks. */
@@ -89,8 +100,10 @@ let onToggleOverlay = null;
 export function initInput(canvas, hooks) {
     onToggleOverlay = hooks?.onToggleOverlay ?? null;
 
-    canvas.addEventListener("click", () => {
-        if (!input.locked) canvas.requestPointerLock();
+    // Any button on the canvas captures the mouse; that first press only
+    // captures, it does not jump or steer.
+    canvas.addEventListener("mousedown", (e) => {
+        if (!input.locked && (e.button === 0 || e.button === 2)) canvas.requestPointerLock();
     });
 
     document.addEventListener("pointerlockchange", () => {
@@ -99,13 +112,21 @@ export function initInput(canvas, hooks) {
             // Drop held state so the rider doesn't hold a grab while unfocused.
             for (const k in keys) keys[k] = false;
             input.holdView = false;
-            mouseGrab = false;
+            input.mouseSteer = 0;
+            if (mouseJump) input.jumpReleased = true;
+            mouseJump = false;
         }
     });
 
     document.addEventListener("mousemove", (e) => {
         if (!input.locked) return;
-        input.lookX += e.movementX * LOOK_SCALE;
+        if (input.holdView) {
+            // Steering: sideways motion pushes a virtual stick; the view
+            // only pitches.
+            input.mouseSteer = Math.max(-1, Math.min(1, input.mouseSteer + e.movementX * MOUSE_STEER));
+        } else {
+            input.lookX += e.movementX * LOOK_SCALE;
+        }
         input.lookY += e.movementY * LOOK_SCALE;
     });
 
@@ -113,13 +134,26 @@ export function initInput(canvas, hooks) {
 
     document.addEventListener("mousedown", (e) => {
         if (!input.locked) return;
-        if (e.button === 0) mouseGrab = true;
-        if (e.button === 2) input.holdView = true;
+        // Left click is a second Space: hold to charge, release to jump.
+        if (e.button === 0 && !mouseJump) {
+            mouseJump = true;
+            input.jumpPressed = true;
+        }
+        if (e.button === 2) {
+            input.holdView = true;
+            input.recenter = true;
+        }
     });
 
     document.addEventListener("mouseup", (e) => {
-        if (e.button === 0) mouseGrab = false;
-        if (e.button === 2) input.holdView = false;
+        if (e.button === 0 && mouseJump) {
+            mouseJump = false;
+            input.jumpReleased = true;
+        }
+        if (e.button === 2) {
+            input.holdView = false;
+            input.mouseSteer = 0;
+        }
     });
 
     document.addEventListener(
@@ -156,7 +190,8 @@ export function initInput(canvas, hooks) {
     window.addEventListener("blur", () => {
         for (const k in keys) keys[k] = false;
         input.holdView = false;
-        mouseGrab = false;
+        input.mouseSteer = 0;
+        mouseJump = false;
     });
 }
 
@@ -183,33 +218,64 @@ export function pollInput() {
 
     let tuck = keys.KeyW || keys.ArrowUp ? 1 : 0;
     let brake = keys.KeyS || keys.ArrowDown ? 1 : 0;
-    let jumpHeld = !!keys.Space;
+    let jumpHeld = !!keys.Space || mouseJump;
+
+    // Mouse steering springs back toward center, so a flick is a short carve
+    // and a steady drag holds one.
+    if (input.holdView) {
+        input.mouseSteer *= Math.exp(-STEER_RETURN * dt);
+        x += input.mouseSteer;
+        input.recenter = true;
+    }
 
     let grab = 0;
-    if (keys.KeyJ || mouseGrab) grab = 1;
+    if (keys.KeyJ) grab = 1;
     else if (keys.KeyK) grab = 2;
     else if (keys.KeyL) grab = 3;
     else if (keys.KeyI) grab = 4;
     else if (keys.KeyU) grab = 5;
 
+    // Every connected pad is read and merged. Windows can list a silent
+    // device (a dongle, a second driver for the same pad) ahead of the real
+    // one, and reading only the first left the real pad ignored. A pad counts
+    // once it has shown life: a button press, or an axis moved well away from
+    // where it sat when first seen, so a device with a stuck axis cannot steer.
     input.pad = false;
+    let pa = false, pr3 = false, pRight = false, lookMag = 0;
+    let lx = 0, ly = 0, rx = 0, ry = 0, mag = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
         if (!pad || !pad.connected) continue;
+        let seen = padSeen.get(pad.index);
+        if (!seen || seen.id !== pad.id) {
+            seen = { id: pad.id, axes: pad.axes.slice(), live: false };
+            padSeen.set(pad.index, seen);
+        }
+        if (!seen.live) {
+            const pressed = pad.buttons.some((bt) => bt.pressed);
+            const moved = pad.axes.some((v, i) => Math.abs(v - (seen.axes[i] ?? 0)) > 0.35);
+            if (!pressed && !moved) continue;
+            seen.live = true;
+        }
         input.pad = true;
-        input.padId = pad.id;
         const b = (i) => !!pad.buttons[i]?.pressed;
-        const [lx, ly] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
-        x += lx;
-        z -= ly; // stick up is negative Y
+        if (pad.buttons.some((bt) => bt.pressed) || Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE) {
+            input.padId = pad.id;
+        }
+
+        // Sticks: the pad pushed furthest wins, rather than summing two.
+        const [sx, sy] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
+        const m = Math.hypot(sx, sy);
+        if (m > mag) { mag = m; lx = sx; ly = sy; }
+        const [qx, qy] = stick(pad.axes[2] || 0, pad.axes[3] || 0);
+        const q = Math.hypot(qx, qy);
+        if (q > lookMag) { lookMag = q; rx = qx; ry = qy; }
+
         tuck = Math.max(tuck, pad.buttons[7]?.value || 0);
         brake = Math.max(brake, pad.buttons[6]?.value || 0);
-
-        const a = b(0);
-        if (a && !prevPadA) input.jumpPressed = true;
-        if (!a && prevPadA) input.jumpReleased = true;
-        prevPadA = a;
-        jumpHeld = jumpHeld || a;
+        pa = pa || b(0);
+        pr3 = pr3 || b(11);
+        pRight = pRight || b(15);
 
         if (!grab) {
             if (b(2)) grab = 1;
@@ -222,21 +288,21 @@ export function pollInput() {
         // D-pad up/down zooms the camera in and out.
         if (b(12)) input.zoomDelta -= dt * 1.4;
         if (b(13)) input.zoomDelta += dt * 1.4;
-
-        const [rx, ry] = stick(pad.axes[2] || 0, pad.axes[3] || 0);
-        input.lookX += rx * STICK_LOOK * dt;
-        input.lookY += ry * STICK_LOOK * 0.6 * dt;
-
-        // D-pad right switches night riding on and off.
-        const dr = b(15);
-        if (dr && !prevPadRight) input.nightPressed = true;
-        prevPadRight = dr;
-
-        const r3 = b(11);
-        if (r3 && !prevPadR3) input.recenter = true;
-        prevPadR3 = r3;
-        break;
     }
+    x += lx;
+    z -= ly; // stick up is negative Y
+    input.lookX += rx * STICK_LOOK * dt;
+    input.lookY += ry * STICK_LOOK * 0.6 * dt;
+
+    if (pa && !prevPadA) input.jumpPressed = true;
+    if (!pa && prevPadA) input.jumpReleased = true;
+    prevPadA = pa;
+    jumpHeld = jumpHeld || pa;
+    // D-pad right switches night riding on and off.
+    if (pRight && !prevPadRight) input.nightPressed = true;
+    prevPadRight = pRight;
+    if (pr3 && !prevPadR3) input.recenter = true;
+    prevPadR3 = pr3;
 
     // Clamp to a unit disc so diagonals aren't faster.
     const len = Math.sqrt(x * x + z * z);

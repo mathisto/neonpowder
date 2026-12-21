@@ -8,20 +8,26 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 
 | Action | Gamepad (standard mapping) | Keyboard and mouse |
 |---|---|---|
-| Carve | Left stick | A / D or arrows |
+| Carve | Left stick | A / D or arrows, or hold right click and move the mouse sideways |
 | Tuck, brake | RT, LT | W, S on the snow |
-| Jump | Hold A to crouch, release | Hold Space, release |
-| Double jump | A in the air | Space in the air |
+| Jump | Hold A to crouch, release | Hold Space or left click, release |
+| Double jump | A in the air | Space or left click in the air |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
-| Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail; left click Indy |
+| Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
-| Hold the view | n/a | Hold right click |
 | Camera distance | D-pad up and down | Mouse wheel |
 | Night riding | D-pad right | `T` |
 | Mute | n/a | `M` |
 | Next music track | View (Back) | `N` |
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
+
+Mouse steering works like World of Warcraft's right-drag: while right click is held, sideways mouse motion
+pushes a virtual stick that springs back to center (so a flick is a short carve and a steady drag holds one),
+the camera stays behind the rider, and in the air the same motion spins. With left click as the jump, the
+whole run can be ridden with the mouse alone: steer with the right button held, then charge a jump with the
+left. The game reads every connected gamepad and ignores one until it sends input, because Windows (and
+Steam's controller proxy) can list a silent device ahead of the pad in hand.
 
 ## Decisions
 

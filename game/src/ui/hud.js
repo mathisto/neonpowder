@@ -12,8 +12,9 @@ const CARD_TIME = 2.6;
 const NEW_TIME = 3.5;
 
 const KEYS_HINT =
-    "A/D carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake &nbsp;·&nbsp; hold Space, release to jump" +
-    "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; Click, then move the mouse to look" +
+    "A/D or hold right click and move the mouse to carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake" +
+    " &nbsp;·&nbsp; hold Space or left click, release to jump" +
+    "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; Move the mouse to look" +
     " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track";
 const PAD_HINT =
     "Left stick carves &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake &nbsp;·&nbsp; hold A, release to jump" +
