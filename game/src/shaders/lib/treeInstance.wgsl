@@ -34,6 +34,26 @@ fn treeGround(xz: vec2f) -> f32 {
     return sampleHeightBicubic(heightTex, heightTexSampler, uv, uniforms.heightRes);
 }
 
+/// How much of this tree to draw for a camera at `cam`: 0 when the camera is
+/// inside the crown (at the camera's own height), 1 once it is 2.5 m clear.
+/// The fragment stages dither against it, so a chase camera that swings into
+/// a spruce sees through it instead of filling the screen with needles. The
+/// dither moves every frame and the temporal resolve blends it into a fade.
+/// Mirrors `crownRadius` in treeMesh.js; ignores lean and wind sway.
+fn treeNearFade(i0: vec4f, i1: vec4f, cam: vec3f) -> f32 {
+    let h = i0.w;
+    let w = i1.x;
+    let d = distance(cam.xz, i0.xy);
+    // Most trees are nowhere near the camera: skip the height fetch.
+    if (d > (0.235 * w + 0.02) * h + 2.5) { return 1.0; }
+    let t = (cam.y - treeGround(i0.xy)) / h;
+    var r = 0.0;
+    if (t > 0.07 && t < 1.0) {
+        r = (0.215 * pow(max(0.0, 1.0 - max(t, 0.13)), 0.9) + 0.02) * h * w;
+    }
+    return smoothstep(r + 0.5, r + 2.5, d);
+}
+
 /// `aux.w` is the tier index (negative for the trunk): each tree perturbs its
 /// own tiers, so no two share a silhouette even though they share a mesh.
 fn treePlace(p: vec3f, n: vec3f, aux: vec4f, i0: vec4f, i1: vec4f) -> TreePoint {

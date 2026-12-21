@@ -21,6 +21,8 @@ varying vAux: vec4f;
 varying vLocal: vec3f;
 varying vInst: vec4f;
 varying vViewDist: f32;
+varying vFade: f32;
+varying vFrame: f32;
 
 var skyLUT: texture_2d<f32>;
 var skyLUTSampler: sampler;
@@ -61,8 +63,18 @@ const SNOW: vec3f = vec3f(0.86, 0.89, 0.94);
 const MAGENTA: vec3f = vec3f(0.82, 0.03, 0.50);
 const CYAN: vec3f = vec3f(0.02, 0.62, 0.86);
 
+/// Screen-door test for the vertex stage's `treeNearFade`: interleaved
+/// gradient noise, offset per frame so the temporal resolve averages it.
+fn treeFadeDiscard(fragCoord: vec2f, fade: f32, frame: f32) -> bool {
+    if (fade >= 0.999) { return false; }
+    let q = fragCoord + 5.588238 * frame;
+    let n = fract(52.9829189 * fract(dot(q, vec2f(0.06711056, 0.00583715))));
+    return n >= fade;
+}
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
+    if (treeFadeDiscard(input.position.xy, input.vFade, input.vFrame)) { discard; }
     let world = input.vWorld;
     let V = normalize(uniforms.cameraPos - world);
     let L = uniforms.sunDir;

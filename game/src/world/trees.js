@@ -58,6 +58,7 @@ import treeVert from "../shaders/tree.vertex.wgsl?raw";
 import treeFrag from "../shaders/tree.fragment.wgsl?raw";
 import treeDepthVert from "../shaders/treeDepth.vertex.wgsl?raw";
 import treePrepassVert from "../shaders/treePrepass.vertex.wgsl?raw";
+import treePrepassFrag from "../shaders/treePrepass.fragment.wgsl?raw";
 
 // ----------------------------------------------------------------- layout
 /** Run spacing across the hill, and their half-width (m). */
@@ -117,6 +118,7 @@ function registerTreeShaders() {
     ShaderStore.ShadersStoreWGSL.treePixelShader = treeFrag;
     ShaderStore.ShadersStoreWGSL.treeDepthVertexShader = treeDepthVert;
     ShaderStore.ShadersStoreWGSL.treePrepassVertexShader = treePrepassVert;
+    ShaderStore.ShadersStoreWGSL.treePrepassPixelShader = treePrepassFrag;
 }
 
 // ------------------------------------------------------------------ noise
@@ -402,10 +404,10 @@ export class Trees {
     registerPrepass(depth) {
         this.prepassMats = this.meshes.map((m, lod) => {
             const mat = new ShaderMaterial(
-                "treesPrepass" + lod, this.scene, { vertex: "treePrepass", fragment: "prepass" },
+                "treesPrepass" + lod, this.scene, { vertex: "treePrepass", fragment: "treePrepass" },
                 {
                     attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
-                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "cameraPos"],
                     samplers: ["heightTex"],
                     shaderLanguage: ShaderLanguage.WGSL,
                 }
@@ -677,6 +679,7 @@ export class Trees {
         // Gate garlands glow a little by day and like the rail LEDs at night.
         const day = this.night ? this.night._daySun : 20;
         const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
+        if (this.prepassMats) for (const m of this.prepassMats) m.setVector3("cameraPos", cameraPos);
         for (const m of this.materials) {
             m.setVector3("cameraPos", cameraPos);
             m.setVector3("sunDir", sky.sunDir);

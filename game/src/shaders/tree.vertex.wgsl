@@ -27,6 +27,8 @@ varying vAux: vec4f;
 varying vLocal: vec3f;
 varying vInst: vec4f;
 varying vViewDist: f32;
+varying vFade: f32;
+varying vFrame: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
@@ -44,5 +46,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     vertexOutputs.vLocal = vertexInputs.position;
     vertexOutputs.vInst = vec4f(i2.x, i2.y, i2.z, i1.w);
     vertexOutputs.vViewDist = distance(tp.world, uniforms.cameraPos);
+    vertexOutputs.vFade = treeNearFade(i0, i1, uniforms.cameraPos);
+    vertexOutputs.vFrame = floor(uniforms.treeWind.w * 60.0) % 64.0;
     vertexOutputs.position = uniforms.viewProjection * vec4f(tp.world, 1.0);
 }

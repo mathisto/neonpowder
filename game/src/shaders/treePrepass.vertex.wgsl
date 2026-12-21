@@ -1,5 +1,5 @@
-// Depth-prepass vertex stage for the conifers. Pairs with the shared `prepass`
-// fragment stage.
+// Depth-prepass vertex stage for the conifers. Pairs with `treePrepass.fragment`,
+// which drops the same near-camera pixels the beauty pass does.
 
 #include<snowClipmap>
 #include<treeInstance>
@@ -15,12 +15,15 @@ uniform worldOrigin: vec2f;
 uniform worldSize: f32;
 uniform heightRes: f32;
 uniform treeWind: vec4f;
+uniform cameraPos: vec3f;
 
 var heightTex: texture_2d<f32>;
 var heightTexSampler: sampler;
 
 varying vViewZ: f32;
 varying vMask: f32;
+varying vFade: f32;
+varying vFrame: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
@@ -30,5 +33,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let clip = uniforms.viewProjection * vec4f(tp.world, 1.0);
     vertexOutputs.vViewZ = clip.w;
     vertexOutputs.vMask = 0.0;
+    vertexOutputs.vFade = treeNearFade(vertexInputs.treeA, vertexInputs.treeB, uniforms.cameraPos);
+    vertexOutputs.vFrame = floor(uniforms.treeWind.w * 60.0) % 64.0;
     vertexOutputs.position = clip;
 }
