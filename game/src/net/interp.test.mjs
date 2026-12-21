@@ -116,3 +116,26 @@ test("an attack's phase restarts cleanly between snapshots", () => {
     assert.equal(o.atkPhase, 0.1);
     assert.equal(o.atkKind, 3);
 });
+
+test("a swing's side survives the wire and the interpolation, as -1, 0 or 1", async () => {
+    const { packState, unpackState } = await import("./protocol.js");
+    const ch = {
+        position: { x: 1, y: 2, z: 3 }, velocity: { x: 0, z: 5 }, boardNormal: { x: 0, y: 1, z: 0 },
+        grounded: true, _groundVy: 0, vy: 0, facing: 0, bodyYaw: 0, air01: 0, spin: 0, flip: 0,
+        grab: 0, grab01: 0, crouch01: 0, lean: 0, edge: 0, press01: 0, bail: 0, rail: null, switch: false,
+        atk01: 0.8, atkPhase: 0.3, atkKind: 1, atkDirX: -0.6, atkDirZ: 0.8, atkSide: -1, weapon: 2,
+    };
+    assert.equal(unpackState(JSON.parse(JSON.stringify(packState(ch, "ab12", 1, 10)))).atkSide, -1);
+    assert.equal(unpackState(packState({ ...ch, atkSide: 1 }, "ab12", 2, 20)).atkSide, 1);
+    // An older sender's five-entry array, or none: no side, and the pose falls back to the aim's.
+    assert.equal(unpackState({ ak: [1, 0.3, 1, 0, 1] }).atkSide, 0);
+    assert.equal(unpackState({}).atkSide, 0);
+    // A hostile value is only ever a sign.
+    assert.equal(unpackState({ ak: [1, 0.3, 1, 0, 1, 40] }).atkSide, 1);
+    const b = new SnapshotBuffer();
+    b.push(snap(0, 0, 0, 0, 5, { atk01: 1, atkPhase: 0.2, atkKind: 1, atkSide: -1 }));
+    b.push(snap(50, 0, 0.25, 0, 5, { atk01: 1, atkPhase: 0.4, atkKind: 1, atkSide: -1 }));
+    const o = blankState();
+    b.sample(25, o);
+    assert.equal(o.atkSide, -1);
+});

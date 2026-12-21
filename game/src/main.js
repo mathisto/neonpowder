@@ -243,7 +243,7 @@ async function boot() {
         createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
     });
     // Fights on the open mountain: stamina, weapons, snowballs, rowdy riders.
-    const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net });
+    const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts });
     hud.combat = combat;
     const weapons = new WeaponMeshes(scene, lifts, shadows, depthPass);
     const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat });

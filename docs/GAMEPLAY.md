@@ -402,16 +402,36 @@ Fights follow Road Rash and SSX Tricky; the research and the numbers are in
 nearest rider in reach, B (or `K`) shoves with both hands, and Y (or `L`) throws a snowball along the view, with
 aim assist and lead on a moving rider. In the air they stay grabs.
 
+A swing is a flat sweep at chest height to one side. It goes to the side the target is on, or, if the left stick
+(or A/D) is held more than halfway over when you press X, to that side, at whoever is there or at the air. The arm
+winds up behind and out on that side and sweeps through the target; a weapon is always in the right hand, so a
+swing to the left with one is a backhand. Fists throw a hook with the arm on that side.
+
 Every rider has a stamina bar. A hit takes some of it and pushes the rider sideways; an empty bar knocks them down,
 for points by who it was (a beginner 40, a rowdy rider 500), times the style rank. Knock down an armed rider
-bare-handed and their weapon is yours: the ski pole reaches furthest, the neon chain hits harder, and the shovel
-hits hardest and slowest. Each breaks after a set number of hits. A rider who gets up has a full bar again.
+bare-handed and their weapon is yours; knock one down while armed, or get knocked down holding one, and the weapon
+falls in the snow. The ski pole reaches furthest, the neon chain hits harder, and the shovel hits hardest and
+slowest. Each breaks after a set number of hits. A rider who gets up has a full bar again.
+
+**Steals.** An AI rider draws back for about a third of a second before it swings, with a rising rasp when it is
+winding up at you. Land your own swing on it while it is drawn back and you snatch the weapon out of its hands: its
+swing is canceled, your hit still lands, and the log says "Snatched the neon chain from Vex". If you already hold a
+weapon, theirs is knocked loose and lands in the snow behind them. Rowdy riders can do the same to you, at a lower
+rate.
+
+**Weapons in the snow.** Weapons lie beside some kickers' landings and rails' far ends, in tree runs (in a gate,
+or at the edge by the wall of pines) and behind the operator's hut at some lift terminals. The same ones are in the
+same places in every game. Each has a small magenta diamond over it that turns and flares, and glows at night.
+Ride over one on the snow to pick it up. Holding a weapon, you swap for another kind or for one with more hits left,
+and yours drops where the new one lay; otherwise you ride past it. A taken weapon comes back after two and a half
+minutes; a dropped one lies for a minute and a half. Rowdy riders with empty hands ride to one nearby.
 
 A cruiser or park rider you hit may come after you; beginners never do. Rowdy riders, named and armed, start fights
 with you and with each other, ride alongside to swing, and throw snowballs from behind. The fight panel (bottom
 left, top right on a phone) shows your bar and weapon and the rider you are fighting. The pause menu's **Fights**
-option turns this off, limits it to riders you hit first, or leaves rowdy riders on (the default). In a
-multiplayer room, a hit on a friend's rider is applied by their game.
+option turns this off (weapons in the snow too), limits it to riders you hit first, or leaves rowdy riders on (the
+default). In a multiplayer room, a hit on a friend's rider is applied by their game; weapons you take from the snow
+or drop are only gone from your own game.
 
 ## Not done yet
 

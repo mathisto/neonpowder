@@ -321,7 +321,9 @@ export class Figure {
             uX, uY, uZ, fX, fY, fZ
         );
 
-        const chestTwist = -twist * 1.5;
+        // A side swing turns the shoulders with it (see swingTwist).
+        const atkTw = swingTwist(ch);
+        const chestTwist = -twist * 1.5 + atkTw;
         const chestPitch = this.pitch + 0.05 * run + surf * 0.10;
         composeBasis(yaw + chestTwist, chestPitch, this.roll * 1.15);
         const cUx = _axes[3], cUy = _axes[4], cUz = _axes[5];
@@ -342,13 +344,14 @@ export class Figure {
         // Riding switch the body has turned round, so it is the other shoulder.
         // A skier (an AI rider with `ch.ski`) faces down the hill already.
         this.headYaw = damp(this.headYaw, (ch.ski ? 0 : ch.switch ? 1.15 : -1.15) + ch.lean * -0.22, 6, h);
-        composeBasis(yaw + chestTwist + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
+        // Through a swing the head stays on the target rather than turning with the shoulders.
+        composeBasis(yaw + chestTwist - atkTw * 0.8 + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
         const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
         this._setBone(B_HEAD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
 
         // The hood is a lagged copy. A hood that tracks the skull exactly reads
         // as a helmet; a few frames of lag reads as fabric.
-        this.hoodYaw = damp(this.hoodYaw, yaw + chestTwist + this.headYaw, 11, h);
+        this.hoodYaw = damp(this.hoodYaw, yaw + chestTwist - atkTw * 0.8 + this.headYaw, 11, h);
         this.hoodPitch = damp(this.hoodPitch, chestPitch + this.headPitch + 0.05, 9, h);
         composeBasis(this.hoodYaw, this.hoodPitch, this.roll * 0.5);
         this._setBone(B_HOOD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
@@ -650,22 +653,34 @@ export class Figure {
             }
 
             // ---- attack target: a swing, a two-handed shove or a throw -------
-            // (combat/combat.js). Wind-up, then the strike along the aim,
-            // offsets from the shoulder kept inside the arm's reach. A weapon
-            // and a snowball are in the right hand; a punch uses the arm on
-            // the target's side; a shove uses both.
+            // (combat/combat.js). A swing is a flat sweep at chest height: the
+            // hand winds up back and out on the swing's side, then sweeps
+            // across in front through the target (see swingPath). A weapon
+            // stays in the right hand, so a swing to the left side is a
+            // backhand; a fist hooks with the arm on the wind-up's side. A
+            // shove uses both hands, a snowball the right, overhand.
             const ak = ch.atk01 || 0;
             if (ak > 0.001) {
                 const kind = ch.atkKind | 0;
                 const dx = ch.atkDirX || 0, dz = ch.atkDirZ || 0;
-                const near = dx * rX + dz * rZ >= 0 ? 1 : 0;
-                const arm = kind === 3 || ch.weapon > 0 ? 1 : near;
-                if (kind === 2 || a === arm) {
+                if (kind === 1) {
+                    if (a === swingArm(ch)) {
+                        swingPath(ch, _sw);
+                        // Around the chest at shoulder height, kept inside this arm's reach.
+                        let hx = cx + uX * 0.14 + _sw[0] - _sh[0];
+                        let hy = cy + uY * 0.14 + _sw[1] - _sh[1];
+                        let hz = cz + uZ * 0.14 + _sw[2] - _sh[2];
+                        const hl = Math.hypot(hx, hy, hz);
+                        if (hl > SWING_REACH) { const k = SWING_REACH / hl; hx *= k; hy *= k; hz *= k; }
+                        tx += (_sh[0] + hx - tx) * ak;
+                        ty += (_sh[1] + hy - ty) * ak;
+                        tz += (_sh[2] + hz - tz) * ak;
+                    }
+                } else if (kind === 2 || a === 1) {
                     // Wind-up (w) and strike (s) offsets: along the aim, up, and out to this side.
                     let wa, wu, wo, sa, su, so;
                     if (kind === 3) { wa = -0.22; wu = 0.36; wo = 0.1; sa = 0.44; su = 0.2; so = 0.02; }
-                    else if (kind === 2) { wa = 0.1; wu = 0.04; wo = 0.1; sa = 0.48; su = 0.02; so = 0.08; }
-                    else { wa = -0.1; wu = 0.34; wo = 0.18; sa = 0.48; su = 0.04; so = 0.0; }
+                    else { wa = 0.1; wu = 0.04; wo = 0.1; sa = 0.48; su = 0.02; so = 0.08; }
                     const ph = ch.atkPhase || 0;
                     const k = ph < 0.22 ? 0 : ph > 0.47 ? 1 : (ph - 0.22) / 0.25;
                     const e = k * k * (3 - 2 * k);
@@ -709,6 +724,93 @@ export class Figure {
         const b = which === 0 ? B_HAND_L : B_HAND_R;
         xformPoint(this.world, b * 16, 0, 0.09, 0, out, od);
     }
+}
+
+// ------------------------------------------------------------ side swings
+//
+// A swing (combat/combat.js, atkKind 1) sweeps flat at chest height. Angles
+// are in the rider's travel frame, measured from straight ahead toward the
+// swing's side (`atkSide`, +1 right of the heading, -1 left), and the hand
+// passes through the aim at the strike (phase 0.45, combat.js STRIKE).
+//
+// Forehand, the arm on the swing's side: wind up behind and out on that
+// side, sweep through the target and follow through across the front, the
+// shoulders coiled toward the side and opening to the heading. Every fist
+// swing is a forehand hook. Backhand, a weapon swung to the side away from
+// the right hand: the hand starts across the front close in, sweeps out
+// through the target and finishes behind, the shoulders turning from the
+// far side to the near one.
+
+/** Hand angles (wind-up, follow-through) and reach from the chest, by stroke. */
+const FORE = { a0: 2.15, a1: -0.55, lo: 0.2, hi: 1.9, r0: 0.4, r1: 0.38, t0: 1.0, t1: 0.1 };
+const BACK = { a0: 0.55, a1: 2.45, lo: 0.8, hi: 2.2, r0: 0.24, r1: 0.4, t0: -0.9, t1: 0.8 };
+/** Furthest the swing puts a hand from its shoulder (the arm reaches 0.54 m). */
+const SWING_REACH = 0.5;
+const _sw = new Float32Array(3);
+
+/** The swing's side: the stored one, else the side the aim points to. */
+function swingSide(ch) {
+    if (ch.atkSide) return ch.atkSide > 0 ? 1 : -1;
+    const f = ch.facing || 0;
+    return (ch.atkDirX || 0) * Math.cos(f) - (ch.atkDirZ || 0) * Math.sin(f) >= 0 ? 1 : -1;
+}
+
+/** Is the hips' right side on the swing's side? Steady through a swing, so nothing flips halfway. */
+function rightOnSide(ch) {
+    const f = ch.facing || 0, b = ch.bodyYaw || 0;
+    // Hips' right axis against the heading's right axis, times the side.
+    return (Math.cos(b) * Math.cos(f) + Math.sin(b) * Math.sin(f)) * swingSide(ch) >= 0;
+}
+
+/** Which arm swings (0 left, 1 right): a weapon is in the right hand, a fist is the arm on the swing's side. */
+function swingArm(ch) {
+    return ch.weapon > 0 || rightOnSide(ch) ? 1 : 0;
+}
+
+function stroke(ch) {
+    return ch.weapon > 0 && !rightOnSide(ch) ? BACK : FORE;
+}
+
+/** Hand offset from the chest at shoulder height, world axes, into out[0..2]. */
+function swingPath(ch, out) {
+    const f = ch.facing || 0, s = swingSide(ch), ph = ch.atkPhase || 0, P = stroke(ch);
+    const Fx = Math.sin(f), Fz = Math.cos(f);
+    const Rx = Math.cos(f) * s, Rz = -Math.sin(f) * s;
+    const dx = ch.atkDirX || 0, dz = ch.atkDirZ || 0;
+    // The aim, held between the wind-up and the finish.
+    const aim = Math.max(P.lo, Math.min(P.hi, Math.atan2(dx * Rx + dz * Rz, dx * Fx + dz * Fz)));
+    const coil = P === FORE ? 0.12 : -0.12;
+    let ang, rad, up;
+    if (ph < 0.25) {
+        // Wind-up: drawn back, still coiling.
+        ang = P.a0 + coil * (ph / 0.25); rad = P.r0; up = -0.02;
+    } else if (ph < 0.45) {
+        // The sweep accelerates into the target.
+        const k = (ph - 0.25) / 0.2;
+        ang = P.a0 + coil + (aim - P.a0 - coil) * k * k; rad = P.r0 + (0.52 - P.r0) * k; up = -0.02 - 0.06 * k;
+    } else {
+        // And carries through, slowing.
+        const k = Math.min(1, (ph - 0.45) / 0.22), e = 1 - (1 - k) * (1 - k);
+        ang = aim + (P.a1 - aim) * e; rad = 0.52 + (P.r1 - 0.52) * e; up = -0.08 - 0.1 * e;
+    }
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    out[0] = (Fx * c + Rx * sn) * rad;
+    out[1] = up;
+    out[2] = (Fz * c + Rz * sn) * rad;
+}
+
+/** Chest yaw added through a swing, rad, at most 1.2 off the hips (see FORE and BACK). */
+function swingTwist(ch) {
+    const ak = ch.atk01 || 0;
+    if (ak <= 0.001 || (ch.atkKind | 0) !== 1) return 0;
+    const P = stroke(ch);
+    const pr = Math.max(0, Math.min(1, ((ch.atkPhase || 0) - 0.25) / 0.42));
+    const s = swingSide(ch);
+    // Wrap at the wind-up only, then turn on from there: the twist never jumps.
+    let d = (ch.facing || 0) + s * P.t0 - (ch.bodyYaw || 0);
+    d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+    d += s * (P.t1 - P.t0) * pr * pr * (3 - 2 * pr);
+    return Math.max(-1.2, Math.min(1.2, d)) * ak;
 }
 
 /**

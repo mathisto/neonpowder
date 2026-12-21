@@ -106,7 +106,8 @@ export function packState(ch, id, seq, ts, trick) {
         b: r2(ch.bail), r: ch.rail ? 1 : 0, sw: ch.switch ? 1 : 0,
     };
     if (ch.atk01 > 0) {
-        m.ak = [r2(ch.atk01), r2(ch.atkPhase), ch.atkKind | 0, r2(ch.atkDirX), r2(ch.atkDirZ)];
+        // The last entry is the swing's side of the heading, +1 right, -1 left.
+        m.ak = [r2(ch.atk01), r2(ch.atkPhase), ch.atkKind | 0, r2(ch.atkDirX), r2(ch.atkDirZ), Math.sign(ch.atkSide || 0)];
     }
     if (ch.weapon) m.w = ch.weapon | 0;
     if (trick) m.k = trick;
@@ -131,6 +132,7 @@ export function unpackState(m) {
         bail: num(m.b), rail: !!m.r, switch: !!m.sw,
         atk01: Math.min(1, Math.max(0, vec(m.ak, 0))), atkPhase: Math.min(1, Math.max(0, vec(m.ak, 1))),
         atkKind: Math.min(3, Math.max(0, vec(m.ak, 2) | 0)), atkDirX: vec(m.ak, 3), atkDirZ: vec(m.ak, 4, 1),
+        atkSide: Math.sign(vec(m.ak, 5)),
         weapon: Math.min(3, Math.max(0, num(m.w) | 0)),
         trick: typeof m.k === "string" ? m.k.slice(0, 60) : "",
     };

@@ -379,7 +379,7 @@ export function newPuppetState() {
         x: 0, y: 0, z: 0, vx: 0, vz: 0, facing: 0, sw: 0,
         nx: 0, ny: 1, nz: 0, edge: 0, lean: 0, crouch: 0, air: 0,
         grab: 0, spin: 0, flip: 0, roll: 0, bail: 0, pivot: PIVOT_H,
-        atk: 0, atkPhase: 0, atkKind: 0, atkDirX: 0, atkDirZ: 1, weapon: 0,
+        atk: 0, atkPhase: 0, atkKind: 0, atkDirX: 0, atkDirZ: 1, atkSide: 0, weapon: 0,
     };
 }
 
@@ -394,7 +394,7 @@ export function stateFromController(ch, out) {
     out.grab = ch.grab; out.spin = ch.spin; out.flip = ch.flip; out.roll = 0;
     out.bail = ch.bail; out.pivot = PIVOT_H;
     out.atk = ch.atk01 || 0; out.atkPhase = ch.atkPhase || 0; out.atkKind = ch.atkKind | 0;
-    out.atkDirX = ch.atkDirX || 0; out.atkDirZ = ch.atkDirZ ?? 1; out.weapon = ch.weapon | 0;
+    out.atkDirX = ch.atkDirX || 0; out.atkDirZ = ch.atkDirZ ?? 1; out.atkSide = ch.atkSide | 0; out.weapon = ch.weapon | 0;
     return out;
 }
 
@@ -419,7 +419,7 @@ class PuppetMotion {
         this.gaitPhase = 0; this.stepping = false;
         this.air01 = 0; this.grab = 0; this.grab01 = 0; this.crouch01 = 0;
         this.bail = 0; this.switch = false; this.ski = false;
-        this.atk01 = 0; this.atkPhase = 0; this.atkKind = 0; this.atkDirX = 0; this.atkDirZ = 1; this.weapon = 0;
+        this.atk01 = 0; this.atkPhase = 0; this.atkKind = 0; this.atkDirX = 0; this.atkDirZ = 1; this.atkSide = 0; this.weapon = 0;
     }
 }
 
@@ -471,7 +471,7 @@ export class Puppet {
         m.grab01 += ((s.grab ? 1 : 0) - m.grab01) * (1 - Math.exp(-(s.grab ? 14 : 8) * h));
         m.bail = s.bail;
         m.atk01 = s.atk || 0; m.atkPhase = s.atkPhase || 0; m.atkKind = s.atkKind | 0;
-        m.atkDirX = s.atkDirX || 0; m.atkDirZ = s.atkDirZ ?? 1; m.weapon = s.weapon | 0;
+        m.atkDirX = s.atkDirX || 0; m.atkDirZ = s.atkDirZ ?? 1; m.atkSide = s.atkSide | 0; m.weapon = s.weapon | 0;
         this.weapon = m.weapon;
 
         // The rigid trick rotation, as the controller builds it.

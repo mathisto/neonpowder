@@ -4,10 +4,15 @@
  * Every rider on the hill is a fighter: the player, each AI rider, and each
  * friend in a multiplayer room. A fighter has a stamina bar; a hit takes some
  * of it and shoves the rider sideways, and an empty bar knocks them down.
- * Knocking down an armed rider bare-handed takes their weapon.
+ * Knocking down an armed rider bare-handed takes their weapon; knocked down by
+ * an armed rider, the weapon falls on the snow. Hitting an armed rider while
+ * their swing at you is winding up snatches it (Road Rash's steal). Weapons
+ * also lie in the snow beside landings, in tree runs and behind lift huts
+ * (pickups.js); ride over one to take it.
  *
  * On the snow the player swings (X, or J), shoves with both hands (B, or K)
  * and throws a snowball (Y, or L). In the air the same buttons stay grabs.
+ * A swing goes to one side: the target's, or the side the stick is held to.
  *
  * The AI follows SSX Tricky's rivalry idea: a rider you hit may come after you
  * (beginners never do), and a few "rowdy" riders, named and armed, pick fights
@@ -30,9 +35,28 @@ import { input, rumble } from "../core/input.js";
 import {
     WEAPONS, SHOVE, SNOWBALL, STAMINA, REGEN, REGEN_DELAY, KNOCKDOWN_POINTS, ROWDY_NAMES, plainName,
 } from "./weapons.js";
+import { Pickups } from "./pickups.js";
 
 /** Fraction of an attack's duration at which it lands. */
 const STRIKE = 0.45;
+/**
+ * An AI rider's swing is telegraphed: it takes this long, s, to draw back
+ * (phase 0 to 0.25) before the sweep, where the player's takes a tenth of a
+ * second. It is what makes a steal something to watch for.
+ */
+const AI_TELE = 0.35;
+/**
+ * The steal window: a hit that lands on an armed rider while their swing at
+ * the hitter is between this phase and STRIKE takes the weapon. That is from
+ * when the wind-up shows (the pose is half drawn back) to the moment it would
+ * land. Against an AI rider, 0.168 s to 0.44 s into its swing with a ski pole
+ * (0.27 s long), to 0.45 s with a chain, 0.47 s with a shovel (0.3 s long).
+ */
+const STEAL_FROM = 0.12;
+/** How often an AI rider's hit in the window is a steal; the player's always is. */
+const STEAL_AI = { rowdy: 0.4, other: 0.12 };
+/** Stick past this when a swing starts picks its side. */
+const SIDE_STICK = 0.5;
 /** Chest height over the board, m: where snowballs aim and hit. */
 const CHEST = 1.05;
 /** Share of each kind that is rowdy. */
@@ -52,6 +76,14 @@ function dirTo(a, b) {
     if (l < 1e-3) return false;
     _d.x = x / l; _d.z = z / l;
     return true;
+}
+
+/**
+ * How far through an attack, 0 to 1: the telegraph (if any) stretches the
+ * draw-back, phase 0 to 0.25; the rest runs at the weapon's own pace.
+ */
+function phaseOf(a) {
+    return a.t < a.tele ? 0.25 * a.t / a.tele : Math.min(1, (a.t - a.tele) / a.dur + (a.tele > 0 ? 0.25 : 0));
 }
 
 function newFight(max) {
@@ -96,7 +128,9 @@ export class Combat {
         /** Seconds the fight HUD stays up; the red edge flash after a hit, 0..1. */
         this.heat = 0;
         this.hurt = 0;
-        this.stats = { swings: 0, hits: 0, downs: 0, throws: 0 };
+        this.stats = { swings: 0, hits: 0, downs: 0, throws: 0, steals: 0, pickups: 0 };
+        /** Weapons lying in the snow. */
+        this.pickups = new Pickups({ park: o.park || o.terrain.heightfield.park, terrain: o.terrain, trees: o.trees, lifts: o.lifts });
         if (this.net) {
             this.net.onHit = (m, name) => this._netHit(m, name);
             this.net.onShot = (m) => this._netShot(m);
@@ -105,6 +139,7 @@ export class Combat {
 
     setMode(m) {
         this.mode = FIGHT_MODES.includes(m) ? m : "rowdy";
+        this.pickups.enabled = this.mode !== "off";
         if (this.mode !== "rowdy") {
             for (const r of this.npcs.riders) {
                 if (r.fighter?.f.rowdy) { r.fighter.f.foe = null; r.brain.chase = null; }
@@ -122,7 +157,11 @@ export class Combat {
         this.hurt = Math.max(0, this.hurt - dt * 1.6);
         const fs = this.fighters;
         for (let i = 0; i < fs.length; i++) if (fs[i].f) this._tick(fs[i], dt);
-        if (this.mode !== "off") this._playerInput();
+        this.pickups.update(dt, this.player.position);
+        if (this.mode !== "off") {
+            this._playerInput();
+            this._collect();
+        }
         for (let i = 0; i < fs.length; i++) if (fs[i].npc) this._think(fs[i], dt);
         this._fly(dt);
         for (let i = 0; i < fs.length; i++) if (fs[i].f) this._pose(fs[i]);
@@ -198,11 +237,12 @@ export class Combat {
         a.t += dt;
         // Track the target through the wind-up.
         if (!a.done && a.target && dirTo(ch, a.target.ch)) { a.dx = _d.x; a.dz = _d.z; }
-        if (!a.done && a.t >= a.dur * STRIKE) {
+        const ph = phaseOf(a);
+        if (!a.done && ph >= STRIKE) {
             a.done = true;
             this._strike(fi, a);
         }
-        if (a.t >= a.dur) f.atk = null;
+        if (ph >= 1) f.atk = null;
     }
 
     _playerInput() {
@@ -223,9 +263,21 @@ export class Combat {
         if (f.atk || f.cd > 0 || ch.bail > 0) return false;
         if (kind === "throw" && f.snowCd > 0) return false;
         const W = kind === "shove" ? SHOVE : kind === "throw" ? SNOWBALL : WEAPONS[f.weapon];
-        if (!target && kind !== "throw") target = this._nearest(fi, W.reach + 1.2);
-        let dx = Math.sin(ch.facing), dz = Math.cos(ch.facing);
+        // A swing goes to one side of the heading: the stick's, if the player
+        // holds it over, else the target's.
+        const Fx = Math.sin(ch.facing), Fz = Math.cos(ch.facing);
+        let side = 0;
+        if (kind === "swing" && fi.player && Math.abs(input.moveX) > SIDE_STICK) side = input.moveX > 0 ? 1 : -1;
+        if (!target && kind !== "throw") target = this._nearest(fi, W.reach + 1.2, side);
+        let dx = Fx, dz = Fz;
         if (target && dirTo(ch, target.ch)) { dx = _d.x; dz = _d.z; }
+        else if (kind === "swing" && side) {
+            // At the air on that side, a little ahead.
+            const l = Math.hypot(0.9, 0.45);
+            dx = (Fz * side * 0.9 + Fx * 0.45) / l;
+            dz = (-Fx * side * 0.9 + Fz * 0.45) / l;
+        }
+        if (kind === "swing" && !side) side = dx * Fz - dz * Fx >= 0 ? 1 : -1;
         else if (fi.player && kind === "throw") {
             // Along the camera's view, flattened.
             this.rig.camera.getDirectionToRef(_camZ, _fwd);
@@ -233,8 +285,11 @@ export class Combat {
             const l = Math.hypot(f.x, f.z);
             if (l > 0.1) { dx = f.x / l; dz = f.z / l; }
         }
-        f.atk = { kind, t: 0, dur: W.dur, W, target, done: false, dx, dz, weapon: kind === "swing" ? f.weapon : 0 };
-        f.cd = Math.max(W.cooldown, W.dur);
+        const tele = fi.npc && kind === "swing" ? AI_TELE : 0;
+        f.atk = { kind, t: 0, dur: W.dur, tele, W, target, done: false, dx, dz, side, weapon: kind === "swing" ? f.weapon : 0 };
+        f.cd = Math.max(W.cooldown, W.dur) + tele;
+        // A rider winding up at the player: a short rising draw, the cue to time a steal.
+        if (tele && target === this.you) this._sound("windup", ch.position, 0.8);
         if (kind === "throw") f.snowCd = SNOWBALL.cooldown;
         if (fi.player) this.heat = Math.max(this.heat, 5);
         this.stats.swings++;
@@ -249,8 +304,8 @@ export class Combat {
         return dx * dx + dz * dz <= reach * reach && Math.abs(b.y - a.y) <= 1.4;
     }
 
-    /** The nearest fighter fi could hit within `range`, not behind it. */
-    _nearest(fi, range) {
+    /** The nearest fighter fi could hit within `range`, not behind it, and on `side` (+1 right, -1 left) if given. */
+    _nearest(fi, range, side = 0) {
         const p = fi.ch.position;
         const fx = Math.sin(fi.ch.facing), fz = Math.cos(fi.ch.facing);
         let best = null, bd = range * range;
@@ -261,6 +316,7 @@ export class Combat {
             if (d2 > bd || Math.abs(q.y - p.y) > 1.6) continue;
             const l = Math.sqrt(d2) || 1;
             if ((dx * fx + dz * fz) / l < -0.4) continue;
+            if (side && (dx * fz - dz * fx) * side / l < -0.15) continue;
             best = t; bd = d2;
         }
         return best;
@@ -283,6 +339,7 @@ export class Combat {
             }
         }
         if (!v) return;
+        if (a.kind === "swing") this._steal(fi, v);
         const how = a.kind === "shove" ? "Shove" : WEAPONS[a.weapon].name;
         this._hit(fi, v, a.W.damage, a.W.knock, how);
         const f = fi.f;
@@ -339,12 +396,19 @@ export class Combat {
         this.stats.downs++;
         if (vic.npc) vic.npc.brain.knock(nx, nz, 4 + knock * 2);
         else if (vic.player) vic.ch.crash(`Knocked down by ${att.name}`, nx, nz, this.rig);
-        // Road Rash: knock an armed rider down bare-handed and the weapon is yours.
+        // Road Rash: knock an armed rider down bare-handed and the weapon is
+        // yours. Knocked down by anyone else, it falls on the snow.
         let took = "";
         if (f.weapon > 0 && att.f && att.f.weapon === 0) {
             took = WEAPONS[f.weapon].name;
             att.f.weapon = f.weapon;
             att.f.uses = f.uses;
+            f.weapon = 0;
+            f.uses = 0;
+        } else if (f.weapon > 0) {
+            const p = vic.ch.position;
+            this.pickups.drop(p.x + nx * 1.2, p.z + nz * 1.2, f.weapon, f.uses);
+            if (vic.player) this._notes.push([`Your ${WEAPONS[f.weapon].name.toLowerCase()} fell in the snow`, "muted"]);
             f.weapon = 0;
             f.uses = 0;
         }
@@ -361,6 +425,83 @@ export class Combat {
         if (vic.npc) {
             f.foe = null;
             vic.npc.brain.chase = null;
+        }
+    }
+
+    /**
+     * Road Rash's steal. Our swing lands on an armed rider whose own swing at
+     * us is winding up (past STEAL_FROM, short of the strike): their swing is
+     * canceled and the weapon is ours, or, if we hold one already, knocked
+     * loose onto the snow. The hit itself still lands. An AI rider cannot
+     * time it, so its hits in the window steal only some of the time.
+     */
+    _steal(att, vic) {
+        const vf = vic.f, va = vf && vf.atk;
+        if (!va || va.kind !== "swing" || va.done || !va.weapon || vf.weapon !== va.weapon) return false;
+        if (va.target !== att || phaseOf(va) < STEAL_FROM) return false;
+        if (!att.player && Math.random() >= (att.rowdy ? STEAL_AI.rowdy : STEAL_AI.other)) return false;
+        const w = vf.weapon, uses = vf.uses, name = WEAPONS[w].name.toLowerCase();
+        vf.atk = null;
+        vf.cd = Math.max(vf.cd, 0.7);
+        vf.weapon = 0;
+        vf.uses = 0;
+        const af = att.f;
+        const q = vic.ch.position, p = att.ch.position;
+        const took = af.weapon === 0;
+        if (took) {
+            af.weapon = w;
+            af.uses = uses;
+        } else {
+            // Knocked loose: it lands beyond them, away from us.
+            const d = dirTo(att, vic) ? _d : { x: 0, z: 1 };
+            this.pickups.drop(q.x + d.x * 1.4, q.z + d.z * 1.4, w, uses, vic);
+        }
+        this.stats.steals++;
+        this._sound("snatch", q, 1);
+        this._puff((p.x + q.x) * 0.5, (p.y + q.y) * 0.5 + CHEST + 0.2, (p.z + q.z) * 0.5, 0, 0, 22);
+        if (att.player) {
+            this._notes.push([took ? `Snatched the ${name} from ${vic.name}` : `Knocked ${vic.name}'s ${name} loose`, "rank"]);
+            this.rig.addTrauma(0.18);
+            rumble(0.3, 0.9, 90);
+        } else if (vic.player) {
+            this._notes.push([took ? `${att.name} snatched your ${name}` : `${att.name} knocked your ${name} loose`, "bail"]);
+        }
+        return true;
+    }
+
+    /** Riders on the snow pick up weapons they ride over: the player, and rowdy AI riders. */
+    _collect() {
+        for (const fi of this.fighters) {
+            if (!fi.f || !(fi.player || fi.rowdy)) continue;
+            const ch = fi.ch;
+            if (!ch.grounded || ch.rail || ch.bail > 0) continue;
+            const p = ch.position;
+            const s = this.pickups.at(p.x, p.z, p.y, fi);
+            if (s) this._grab(fi, s);
+        }
+    }
+
+    /**
+     * Take a weapon off the snow. Bare-handed, it is ours. Holding one, we swap
+     * if it is another kind or has clearly more hits left, and ours drops
+     * where it lay; otherwise we ride past it. AI riders only take one bare-handed.
+     */
+    _grab(fi, s) {
+        const f = fi.f, name = WEAPONS[s.w].name.toLowerCase();
+        if (f.weapon) {
+            if (!fi.player || (s.w === f.weapon && s.uses <= f.uses + 2)) return;
+        }
+        this.pickups.take(s);
+        const old = f.weapon, oldUses = f.uses;
+        f.weapon = s.w;
+        f.uses = s.uses;
+        if (old) this.pickups.drop(s.x, s.z, old, oldUses, fi);
+        this.stats.pickups++;
+        this._sound("pickup", fi.ch.position, 0.8);
+        if (fi.player) {
+            this._notes.push([old ? `Swapped your ${WEAPONS[old].name.toLowerCase()} for a ${name}` : `Picked up a ${name}`, "rank"]);
+            this.heat = Math.max(this.heat, 4);
+            rumble(0.2, 0.4, 60);
         }
     }
 
@@ -397,7 +538,16 @@ export class Combat {
         }
         if (!f.foe && f.rowdy && this.mode === "rowdy" && f.rest <= 0) this._pickFoe(fi);
         const fo = f.foe;
-        if (!fo) { b.chase = null; return; }
+        if (!fo) {
+            // A rowdy rider with empty hands rides to a weapon lying nearby.
+            const s = f.rowdy && !f.weapon && ch.grounded ? this.pickups.seek(ch.position.x, ch.position.z, 30) : null;
+            if (s) {
+                const c = b.chase || (b.chase = { x: 0, z: 0, speed: 0, ch: null });
+                c.x = s.x; c.z = s.z; c.ch = null;
+                c.speed = Math.max(6, Math.hypot(ch.velocity.x, ch.velocity.z));
+            } else b.chase = null;
+            return;
+        }
 
         // Ride alongside: a point beside the foe, on our side of them, a
         // little ahead; catch up from behind, ease off when past.
@@ -559,12 +709,13 @@ export class Combat {
     _pose(fi) {
         const ch = fi.ch, a = fi.f.atk;
         if (a) {
-            const p = Math.min(1, a.t / a.dur);
+            const p = phaseOf(a);
             ch.atkPhase = p;
             ch.atk01 = Math.max(0, Math.min(1, p / 0.12, (1 - p) / 0.3));
             ch.atkKind = ATK[a.kind];
             ch.atkDirX = a.dx;
             ch.atkDirZ = a.dz;
+            ch.atkSide = a.side || 0;
         } else {
             ch.atk01 = 0;
             ch.atkPhase = 0;

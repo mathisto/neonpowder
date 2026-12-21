@@ -290,9 +290,13 @@ export class Sfx {
     // ------------------------------------------------------------ one-shots
 
     /** A short noise burst through a filter. */
+    // ---- fights
     /**
      * Fight sounds (combat/combat.js): "whoosh" a swing, "throw" a snowball
-     * leaving the hand, "hit" a blow landing, "splat" a snowball landing.
+     * leaving the hand, "hit" a blow landing, "splat" a snowball landing,
+     * "snatch" a weapon taken out of a rider's hands (a metal clang and a
+     * rising zing), "pickup" a weapon lifted off the snow (two bright notes),
+ * "windup" a rider drawing back to swing at the player (a short rising rasp).
      * `level` already carries the distance falloff.
      */
     fight(kind, level) {
@@ -304,6 +308,19 @@ export class Sfx {
         } else if (kind === "splat") {
             this._burst(level * 0.35, 1500, 0.12, "lowpass");
             this._crunch(level * 0.18, 0.01, 0.07, 900);
+        } else if (kind === "snatch") {
+            this._tone(1180, 0.32, level * 0.09, "square");
+            this._tone(1710, 0.26, level * 0.06, "triangle", 0.01);
+            this._burst(level * 0.3, 3200, 0.06, "bandpass");
+            this._tone(660, 0.1, level * 0.1, "triangle", 0.09);
+            this._tone(1320, 0.22, level * 0.12, "triangle", 0.15);
+        } else if (kind === "windup") {
+            this._whoosh(level * 0.14, 0.3);
+            this._tone(220, 0.22, level * 0.05, "sawtooth");
+        } else if (kind === "pickup") {
+            this._tone(880, 0.12, level * 0.1, "triangle");
+            this._tone(1320, 0.2, level * 0.1, "triangle", 0.08);
+            this._burst(level * 0.12, 1800, 0.05, "bandpass");
         }
     }
 
