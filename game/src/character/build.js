@@ -39,6 +39,7 @@ export const M_LEATHER = 3;  // belt and boots
 export const M_SKIN = 4;     // face, deep in shade
 export const M_TRIM = 5;     // pale blue banding
 export const M_FUR = 6;      // hood and cuff trim
+export const M_PANTS = 7;    // Corduroy: snow pants, dark and baggy
 
 /** Segments around a limb. 14 is smooth at the distances this is seen from. */
 const SEG = 14;
@@ -353,20 +354,20 @@ export function buildBody(scene) {
 
         const thigh = limbRings(
             s * 0.100, 0.905, 0, s * 0.100, 0.460, 0,
-            0.114, 0.086, 5, th, sh, 0.5, 0.74, 1.0
+            0.126, 0.100, 5, th, sh, 0.5, 0.74, 1.0
         );
-        loft(B, thigh, M_ROBE, [0, 0, 1], true, false);
+        loft(B, thigh, M_PANTS, [0, 0, 1], true, false);
 
-        // Trousers narrow to the ankle then flare into the boot shaft.
+        // Snow pants: baggy, stacked over the boot.
         const shin = [
-            ring(s * 0.100, 0.460, 0, 0.086, 0.086, 0.55, [sh, 1, 0, 0]),
-            ring(s * 0.100, 0.360, 0.004, 0.076, 0.076, 0.55, [sh, 1, 0, 0]),
-            ring(s * 0.100, 0.270, 0.006, 0.070, 0.070, 0.52, [sh, 1, 0, 0]),
-            ring(s * 0.100, 0.200, 0.006, 0.075, 0.076, 0.48, [sh, 0.6, ft, 0.4]),
+            ring(s * 0.100, 0.460, 0, 0.100, 0.100, 0.55, [sh, 1, 0, 0]),
+            ring(s * 0.100, 0.360, 0.004, 0.094, 0.094, 0.55, [sh, 1, 0, 0]),
+            ring(s * 0.100, 0.270, 0.006, 0.090, 0.090, 0.52, [sh, 1, 0, 0]),
+            ring(s * 0.100, 0.200, 0.006, 0.088, 0.089, 0.48, [sh, 0.6, ft, 0.4]),
             ring(s * 0.100, 0.140, 0.004, 0.080, 0.082, 0.44, [sh, 0.25, ft, 0.75]),
             ring(s * 0.100, 0.100, 0.000, 0.074, 0.078, 0.42, [ft, 1, 0, 0]),
         ];
-        loft(B, shin, M_ROBE, [0, 0, 1], false, false);
+        loft(B, shin, M_PANTS, [0, 0, 1], false, false);
 
         // The boot runs along the foot's own axis, so it swings with the ankle
         // roll rather than being a block bolted to the shin.

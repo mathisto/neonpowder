@@ -23,6 +23,8 @@
 #include<snowSpellLights>
 #include<snowAtmosphere>
 
+PARK_WGSL_SOURCE
+
 varying vWorld: vec3f;
 varying vHeightUV: vec2f;
 varying vViewDist: f32;
@@ -87,8 +89,8 @@ uniform debugMode: f32;
 uniform screenSize: vec2f;
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
-uniform spellLightPos: array<vec4f, 4>;
-uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
 
 // The cascade projection and PCSS selection live in a shared include, because
@@ -375,6 +377,19 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // chunky granular read at a trail edge actually comes from.
         let chunk = noise2(world.xz * 34.0) * 0.5 + 0.5;
         albedo *= 1.0 - loose * 0.10 * chunk;
+    }
+
+    // Dyed park markings. Carving through them breaks the dye up, and loose
+    // snow thrown onto them covers it.
+    {
+        let pw = length(fwidth(world.xz)) * 0.7;
+        let paint = parkPaint(world.xz, pw);
+        if (paint.a > 0.001) {
+            let grain = 0.82 + 0.18 * (noise2(world.xz * 9.0) * 0.5 + 0.5);
+            let k = paint.a * grain * (1.0 - clamp(deformDepth * 4.0 + deformBerm * 6.0, 0.0, 0.85));
+            // Dye soaks into the snow: deep color, still lit like snow.
+            albedo = mix(albedo, paint.rgb * 0.92 + 0.04, k * 0.88);
+        }
     }
 
     // Micro-occlusion in the grain crevices, and stronger in carved edges. See

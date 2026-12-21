@@ -160,10 +160,11 @@ function makeRobe() {
             //
             // Three incommensurate frequencies, so no two folds are alike and
             // the pattern never repeats around the tube.
-            const fold =
+            // Corduroy: a shell jacket folds softly; a third of the robe's pleat.
+            const fold = 0.35 * (
                 0.118 * Math.sin(a * 7 + 0.6) +
                 0.055 * Math.sin(a * 12 + 2.1) +
-                0.026 * Math.sin(a * 19 + 4.4);
+                0.026 * Math.sin(a * 19 + 4.4));
             const pleat = 1 + f * fold;
 
             // ca = +1 at the front, -1 at the back. The hem hangs *lowest* at
@@ -173,11 +174,13 @@ function makeRobe() {
             // Cut high at the front and long at the back. Ankle length all the
             // way round hides the boots, and with the boots hidden the entire
             // foot-planting solve is invisible.
-            const hemY = 0.300 + 0.200 * ca - 0.048 * Math.sin(a * 7 + 0.6);
+            // Corduroy: a hip-length jacket, a little longer at the back (a
+            // drop tail), cut loose rather than flared.
+            const hemY = 0.680 + 0.030 * ca - 0.012 * Math.sin(a * 7 + 0.6);
             const y = 0.990 + (hemY - 0.990) * v;
 
-            const rx = (0.158 + (0.345 - 0.158) * f) * pleat;
-            const rz = (0.128 + (0.318 - 0.128) * f * (1 - 0.12 * ca)) * pleat;
+            const rx = (0.170 + (0.215 - 0.170) * f) * pleat;
+            const rz = (0.140 + (0.190 - 0.140) * f * (1 - 0.12 * ca)) * pleat;
 
             const o = (j * p.cols + i) * 3;
             p.bindPos[o] = rx * sa;

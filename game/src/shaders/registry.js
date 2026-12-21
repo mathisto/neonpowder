@@ -71,6 +71,8 @@ import boardVert from "./board.vertex.wgsl?raw";
 import boardFrag from "./board.fragment.wgsl?raw";
 import boardPrepassVert from "./boardPrepass.vertex.wgsl?raw";
 import boardDepthVert from "./boardDepth.vertex.wgsl?raw";
+import floodFxVert from "./floodFx.vertex.wgsl?raw";
+import floodFxFrag from "./floodFx.fragment.wgsl?raw";
 
 
 const INCLUDES = {
@@ -140,6 +142,8 @@ const SHADERS = {
     boardPixelShader: boardFrag,
     boardPrepassVertexShader: boardPrepassVert,
     boardDepthVertexShader: boardDepthVert,
+    floodFxVertexShader: floodFxVert,
+    floodFxPixelShader: floodFxFrag,
 };
 
 let registered = false;

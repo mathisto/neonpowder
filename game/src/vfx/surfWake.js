@@ -116,8 +116,6 @@ export class SurfWake {
         this._odo = 0;
         this._clock = 0;
         this._active = false;
-        this._plumeOwed = 0;
-        this._driftOwed = 0;
 
         // Per-column resolved amplitude, so the plume can be emitted from the
         // crest the mesh is actually drawing rather than from a second estimate.
@@ -291,13 +289,126 @@ export class SurfWake {
         this._retire();
         const maxAmp = this._resolve();
 
-        this.mesh.isVisible = this._enabled && this._count >= 2 && maxAmp > 0.01;
+        // Corduroy: the swept wave reads as wings lifting the snow (see
+        // docs/research/10-snow-spray.md), so it is off unless asked for. The
+        // spine still runs; the settings overlay can bring the wave back.
+        this.mesh.isVisible = this._enabled && S.wakeMesh === true && this._count >= 2 && maxAmp > 0.01;
         if (this.mesh.isVisible) {
             this.dataTex.update(this._texData);
             this._pushUniforms();
         }
 
-        if (this.spray) this._plume(dt);
+        if (this.spray) this._edgeSpray(dt);
+    }
+
+    /**
+     * Snow thrown off the board, from the loaded edge.
+     *
+     * Following docs/research/10-snow-spray.md: one-sided, from the edge on
+     * the outside of the turn plus a smaller stream off the tail, scaled by
+     * edge angle and speed, and a burst when the board slashes sideways. Three
+     * populations, all ballistic with drag:
+     *
+     *   throw   small clumps flung out and up, 0.3 to 0.8 s
+     *   plume   powder puffs that rise and fall back, about a second
+     *   haze    large faint puffs that hang over the track and drift
+     *
+     * Packed snow (an old track) throws fewer, flatter chunks and almost no
+     * plume or haze; powder throws all three. Rates are per second at full
+     * drive and scale with `S.wakeSpray`.
+     */
+    _edgeSpray(dt) {
+        const ch = this.controller;
+        const sp = this.spray;
+        const tracks = ch.tracks;
+        const packedNow = tracks && tracks.inTrack ? 1 : 0;
+        this._packed = (this._packed ?? 0) + (packedNow - (this._packed ?? 0)) * Math.min(1, dt * 6);
+        if (!ch.grounded || ch.rail || ch.speed < 2.5) {
+            this._owed = [0, 0, 0];
+            return;
+        }
+        const owed = this._owed || (this._owed = [0, 0, 0]);
+        const packed = this._packed;
+
+        const fx = Math.sin(ch.facing), fz = Math.cos(ch.facing);
+        const rx = Math.cos(ch.facing), rz = -Math.sin(ch.facing);
+        const vx = ch.velocity.x, vz = ch.velocity.z;
+        const speed = ch.speed;
+        const speed01 = clamp01((speed - 3) / 16);
+        const edge01 = smoothstep01((Math.abs(ch.carve) - 0.1) / 0.6);
+        // Sideways slide: 20 degrees off the heading starts a slash.
+        const slip = Math.abs(vx * rx + vz * rz) / speed;
+        const slash = smoothstep01((slip - 0.34) / 0.36);
+        const drive = (0.12 + 0.88 * edge01) * speed01 + slash * 0.8 * clamp01(speed / 8);
+        if (drive < 0.01) return;
+
+        // Outside of the turn: carve is positive turning right, and the
+        // outside of a right turn is the left.
+        const out = ch.carve > 0.02 ? -1 : ch.carve < -0.02 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+        const ox = rx * out, oz = rz * out;
+        const k = S.wakeSpray;
+        // Four to five times the research's starting rates: at our sizes the
+        // starting rates read as a few stray dots, not a spray.
+        owed[0] += 520 * (1 - 0.6 * packed) * drive * k * dt;
+        owed[1] += 480 * (1 - 0.9 * packed) * drive * k * dt;
+        owed[2] += 140 * (1 - 0.9 * packed) * drive * k * dt;
+
+        const px = ch.position.x, pz = ch.position.z;
+        const gy = this.terrain.heightAt(px, pz);
+        const at = (along, side) => {
+            const x = px + fx * along + ox * side, z = pz + fz * along + oz * side;
+            return [x, this.terrain.heightAt(x, z) + 0.04, z];
+        };
+
+        // ---- throw: clumps off the edge and the tail --------------------
+        let n = Math.min(40, owed[0] | 0);
+        owed[0] -= n;
+        for (let i = 0; i < n; i++) {
+            const tail = Math.random() < 0.25;
+            const [x, y, z] = tail ? at(-0.75, (Math.random() - 0.5) * 0.25) : at(-0.6 + Math.random() * 0.9, 0.14);
+            const s = Math.min(9, speed * (0.2 + Math.random() * 0.3)) * (1 - 0.35 * packed);
+            const el = (packed > 0.5 ? 0.12 + Math.random() * 0.14 : 0.35 + Math.random() * 0.35);
+            const spread = (Math.random() - 0.5) * 0.7;
+            const hx = ox * 0.85 + fx * (0.3 + spread), hz = oz * 0.85 + fz * (0.3 + spread);
+            const hl = Math.hypot(hx, hz) || 1;
+            const hs = s * Math.cos(el);
+            const clod = Math.random() < 0.15 + 0.5 * packed ? 1 : 0;
+            sp.emit(
+                x, y, z,
+                (hx / hl) * hs + vx * 0.25, s * Math.sin(el) + 0.4, (hz / hl) * hs + vz * 0.25,
+                clod ? 0.025 + Math.random() * 0.03 : 0.04 + Math.random() * 0.05,
+                0.3 + Math.random() * 0.5, clod, clod ? 0.5 : 1.2, 0.9
+            );
+        }
+
+        // ---- plume: puffs that rise off the edge and fall back -----------
+        n = Math.min(30, owed[1] | 0);
+        owed[1] -= n;
+        for (let i = 0; i < n; i++) {
+            const [x, y, z] = at(-0.7 + Math.random() * 1.0, 0.1 + Math.random() * 0.2);
+            const s = 1.6 + Math.random() * 3.0;
+            sp.emit(
+                x, y + Math.random() * 0.15, z,
+                ox * s * 0.55 + vx * 0.4 + (Math.random() - 0.5) * 0.8,
+                s * 0.8,
+                oz * s * 0.55 + vz * 0.4 + (Math.random() - 0.5) * 0.8,
+                0.12 + Math.random() * 0.16, 0.8 + Math.random() * 0.7, 0, 2.0, 1.0
+            );
+        }
+
+        // ---- haze: the cloud that hangs over the line ----------------------
+        n = Math.min(16, owed[2] | 0);
+        owed[2] -= n;
+        for (let i = 0; i < n; i++) {
+            const [x, , z] = at(-0.9 - Math.random() * 0.6, (Math.random() - 0.2) * 0.6);
+            sp.emit(
+                x, gy + 0.15 + Math.random() * 0.45, z,
+                vx * 0.25 + (Math.random() - 0.5) * 0.6,
+                0.3 + Math.random() * 0.8,
+                vz * 0.25 + (Math.random() - 0.5) * 0.6,
+                0.22 + Math.random() * 0.3, 1.5 + Math.random() * 1.5, 0, 4.0, 0.32
+            );
+        }
     }
 
     /**
@@ -435,180 +546,6 @@ export class SurfWake {
         }
 
         return maxAmp;
-    }
-
-    /**
-     * Spray off the lip.
-     *
-     * Emitted from the crest position the mesh is drawing — same spine, same
-     * amplitude, same side weighting — so the plume leaves the wave rather than
-     * appearing near it. Rate is per metre travelled, not per second, so it does
-     * not thin out at a higher frame rate.
-     */
-    _plume(dt) {
-        const ch = this.controller;
-        const sp = this.spray;
-        const n = this._count;
-        if (n < 3 || ch.surf < 0.15 || ch.speed < 3.0 || ch.grounded === false) {
-            this._plumeOwed = 0;
-            return;
-        }
-
-        const travelled = ch.speed * dt;
-        this._plumeOwed += travelled;
-        this._driftOwed += travelled;
-
-        // Two populations, because spray off a carve is two things and trying to
-        // get both out of one emitter gets neither.
-        //
-        //   curtain   a dense, slow, short-lived sheet hugging the crest. This
-        //             is the mass of it, and it is what makes the wave look like
-        //             it is disintegrating rather than sliding.
-        //   throw     ballistic grains flung clear, which give the plume its
-        //             reach and its silhouette against the sky.
-        //
-        // Sizing is set by the curtain: at ten metres a six-centimetre puff is
-        // six pixels, and a thousand six-pixel dots at low opacity spread over
-        // twenty metres of trail is a faint haze rather than a plume.
-        const perMetre = 88 * S.wakeSpray;
-        let count = (this._plumeOwed * perMetre) | 0;
-        if (count > 0) {
-            this._plumeOwed -= count / perMetre;
-            if (count > 150) count = 150;
-
-            // Sample the live part of the wave — roughly the first four metres,
-            // which is where a breaking crest is actually shedding. From column
-            // zero, so the plume is attached to the board: starting a metre back
-            // leaves a bare gap exactly where the eye is looking.
-            //
-            // Fractionally, which matters more than any of the sizing above.
-            // Picking a whole column puts every grain on one of fifteen points
-            // 30 cm apart and the plume comes out as fifteen clumps of dots in a
-            // row. Interpolating along the spine spreads the same count over a
-            // continuous line.
-            const span = Math.min(n - 1, 15);
-
-            for (let k = 0; k < count; k++) {
-                const jf = Math.random() * span;
-                const j = jf | 0;
-                const j2 = j + 1 < n ? j + 1 : j;
-                const t = jf - j;
-
-                const aL = this._ampL[j] + (this._ampL[j2] - this._ampL[j]) * t;
-                const aR = this._ampR[j] + (this._ampR[j2] - this._ampR[j]) * t;
-                const total = aL + aR;
-                if (total < 0.12) continue;
-
-                const side = Math.random() * total < aL ? -1 : 1;
-                const amp = side < 0 ? aL : aR;
-                if (amp < 0.10) continue;
-
-                const i = this._col[j];
-                const i2 = this._col[j2];
-                const rx = this._rx[i] + (this._rx[i2] - this._rx[i]) * t;
-                const rz = this._rz[i] + (this._rz[i2] - this._rz[i]) * t;
-                // Forward, from the same basis the shader builds.
-                const fx = -rz;
-                const fz = rx;
-
-                const sx = this._x[i] + (this._x[i2] - this._x[i]) * t;
-                const sy = this._y[i] + (this._y[i2] - this._y[i]) * t;
-                const sz = this._z[i] + (this._z[i2] - this._z[i]) * t;
-                const dist = this._dist[j] + (this._dist[j2] - this._dist[j]) * t;
-
-                // Just outboard of the crest's lateral maximum, at its height.
-                // Mirrors `wakePoint`'s base offset, so the plume leaves the lip
-                // the mesh is drawing rather than a second guess at where it is.
-                const l0 = 0.24 + 0.44 * smoothstep01((dist - 0.3) / 2.3);
-                // The section's lateral maximum sits at about 0.65 of the
-                // amplitude once the squash is applied, and the lip hooks back
-                // inside that — so the shed grains leave from a band straddling
-                // it rather than from a single line.
-                const lat = l0 + (0.35 + Math.random() * 0.55) * amp;
-                const px = sx + rx * side * lat;
-                const pz = sz + rz * side * lat;
-                // Spread down the face, but weighted toward the lip: a sqrt on a
-                // uniform biases the draw upward, so most grains leave from the
-                // crest — which is where the wall is actually coming apart — while
-                // enough sheet down the face to avoid a horizontal rope of dots.
-                const py = sy + (0.30 + 0.82 * Math.sqrt(Math.random())) * amp;
-
-                // ---- curtain ------------------------------------------------
-                // Big, slow, short-lived, high drag. A puff of blown snow is a
-                // cloud rather than a crystal, and at the distance this is framed
-                // from it has to be twenty to forty centimetres across to be a
-                // shape at all. It dies before it can drift far enough for the
-                // size to look wrong.
-                // Corduroy: a powder puff rises and hangs; it barely moves sideways.
-                if (Math.random() < 0.8) {
-                    sp.emit(
-                        px, py, pz,
-                        rx * side * (0.15 + Math.random() * 0.55) + ch.velocity.x * 0.22,
-                        0.6 + Math.random() * 1.2,
-                        rz * side * (0.15 + Math.random() * 0.55) + ch.velocity.z * 0.22,
-                        0.07 + Math.random() * 0.11,
-                        0.6 + Math.random() * 0.8,
-                        0,
-                        5.5
-                    );
-                    continue;
-                }
-
-                // ---- throw --------------------------------------------------
-                const out = 0.5 + Math.random() * 1.2;
-                const back = 0.4 + Math.random() * 1.6;
-                const clod = Math.random() < 0.06 ? 1 : 0;
-
-                sp.emit(
-                    px, py, pz,
-                    rx * side * out - fx * back + ch.velocity.x * 0.30,
-                    1.2 + Math.random() * 2.4 + amp * 1.0,
-                    rz * side * out - fz * back + ch.velocity.z * 0.30,
-                    clod ? 0.020 + Math.random() * 0.022 : 0.045 + Math.random() * 0.055,
-                    clod ? 0.7 + Math.random() * 0.5 : 0.9 + Math.random() * 1.3,
-                    clod,
-                    // Ballistic. This is a mass of snow leaving a wave, and it
-                    // has to actually clear the wave — see `drag` in particles.js.
-                    clod ? 0.7 : 2.2 + Math.random() * 1.2
-                );
-            }
-        }
-
-        // A separate, slower stream of fine powder hanging low over the trench.
-        // The lip spray is all ballistic and gone in a second; this is the part
-        // that leaves the trail looking like it is still smoking.
-        const driftPerMetre = 16 * S.wakeSpray;
-        let drift = (this._driftOwed * driftPerMetre) | 0;
-        if (drift > 0) {
-            this._driftOwed -= drift / driftPerMetre;
-            if (drift > 30) drift = 30;
-            const dspan = Math.min(n - 3, 22);
-            for (let k = 0; k < drift; k++) {
-                const jf = 2 + Math.random() * dspan;
-                const j = jf | 0;
-                const j2 = j + 1 < n ? j + 1 : j;
-                const t = jf - j;
-                const i = this._col[j];
-                const i2 = this._col[j2];
-                const rx = this._rx[i] + (this._rx[i2] - this._rx[i]) * t;
-                const rz = this._rz[i] + (this._rz[i2] - this._rz[i]) * t;
-                const lat = (Math.random() - 0.5) * 1.6;
-                sp.emit(
-                    this._x[i] + (this._x[i2] - this._x[i]) * t + rx * lat,
-                    this._y[i] + (this._y[i2] - this._y[i]) * t + 0.08 + Math.random() * 0.35,
-                    this._z[i] + (this._z[i2] - this._z[i]) * t + rz * lat,
-                    (Math.random() - 0.5) * 1.1,
-                    0.25 + Math.random() * 0.9,
-                    (Math.random() - 0.5) * 1.1,
-                    0.04 + Math.random() * 0.06,
-                    2.2 + Math.random() * 2.2,
-                    0,
-                    // High drag: this stream is meant to hang over the trench
-                    // and drift, not to fly.
-                    4.5
-                );
-            }
-        }
     }
 
     _pushUniforms() {

@@ -88,6 +88,8 @@ export class SprayField {
          * it.
          */
         this.drag = new Float32Array(CAPACITY);
+        /** Opacity multiplier: haze is many faint puffs, not a few dense ones. */
+        this.opacity = new Float32Array(CAPACITY);
         /** Index of the next slot to try. Wraps; a live slot is skipped. */
         this._next = 0;
         this.liveCount = 0;
@@ -156,8 +158,9 @@ export class SprayField {
      * @param {number} kind 0 powder, 1 clod — appearance only
      * @param {number} [drag] 1/s. Defaults to the fall-in-place value for a
      *   grain of settling powder; pass something near 1 for anything thrown.
+     * @param {number} [opacity] multiplier on the kind's own opacity, default 1
      */
-    emit(x, y, z, vx, vy, vz, size, life, kind, drag) {
+    emit(x, y, z, vx, vy, vz, size, life, kind, drag, opacity = 1) {
         // Find a free slot. Bounded scan: after CAPACITY tries the pool is full
         // and the emission is simply dropped, which at these counts never
         // happens and is the right failure anyway — a hitch is worse than a
@@ -178,6 +181,7 @@ export class SprayField {
         this.size[i] = size;
         this.kind[i] = kind;
         this.drag[i] = drag === undefined ? (kind > 0.5 ? 1.1 : 5.2) : drag;
+        this.opacity[i] = opacity;
         this.seed[i] = (i * 0.618033 + x * 0.137 + z * 0.311) % 1;
     }
 
@@ -250,7 +254,7 @@ export class SprayField {
             d[t1] = a01;
             d[t1 + 1] = this.seed[i];
             d[t1 + 2] = this.kind[i];
-            d[t1 + 3] = alpha;
+            d[t1 + 3] = alpha * this.opacity[i];
             live++;
         }
 

@@ -16,6 +16,8 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail; left click Indy |
 | Look | Right stick; click it to recenter | Click to capture the mouse, then move it |
 | Hold the view | n/a | Hold right click |
+| Camera distance | D-pad up and down | Mouse wheel |
+| Night riding | D-pad right | `T` |
 | Mute | n/a | `M` |
 | Next music track | View (Back) | `N` |
 
@@ -90,8 +92,44 @@ as they come into range. Crossing one at an angle pops the board up a little. Ri
 than breaking fresh powder: drag gives a top speed of about 31 m/s in a track and about 25 m/s in powder.
 When persistence lands, recorded runs replace these generated ones.
 
+## Park markings, night riding and spray (M3)
+
+Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-outfit.md` and
+`research/10-snow-spray.md`.
+
+- **Dyed snow marks every feature.** The snow shader draws a band across each kicker's lip, lines down its
+  sides and dashed lead-in lines up to 46 m back, from the same placement code the height bake uses, so
+  the paint can never drift off a ramp. Kickers are colored by size: green under 1.6 m, blue under 2.1 m,
+  red above. Rail feeds and rails are yellow. Carving through the dye breaks it up. Real parks mark
+  features by size class; we found no primary source for dye lines on lips, so the lines are our call.
+- **Rails stay on the snow.** Two bugs made rails float. A rail built before the terrain mirror reached it
+  read its height from the mirror's clamped edge, tens of meters off. The clearance pass also checked
+  points at the feed's lip, where the rail sits 0.1 m up by design, and divided that shortfall by a small
+  fraction, which threw the far end meters up. Rails now build only inside the mirror, rebuild when it
+  moves, skip the first 1.2 m in the clearance pass, and end before a dip rather than bridge it. A sweep
+  of 213 rails over 1 km of slope found none more than 0.95 m above the snow.
+- **Only tricks raise the style rank.** Riding fast and carving still feed the meter, but only up to one
+  point below the next rank, and Straight Air no longer feeds it at all. Riding slows the drain to a
+  third, so a hard carve holds the meter and a straight tuck lets it sink.
+- **Night riding.** Moonlight replaces the sun through the settings, so sky, fog and ambient follow from
+  one solve. Floodlight pylons 10 to 13 m tall stand on a jittered 56 by 70 m grid, clear of every
+  feature. The eight lamps nearest the view feed the shared light pool as downward cones; it lights the
+  snow, rider, board, rails, spray and wake. Lamps fade at the cut-off, so a pool never pops. Snow falls
+  only inside lit cones, where it shows, and each lamp has a glow for the bloom and a faint beam.
+- **Spray comes off the edge.** The swept wave surface read as wings lifting the snow, so it is off (the
+  settings overlay can bring it back). The board now throws clumps, a plume and a hanging haze from the
+  loaded edge on the outside of the turn and the tail, scaled by edge angle and speed, with a burst on a
+  sideways slash. Packed track throws fewer, flatter chunks and almost no cloud. The carved trench is
+  about a third as deep, with lower, wider berms.
+- **The rider dresses for the mountain.** The robe is now a hip-length shell jacket in signal orange with
+  a teal yoke and a mustard gaiter, over baggy charcoal pants. The board has a black topsheet with orange
+  chevrons. Rails are powder-coated yellow to match their dye.
+- **The camera zooms** from 2.6 to 16 m, and the distance persists between sessions.
+
 ## Not done yet
 
+- Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
+- Pylons are scenery: the rider passes through them.
 - Rail balance and rail tricks beyond 50-50 and boardslide.
 - Quarterpipes, halfpipes and step-downs.
 - A breakbeat track. None of the verified CC0 candidates is one yet.

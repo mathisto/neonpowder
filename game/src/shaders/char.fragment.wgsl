@@ -75,8 +75,8 @@ uniform sssStrength: f32;
 uniform weaveDensity: f32;
 uniform screenSize: vec2f;
 
-uniform spellLightPos: array<vec4f, 4>;
-uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
 
 #include<snowShadowLookup>

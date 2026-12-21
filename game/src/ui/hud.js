@@ -14,11 +14,11 @@ const NEW_TIME = 3.5;
 const KEYS_HINT =
     "A/D carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake &nbsp;·&nbsp; hold Space, release to jump" +
     "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; Click, then move the mouse to look" +
-    " &nbsp;·&nbsp; M mute, N next track";
+    " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track";
 const PAD_HINT =
     "Left stick carves &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake &nbsp;·&nbsp; hold A, release to jump" +
     "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; Right stick looks" +
-    " &nbsp;·&nbsp; View next track";
+    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; View next track";
 
 function el(tag, cls, parent) {
     const e = document.createElement(tag);

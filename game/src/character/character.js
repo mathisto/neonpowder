@@ -57,14 +57,17 @@ const CHAR_CASCADES = 2;
  */
 const PALETTE = [
     // rgb, roughness
-    [0.030, 0.048, 0.125, 0.80], // 0 robe, deep indigo
-    [0.075, 0.105, 0.185, 0.74], // 1 mantle, blue-grey
+    // Corduroy outerwear (docs/research/09-board-and-outfit.md): a saturated
+    // shell against white snow, a dark yoke and pants for the silhouette, a
+    // bright gaiter at the face. Nylon shell roughness 0.6 to 0.8.
+    [0.560, 0.105, 0.022, 0.64], // 0 jacket shell and sleeves, signal orange
+    [0.014, 0.070, 0.085, 0.66], // 1 yoke over the shoulders, deep teal
     [0.230, 0.225, 0.205, 0.82], // 2 collar lining, warm pale
-    [0.048, 0.033, 0.024, 0.60], // 3 leather
+    [0.022, 0.022, 0.025, 0.55], // 3 gloves, boots and belt, black
     [0.135, 0.095, 0.072, 0.85], // 4 skin, deep in shade
-    [0.120, 0.195, 0.310, 0.70], // 5 trim / scarf, pale blue
+    [0.600, 0.360, 0.020, 0.70], // 5 gaiter and trim, mustard yellow
     [0.700, 0.720, 0.760, 0.85], // 6 fur (unused by the fabric shader)
-    [0.100, 0.100, 0.100, 0.80], // 7 spare
+    [0.034, 0.037, 0.044, 0.76], // 7 pants, charcoal
 ];
 
 /**

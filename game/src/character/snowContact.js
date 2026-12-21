@@ -251,7 +251,9 @@ export class SnowContact {
         f.brush(
             gx, gz,
             SURF_WIDTH * (1 + 0.35 * fast),
-            1.20 * k,   // deep — a run should be visible from across the field
+            // Corduroy: a planing board leaves a trench of tens of centimeters,
+            // not a meter-high wall (docs/research/10-snow-spray.md). Was 1.20.
+            0.45 * k,
             0.30 * k,
             4.0 * k,    // the board packs the trench floor hard
             0,
@@ -274,17 +276,19 @@ export class SnowContact {
         const sideR = 0.5 - lean * 0.5;
 
         const off = SURF_WIDTH * (1.5 + 0.5 * fast);
-        const throwK = 0.75 * k * (0.55 + 0.9 * outside) * (1 + 0.5 * fast);
+        // Low, soft berms spread wide: displaced powder slumps, it does not
+        // stand up in a wall. Was 0.75 with a 0.95 radius.
+        const throwK = 0.3 * k * (0.55 + 0.9 * outside) * (1 + 0.5 * fast);
 
         f.brush(
             ch.position.x - rx * off, ch.position.z - rz * off,
-            SURF_WIDTH * 0.95,
+            SURF_WIDTH * 1.4,
             0, throwK * sideL * 2.0, 0, 0,
             yaw, SURF_ELONG * 0.8, 1.0
         );
         f.brush(
             ch.position.x + rx * off, ch.position.z + rz * off,
-            SURF_WIDTH * 0.95,
+            SURF_WIDTH * 1.4,
             0, throwK * sideR * 2.0, 0, 0,
             yaw, SURF_ELONG * 0.8, 1.0
         );

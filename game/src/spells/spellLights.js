@@ -15,7 +15,7 @@
  */
 
 /** Must match `SPELL_LIGHT_MAX` in `lib/spellLights.wgsl`. */
-export const MAX_SPELL_LIGHTS = 4;
+export const MAX_SPELL_LIGHTS = 8;
 
 /**
  * Uniform names every consumer material must declare. Exported so the material
@@ -56,7 +56,8 @@ export class SpellLights {
      */
     add(x, y, z, radius, r, g, b, intensity) {
         if (this.count >= MAX_SPELL_LIGHTS) return;
-        if (intensity <= 0 || radius <= 0) return;
+        // Negative intensity is a downward floodlight; see `spellCone`.
+        if (intensity === 0 || radius <= 0) return;
         const i = this.count++;
         const o = i * 4;
         this.pos[o] = x;

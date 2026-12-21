@@ -32,6 +32,8 @@ export const input = {
 
     // Zoom, consumed by the camera rig.
     zoomDelta: 0,
+    /** One frame: T or D-pad right toggles night riding. */
+    nightPressed: false,
 
     /** Analog tuck and brake, 0..1 (triggers, or W / S). */
     tuck: 0,
@@ -69,6 +71,7 @@ const keys = Object.create(null);
 let mouseGrab = false;
 let prevPadA = false;
 let prevPadR3 = false;
+let prevPadRight = false;
 let lastPoll = 0;
 
 const LOOK_SCALE = 0.0022;
@@ -122,7 +125,9 @@ export function initInput(canvas, hooks) {
     document.addEventListener(
         "wheel",
         (e) => {
-            if (!input.locked) return;
+            // Zoom whenever the wheel is over the game, captured or not; the
+            // panels (settings overlay) keep their own scrolling.
+            if (!input.locked && !(e.target instanceof HTMLCanvasElement)) return;
             e.preventDefault();
             input.zoomDelta += e.deltaY * 0.0016;
         },
@@ -140,6 +145,7 @@ export function initInput(canvas, hooks) {
         if (e.repeat) return;
         keys[e.code] = true;
         if (e.code === "Space") input.jumpPressed = true;
+        if (e.code === "KeyT" && !e.repeat) input.nightPressed = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -213,9 +219,18 @@ export function pollInput() {
             else if (b(4)) grab = 5;
         }
 
+        // D-pad up/down zooms the camera in and out.
+        if (b(12)) input.zoomDelta -= dt * 1.4;
+        if (b(13)) input.zoomDelta += dt * 1.4;
+
         const [rx, ry] = stick(pad.axes[2] || 0, pad.axes[3] || 0);
         input.lookX += rx * STICK_LOOK * dt;
         input.lookY += ry * STICK_LOOK * 0.6 * dt;
+
+        // D-pad right switches night riding on and off.
+        const dr = b(15);
+        if (dr && !prevPadRight) input.nightPressed = true;
+        prevPadRight = dr;
 
         const r3 = b(11);
         if (r3 && !prevPadR3) input.recenter = true;
@@ -243,6 +258,7 @@ export function endFrame() {
     input.lookX = 0;
     input.lookY = 0;
     input.zoomDelta = 0;
+    input.nightPressed = false;
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.jumpReleased = false;

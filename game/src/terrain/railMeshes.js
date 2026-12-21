@@ -11,6 +11,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 
 import { S } from "../core/settings.js";
+import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { whenReady } from "../core/gpuUtil.js";
 
 const BAR = 0.045; // half-width of the rail bar, metres
@@ -42,13 +43,14 @@ export class RailMeshes {
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
                     "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
+                    ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
         this.material.backFaceCulling = true;
-        this.material.setColor3("topColor", new Color3(0.36, 0.38, 0.41));
-        this.material.setColor3("stripeColor", new Color3(0.36, 0.38, 0.41));
+        this.material.setColor3("topColor", new Color3(0.96, 0.70, 0.06)); // powder-coated yellow, matching the dye
+        this.material.setColor3("stripeColor", new Color3(0.96, 0.70, 0.06));
         this.material.setFloat("propMode", 1);
         this.mesh.material = this.material;
 

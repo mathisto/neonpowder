@@ -89,8 +89,8 @@ uniform waterTime: f32;
 /// this water read", which is the single most-tuned number in the material.
 uniform waterDepthTint: f32;
 
-uniform spellLightPos: array<vec4f, 4>;
-uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
 
 #include<snowShadowLookup>

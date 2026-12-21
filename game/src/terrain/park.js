@@ -29,6 +29,8 @@ const FEED_W = 2.2;
 const RAIL_LIP_GAP = 0.1;
 const RAIL_HEIGHT = 0.55;
 const RAIL_MIN_CLEAR = 0.35;
+/** A rail never runs more than this far above the snow under it. */
+const RAIL_MAX_GAP = 0.95;
 
 /** Rail magnetism: lateral reach (m), vertical window (m), and heading (cos). */
 const RAIL_REACH = 0.75;
@@ -123,6 +125,70 @@ fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
     return H * t * w;
 }
 
+// ---------------------------------------------------------------- paint
+// Dyed snow, as parks mark features: a line across each kicker's lip, lines
+// down its sides, and dashed lead-in lines on the approach so a rider can line
+// up from a distance. Kickers are colored by size (green small, blue medium,
+// red large); rails and their feeds are yellow. Returns rgb and coverage.
+fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
+    if (cj == 0 && (ci == 0 || ci == -1)) { return vec4f(0.0); }
+    let r = parkHash(ci, cj, 21);
+    if (r >= ${P_RAIL}) { return vec4f(0.0); }
+    let rail = r >= ${P_KICKER};
+    let s = parkHash(ci, cj, 25);
+    let kx = (f32(ci) + 0.2 + 0.6 * parkHash(ci, cj, 22)) * ${CELL_X}.0;
+    let kz = (f32(cj) + 0.1 + 0.55 * parkHash(ci, cj, 23)) * ${CELL_Z}.0;
+    let yaw = (parkHash(ci, cj, 24) - 0.5) * 0.5;
+    var L = 4.5 + 4.0 * s;
+    var H = 1.1 + 1.5 * s;
+    var W = 4.2 + 2.0 * s;
+    if (rail) { L = ${FEED_L.toFixed(3)}; H = ${FEED_H.toFixed(3)}; W = ${FEED_W.toFixed(3)}; }
+    let d = p - vec2f(kx, kz);
+    let u = d.x * sin(yaw) + d.y * cos(yaw);
+    let v = d.x * cos(yaw) - d.y * sin(yaw);
+    if (u < -48.0 || u > L + 4.0 || abs(v) > W) { return vec4f(0.0); }
+
+    var col = vec3f(0.90, 0.16, 0.13);                      // large: red
+    if (H < 1.6) { col = vec3f(0.16, 0.66, 0.30); }          // small: green
+    else if (H < 2.1) { col = vec3f(0.14, 0.42, 0.86); }     // medium: blue
+    if (rail) { col = vec3f(0.98, 0.78, 0.10); }
+
+    // Anti-aliased band: 1 inside [a, b], fading over the pixel footprint.
+    let aa = max(pw, 0.02);
+    let edge = W * 0.5 - 0.55;
+    var a = 0.0;
+    // Across the lip.
+    let lip = (1.0 - smoothstep(0.0, aa, abs(u - (L - 0.25)) - 0.2)) * (1.0 - smoothstep(0.0, aa, abs(v) - edge));
+    a = max(a, lip);
+    // Down both sides of the ramp.
+    if (u > 0.0 && u < L) {
+        a = max(a, 1.0 - smoothstep(0.0, aa, abs(abs(v) - edge) - 0.13));
+    }
+    // Lead-in: dashes on the approach, bolder near the ramp. Rails get one
+    // center line; kickers get two, in line with the ramp's edges.
+    if (u < -1.0) {
+        let dash = step(fract(u / 3.2), 0.62);
+        let fade = 1.0 - smoothstep(6.0, 46.0, -u) * 0.65;
+        var lane = abs(abs(v) - edge);
+        if (rail) { lane = abs(v); }
+        a = max(a, dash * fade * (1.0 - smoothstep(0.0, aa, lane - 0.11)));
+    }
+    return vec4f(col, a);
+}
+
+fn parkPaint(p: vec2f, pw: f32) -> vec4f {
+    let ci = i32(floor(p.x / ${CELL_X}.0));
+    let cj = i32(floor(p.y / ${CELL_Z}.0));
+    var best = vec4f(0.0);
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let c = parkPaintCell(ci + i, cj + j, p, pw);
+            if (c.a > best.a) { best = c; }
+        }
+    }
+    return best;
+}
+
 fn parkHeight(p: vec2f) -> f32 {
     let ci = i32(floor(p.x / ${CELL_X}.0));
     let cj = i32(floor(p.y / ${CELL_Z}.0));
@@ -183,9 +249,24 @@ export class Park {
     update(x, z, terrain) {
         const keep = new Set();
         let changed = false;
+        // Rail heights come from the CPU height mirror. When the mirror moves,
+        // rebuild them all; and never build one outside it, where the lookup
+        // clamps to the window's edge and reads a height tens of metres off.
+        const hf = this.hf;
+        if (hf && hf.cpuVersion !== this._cpuVersion) {
+            this._cpuVersion = hf.cpuVersion;
+            if (this.rails.size) {
+                this.rails.clear();
+                changed = true;
+            }
+        }
         for (const k of this.featuresIn(x - 90, z - 60, x + 90, z + 260)) {
             if (!k.rail) continue;
             const key = k.ci + "," + k.cj;
+            if (hf) {
+                const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), far = k.L + k.railLen;
+                if (!hf.covers(k.x, k.z) || !hf.covers(k.x + sy * far, k.z + cy * far)) continue;
+            }
             keep.add(key);
             if (!this.rails.has(key)) {
                 this.rails.set(key, buildRail(k, terrain));
@@ -235,18 +316,37 @@ export class Park {
 function buildRail(k, terrain) {
     const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
     const x0 = k.x + sy * k.L, z0 = k.z + cy * k.L;
-    const x1 = x0 + sy * k.railLen, z1 = z0 + cy * k.railLen;
-    let y0 = terrain.heightAt(x0, z0) + RAIL_LIP_GAP;
-    let y1 = terrain.heightAt(x1, z1) + RAIL_HEIGHT;
-    // Lift the far end until the whole span clears the snow.
-    for (let i = 1; i <= 16; i++) {
-        const t = i / 16;
-        const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-        const g = terrain.heightAt(x, z) + RAIL_MIN_CLEAR;
-        const y = y0 + (y1 - y0) * t;
-        if (y < g) y1 += (g - y) / t;
+    const y0 = terrain.heightAt(x0, z0) + RAIL_LIP_GAP;
+    const gapAt = (len, y1, t) => {
+        const x = x0 + sy * len * t, z = z0 + cy * len * t;
+        return y0 + (y1 - y0) * t - terrain.heightAt(x, z);
+    };
+    // The far end sits RAIL_HEIGHT off the snow, lifted until the span clears
+    // it. The first 1.2 m is skipped: there the rail starts 0.1 m over the
+    // feed's lip by design, and a shortfall measured that close to the start,
+    // divided by a small t, used to throw the far end metres into the air.
+    const lineFor = (len) => {
+        let y1 = terrain.heightAt(x0 + sy * len, z0 + cy * len) + RAIL_HEIGHT;
+        for (let i = 1; i <= 16; i++) {
+            const t = i / 16;
+            if (t * len < 1.2) continue;
+            const short = RAIL_MIN_CLEAR - gapAt(len, y1, t);
+            if (short > 0) y1 += short / t;
+        }
+        return y1;
+    };
+    let len = k.railLen;
+    let y1 = lineFor(len);
+    // Where the snow falls away under the line, end the rail before the dip
+    // rather than bridge it a man's height up in the air.
+    for (let i = 6; i <= 16; i++) {
+        if (gapAt(len, y1, i / 16) > RAIL_MAX_GAP) {
+            len = Math.max(6, k.railLen * (i - 1) / 16);
+            y1 = lineFor(len);
+            break;
+        }
     }
-    return new Rail(x0, y0, z0, x1, y1, z1, terrain);
+    return new Rail(x0, y0, z0, x0 + sy * len, y1, z0 + cy * len, terrain);
 }
 
 export class Rail {

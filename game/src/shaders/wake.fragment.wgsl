@@ -66,8 +66,8 @@ uniform wakeTime: f32;
 /// Per-term diagnostic. See the switch at the bottom; `SNOWFLOW.wake.debug`.
 uniform wakeDebug: f32;
 
-uniform spellLightPos: array<vec4f, 4>;
-uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
 
 #include<snowShadowLookup>

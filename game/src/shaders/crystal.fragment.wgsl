@@ -77,8 +77,8 @@ uniform sssStrength: f32;
 uniform glintIntensity: f32;
 uniform glintGrazing: f32;
 
-uniform spellLightPos: array<vec4f, 4>;
-uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
 
 #include<snowShadowLookup>

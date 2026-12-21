@@ -32,6 +32,7 @@ import { Music } from "./audio/music.js";
 import { SprayField } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
+import { Night } from "./world/night.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -173,6 +174,13 @@ async function boot() {
     onChange("showCharacter", (v) => board.setVisible(v));
     board.registerPrepass(depthPass);
 
+    // Night riding: moonlight, floodlight pylons, snow falling through the beams.
+    const night = new Night(scene, sky, terrain, spray);
+    night.addConsumers(
+        terrain.material, wake.material, spray.material,
+        figure.bodyMat, figure.clothMat, board.material, rails.material
+    );
+
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
 
@@ -277,6 +285,9 @@ async function boot() {
         // After the shadow refit, so the water and the ice carry this frame's
         // cascade matrices; before the terrain, so the brushes every spell
         // writes are in the staging array when the simulation pass runs.
+        // Before the spray uploads (it emits the falling snow) and before the
+        // render (it fills the light pool every lit material reads).
+        night.update(dt, rig.camera, character.position, input.nightPressed);
         board.update(rig.camera.position);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
@@ -320,7 +331,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats,
     };

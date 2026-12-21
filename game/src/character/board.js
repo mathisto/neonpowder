@@ -11,6 +11,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix, Vector3, Color3, Quaternion } from "@babylonjs/core/Maths/math";
 import { S } from "../core/settings.js";
+import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { whenReady } from "../core/gpuUtil.js";
@@ -131,13 +132,15 @@ export class Board {
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
                     "shR", "ambientIntensity", "topColor", "stripeColor", "propMode",
+                    ...SPELL_LIGHT_UNIFORMS,
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
         this.material.backFaceCulling = true;
-        this.material.setColor3("topColor", new Color3(0.62, 0.05, 0.06));
-        this.material.setColor3("stripeColor", new Color3(0.93, 0.9, 0.82));
+        // Black topsheet, orange and yellow chevrons (research 09).
+        this.material.setColor3("topColor", new Color3(0.018, 0.019, 0.022));
+        this.material.setColor3("stripeColor", new Color3(0.75, 0.16, 0.02));
         this.material.setFloat("propMode", 0);
         this.mesh.material = this.material;
 

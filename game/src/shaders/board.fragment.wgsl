@@ -4,6 +4,7 @@
 #include<snowNoise>
 #include<snowShading>
 #include<snowAtmosphere>
+#include<snowSpellLights>
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
@@ -18,6 +19,9 @@ uniform topColor: vec3f;
 uniform stripeColor: vec3f;
 // 1 for props (rails): one material all over, no top sheet or stripe.
 uniform propMode: f32;
+uniform spellLightPos: array<vec4f, 8>;
+uniform spellLightCol: array<vec4f, 8>;
+uniform spellLightCount: f32;
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
@@ -38,7 +42,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // A chevron stripe down the middle, pointing at the nose.
         let chev = abs(lp.x) * 1.6 + lp.z;
         let band = fract(chev * 2.2);
-        if (band < 0.18) { albedo = uniforms.stripeColor; }
+        if (band < 0.32) { albedo = uniforms.stripeColor; }
         rough = 0.28;
     }
 
@@ -52,6 +56,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let gloss = 2.0 / (rough * rough) - 2.0;
     let spec = pow(max(dot(N, H), 0.0), gloss) * (gloss + 8.0) / 25.13 * 0.04;
     col += uniforms.sunRadiance * spec * ndl;
+
+    if (uniforms.spellLightCount > 0.5) {
+        col += spellLightingSurface(
+            input.vWorld, N, V, albedo, vec3f(0.04), rough, 0.2,
+            uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
+        );
+    }
 
     fragmentOutputs.color = vec4f(col, 1.0);
 }

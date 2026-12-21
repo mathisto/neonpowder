@@ -29,7 +29,7 @@ const ARM_SAMPLES = 5;
 const PITCH_MIN = -0.62; // looking up
 const PITCH_MAX = 1.05; // looking down
 const DIST_MIN = 2.6;
-const DIST_MAX = 11.0;
+const DIST_MAX = 16.0;
 /** Seconds without mouse or stick look before the view swings back behind. */
 const RECENTER_DELAY = 1.2;
 /** Resting pitch behind the rider: a little above, looking down the run. */
@@ -61,7 +61,7 @@ export class CameraRig {
         this._lookIdle = 99;
 
         this.distance = 6.2;
-        this.distanceTarget = 6.2;
+        this.distanceTarget = loadZoom(6.2);
 
         /** Smoothed pivot position (the thing the spring chases). */
         this.pivot = new Vector3(0, 0, 0);
@@ -143,6 +143,8 @@ export class CameraRig {
             DIST_MIN,
             DIST_MAX
         );
+        if (input.zoomDelta) this._zoomDirty = 1.0;
+        if (this._zoomDirty > 0 && (this._zoomDirty -= dt) <= 0) saveZoom(this.distanceTarget);
         // Eased zoom — expDamp is framerate-independent.
         this.distance = expDamp(this.distance, this.distanceTarget, 9, dt);
 
@@ -294,4 +296,23 @@ function noise1(x) {
 function hash1(n) {
     const s = Math.sin(n * 127.1) * 43758.5453;
     return s - Math.floor(s);
+}
+
+const ZOOM_KEY = "corduroy.zoom.v1";
+
+function loadZoom(fallback) {
+    try {
+        const v = parseFloat(localStorage.getItem(ZOOM_KEY));
+        return Number.isFinite(v) ? Math.min(DIST_MAX, Math.max(DIST_MIN, v)) : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function saveZoom(v) {
+    try {
+        localStorage.setItem(ZOOM_KEY, v.toFixed(2));
+    } catch {
+        // Storage blocked: the zoom lasts for this session only.
+    }
 }

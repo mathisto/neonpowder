@@ -238,7 +238,13 @@
         transition: color 300ms ease; }
     .hud-rec-value { color: #f4f8fc; font-weight: 700; }
     .hud-rec.new, .hud-rec.new .hud-rec-value { color: var(--accent); }
-    @media (max-width: 760px) { .hud-records { display: none; } .hud-score { width: 150px; } }
+    /* Narrow screens: the trick card drops below the score and rank so a long
+       name cannot run over them. */
+    @media (max-width: 760px) {
+        .hud-records { display: none; }
+        .hud-score { width: 150px; }
+        .hud-slot { top: 118px; }
+    }
     @media (prefers-reduced-motion: reduce) {
         .hud-air, .hud-card { transition: none; transform: none; }
         .hud-rank.up .hud-rank-name { animation: none; }

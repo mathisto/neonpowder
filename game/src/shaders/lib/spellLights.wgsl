@@ -16,19 +16,28 @@
 //
 // Contract — a material including this must declare:
 //
-//   uniform spellLightPos: array<vec4f, 4>    (xyz world, w radius in metres)
-//   uniform spellLightCol: array<vec4f, 4>    (rgb colour, w intensity)
+//   uniform spellLightPos: array<vec4f, 8>    (xyz world, w radius in metres)
+//   uniform spellLightCol: array<vec4f, 8>    (rgb colour, w intensity)
 //   uniform spellLightCount: f32
 //
 // and must include <snowShading> first, for `wrapDiffuse` and `snowSubsurface`.
 //
-// Four lights, not six. Only two spells are ever up at once in practice, and a
-// loop the whole snow field pays for on every pixel is not the place to buy
-// headroom that nothing spends. The `count` gate skips the loop outright on the
-// overwhelming majority of frames, where nothing is cast at all.
+// Eight lights. SNOWFLOW had four for its spells; Corduroy's night riding
+// feeds the nearest eight floodlights through the same pool. The `count` gate
+// still skips the loop outright on every daytime frame.
 // -----------------------------------------------------------------------------
 
-const SPELL_LIGHT_MAX: i32 = 4;
+const SPELL_LIGHT_MAX: i32 = 8;
+
+/// Corduroy: a light with negative intensity is a floodlight on a pylon,
+/// aimed straight down. Its cone is 1 under the lamp and fades out between
+/// about 45 and 66 degrees off vertical, which gives the pool on the snow a
+/// rim and lets falling snow catch a visible beam. No extra uniforms: the sign
+/// carries it, and `abs` restores the intensity.
+fn spellCone(L: vec3f, w: f32) -> f32 {
+    if (w >= 0.0) { return 1.0; }
+    return smoothstep(0.40, 0.72, L.y);
+}
 
 /// Windowed inverse square.
 ///
@@ -61,8 +70,8 @@ fn spellLighting(
     thickness: f32,
     sssStrength: f32,
     sssRadius: f32,
-    lightPos: array<vec4f, 4>,
-    lightCol: array<vec4f, 4>,
+    lightPos: array<vec4f, 8>,
+    lightCol: array<vec4f, 8>,
     count: f32
 ) -> vec3f {
     var acc = vec3f(0.0);
@@ -78,7 +87,7 @@ fn spellLighting(
         if (att <= 0.0) { continue; }
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
-        let radiance = lightCol[i].rgb * lightCol[i].w * att;
+        let radiance = lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
 
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), 0.66) * radiance;
         acc += snowSubsurface(N, L, V, radiance, thickness, sssStrength, sssRadius) * albedo;
@@ -101,8 +110,8 @@ fn spellLightingSurface(
     f0: vec3f,
     roughness: f32,
     wrap: f32,
-    lightPos: array<vec4f, 4>,
-    lightCol: array<vec4f, 4>,
+    lightPos: array<vec4f, 8>,
+    lightCol: array<vec4f, 8>,
     count: f32
 ) -> vec3f {
     var acc = vec3f(0.0);
@@ -119,7 +128,7 @@ fn spellLightingSurface(
         if (att <= 0.0) { continue; }
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
-        let radiance = lightCol[i].rgb * lightCol[i].w * att;
+        let radiance = lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
 
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), wrap) * radiance;
 
@@ -144,8 +153,8 @@ fn spellLightingParticle(
     world: vec3f,
     N: vec3f,
     albedo: vec3f,
-    lightPos: array<vec4f, 4>,
-    lightCol: array<vec4f, 4>,
+    lightPos: array<vec4f, 8>,
+    lightCol: array<vec4f, 8>,
     count: f32
 ) -> vec3f {
     var acc = vec3f(0.0);
@@ -162,7 +171,7 @@ fn spellLightingParticle(
 
         let L = d * inverseSqrt(max(dist2, 1e-8));
         acc += albedo * (1.0 / PI) * wrapDiffuse(dot(N, L), 0.8)
-             * lightCol[i].rgb * lightCol[i].w * att;
+             * lightCol[i].rgb * abs(lightCol[i].w) * att * spellCone(L, lightCol[i].w);
     }
 
     return acc;

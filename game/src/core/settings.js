@@ -63,6 +63,8 @@ export const S = {
     // ------------------------------------------------------------- snow-surf
     /** Height of the breaking wall thrown by a carve, as a multiple of 1.45 m. */
     wakeHeight: 1.0,
+    /** The swept wave surface behind the board; off since M3 (it read as wings). */
+    wakeMesh: false,
     /** Density of the plume shed off the wake's lip. */
     wakeSpray: 1.0,
     /** Screen-space speed streaks while surfing. */
@@ -166,6 +168,7 @@ export const SCHEMA = [
     {
         group: "Snow-surf",
         items: [
+            { k: "wakeMesh", l: "Wave surface", t: "b" },
             { k: "wakeHeight", l: "Wake height", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "wakeSpray", l: "Plume density", t: "f", min: 0, max: 2.5, step: 0.01 },
             { k: "windStreaks", l: "Speed streaks", t: "b" },

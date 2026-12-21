@@ -156,14 +156,22 @@ export class TrickSystem {
         }
 
         // ----------------------------------------------------------- flow
-        // Speed and a loaded edge keep the meter warm; they never fill it far.
+        // Speed and a loaded edge keep the meter warm. They can never lift it
+        // into the next rank: only a landed trick does that.
+        let riding = false;
         if (onSnow && ch.bail <= 0) {
             const fast = Math.max(0, ch.speed - 16) * 0.5;
             const carve = ch.speed > 12 ? Math.abs(ch.carve) * 9 : 0;
-            if (fast + carve > 0.5) this._gainFlow((fast + carve) * dt, false);
+            riding = fast + carve > 0.5;
+            if (riding) this._gainFlow((fast + carve) * dt, false);
         }
+        // Riding fast slows the drain to a third; a hard carve can then hold
+        // or nudge the meter within its rank, while a straight tuck still lets
+        // it sink.
         this._flowHold -= dt;
-        if (this._flowHold < 0) this.flow = Math.max(0, this.flow - (22 + this.flow * 0.04) * dt);
+        if (this._flowHold < 0) {
+            this.flow = Math.max(0, this.flow - (22 + this.flow * 0.04) * (riding ? 0.35 : 1) * dt);
+        }
         this._updateRank();
 
         // --------------------------------------------------------- records
@@ -190,11 +198,19 @@ export class TrickSystem {
         }
     }
 
-    /** Feed the style meter. A trick holds it from draining; riding only slows the drain. */
+    /**
+     * Feed the style meter. A trick holds it from draining. Riding (`hold`
+     * false) adds a little, but never past the top of the current rank.
+     */
     _gainFlow(v, hold = true) {
-        this.flow = Math.min(FLOW_MAX, this.flow + v);
-        if (hold) this._flowHold = FLOW_HOLD;
-        else this._flowHold = Math.max(this._flowHold, 0.3);
+        if (hold) {
+            this.flow = Math.min(FLOW_MAX, this.flow + v);
+            this._flowHold = FLOW_HOLD;
+            return;
+        }
+        const next = RANKS[this.rank + 1];
+        const cap = next ? next.at - 1 : FLOW_MAX;
+        if (this.flow < cap) this.flow = Math.min(cap, this.flow + v);
     }
 
     _updateRank() {
@@ -306,7 +322,12 @@ export class TrickSystem {
             airTotal += m.points;
         }
         this._addMoves(moves);
-        this._gainFlow(airTotal * 0.07 + (r.grade === "clean" ? 12 : 0) + (moves.length > 1 ? 25 : 0));
+        // A straight air scores, but only a real trick feeds the style meter.
+        const styled = moves.filter((m) => m.name !== "Straight Air");
+        if (styled.length) {
+            const pts = styled.reduce((a, m) => a + m.points, 0);
+            this._gainFlow(pts * 0.07 + (r.grade === "clean" ? 12 : 0) + (styled.length > 1 ? 25 : 0));
+        }
         this._updateRank();
 
         const rec = this.records;

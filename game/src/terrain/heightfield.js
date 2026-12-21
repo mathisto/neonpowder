@@ -49,6 +49,9 @@ export class Heightfield {
     constructor(scene) {
         /** Kickers and rails. The bake draws them; the CPU adds them exactly. */
         this.park = new Park();
+        this.park.hf = this;
+        /** Bumped each time the CPU mirror moves; rails rebuild on it. */
+        this.cpuVersion = 0;
         this.scene = scene;
         this.origin = new Vector2(-WORLD_SIZE / 2, AHEAD - WORLD_SIZE / 2);
         this.size = WORLD_SIZE;
@@ -239,6 +242,7 @@ export class Heightfield {
         this.cpuOrigin.set(ox, oz);
         this.cpuSize = span * t;
         this.cpuTexel = this.cpuSize / res;
+        this.cpuVersion++;
 
         // Actual relief, for anything that needs to bound the world vertically —
         // the shadow cascades size their light volume from it. Measured rather
@@ -278,6 +282,13 @@ export class Heightfield {
     }
 
     /** The landform alone: the smoothed grid, without park features. */
+    /** True when (x, z) lies inside the CPU mirror, `margin` metres from its edge. */
+    covers(x, z, margin = 4) {
+        if (!this.heightCPU) return false;
+        const o = this.cpuOrigin, s = this.cpuSize;
+        return x > o.x + margin && x < o.x + s - margin && z > o.y + margin && z < o.y + s - margin;
+    }
+
     baseAt(x, z) {
         const h = this.heightCPU;
         if (!h) return 0;
