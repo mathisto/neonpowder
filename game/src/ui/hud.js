@@ -226,7 +226,12 @@ export class Hud {
         // Airtime counts while the rider is up; a rail shows its trick live.
         const up = !ch.grounded && !ch.rail && ch.airTime > 0.3 && ch.bail <= 0;
         const sl = this.slalom && this.slalom.active;
-        if (ch.rail) {
+        // A landing card has the spot until it times out; only a new air (below)
+        // takes it early. Landing from an air straight onto a rail would
+        // otherwise draw the rail's name over the card.
+        if (this._card > 0 && !up) {
+            this._showAir(false);
+        } else if (ch.rail) {
             this.airValue.textContent = ch.railStyle;
             this.airSub.textContent = "";
             this._showAir(true);
