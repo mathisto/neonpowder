@@ -295,10 +295,14 @@ strands drawn in the final screen pass are gone; the peripheral speed blur stays
 Each gate is two flags, each built like a giant-slalom panel: two 3 cm poles on spring hinges with a 1.0 by
 0.72 m fabric panel sleeved between them, printed with a hem, a hatched band and the gate number. Brushing a pole
 folds it over (up to about 80°); it springs back with a damped wobble and settles in about two seconds. Riding
-into a panel pushes the fabric aside, and its pull folds both poles. Gates break away: they never crash or slow
-the rider, and judging is unchanged. The panels flutter in the game's wind with gusts and a ripple traveling
-downwind. A hit gives a plastic knock or a fabric flap and a light rumble. Only flags within 80 m of the rider
-are simulated, at half rate past 30 m, for about 0.4 ms of CPU a frame.
+into a panel pushes the fabric aside, and its pull folds both poles. Gates break away and never crash the
+rider, but a hit costs a little speed: a pole takes 1.5 to 5% of it and the panel across the body 2.5 to 8%,
+and one frame's hits take at most 14% between them. At 17.7 m/s, riding square into a panel cost 1.3 m/s and
+clipping either pole 0.8 m/s, against the same line with the slowdown switched off. Judging is unchanged. The
+panels flutter in the game's wind with gusts and a ripple traveling downwind. A pole hit is a plastic whack
+over a crunch of snow at the hinge and a panel hit is a sharp slap; either one buzzes the pad and jolts the
+camera a little. Only flags within 80 m of the rider are simulated, at half rate past 30 m, for about 0.4 ms
+of CPU a frame.
 
 ## Multiplayer
 
@@ -374,13 +378,38 @@ floor. AI park riders leave pipes alone for now. The research is in `research/12
 Pine forest lines both edges of wandering runs about 300 m apart, with clumped stands between them out to the
 horizon. Feature lanes, halfpipes, slalom courses, light towers and chairlift lines are cut clear. Trunks are
 solid: hitting one at 4 m/s or more is a bail ("Hit a tree") that turns the rider past the tree, and slower
-contact just leans the rider on it. Riding through low branches knocks snow off them and slows the rider
-slightly. About 70% of the park cells left empty by features and slalom courses hold a tree run: 5 to 8 pairs of
-garlanded pines (magenta and cyan string lights that glow at night) 15 m apart, with an alternating swing. Pass
-between each pair for gate points and a slalom bonus at the end; missing a pair after the first ends the run.
+contact just leans the rider on it.
+
+The outer branches slow the rider without a crash. Depth into a tree runs from 0 at the edge of the crown to 1
+at the trunk's crash reach, and below the crown base the lowest tier counts, since its skirt droops to the
+snow. Riding in takes 2% of the rider's speed at the edge and up to 7% on a line that will pass close to the
+trunk, judged from the closest point of the current heading. While the rider stays in the branches they drag
+off 10 to 45% of the speed per second, by depth. Each entry plays a swish of needles over a crackle of twigs and
+a soft thump of falling snow, throws a puff of snow off the boughs, buzzes the pad and jolts the camera; a long
+push keeps rustling. Measured against the same line with the branches switched off, at about 17 m/s a skim of
+the edge (depth 0.1) cost 0.5 m/s, a pass halfway in (depth 0.5) 1.2 m/s and a close pass (depth 0.8) about
+2.5 m/s. At 24 m/s, halfway in cost 1.7 m/s.
+
+About 70% of the park cells left empty by features and slalom courses hold a tree run: 5 to 8 pairs of pines
+15 m apart, with an alternating swing. Pass between each pair for gate points and a slalom bonus at the end;
+missing a pair after the first ends the run. The gate trees are Christmas trees. A strand of bulbs in warm
+white, red, green, blue and amber is studded round every tier, red baubles with some gold and silver ones hang
+under the branch tips, and a gold star on top turns to face the camera. By day the bulbs are colored glass. At
+night the bulbs and the star light up like the lift cables, twinkle slowly (about one bulb in ten fades down
+and back now and then), and spill colored light onto the needles round each tier. Magenta and cyan tape on the
+trunk still marks each gate's side. About 2% of the trees in view are decorated, the same gate trees that
+carried the old painted string lights.
+
 The trees are code-built spruces at three levels of detail, about 13,000 in view for roughly 0.6 ms of GPU time.
+The decorations are one extra mesh for each of the two near levels of detail (out to 200 m), thin-instanced
+over the decorated trees only, so an undecorated tree costs nothing more: 4,060 triangles a tree within 72 m
+and 1,540 out to 200 m, about 30,000 triangles in a view down a tree run, 3% of the scene. At one tree-run view, measured while other GPU work shared the card, the lowest one-second
+GPU average of twelve was 11.1 ms with the decorations and 11.9 ms on the previous build, so their cost sits
+inside the noise. Marking every tree within 200 m as decorated (about 700 trees, 1.2 million more triangles)
+and toggling the decorations on and off also stayed inside the noise.
 A tree the camera swings into fades out: each tree checks the camera against its own crown and dithers away
-within 2.5 m of it, so a chase camera in a tree run sees the rider instead of a screen of needles.
+within 2.5 m of it, so a chase camera in a tree run sees the rider instead of a screen of needles. The
+decorations fade with their tree.
 
 ## Sky, far ranges and the aurora
 
