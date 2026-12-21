@@ -407,6 +407,9 @@ export function pollInput() {
     prevPadR3 = pr3;
     if (pLeft && !prevPadLeft) input.runPressed = true;
     prevPadLeft = pLeft;
+    // A trigger lean latches until its trigger is let go; with no live pad
+    // (unplugged mid-squeeze) nothing would ever let it go.
+    if (!input.pad) trigLean = 0;
     // Lean for manuals: Q and E; on a pad, the stick's Y on the snow in
     // Classic, or a full trigger squeeze in Advanced.
     let lean = (keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0);

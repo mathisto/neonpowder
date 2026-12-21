@@ -352,7 +352,7 @@ export class Hud {
         } else if (ev.kind === "runEnd") {
             // The results screen shows the rest.
             const place = ev.record ? "New best run" : `Run ${ev.place} of ${ev.of}`;
-            this._logLine(`Run over · ${place}`, r.score.toLocaleString("en-US"), "bank");
+            this._logLine(`Run over · ${place}`, ev.run.score.toLocaleString("en-US"), "bank");
         }
     }
 
