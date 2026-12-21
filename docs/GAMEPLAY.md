@@ -263,6 +263,17 @@ the rider, and judging is unchanged. The panels flutter in the game's wind with 
 downwind. A hit gives a plastic knock or a fabric flap and a light rumble. Only flags within 80 m of the rider
 are simulated, at half rate past 30 m, for about 0.4 ms of CPU a frame.
 
+## Multiplayer
+
+Pause, open Multiplayer, pick a name and an outfit color, then press Host to make a room code, or type a friend's
+code and press Join. "Same computer" connects tabs in one browser with no server; "Relay server" connects through
+`server/relay.mjs` (`node server/relay.mjs --port 8787`) at the address entered. Up to 8 riders share a room.
+The others ride about a tenth of a second behind real time, each with a name tag, and their landings and bails
+appear in the trick log as "Name: trick +points". Each rider plays their own run on the same mountain: riders
+do not collide yet, and nobody's score affects anyone else's. Leaving, or closing the tab, removes a rider from
+the others' view. Internet play needs the relay hosted behind TLS; that is not set up. The design and research
+are in `research/13-multiplayer.md`.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
