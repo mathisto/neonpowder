@@ -21,6 +21,7 @@ import {
 import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
 import { PauseMenu } from "./ui/pauseMenu.js";
 import { RunResults } from "./ui/results.js";
+import { Coach } from "./ui/coach.js";
 import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
@@ -166,6 +167,7 @@ async function boot() {
     // Trick names, points, combos and all-time records, and the HUD for them.
     const tricks = new TrickSystem();
     const hud = new Hud(character, tricks);
+    const coach = new Coach();
     const sfx = new Sfx();
     const music = new Music(sfx);
 
@@ -277,6 +279,7 @@ async function boot() {
         slalom.update(dt, character, tricks, rig.camera, sky);
         runs.update(dt, character, input.runPressed);
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
+        coach.update(dt, character, tricks.events, runs.state);
         sfx.update(dt, character, tricks);
         music.update(dt, character);
         if (character.bailHit > 0) {
@@ -362,7 +365,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach,
         S, input, perfStats: stats,
     };
 }

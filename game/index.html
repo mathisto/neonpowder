@@ -380,6 +380,12 @@
     .pr-list-when { color: var(--frost-dim); }
     .pr-this .pr-list-when { color: var(--accent); }
     .pr-actions { padding-top: 14px; }
+
+    /* ------------------------------------------------------- first-ride tips */
+    .hud-tip { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); max-width: min(640px, 90vw);
+        padding: 8px 14px; border-radius: 6px; background: rgba(10, 6, 20, 0.72); color: var(--frost);
+        font-size: 16px; font-weight: 700; text-align: center; opacity: 0; transition: opacity 200ms ease; }
+    .hud-tip.on { opacity: 1; }
 </style>
 </head>
 <body>
