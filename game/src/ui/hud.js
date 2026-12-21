@@ -75,6 +75,9 @@ export class Hud {
         this._speedT = 0;
         // The run clock, under the meter while a timed run is on.
         this.timer = el("div", "hud-timer", score);
+        // How far behind the Drifthound is, while it hunts: top center.
+        this.houndEl = el("div", "hud-hound", root);
+        this._houndShown = -1;
 
         // The trick log: a chat-log of what was landed, newest at the bottom.
         this.log = el("ol", "hud-log", root);
@@ -245,6 +248,7 @@ export class Hud {
                 this.speedEl.textContent = kmh + " km/h";
             }
         }
+        this._houndLine();
 
         // Balance: a manual's front-to-back, or a grind's side to side.
         const pressing = !!ch.pressDir || !!ch.rail;
@@ -298,7 +302,7 @@ export class Hud {
             this.airValue.textContent = ch.airTime.toFixed(2);
             const deg = Math.round(Math.abs(ch.spin) * 180 / Math.PI / 10) * 10;
             const flips = Math.abs(ch.flip) / (Math.PI * 2);
-            const bits = ["s air"];
+            const bits = ["seconds in the air"];
             if (deg >= 90) bits.push(deg + "°");
             if (flips >= 0.25) bits.push(flips.toFixed(1) + " flip");
             if (ch.grab) bits.push(GRABS[ch.grab]);
@@ -350,6 +354,18 @@ export class Hud {
         }
     }
 
+    /** The Drifthound's distance, in whole meters, while it hunts. */
+    _houndLine() {
+        const h = this.hound;
+        const on = !!h && (h.state === "chase" || h.state === "rising");
+        const m = on ? Math.max(0, Math.round(h.gap)) : -1;
+        if (m === this._houndShown) return;
+        this._houndShown = m;
+        this.houndEl.classList.toggle("on", on);
+        this.houndEl.classList.toggle("near", on && m < 20);
+        this.houndEl.textContent = on ? `Drifthound ${m} m behind` : "";
+    }
+
     /** One line in the trick log. */
     _logEvent(ev) {
         let text = "", pts = "", kind = "";
@@ -378,6 +394,7 @@ export class Hud {
             kind = "rank";
         } else if (ev.kind === "note") {
             text = ev.text;
+            if (ev.points) pts = "+" + ev.points.toLocaleString("en-US");
             kind = ev.tone || "muted";
         } else if (ev.kind === "perfect") {
             text = "Perfect pop";

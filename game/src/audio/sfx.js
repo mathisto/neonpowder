@@ -533,6 +533,91 @@ export class Sfx {
         this._tone(f * 1.006 + 3, 1.0, level * 0.7, "sine", when);
     }
 
+    /**
+     * The Drifthound (npc/drifthound.js). `level` already carries its distance.
+     * roar: surfacing; growl: closing in; snap: the lunge; maul: the catch;
+     * yelp: a hit or a stumble; thud: a tree, a tower or a rider; howl: leaving.
+     */
+    beast(kind, level) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running" || level <= 0.01) return;
+        const v = 0.9 + Math.random() * 0.2;
+        if (kind === "roar") {
+            this._growlVoice(level * 0.9, 0, 1.4, 62 * v, 110 * v, 900);
+            this._burst(level * 0.4, 500, 0.9, "lowpass", 0.05);
+            this._thump(level * 0.6, 55, 0.5);
+        } else if (kind === "growl") {
+            this._growlVoice(level * 0.45, 0, 0.5 + Math.random() * 0.3, 55 * v, 70 * v, 600);
+        } else if (kind === "snap") {
+            this._growlVoice(level * 0.5, 0, 0.25, 90 * v, 140 * v, 1400);
+            this._click(level * 0.9, 0.22, 2600);
+            this._crunch(level * 0.35, 0.22, 0.06, 2200);
+        } else if (kind === "maul") {
+            this._growlVoice(level * 0.9, 0, 0.9, 70 * v, 50 * v, 1100);
+            for (let i = 0; i < 4; i++) this._crunch(level * 0.4, 0.05 + i * 0.13 + Math.random() * 0.04, 0.08, 1600);
+        } else if (kind === "yelp") {
+            this._drop(420 * v, 900 * v, 0.08, level * 0.3);
+            this._drop(900 * v, 380 * v, 0.18, level * 0.25, 0.08);
+        } else if (kind === "thud") {
+            this._thump(level * 0.7, 70, 0.3);
+            this._crunch(level * 0.4, 0, 0.14, 1000);
+        } else if (kind === "howl") {
+            const ctx2 = ctx, t = ctx2.currentTime;
+            const o = ctx2.createOscillator();
+            o.type = "sawtooth";
+            o.frequency.setValueAtTime(260 * v, t);
+            o.frequency.linearRampToValueAtTime(520 * v, t + 0.5);
+            o.frequency.linearRampToValueAtTime(430 * v, t + 1.3);
+            const vib = ctx2.createOscillator();
+            vib.frequency.value = 5.5;
+            const vg = ctx2.createGain();
+            vg.gain.value = 9;
+            vib.connect(vg).connect(o.frequency);
+            const lp = filter(ctx2, "lowpass", 1400, 0.8, null);
+            const g = ctx2.createGain();
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(level * 0.22, t + 0.25);
+            g.gain.setValueAtTime(level * 0.22, t + 1.0);
+            g.gain.exponentialRampToValueAtTime(0.0005, t + 1.5);
+            o.connect(lp).connect(g).connect(this.master);
+            o.start(t); vib.start(t);
+            o.stop(t + 1.55); vib.stop(t + 1.55);
+        }
+    }
+
+    /** A throaty growl: a low saw and noise through a lowpass, with a rough tremolo. */
+    _growlVoice(level, when, dur, f0, f1, cut) {
+        const ctx = this.ctx;
+        const t = ctx.currentTime + when;
+        const o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(f0, t);
+        o.frequency.linearRampToValueAtTime(f1, t + dur * 0.4);
+        o.frequency.linearRampToValueAtTime(f0 * 0.85, t + dur);
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        const nb = filter(ctx, "bandpass", 300, 1.2, null);
+        const ng = ctx.createGain();
+        ng.gain.value = 0.6;
+        const lp = filter(ctx, "lowpass", cut, 1.1, null);
+        const trem = ctx.createOscillator();
+        trem.frequency.value = 23 + Math.random() * 9;
+        const tg = ctx.createGain();
+        tg.gain.value = 0.5;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(level, t + Math.min(0.12, dur * 0.3));
+        g.gain.setValueAtTime(level, t + dur * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        trem.connect(tg).connect(g.gain);
+        o.connect(lp);
+        n.connect(nb).connect(ng).connect(lp);
+        lp.connect(g).connect(this.master);
+        o.start(t); trem.start(t);
+        n.start(t, Math.random() * 1.5, dur + 0.05);
+        o.stop(t + dur + 0.05); trem.stop(t + dur + 0.05);
+    }
+
     /** Noise driven hard through a clipper: a crunch with grit in it. */
     _crunch(level, when, dur, freq) {
         const ctx = this.ctx;

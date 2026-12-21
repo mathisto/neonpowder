@@ -585,6 +585,8 @@ export class Lifts {
 
         this.material = this._makeMaterial("lifts", false);
         this.chairMaterial = this._makeMaterial("liftChairs", true);
+        /** Other materials made with _makeMaterial (the Drifthound's), fed the same uniforms. */
+        this.extraMaterials = [];
 
         this.mesh = new Mesh("lifts", scene);
         this.mesh.renderingGroupId = 1;
@@ -749,7 +751,7 @@ export class Lifts {
         this._chairs(dt, camera.position, ch, rig);
 
         const sky = this.sky;
-        for (const m of [this.material, this.chairMaterial]) {
+        for (const m of [this.material, this.chairMaterial, ...this.extraMaterials]) {
             m.setVector3("cameraPos", camera.position);
             m.setVector3("sunDir", sky.sunDir);
             m.setColor3("sunRadiance", sky.sunRadiance);

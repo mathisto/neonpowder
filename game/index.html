@@ -314,6 +314,11 @@
     .hud-fight-foe .hud-meter > i { background: var(--hazard); }
 
     .hud-speed { margin-top: 8px; font-size: 18px; font-weight: 800; color: var(--accent); }
+    .hud-hound { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); display: none;
+        font-size: 18px; font-weight: 800; color: var(--amber); white-space: nowrap;
+        font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(5, 2, 12, 0.7); }
+    .hud-hound.on { display: block; }
+    .hud-hound.near { color: var(--hazard); font-size: 22px; }
 
     .hud-records { position: absolute; right: 28px; top: 22px; min-width: 210px;
         font-size: 14px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
@@ -332,6 +337,9 @@
         /* The records panel is hidden here, so the fight panel takes its corner. */
         .hud-fight { left: auto; right: 16px; top: 22px; bottom: auto; width: 150px; font-size: 12px; }
         .hud-log-row:nth-last-child(n + 5) { display: none; }
+        /* Between the score and the fight panel there is no room: above them. */
+        .hud-hound { top: 3px; font-size: 14px; }
+        .hud-hound.near { font-size: 16px; }
     }
     @media (prefers-reduced-motion: reduce) {
         .hud-air, .hud-card { transition: none; transform: none; }

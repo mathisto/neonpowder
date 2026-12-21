@@ -36,6 +36,7 @@ import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
+import { Drifthound } from "./npc/drifthound.js";
 import { Sfx } from "./audio/sfx.js";
 import { Music } from "./audio/music.js";
 import { SprayField } from "./vfx/particles.js";
@@ -251,11 +252,18 @@ async function boot() {
         // Friends are drawn like the AI riders: the player's own body and pose solver.
         createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
     });
+    // The Drifthound: a snow beast that hunts the rider down the hill.
+    const hound = new Drifthound({
+        scene, lifts, shadows, depthPass, terrain, player: character, npcs,
+        obstacles: [trees, lifts], sfx, spray, rig, night,
+    });
+    night.addConsumers(hound.material);
+    hud.hound = hound;
     // Fights on the open mountain: stamina, weapons, snowballs, rowdy riders.
-    const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts });
+    const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts, hound });
     hud.combat = combat;
     const weapons = new WeaponMeshes(scene, lifts, shadows, depthPass);
-    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat });
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat, hound });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
@@ -279,6 +287,7 @@ async function boot() {
     await npcs.warmUp();
     await lifts.warmUp();
     await weapons.warmUp();
+    await hound.warmUp();
     await trees.warmUp();
     await slalom.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
@@ -338,9 +347,11 @@ async function boot() {
         chargeSpray.update(dt);
         thudPuff(spray, character);
         for (const r of npcs.riders) thudPuff(spray, r.ch);
+        hound.update(dt);
         combat.update(dt);
         tricks.update(dt, character);
         combat.report(tricks);
+        hound.report(tricks);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
@@ -442,7 +453,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound,
         S, input, perfStats: stats,
     };
 }

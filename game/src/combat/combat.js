@@ -120,6 +120,8 @@ export class Combat {
         /** Snowballs in flight: { x, y, z, vx, vy, vz, t, owner, visual }. */
         this.shots = [];
         this._remotes = new Map();
+        /** The Drifthound, when it hunts: a fighter that takes hits but never swings. */
+        this.hound = o.hound || null;
         this._pending = [];
         this._notes = [];
         /** The fighter the HUD shows opposite the player, and for how long. */
@@ -184,6 +186,7 @@ export class Combat {
             if (!r.fighter) r.fighter = this._npcFighter(r);
             list.push(r.fighter);
         }
+        if (this.hound && this.hound.active) list.push(this.hound.fighter);
         const peers = this.net && this.net.state === "in" ? this.net.peers : null;
         if (peers && peers.size) {
             for (const p of peers.values()) {
@@ -315,7 +318,8 @@ export class Combat {
             const dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz;
             if (d2 > bd || Math.abs(q.y - p.y) > 1.6) continue;
             const l = Math.sqrt(d2) || 1;
-            if ((dx * fx + dz * fz) / l < -0.4) continue;
+            // The Drifthound comes from behind: a swing back over the shoulder reaches it.
+            if (!t.beast && (dx * fx + dz * fz) / l < -0.4) continue;
             if (side && (dx * fz - dz * fx) * side / l < -0.15) continue;
             best = t; bd = d2;
         }
@@ -361,6 +365,10 @@ export class Combat {
             this.heat = 6;
             this.focus = vic;
             this._focusT = 6;
+        }
+        if (vic.beast) {
+            vic.beast.hurt(att, dmg, nx * knock, nz * knock, how);
+            return;
         }
         if (vic.remote) {
             this.net?.sendHit(vic.remote, dmg, nx * knock, nz * knock, how);
@@ -583,7 +591,7 @@ export class Combat {
         let total = 0;
         const cands = [];
         for (const t of this.fighters) {
-            if (t === fi || t.remote || t.ch.bail > 0) continue;
+            if (t === fi || t.remote || t.beast || t.ch.bail > 0) continue;
             const q = t.ch.position;
             const d2 = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
             if (d2 > 30 * 30 || Math.abs(q.y - p.y) > 8) continue;
@@ -619,6 +627,12 @@ export class Combat {
                 if (d < 2 || d > S.range) continue;
                 const cos = (dx * a.dx + dz * a.dz) / d;
                 if (cos > best) { best = cos; t = c; }
+            }
+            // Nothing ahead and the Drifthound in range: over the shoulder at it.
+            const hf = this.hound && this.hound.active ? this.hound.fighter : null;
+            if (!t && hf && hf.ch.bail <= 0) {
+                const d = Math.hypot(hf.ch.position.x - p.x, hf.ch.position.z - p.z);
+                if (d > 2 && d < S.range) t = hf;
             }
         }
         const pv = ch.velocity;
@@ -763,7 +777,7 @@ export class Combat {
             stamina: f.stamina / f.max,
             weapon: f.weapon ? WEAPONS[f.weapon].name : "",
             uses: f.uses,
-            foe: o ? { name: o.name, stamina: o.f ? o.f.stamina / o.f.max : -1, weapon: o.f && o.f.weapon ? WEAPONS[o.f.weapon].name : "" } : null,
+            foe: o ? { name: o.beast ? "The Drifthound" : o.name, stamina: o.beast ? o.beast.grit01 : o.f ? o.f.stamina / o.f.max : -1, weapon: o.f && o.f.weapon ? WEAPONS[o.f.weapon].name : "" } : null,
             hurt: this.hurt,
         };
     }

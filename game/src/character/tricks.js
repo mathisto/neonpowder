@@ -413,6 +413,13 @@ export class TrickSystem {
         this.events.push({ kind: "knockdown", name, points: pts, took });
     }
 
+    /** Points straight into the score for something done (shaking off the Drifthound). */
+    award(text, points) {
+        this.score += points;
+        this._gainFlow(Math.min(40, points * 0.02));
+        this.events.push({ kind: "note", text, tone: "rank", points });
+    }
+
     /**
      * A slalom gate passed: the chain stays open and the meter holds. `passed`
      * and `total` count from the gate the rider joined the run at.

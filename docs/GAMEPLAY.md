@@ -512,6 +512,23 @@ option turns this off (weapons in the snow too), limits it to riders you hit fir
 default). In a multiplayer room, a hit on a friend's rider is applied by their game; weapons you take from the snow
 or drop are only gone from your own game.
 
+## The Drifthound
+
+After about 35 seconds of riding, a snow beast of our own design bursts out of the snow some 55 m behind you and
+hunts you down the hill. It is low, wide and shaggy, with ice horns and spine shards that glow cyan and magenta eyes
+(`game/src/npc/drifthound.js`). A warning at the top of the screen counts the meters between you.
+
+It runs at 86% of the speed a straight tuck reaches on the snow you are on, so a clean tuck pulls away and a glide,
+a slow carve or a stop gets caught. On the run below the start a tuck holds about 35 m/s, a glide about 23 m/s and
+the Drifthound about 30 m/s. Inside 5 m it lunges. If the lunge reaches you on the snow it knocks you down; a jump
+high enough clears it, and a lunge you dodge scores 300. Leading by 100 m, or lasting 50 seconds, shakes it off for
+1,500. Either way it howls, sinks back into the snow and comes again after another minute or so of riding.
+
+It never steers around anything. A tree or a lift tower stops it for about a second, it bowls over a rider standing
+in its path, and it trips on one already down. Your swings, shoves and snowballs reach it behind you: a snowball
+makes it flinch, a weapon staggers it for up to 1.4 s, and enough hits (110 points of weapon damage) knock it down
+for 3 s and score 800. The pause menu's **Drifthound** option on the Game page turns it off.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
@@ -526,3 +543,4 @@ or drop are only gone from your own game.
   personal-use demo and stays out of the repository.
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
 - Fights between friends in a room are tested on the wire format only, not played on two machines.
+- The Drifthound hunts only your own rider; friends in a room do not see it.
