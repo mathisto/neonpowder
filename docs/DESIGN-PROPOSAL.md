@@ -110,6 +110,46 @@ into it.
   players share screenshots, and screenshots sell a game.
 - **Weather and time of day.** A run that starts at dusk and ends under the aurora.
 
+## Lodges and quests
+
+Proposed 2026-12-21, from the owner's idea of stops on the way down where people hand out quests for gear,
+experience, stats and short boosts.
+
+- **Where.** A lodge every 1.2 km or so down the run, placed by the same deterministic hash as the trees and
+  kickers, so a stretch of mountain always has the same lodge. Each is a warm-lit cabin with a deck beside the
+  run, a fire pit and three or four people standing on the deck, readable from 200 m at night by its windows.
+- **Stopping.** Riding onto the deck under 3 m/s opens the lodge card; riding past costs nothing. A timed run
+  keeps its clock running, so stopping is a choice in a run and free in free riding.
+- **The card.** One screen in the pause menu's style: who is asking, one line of what they want, the reward,
+  and one button to accept. One quest is active at a time, shown as a single line under the speed readout.
+- **Quests built from systems we already have**, so each costs little more than its text and a check:
+  - a trick ask: "Land a 540 off the next kicker" (the trick report);
+  - a courier run: carry a thermos to the next lodge without a bail (bails fail it);
+  - a grudge: knock down a named rowdy rider (fights);
+  - a pipe score: one chain of 20,000 in the halfpipe lane;
+  - a gate run: a slalom streak of six;
+  - a search: a lost board or shovel somewhere in the trees (weapon pickups);
+  - a cable stunt: two seconds of air under the lift cables.
+- **Rewards.** Gear (boards, scarves, weapons), experience toward the rider stats proposed above, and short
+  boosts that change how the next minutes play:
+  - Hot cocoa: stamina refills 50% faster for three minutes.
+  - Fresh wax: 5% more top speed until the next bail.
+  - Liquid courage: tricks score 10% more, and rail and manual balance get 20% noisier.
+- **First build.** One lodge type, the trick ask, the courier run and the grudge, with boosts as the only
+  reward. Gear and experience follow once the board picker and stats exist. The risk is flow: if stops feel
+  like menus, players skip them, so the card must open and close with one button each.
+
+## Clothing, the scarf and the board
+
+- **Simpler clothes, one moving piece.** The cloth parts (cape and hood) pass through each other and through
+  the legs and elbows, because nothing stops one cloth layer from crossing another. Replace them with static
+  puffy jackets and snow pants skinned to the skeleton, slightly oversized so the body never shows through,
+  and keep the motion in one scarf: a chain of 10 to 12 points pinned at the neck, integrated each frame,
+  pulled back by the wind of the rider's speed, and pushed out of two capsules (torso and head). The scarf
+  is the one thing that streams behind a fast rider, and with only capsules to avoid it cannot clip.
+- **The board.** Done 2026-12-21: round tips and a neon rim (see `GAMEPLAY.md`, The board). Next, board
+  graphics: top-sheet art generated from the prompts in `ART-PROMPTS.md`, chosen in a board picker.
+
 ## Build order
 
 1. Results screen and the first-run prompts. They make every later system visible.
