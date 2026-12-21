@@ -22,7 +22,7 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving.
 
-Mouse steering works like World of Warcraft's right-drag: while right click is held, sideways mouse motion
+Mouse steering works like the right-drag in World of Warcraft: while right click is held, sideways mouse motion
 pushes a virtual stick that springs back to center (so a flick is a short carve and a steady drag holds one),
 the camera stays behind the rider, and in the air the same motion spins. With left click as the jump, the
 whole run can be ridden with the mouse alone: steer with the right button held, then charge a jump with the
