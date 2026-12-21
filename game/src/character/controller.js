@@ -344,6 +344,8 @@ export class CharacterController {
         // charge: the next jump waits for a fresh press.
         if (!input.jumpHeld) this._tweakHeld = false;
         this.jumped = 0;
+        this.thud = 0;
+        this._rig = rig;
         this.bermHop = 0;
         this.boostStart = false;
         this.report = null;
@@ -577,7 +579,14 @@ export class CharacterController {
         if (this.pressDir) this._endPress(false);
         this.bail = BAIL_TIME;
         this.bailHit = hit;
-        this.crashReport = { what, hit };
+        // Into a rider (or a rider's fist) shoulder-first; into a tree or a
+        // tower, square-on is the chest, and a really hard one is the head.
+        const rider = /rider|Knocked/i.test(what);
+        const site = hit > 0.85 && Math.random() < 0.5 ? "head"
+            : rider ? (Math.random() < 0.6 ? "shoulder" : "chest")
+            : into > 9 ? "chest" : "shoulder";
+        this.crashReport = { what, hit, site };
+        this._startTumble(hit);
         // Bounce back off it with a fraction of the speed.
         const k = Math.max(0, into);
         this.velocity.x = (this.velocity.x + nx * k * 1.35) * 0.35;
@@ -597,6 +606,9 @@ export class CharacterController {
         this._endPress(true);
         this.bail = BAIL_TIME * 0.7;
         this.bailHit = 0.4;
+        // Over the nose, hands out first; onto the tail, the tailbone.
+        this.bailSite = dir > 0 ? "wrist" : "tailbone";
+        this._startTumble(0.4);
         this._tumbleFlip = -dir * Math.PI * 2.4;
         this._tumbleSpin = (Math.random() - 0.5) * 3;
         this.velocity.x *= 0.5;
@@ -716,6 +728,40 @@ export class CharacterController {
         return Math.max(0, Math.min(gain, HOP_CAP - this.speed));
     }
 
+    /** A bail's body is thrown up off the snow, to bounce a few times. */
+    _startTumble(hit) {
+        this._tumbleLift = 0;
+        this._tumbleVy = 1.6 + 3.4 * hit;
+    }
+
+    /**
+     * The tumbling body bounces: each touchdown is a thud (sound, snow,
+     * camera, rumble), costs some speed and kicks the tumble a new way, and
+     * each bounce is lower until it lies still.
+     */
+    _tumbleBounce(h) {
+        if (!(this._tumbleVy > 0) && !(this._tumbleLift > 0)) return;
+        this._tumbleVy -= GRAVITY * h;
+        this._tumbleLift += this._tumbleVy * h;
+        if (this._tumbleLift <= 0) {
+            const v = -this._tumbleVy;
+            this._tumbleLift = 0;
+            this.thud = Math.min(1, v / 6);
+            if (v > 1.2) {
+                this._tumbleVy = v * 0.42;
+                this._tumbleSpin += (Math.random() - 0.5) * 6 * this.thud;
+                this._tumbleFlip *= 0.8;
+                this.velocity.x *= 1 - 0.12 * this.thud;
+                this.velocity.z *= 1 - 0.12 * this.thud;
+            } else {
+                this._tumbleVy = 0;
+            }
+            this._rig?.addTrauma(0.25 + 0.45 * this.thud);
+            rumble(0.5 + 0.5 * this.thud, 0.7 * this.thud, 110);
+        }
+        this.position.y += this._tumbleLift;
+    }
+
     _land(gy, rig, impact) {
         const j = this.jump;
         if (this.tweak && input.jumpHeld) this._tweakHeld = true;
@@ -762,6 +808,13 @@ export class CharacterController {
             // cartwheels down the hill, slowing.
             const hit = Scalar.Clamp(0.35 + speedIn / 45 + this.landImpact / 35, 0.35, 1);
             this.bailHit = hit;
+            // What met the snow first, from how far round the body still was.
+            const fl = wrapPi(this.flip);
+            this.bailSite = Math.abs(fl) > 2.3 ? "head"
+                : Math.abs(fl) > 0.8 ? (fl > 0 ? "back" : "chest")
+                : spinErr > 0.8 ? "shoulder"
+                : hit > 0.6 ? "knee" : "hip";
+            this._startTumble(hit);
             const fr = this.flipRate || Math.sign(this.flip || 1) * FLIP_MAX * 0.5;
             this._tumbleFlip = Math.sign(fr) * Math.PI * (2.2 + 2.6 * hit);
             this._tumbleSpin = (this.spinRate || (Math.random() - 0.5) * 6) * 0.6;
@@ -977,7 +1030,8 @@ export class CharacterController {
         this.velocity.z = this.velocity.z * 0.7 - Math.sin(f) * side * 2.2;
         this.bail = BAIL_TIME * 0.8;
         this.bailHit = 0.45;
-        this.crashReport = { what: "Fell off the rail", hit: 0.45 };
+        this.crashReport = { what: "Fell off the rail", hit: 0.45, site: Math.random() < 0.6 ? "chest" : "tailbone" };
+        this._startTumble(0.45);
         this._tumbleFlip = -Math.PI * 1.6;
         this._tumbleSpin = side * 2.5;
         rig.addTrauma(0.5);
@@ -1016,6 +1070,7 @@ export class CharacterController {
             if (this.bail > 0 && Math.abs(this._tumbleFlip) + Math.abs(this._tumbleSpin) > 0.6) {
                 this.flip += this._tumbleFlip * h;
                 this.spin += this._tumbleSpin * h;
+                this._tumbleBounce(h);
                 this._tumbleFlip = expDamp(this._tumbleFlip, 0, 2.2, h);
                 this._tumbleSpin = expDamp(this._tumbleSpin, 0, 2.2, h);
             } else {

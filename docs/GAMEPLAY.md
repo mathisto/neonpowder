@@ -74,7 +74,8 @@ carve cannot start a manual by accident. The scheme is saved between sessions.
 - **Hold to charge, release to jump.** SSX Tricky, SSX 3 and THPS all charge on a held button. The charge
   curve eases in, so the last of a 0.6 s hold is worth the most: a tap clears about 0.7 m, half a charge
   1.6 m, a full charge 3.4 m on the open slope. A bar under the rider fills while charging, the pad buzzes
-  harder as it builds and ticks when it is full, and the release kicks the camera. A berm or crest hop
+  harder as it builds and ticks when it is full, snow kicks up off the tail of the board more thickly as
+  the charge grows (a ring of it at full), and the release kicks the camera. The charge makes no sound. A berm or crest hop
   keeps a held charge; let go in the air and the jump fires on touchdown.
 - **A held stick does not trick off a bump.** Holding W to tuck, or a carve, over a mogul used to throw a
   flip or spin. Now an axis held at takeoff does nothing in the air until it returns near center. A
@@ -102,7 +103,14 @@ carve cannot start a manual by accident. The scheme is saved between sessions.
   banked while it holds, from 1x to 3x.
 - **Bails hurt.** The body keeps its rotation and cartwheels down the hill for 1.7 s, the world drops to
   a crawl for a moment, the screen flashes red at the edges, the pad slams twice, a ring of snow blows out
-  and the sound is a body hit with a run of bone cracks. The card names an injury.
+  and the sound is a body hit with a run of bone cracks. The body is thrown up off the snow and bounces
+  two or three times, each bounce lower, with its own crunch, thump, puff of snow and camera kick. The card
+  names an injury from what hit first: the head when the rider lands upside down, the back or chest when
+  the flip is half round, a shoulder when the spin is off, the knees or a hip otherwise; a rider or a punch
+  takes a shoulder or the chest, a tree or a tower the chest or shoulder (the head when hard), a nose
+  washout the wrists and a tail washout the tailbone. Over 0.7 of a full hit picks from the bad list. The
+  card adds an invented "est. bill" for the injury, from nothing for a bitten tongue to about $58,000 for a
+  cracked vertebra (`INJURIES` in `character/tricks.js`).
 - **Records** persist in the browser's local storage: hang time, distance, height, top speed, rotation,
   flips, best trick, best chain and longest chain.
 

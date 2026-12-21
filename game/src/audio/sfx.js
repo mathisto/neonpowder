@@ -11,7 +11,7 @@
  *   spin     a whoosh that follows the rotation rate in the air.
  *
  * One-shots fire from the controller's one-frame flags and the trick system's
- * events: jump pop, charge riser, landings, berm thumps, the bail (a body slam
+ * events: jump pop, landings, berm thumps, the bail (a body slam
  * and a run of bone cracks) and short chimes for chains and ranks.
  *
  * Browsers start audio only after a user gesture, so the context is created on
@@ -31,7 +31,6 @@ export class Sfx {
         this.volume = 1;
         this.ctx = null;
         this.muted = false;
-        this._chargeOn = false;
         this._wasRail = false;
         this._gust = 0;
         const start = () => this._start();
@@ -116,13 +115,6 @@ export class Sfx {
         this.spinBp = filter(ctx, "bandpass", 500, 1.4, this.spinGain);
         this._loop(this.spinBp);
 
-        // ---- charge riser
-        this.chargeGain = gain(ctx, 0, this.master);
-        this.chargeOsc = ctx.createOscillator();
-        this.chargeOsc.type = "triangle";
-        this.chargeOsc.frequency.value = 160;
-        this.chargeOsc.connect(this.chargeGain);
-        this.chargeOsc.start();
 
         // ---- other riders: a few panned carve voices, handed to whoever is nearest.
         this.others = [];
@@ -194,12 +186,8 @@ export class Sfx {
         this.spinGain.gain.setTargetAtTime(r01 * 0.35, t, 0.04);
         this.spinBp.frequency.setTargetAtTime(380 + r01 * 1100, t, 0.05);
 
-        // Charge riser.
-        const c = ch.charge01 || 0;
-        this.chargeGain.gain.setTargetAtTime(c > 0 ? 0.04 + 0.05 * c : 0, t, 0.03);
-        this.chargeOsc.frequency.setTargetAtTime(150 + 330 * c, t, 0.04);
-        if (c >= 1 && !this._chargeFull) this._tone(990, 0.08, 0.12, "sine");
-        this._chargeFull = c >= 1;
+        // The jump charge is silent: rumble and the snow off the tail
+        // (vfx/chargeSpray.js) show it.
 
         // One-shots from the controller.
         if (ch.pop >= 0) {
@@ -216,6 +204,11 @@ export class Sfx {
             this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
         }
         if (ch.bailHit > 0) this._bail(ch.bailHit);
+        // Each bounce of a tumbling body: a crunch and a body thump.
+        if (ch.thud > 0.1) {
+            this._crunch(0.25 + 0.45 * ch.thud, 0, 0.1 + 0.1 * ch.thud, 900);
+            this._thump(0.45 * ch.thud, 75, 0.2);
+        }
 
         // One-shots from the trick system.
         for (const ev of tricks.events) {
@@ -269,6 +262,10 @@ export class Sfx {
             const d = Math.sqrt(dx * dx + dz * dz);
             if (d > OTHER_RANGE) continue;
             const att = (1 - d / OTHER_RANGE) ** 2;
+            if (ch.thud > 0.1) {
+                this._crunch((0.15 + 0.3 * ch.thud) * att, 0, 0.12, 900);
+                this._thump(0.3 * ch.thud * att, 80, 0.2);
+            }
             if (ch.bailHit > 0) {
                 this._crunch((0.25 + 0.3 * ch.bailHit) * att, 0, 0.2, 1200);
                 this._thump(0.35 * att, 90, 0.25, 0.05);

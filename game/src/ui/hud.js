@@ -462,7 +462,9 @@ export class Hud {
         const lost = ev.lost > 0
             ? `Lost ${ev.lost.toLocaleString("en-US")} · ${ev.count} trick${ev.count === 1 ? "" : "s"}`
             : ev.crash ? ev.name : ev.name ? `Under-rotated ${ev.name}` : "";
-        this._card_("bail", "Bail", ev.injury, lost, null);
+        // The bill is a joke figure, shown as an estimate.
+        const bill = ev.bill > 0 ? ` · est. bill $${ev.bill.toLocaleString("en-US")}` : "";
+        this._card_("bail", "Bail", ev.injury + bill, lost, null);
         this._hurt = 0.5 + 0.7 * ev.hit;
         this.hurt.style.opacity = "1";
         this._card = CARD_TIME + 0.6;

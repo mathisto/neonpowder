@@ -45,13 +45,45 @@ const FLOW_MAX = 950;
 /** Seconds after the last gain before the meter starts to drain. */
 const FLOW_HOLD = 2.0;
 
-const INJURIES = [
-    "Bruised tailbone", "Jammed wrist", "Rattled teeth", "Tweaked knee",
-    "Snow down the jacket", "Wind knocked out", "Bitten tongue", "Sprained thumb",
-];
-const BAD_INJURIES = [
-    "Cracked rib", "Separated shoulder", "Broken wrist", "Collarbone, probably", "Concussed",
-];
+/**
+ * Injuries by what hit the snow (or the tree) first, mild then bad, each
+ * with a made-up medical bill range in dollars. A hit over 0.7 is bad.
+ */
+const INJURIES = {
+    head: [
+        [["Bell rung", 0, 0], ["Goggle-shaped bruise", 40, 120], ["Bitten tongue", 0, 60]],
+        [["Concussion", 2400, 6800], ["Compressed vertebra", 18000, 46000], ["Neck in a brace", 9000, 22000]],
+    ],
+    shoulder: [
+        [["Bruised shoulder", 80, 300], ["Jammed shoulder", 200, 900]],
+        [["Separated shoulder", 3500, 9000], ["Cracked collarbone", 4200, 12500], ["Dislocated shoulder", 2800, 7400]],
+    ],
+    chest: [
+        [["Wind knocked out", 0, 0], ["Snow down the jacket", 0, 0], ["Bruised sternum", 150, 600]],
+        [["Cracked rib", 1800, 5200], ["Two cracked ribs", 3600, 9800], ["Bruised lung", 6500, 19000]],
+    ],
+    back: [
+        [["Jarred spine", 120, 500], ["Rattled teeth", 90, 400]],
+        [["Slipped disc", 8000, 24000], ["Cracked vertebra", 21000, 58000]],
+    ],
+    wrist: [
+        [["Jammed wrist", 90, 350], ["Sprained thumb", 120, 480]],
+        [["Broken wrist", 3200, 8600], ["Snapped forearm", 9500, 26000]],
+    ],
+    hip: [
+        [["Bruised hip", 60, 240], ["Grazed elbow", 30, 150]],
+        [["Cracked pelvis", 14000, 38000], ["Hip pointer", 900, 2600]],
+    ],
+    knee: [
+        [["Tweaked knee", 150, 700], ["Knee to the chin", 200, 800]],
+        [["Torn ACL", 18000, 42000], ["Dislocated kneecap", 3800, 9900]],
+    ],
+    tailbone: [
+        [["Bruised tailbone", 70, 260], ["Sore everything", 0, 40]],
+        [["Cracked tailbone", 1600, 4800], ["Fractured coccyx", 2400, 6200]],
+    ],
+};
+const SITES = Object.keys(INJURIES);
 
 export const RECORD_FIELDS = [
     { k: "hangTime", label: "Hang time", fmt: (v) => v.toFixed(2) + " s" },
@@ -203,12 +235,12 @@ export class TrickSystem {
             this._dirty = true;
         }
 
-        if (ch.pressReport) this._onPress(ch.pressReport);
+        if (ch.pressReport) this._onPress(ch.pressReport, ch);
         if (ch.crashReport) {
-            const loss = this._lose(ch.crashReport.hit);
+            const loss = this._lose(ch.crashReport.hit, ch.crashReport.site);
             this.events.push({
                 kind: "bail", name: ch.crashReport.what, lost: loss.lost, count: loss.count,
-                injury: loss.injury, hit: ch.crashReport.hit, crash: true,
+                injury: loss.injury, bill: loss.bill, hit: ch.crashReport.hit, crash: true,
             });
         }
         const r = ch.report;
@@ -298,18 +330,27 @@ export class TrickSystem {
         this.events.push({ kind: "bank", points: total, count: n, base: c.base, mult, rankMult: this.rankMult, records: recs });
     }
 
-    _lose(hit) {
+    /** An injury for a slam on `site` (random when unknown), and its bill. */
+    static injury(site, hit) {
+        const sites = INJURIES[site] ? INJURIES[site] : INJURIES[SITES[(Math.random() * SITES.length) | 0]];
+        const pool = sites[hit > 0.7 ? 1 : 0];
+        const [name, lo, hi] = pool[(Math.random() * pool.length) | 0];
+        const bill = hi > 0 ? Math.round((lo + (hi - lo) * Math.random()) / 10) * 10 : 0;
+        return { name, bill };
+    }
+
+    _lose(hit, site) {
         const c = this.chain;
         this.chain = null;
         const lost = c ? Math.round(c.base * Math.min(CHAIN_MULT_MAX, c.moves.length) * this.rankMult) : 0;
-        const pool = hit > 0.7 ? BAD_INJURIES : INJURIES;
-        const injury = pool[(Math.random() * pool.length) | 0];
+        const inj = TrickSystem.injury(site, hit);
+        const injury = inj.name;
         this.gateStreak = 0;
         // The meter takes the hit too: most of it gone.
         this.flow = Math.max(0, this.flow * 0.35 - 40);
         this._flowHold = 0;
         this._updateRank();
-        return { lost, count: c ? c.moves.length : 0, injury };
+        return { lost, count: c ? c.moves.length : 0, injury, bill: inj.bill };
     }
 
     /** Repeats within the last eight tricks are worth less each time. */
@@ -321,13 +362,13 @@ export class TrickSystem {
     }
 
     /** A nose or tail manual ended: a trick if held long enough, a bail if lost. */
-    _onPress(p) {
+    _onPress(p, ch) {
         const name = `${p.switch0 ? "Switch " : ""}${p.end} Manual`;
         if (p.washout) {
-            const loss = this._lose(0.4);
+            const loss = this._lose(0.4, ch?.bailSite);
             this.events.push({
                 kind: "bail", name: `Washed out of a ${name}`, lost: loss.lost, count: loss.count,
-                injury: loss.injury, hit: 0.4, crash: true,
+                injury: loss.injury, bill: loss.bill, hit: 0.4, crash: true,
             });
             return;
         }
@@ -446,10 +487,10 @@ export class TrickSystem {
 
         if (r.grade === "bail") {
             const hit = ch.bailHit || 0.5;
-            const loss = this._lose(hit);
+            const loss = this._lose(hit, ch.bailSite);
             this.events.push({
                 kind: "bail", name: moves.map((m) => m.name).join(" + "),
-                lost: loss.lost, count: loss.count, injury: loss.injury, hit,
+                lost: loss.lost, count: loss.count, injury: loss.injury, bill: loss.bill, hit,
             });
             return;
         }

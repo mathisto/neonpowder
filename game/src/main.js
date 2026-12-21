@@ -20,6 +20,7 @@ import {
 } from "./core/perf.js";
 import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
 import { RiderWakes } from "./npc/wakes.js";
+import { ChargeSpray, thudPuff } from "./vfx/chargeSpray.js";
 import { PauseMenu } from "./ui/pauseMenu.js";
 import { RunResults } from "./ui/results.js";
 import { Coach } from "./ui/coach.js";
@@ -220,6 +221,7 @@ async function boot() {
     // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
     const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
     const wakes = new RiderWakes(npcs);
+    const chargeSpray = new ChargeSpray(spray, character);
     character.wakes = wakes;
     npcs.obstacles.push(lifts, trees);
     npcs.registerPrepass(depthPass);
@@ -324,6 +326,9 @@ async function boot() {
         trees.collide(character, rig);
         npcs.update(dt, rig);
         wakes.update(dt);
+        chargeSpray.update(dt);
+        thudPuff(spray, character);
+        for (const r of npcs.riders) thudPuff(spray, r.ch);
         combat.update(dt);
         tricks.update(dt, character);
         combat.report(tricks);
