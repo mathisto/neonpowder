@@ -51,7 +51,7 @@ const SLOTS = 16;
  */
 const SIM_REACH = 80;
 const NEAR = 12;
-const HALF_RATE = 40;
+const HALF_RATE = 30;
 /** Wind speed at windStrength 1, m/s. */
 const WIND = 4.5;
 
@@ -350,14 +350,32 @@ export class Slalom {
         c.slot = s;
     }
 
-    /** Rewrite the moving flags of one course into its mesh. */
+    /**
+     * Rewrite the moving flags of one course into its mesh. Flags are laid
+     * out in course order, so only the span from the first awake flag to the
+     * last goes to the GPU.
+     */
     _upload(s, all) {
         const c = s.course;
+        if (all) {
+            c.flags.forEach((f, k) => f.writeDynamic(s.pos, s.nrm, k * FLAG_VERTS));
+            s.mesh.updateVerticesData("position", s.pos, false, false);
+            s.mesh.updateVerticesData("normal", s.nrm, false, false);
+            s.dirty = false;
+            return;
+        }
+        let lo = -1, hi = -1;
         c.flags.forEach((f, k) => {
-            if (all || f.awake) f.writeDynamic(s.pos, s.nrm, k * FLAG_VERTS);
+            if (!f.awake) return;
+            f.writeDynamic(s.pos, s.nrm, k * FLAG_VERTS);
+            if (lo < 0) lo = k;
+            hi = k;
         });
-        s.mesh.updateVerticesData("position", s.pos, false, false);
-        s.mesh.updateVerticesData("normal", s.nrm, false, false);
+        if (lo >= 0) {
+            const a = lo * FLAG_VERTS * 3, b = (hi + 1) * FLAG_VERTS * 3;
+            s.mesh.getVertexBuffer("position").updateDirectly(s.pos.subarray(a, b), a);
+            s.mesh.getVertexBuffer("normal").updateDirectly(s.nrm.subarray(a, b), a);
+        }
         s.dirty = false;
     }
 
@@ -373,7 +391,10 @@ export class Slalom {
             let any = false;
             s.course.flags.forEach((f, i) => {
                 const d = Math.hypot(f.cx - p.x, f.cz - p.z);
-                f.awake = d < SIM_REACH && (d < HALF_RATE || (i & 1) === odd);
+                // Well uphill of the rider, behind the camera, a flag sleeps
+                // once its poles have stopped moving.
+                const behind = f.cz < p.z - 25 && f.still;
+                f.awake = d < SIM_REACH && !behind && (d < HALF_RATE || (i & 1) === odd);
                 if (!f.awake) return;
                 any = true;
                 f.lag = d < HALF_RATE ? 1 : 2;
@@ -414,10 +435,10 @@ export class Slalom {
                 at.z = rp.z + (p.z - rp.z) * u;
                 riderShapes(this._rider, at, ch, this._lean.x, this._lean.z);
                 const tk = t - dt + h * k;
-                for (const f of near) f.step(h, 5, this._rider, w, tk, this._ground, hits);
+                for (const f of near) f.step(h, 5, this._rider, w, tk, hits);
             }
         }
-        for (const f of mid) f.step(Math.min(dt * f.lag, 1 / 30), 3, null, w, t, this._ground, null);
+        for (const f of mid) f.step(Math.min(dt * f.lag, 1 / 30), 2, null, w, t, null);
         this._rp = { x: p.x, y: p.y, z: p.z };
 
         for (const s of this.slots) if (s.course && s.dirty) this._upload(s, false);

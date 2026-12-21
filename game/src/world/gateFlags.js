@@ -10,7 +10,7 @@
  *           the snow. Its state is a tilt vector (radians, toward x and z).
  *           The rider pushes it by "pointing" the shaft at the pushed-out
  *           contact point, so it can fold almost flat and slides off the body.
- *   cloth   a 10 by 7 particle grid, position based (Verlet plus distance
+ *   cloth   a 10 by 6 particle grid, position based (Verlet plus distance
  *           constraints: structure, shear and bend). Both side columns are
  *           pinned to the poles, as a sleeved panel is, so the panel follows
  *           the poles when they flex. Gravity, the game's wind with gusts and a
@@ -41,10 +41,17 @@ const PANEL_BOT = 0.98;
 export const PANEL_H = PANEL_TOP - PANEL_BOT;
 /** Cloth particles across and down. */
 const NX = 10;
-const NY = 7;
+const NY = 6;
 const NP = NX * NY;
 /** Horizontal slack, so the panel can billow between its poles. */
-const SLACK = 1.035;
+const SLACK = 1.06;
+/**
+ * The sleeves' share of a constraint correction, against 1 for free cloth,
+ * and how much of the sleeves' drag turns the pole: the panel pulls back on
+ * its poles, so riding through a panel folds them.
+ */
+const PIN_W = 0.3;
+const SLEEVE_GAIN = 1;
 
 /** Pole spring: natural frequency (rad/s, about 1.8 Hz), damping ratio. */
 const OMEGA = 11.5;
@@ -130,9 +137,12 @@ const POLE = poleTemplate();
 
 // ------------------------------------------------------------ cloth topology
 
-/** Pairs, rest-length scale, stiffness: the same grid for every panel. */
+/**
+ * Pairs, kind and stiffness: the same grid for every panel. Bend pairs come
+ * last, so a cheap far step can solve only the structure and shear before them.
+ */
 const CLOTH = (() => {
-    const pairs = [], kind = [];
+    const pairs = [], kind = [], bend = [];
     const id = (i, j) => j * NX + i;
     for (let j = 0; j < NY; j++) {
         for (let i = 0; i < NX; i++) {
@@ -142,10 +152,13 @@ const CLOTH = (() => {
                 pairs.push(id(i, j), id(i + 1, j + 1)); kind.push(2);
                 pairs.push(id(i + 1, j), id(i, j + 1)); kind.push(2);
             }
-            if (i + 2 < NX) { pairs.push(id(i, j), id(i + 2, j)); kind.push(3); }
-            if (j + 2 < NY) { pairs.push(id(i, j), id(i, j + 2)); kind.push(3); }
+            if (i + 2 < NX) bend.push(id(i, j), id(i + 2, j));
+            if (j + 2 < NY) bend.push(id(i, j), id(i, j + 2));
         }
     }
+    const nFirm = kind.length;
+    pairs.push(...bend);
+    for (let c = 0; c < bend.length / 2; c++) kind.push(3);
     const stiff = [1, 1, 0.6, 0.18];
     const k = new Float32Array(kind.length);
     for (let c = 0; c < kind.length; c++) k[c] = stiff[kind[c]];
@@ -156,7 +169,7 @@ const CLOTH = (() => {
             idx.push(a, d, c, a, c, b);
         }
     }
-    return { pairs: Uint16Array.from(pairs), k, kind: Uint8Array.from(kind), idx };
+    return { pairs: Uint16Array.from(pairs), k, kind: Uint8Array.from(kind), idx, nFirm };
 })();
 
 /** Vertices one flag writes: two poles and the panel. */
@@ -249,10 +262,13 @@ export class GateFlag {
             bx: x, by: ground(x, z) + PIVOT, bz: z,
             tx: 0, tz: 0, vx: 0, vz: 0, touching: false, held: false,
         }));
+        /** Rise of the snow per meter down the fall line, at this flag. */
+        this.slope = (ground(this.cx, z + 1.5) - ground(this.cx, z - 1.5)) / 3;
         this.p = new Float32Array(NP * 3);
         this.q = new Float32Array(NP * 3);
         this.n = new Float32Array(NP * 3);
         this.w = new Float32Array(NP);
+        this.free = new Uint8Array(NP);
         for (let j = 0; j < NY; j++) {
             for (let i = 0; i < NX; i++) {
                 const k = j * NX + i;
@@ -262,7 +278,9 @@ export class GateFlag {
                 this.p[k * 3 + 1] = gy + (PANEL_TOP - PIVOT) - (PANEL_TOP - PANEL_BOT) * (j / (NY - 1));
                 this.p[k * 3 + 2] = z;
                 this.n[k * 3 + 2] = -1;
-                this.w[k] = i === 0 || i === NX - 1 ? 0 : 1;
+                const pin = i === 0 || i === NX - 1;
+                this.free[k] = pin ? 0 : 1;
+                this.w[k] = pin ? PIN_W : 1;
             }
         }
         this.q.set(this.p);
@@ -282,6 +300,7 @@ export class GateFlag {
 
     /** Re-seat on new ground heights: the CPU terrain mirror moved. */
     reground(ground) {
+        this.slope = (ground(this.cx, this.cz + 1.5) - ground(this.cx, this.cz - 1.5)) / 3;
         for (const [i, P] of this.poles.entries()) {
             const dy = ground(P.bx, P.bz) + PIVOT - P.by;
             if (Math.abs(dy) < 1e-4) continue;
@@ -305,7 +324,7 @@ export class GateFlag {
      */
     settle(wind, time) {
         const flat = this.p.slice();
-        for (let i = 0; i < 60; i++) this.step(1 / 60, 4, null, wind, time - (60 - i) / 60, null, null);
+        for (let i = 0; i < 60; i++) this.step(1 / 60, 4, null, wind, time - (60 - i) / 60, null);
         for (let k = 0; k < flat.length; k++) flat[k] = this.p[k] - flat[k];
         return flat;
     }
@@ -313,7 +332,7 @@ export class GateFlag {
     /** Start from a settled shape (offsets from the flat layout) instead of flat. */
     adopt(dp) {
         for (let k = 0; k < NP; k++) {
-            if (!this.w[k]) continue;
+            if (!this.free[k]) continue;
             const i3 = k * 3;
             this.p[i3] += dp[i3]; this.p[i3 + 1] += dp[i3 + 1]; this.p[i3 + 2] += dp[i3 + 2];
         }
@@ -328,10 +347,9 @@ export class GateFlag {
      * @param {object|null} R rider shapes, or null when far
      * @param {{x:number, z:number, s:number, dx:number, dz:number}} wind
      * @param {number} time
-     * @param {(x:number,z:number)=>number|null} ground for the folded-flat case
      * @param {Array|null} hits sound events out
      */
-    step(h, iters, R, wind, time, ground, hits) {
+    step(h, iters, R, wind, time, hits) {
         const P0 = this.poles[0], P1 = this.poles[1];
         this.quiet += h;
         stepPole(P0, h, R);
@@ -350,7 +368,7 @@ export class GateFlag {
         }
         P0.wasTouching = P0.touching;
         P1.wasTouching = P1.touching;
-        this._cloth(h, iters, R, wind, time, ground, hits);
+        this._cloth(h, iters, R, wind, time, hits);
     }
 
     /** The panel holds the poles together: a taut panel drags the free pole. */
@@ -361,10 +379,11 @@ export class GateFlag {
         pole(B, sa, _b);
         const dx = _b[0] - _a[0], dy = _b[1] - _a[1], dz = _b[2] - _a[2];
         const d = Math.hypot(dx, dy, dz);
-        const max = PANEL_W * 1.15;
+        const max = PANEL_W * 1.3;
         if (d <= max) return;
+        // Half the overshoot per substep: the fabric stretches, so the tug is springy.
         const wa = A.touching ? 0.15 : 1, wb = B.touching ? 0.15 : 1;
-        const e = (d - max) / d / (wa + wb);
+        const e = (0.5 * (d - max)) / d / (wa + wb);
         const ox = A.tx, oz = A.tz, px = B.tx, pz = B.tz;
         pointAt(A, _a[0] + dx * e * wa, _a[1] + dy * e * wa, _a[2] + dz * e * wa);
         pointAt(B, _b[0] - dx * e * wb, _b[1] - dy * e * wb, _b[2] - dz * e * wb);
@@ -372,19 +391,10 @@ export class GateFlag {
         B.vx += (B.tx - px) / h; B.vz += (B.tz - pz) / h;
     }
 
-    _cloth(h, iters, R, wind, time, ground, hits) {
-        const p = this.p, q = this.q, n = this.n, w = this.w;
+    _cloth(h, iters, R, wind, time, hits) {
+        const p = this.p, q = this.q, n = this.n, w = this.w, free = this.free;
         const [A, B] = this.poles;
-        // Pins: both side columns ride their pole's sleeve.
-        const s0 = PANEL_TOP - PIVOT, s1 = PANEL_BOT - PIVOT;
-        for (let j = 0; j < NY; j++) {
-            const s = s0 + (s1 - s0) * (j / (NY - 1));
-            pole(A, s, _a);
-            pole(B, s, _b);
-            const ka = j * NX * 3, kb = (j * NX + NX - 1) * 3;
-            p[ka] = q[ka] = _a[0]; p[ka + 1] = q[ka + 1] = _a[1]; p[ka + 2] = q[ka + 2] = _a[2];
-            p[kb] = q[kb] = _b[0]; p[kb + 1] = q[kb + 1] = _b[1]; p[kb + 2] = q[kb + 2] = _b[2];
-        }
+        this._pin();
         // Integrate: gravity, wind on the panel's face, and the rider's wake.
         const damp = Math.max(0, 1 - CLOTH_DAMP * h);
         const h2 = h * h, ih = 1 / h;
@@ -392,12 +402,12 @@ export class GateFlag {
         const near = R && Math.hypot(R.x - this.cx, R.z - this.cz) < 3;
         const rsp = R ? Math.hypot(R.vx, R.vz) : 0;
         for (let k = 0; k < NP; k++) {
-            if (!w[k]) continue;
+            if (!free[k]) continue;
             const i3 = k * 3;
             const x = p[i3], y = p[i3 + 1], z = p[i3 + 2];
             const vx = (x - q[i3]) * damp, vy = (y - q[i3 + 1]) * damp, vz = (z - q[i3 + 2]) * damp;
             const u = (k % NX) / (NX - 1);
-            const free = Math.sin(Math.PI * u);
+            const loose = Math.sin(Math.PI * u);
             // A gust front and a ripple both traveling downwind.
             const along = x * wind.dx + z * wind.dz;
             const gust = 1 + 0.35 * Math.sin(time * 0.9 - along * 0.15 + this.phase) + 0.2 * Math.sin(time * 2.3 - along * 0.6);
@@ -406,7 +416,7 @@ export class GateFlag {
             const rx = wx - vx * ih, ry = -vy * ih, rz = wz - vz * ih;
             const dn = rx * nx + ry * ny + rz * nz;
             let an = dn * (0.9 + 0.3 * Math.abs(dn));
-            an += ws * free * 2.2 * Math.sin(time * 10 - along * 3.1 + u * 4 + this.phase);
+            an += ws * loose * 3.2 * Math.sin(time * 10 - along * 3.1 + u * 4 + this.phase);
             let ax = nx * an + (rx - nx * dn) * 0.08;
             let ay = GRAVITY + ny * an + (ry - ny * dn) * 0.08;
             let az = nz * an + (rz - nz * dn) * 0.08;
@@ -425,7 +435,8 @@ export class GateFlag {
             p[i3 + 2] = z + vz + az * h2;
         }
         // Constraints.
-        const pr = CLOTH.pairs, K = CLOTH.k, rest = this.rest, nc = rest.length;
+        // Far flags (two iterations or fewer) skip the bend pairs.
+        const pr = CLOTH.pairs, K = CLOTH.k, rest = this.rest, nc = iters > 2 ? rest.length : CLOTH.nFirm;
         for (let it = 0; it < iters; it++) {
             for (let c = 0; c < nc; c++) {
                 const ia = pr[c * 2], ib = pr[c * 2 + 1];
@@ -445,7 +456,7 @@ export class GateFlag {
         let touch = false;
         if (near) {
             for (let k = 0; k < NP; k++) {
-                if (!w[k]) continue;
+                if (!free[k]) continue;
                 const i3 = k * 3;
                 const d = riderDepth(R, p[i3], p[i3 + 1], p[i3 + 2], SKIN);
                 if (d <= 0) continue;
@@ -462,12 +473,16 @@ export class GateFlag {
         }
         this.clothTouch = touch;
         // Never under the snow (only a folded-flat panel gets near it).
-        if (ground) {
+        // The snow here is a plane through the two pole feet, tilted down the
+        // fall line, which is all a fallen panel can reach.
+        {
             const low = Math.min(A.by, B.by) - PIVOT + 0.6;
+            const iw = 1 / (B.bx - A.bx);
             for (let k = 0; k < NP; k++) {
                 const i3 = k * 3;
-                if (!w[k] || p[i3 + 1] > low) continue;
-                const g = ground(p[i3], p[i3 + 2]) + 0.02;
+                if (!free[k] || p[i3 + 1] > low) continue;
+                const u = Math.min(1.5, Math.max(-0.5, (p[i3] - A.bx) * iw));
+                const g = A.by + (B.by - A.by) * u - PIVOT + (p[i3 + 2] - this.cz) * this.slope + 0.02;
                 if (p[i3 + 1] < g) {
                     p[i3 + 1] = g;
                     q[i3] += (p[i3] - q[i3]) * 0.5; // friction on the snow
@@ -475,7 +490,53 @@ export class GateFlag {
                 }
             }
         }
+        // Two-way: the sleeves gave a little under the panel's pull. That
+        // pull turns the poles, and then the sleeves go back on them.
+        this._sleeve(A, 0, h);
+        this._sleeve(B, NX - 1, h);
+        this._pin();
         this._normals();
+    }
+
+    /** Both side columns onto their pole's sleeve. */
+    _pin() {
+        const p = this.p, q = this.q;
+        const [A, B] = this.poles;
+        const s0 = PANEL_TOP - PIVOT, s1 = PANEL_BOT - PIVOT;
+        for (let j = 0; j < NY; j++) {
+            const s = s0 + (s1 - s0) * (j / (NY - 1));
+            pole(A, s, _a);
+            pole(B, s, _b);
+            const ka = j * NX * 3, kb = (j * NX + NX - 1) * 3;
+            p[ka] = q[ka] = _a[0]; p[ka + 1] = q[ka + 1] = _a[1]; p[ka + 2] = q[ka + 2] = _a[2];
+            p[kb] = q[kb] = _b[0]; p[kb + 1] = q[kb + 1] = _b[1]; p[kb + 2] = q[kb + 2] = _b[2];
+        }
+    }
+
+    /** Turn a pole by how far the panel dragged its sleeve this substep. */
+    _sleeve(P, col, h) {
+        const p = this.p;
+        const s0 = PANEL_TOP - PIVOT, s1 = PANEL_BOT - PIVOT;
+        let sx = 0, sz = 0;
+        for (let j = 0; j < NY; j++) {
+            pole(P, s0 + (s1 - s0) * (j / (NY - 1)), _a);
+            const k = (j * NX + col) * 3;
+            sx += p[k] - _a[0];
+            sz += p[k + 2] - _a[2];
+        }
+        sx *= SLEEVE_GAIN / NY;
+        sz *= SLEEVE_GAIN / NY;
+        if (sx * sx + sz * sz < 1e-10) return;
+        pole(P, (s0 + s1) * 0.5, _a);
+        const ox = P.tx, oz = P.tz;
+        pointAt(P, _a[0] + sx, _a[1], _a[2] + sz);
+        P.vx += (P.tx - ox) / h;
+        P.vz += (P.tz - oz) / h;
+        const r = Math.hypot(P.vx, P.vz);
+        if (r > MAX_RATE) {
+            P.vx *= MAX_RATE / r;
+            P.vz *= MAX_RATE / r;
+        }
     }
 
     _normals() {
@@ -528,6 +589,14 @@ export class GateFlag {
         for (const P of this.poles) o = writePole(P, pos, nrm, o);
         pos.set(this.p, o);
         nrm.set(this.n, o);
+    }
+
+    /** Both poles upright and at rest, so the flag can sleep out of sight. */
+    get still() {
+        for (const P of this.poles) {
+            if (Math.abs(P.tx) + Math.abs(P.tz) > 0.01 || Math.abs(P.vx) + Math.abs(P.vz) > 0.05) return false;
+        }
+        return true;
     }
 
     /** Largest pole tilt, radians: for tests and the debug global. */
