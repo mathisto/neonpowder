@@ -39,7 +39,19 @@ export const S = {
     /** Far-field mountain range on the skybox. */
     showMountains: true,
     /** Peak height of that range, metres. */
-    mountainHeight: 2150,
+    mountainHeight: 3400,
+    /** Haze pooled in the valleys around that range; 1 is the tuned look. */
+    farHaze: 1.0,
+
+    // -------------------------------------------------------------- night sky
+    /** Brightness of the aurora at night; 0 switches it off (and its cost). */
+    auroraStrength: 1.0,
+    /** Speed of the aurora's drift, folds and flicker. */
+    auroraSpeed: 1.0,
+    /** 0 is a natural aurora (green, red tops), 1 pushes it to cyan and magenta. */
+    auroraNeon: 0.7,
+    /** Star field brightness at night. */
+    starBrightness: 1.0,
     /** Strength of the volumetric shafts spilling past dune crests. */
     shaftStrength: 0.30,
 
@@ -160,9 +172,19 @@ export const SCHEMA = [
             { k: "windDirection", l: "Wind dir", t: "f", min: 0, max: 360, step: 1 },
             { k: "windStrength", l: "Wind strength", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "showMountains", l: "Far range", t: "b" },
-            { k: "mountainHeight", l: "Range height", t: "f", min: 0, max: 2500, step: 10 },
+            { k: "mountainHeight", l: "Range height", t: "f", min: 0, max: 4000, step: 10 },
+            { k: "farHaze", l: "Range haze", t: "f", min: 0, max: 3, step: 0.01 },
             { k: "showLightShafts", l: "Light shafts", t: "b" },
             { k: "shaftStrength", l: "Shaft amt", t: "f", min: 0, max: 2, step: 0.01 },
+        ],
+    },
+    {
+        group: "Night sky",
+        items: [
+            { k: "auroraStrength", l: "Aurora", t: "f", min: 0, max: 3, step: 0.01 },
+            { k: "auroraSpeed", l: "Aurora speed", t: "f", min: 0, max: 4, step: 0.01 },
+            { k: "auroraNeon", l: "Aurora neon", t: "f", min: 0, max: 1, step: 0.01 },
+            { k: "starBrightness", l: "Stars", t: "f", min: 0, max: 3, step: 0.01 },
         ],
     },
     {

@@ -12,7 +12,7 @@
  * inscatter — reads that one texture.
  */
 
-import { Vector2, Vector3, Color3 } from "@babylonjs/core/Maths/math";
+import { Vector2, Vector3, Vector4, Color3 } from "@babylonjs/core/Maths/math";
 import { ProceduralTexture } from "@babylonjs/core/Materials/Textures/Procedurals/proceduralTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -64,6 +64,11 @@ export class Sky {
         this.groundBounce = new Color3(0, 0, 0);
         /** 36 floats: 9 SH coefficients as vec4, for the shader UBO. */
         this.sh = new Float32Array(36);
+        /**
+         * The SH of the baked sky alone. `sh` is this plus, at night, the
+         * aurora's light, recomposed every frame in `render`.
+         */
+        this.shSky = new Float32Array(36);
 
         this._dirty = true;
 
@@ -133,6 +138,11 @@ export class Sky {
                     "fogHeightFalloff",
                     "fogStart",
                     "aerialStrength",
+                    "farOrigin",
+                    "farHaze",
+                    "night",
+                    "aurora",
+                    "ditherOffset",
                 ],
                 samplers: ["skyLUT"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -145,6 +155,17 @@ export class Sky {
         this.material = mat;
 
         this._shReadback = null;
+
+        /**
+         * The night controller, if there is one (set by main.js). Its eased
+         * `amount` fades the stars and the aurora in and out with the switch.
+         * @type {{amount:number}|null}
+         */
+        this.night = null;
+        /** Aurora clock: seconds times the speed setting, so a speed change never jumps. */
+        this._auroraTime = 0;
+        this._lastTime = 0;
+        this._frame = 0;
     }
 
     /**
@@ -261,7 +282,7 @@ export class Sky {
 
     /** SH irradiance for an up-facing normal. */
     _irradianceUp() {
-        const sh = this.sh;
+        const sh = this.shSky;
         const out = _irrTmp;
         for (let k = 0; k < 3; k++) {
             // Only the bands that survive n = (0,1,0).
@@ -281,6 +302,7 @@ export class Sky {
             // Color3, so setColor3 — setVector3 would read .x/.y/.z off it,
             // find undefined, and write NaN straight into the uniform buffer.
             t.setColor3("groundBounce", this.groundBounce);
+            t.setFloat("night", this.night && this.night.enabled ? 1 : 0);
             t.render();
         }
     }
@@ -297,7 +319,7 @@ export class Sky {
         if (!data) return;
         const px = /** @type {Float32Array} */ (data);
 
-        const sh = this.sh;
+        const sh = this.shSky;
         const Y = _shBasis;
         sh.fill(0);
 
@@ -339,6 +361,7 @@ export class Sky {
                 }
             }
         }
+        this.sh.set(sh);
     }
 
     /** @param {import("../core/camera.js").CameraRig} rig */
@@ -359,16 +382,55 @@ export class Sky {
         // The far range. Lit by the same radiance and the same SH the snow is —
         // see `shadeRidge` in the fragment shader.
         m.setColor3("sunRadiance", this.sunRadiance);
+        this._composeSH();
         m.setArray4("shR", this.sh);
         m.setFloat("ambientIntensity", S.ambientIntensity);
         m.setFloat("ridgeAmp", S.showMountains ? S.mountainHeight : 0);
 
-        // The field's own haze, so the range is hazed by the same atmosphere the
-        // dunes are and the two meet at one colour rather than two.
-        m.setFloat("fogDensity", S.fogDensity);
-        m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-        m.setFloat("fogStart", S.fogStart);
-        m.setFloat("aerialStrength", S.aerialStrength);
+        // The far field follows the camera, drifting at a fraction of its
+        // speed: see `farBase` in ridge.wgsl.
+        const cp = rig.camera.position;
+        _farOrigin.set(cp.x * FAR_PARALLAX, cp.z * FAR_PARALLAX);
+        m.setVector2("farOrigin", _farOrigin);
+        m.setFloat("farHaze", S.farHaze);
+
+        // Night sky. The aurora's clock runs on its own so the speed slider
+        // scales the motion from here on rather than rescaling all of time.
+        const dt = Math.min(0.1, Math.max(0, time - this._lastTime));
+        this._lastTime = time;
+        this._auroraTime += dt * S.auroraSpeed;
+        const nightAmt = this.night ? this.night.amount : 0;
+        m.setFloat("night", nightAmt);
+        _aurora.set(S.auroraStrength, S.auroraNeon, S.starBrightness, this._auroraTime);
+        m.setVector4("aurora", _aurora);
+        // Golden-ratio steps: each frame's dither fills the gaps of the last,
+        // so TAA converges it. A fixed pattern when TAA is off.
+        this._frame = (this._frame + 1) % 4096;
+        m.setFloat("ditherOffset", S.taa ? (this._frame * 0.618034) % 1 : 0);
+    }
+
+    /**
+     * The aurora lights the snow: a faint green-cyan fill from the sky ahead,
+     * added to the ambient SH every material already reads, so nothing else
+     * has to know about it. Projected as uniform radiance over the upper
+     * hemisphere, leaning down the fall line (+z) where the display hangs, and
+     * breathing slowly with it.
+     */
+    _composeSH() {
+        const sh = this.sh;
+        sh.set(this.shSky);
+        const n = this.night ? this.night.amount : 0;
+        const k = n * S.auroraStrength * AURORA_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * 0.37));
+        if (k <= 0) return;
+        const neon = S.auroraNeon;
+        // The body's green, shading toward cyan with the neon setting.
+        const r = 0.10 * k, g = (1.0 - 0.1 * neon) * k, b = (0.36 + 0.5 * neon) * k;
+        // c00 = L * 2pi * Y00; c1y = L * pi * 0.4886; a little +z for the lean.
+        for (const [i, w] of [[0, 1.7725], [1, 1.535], [2, 0.6]]) {
+            sh[i * 4] += r * w;
+            sh[i * 4 + 1] += g * w;
+            sh[i * 4 + 2] += b * w;
+        }
     }
 
     dispose() {
@@ -382,6 +444,12 @@ export class Sky {
 const _shBasis = new Float32Array(9);
 const _irrTmp = new Float32Array(3);
 const _wind = new Vector2(0, 1);
+const _farOrigin = new Vector2(0, 0);
+const _aurora = new Vector4(0, 0, 0, 0);
+/** Mean radiance of the aurora's fill on the snow, at strength 1. */
+const AURORA_FILL = 0.004;
+/** Must match FAR_PARALLAX in ridge.wgsl. */
+const FAR_PARALLAX = 0.2;
 
 /** Fresh snow reflects most of what hits it, slightly more at the blue end. */
 const SNOW_ALBEDO = [0.83, 0.86, 0.91];
