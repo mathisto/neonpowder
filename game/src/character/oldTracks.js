@@ -14,7 +14,7 @@
  *    speed; riding inside one is faster than breaking fresh powder.
  */
 
-const LANE = 12; // metres between lane centres
+const LANE = 12; // metres between lane centers
 const SEG = 260; // metres of run per presence roll
 const PRESENCE = 0.55; // share of lane-segments that hold a track
 const STEP = 0.5; // stamp spacing along a track, metres

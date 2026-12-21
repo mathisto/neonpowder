@@ -74,7 +74,7 @@ const FLIP_MAX = Math.PI * 3.2;
 const FINISH_MIN = Math.PI * 1.4;
 /** Stick past this counts as rotation input. */
 const ROT_IN = 0.35;
-/** Rider's centre of mass above the board, metres: the trick pivot. */
+/** Rider's center of mass above the board, metres: the trick pivot. */
 const PIVOT_H = 0.85;
 
 /** Landing judgment, radians off the nearest clean angle. */

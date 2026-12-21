@@ -1,6 +1,6 @@
 /**
  * The riding HUD: score and combo top left, all-time records top right, and
- * one slot at the top centre that counts airtime while the rider is up and
+ * one slot at the top center that counts airtime while the rider is up and
  * names the trick when they land. Nothing sits over the middle of the screen.
  */
 
@@ -41,7 +41,7 @@ export class Hud {
         this.scoreValue = el("div", "hud-score-value", score);
         this.comboValue = el("div", "hud-combo", score);
 
-        // The centre slot: airtime live, the trick card on landing.
+        // The center slot: airtime live, the trick card on landing.
         const slot = el("div", "hud-slot", root);
         this.air = el("div", "hud-air", slot);
         this.airValue = el("div", "hud-air-value", this.air);
