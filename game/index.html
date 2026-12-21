@@ -3,15 +3,32 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Corduroy</title>
+<title>Neon Powder</title>
 <style>
+    /* Black Crush: a personal-use demo font, kept out of git (see README).
+       Without the file the display text falls back to a heavy system face. */
+    @font-face {
+        font-family: "Black Crush";
+        src: url("/fonts/black-crush.ttf") format("truetype");
+        font-display: swap;
+        /* The demo draws every digit as one watermark block, so digits come
+           from the fallback face. */
+        unicode-range: U+0020-002F, U+003A-00FF, U+2010-2027;
+    }
+
     :root {
-        /* Cool-shadow palette pulled from the Horizon reference. */
-        --ink:      #070b12;
-        --ink-2:    #0d141f;
-        --frost:    #dbe6f2;
-        --frost-dim:#7d8ea3;
-        --accent:   #8fc4e8;
+        /* Neon Powder: neon on a night mountain. Magenta names things, cyan
+           counts things, acid lime marks the exceptional, red is a bail. */
+        --ink:      #0a0614;
+        --ink-2:    #150c26;
+        --frost:    #f2eefe;
+        --frost-dim:#a99cc8;
+        --accent:   #22f3ff;
+        --neon:     #ff2bd1;
+        --acid:     #d7ff3a;
+        --hazard:   #ff4d6d;
+        --amber:    #ffb347;
+        --display:  "Black Crush", "Arial Black", "Segoe UI Black", Impact, sans-serif;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -45,7 +62,7 @@
         display: grid;
         place-items: center;
         background:
-            radial-gradient(120% 90% at 50% 42%, #16202e 0%, #0a1019 55%, #05080d 100%);
+            radial-gradient(120% 90% at 50% 42%, #1d0f33 0%, #0d0719 55%, #050309 100%);
         transition: opacity 900ms cubic-bezier(0.4, 0, 0.2, 1);
     }
 
@@ -76,26 +93,19 @@
     }
 
     .wordmark {
-        font-size: clamp(28px, 4.4vw, 54px);
-        font-weight: 200;
-        letter-spacing: 0.62em;
-        text-indent: 0.62em; /* optical re-centre against the trailing track */
+        font-family: var(--display);
+        font-size: clamp(40px, 8vw, 96px);
+        font-weight: 400;
+        line-height: 1;
+        letter-spacing: 0.02em;
         color: var(--frost);
+        /* The one authored moment: a magenta and cyan split, like a neon sign
+           seen through cold air. */
+        text-shadow: -3px 0 0 var(--neon), 3px 0 0 var(--accent), 0 0 28px rgba(255, 43, 209, 0.45);
         opacity: 0;
         animation: rise 1400ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
     }
 
-    .tagline {
-        margin-top: 1.4em;
-        font-size: 11px;
-        font-weight: 400;
-        letter-spacing: 0.34em;
-        text-indent: 0.34em;
-        text-transform: uppercase;
-        color: var(--frost-dim);
-        opacity: 0;
-        animation: rise 1400ms cubic-bezier(0.16, 1, 0.3, 1) 420ms forwards;
-    }
 
     @keyframes rise {
         from { opacity: 0; transform: translate3d(0, 14px, 0); }
@@ -107,7 +117,7 @@
         margin: 3.6em auto 0;
         width: 100%;
         height: 1px;
-        background: rgba(219, 230, 242, 0.13);
+        background: rgba(242, 238, 254, 0.13);
         overflow: hidden;
     }
 
@@ -115,21 +125,20 @@
         position: absolute;
         inset: 0 auto 0 0;
         width: 0%;
-        background: linear-gradient(90deg, transparent, var(--accent) 60%, #eaf4ff);
-        box-shadow: 0 0 14px rgba(143, 196, 232, 0.55);
+        background: linear-gradient(90deg, var(--neon), var(--accent));
         transition: width 380ms cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .phase {
         margin-top: 1.5em;
         height: 1em;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 400;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
+        letter-spacing: 0.02em;
         color: var(--frost-dim);
         font-variant-numeric: tabular-nums;
     }
+    .phase::first-letter { text-transform: uppercase; }
 
     /* --------------------------------------------------------- hard failure */
 
@@ -143,7 +152,7 @@
         padding: 2rem;
         text-align: center;
         font-size: 13px;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.01em;
         line-height: 1.7;
         color: var(--frost-dim);
     }
@@ -177,47 +186,47 @@
     /* -------------------------------------------------------------- hud */
     /* HUD: heavy type with a tight dark drop shadow, so it reads on bright snow. */
     .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none;
-        font-variant-numeric: tabular-nums; text-shadow: 0 2px 3px rgba(4, 10, 20, 0.6), 0 1px 12px rgba(4, 10, 20, 0.35); }
+        font-variant-numeric: tabular-nums; text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6), 0 1px 12px rgba(10, 4, 22, 0.35); }
     .hud-score { position: absolute; left: 28px; top: 22px; width: 220px; }
-    .hud-score-value { font-size: 32px; font-weight: 800; line-height: 1; color: #f4f8fc; }
+    .hud-score-value { font-size: 32px; font-weight: 800; line-height: 1; color: var(--frost); }
     .hud-rank { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
-    .hud-rank-name { font-size: 20px; font-weight: 800; color: #f4f8fc; }
+    .hud-rank-name { font-size: 20px; font-weight: 800; color: var(--neon); }
     .hud-rank-mult { font-size: 15px; font-weight: 700; color: var(--accent); }
-    .hud-rank[data-rank="0"] .hud-rank-name { color: rgba(219, 230, 242, 0.7); }
-    .hud-rank[data-rank="4"] .hud-rank-name, .hud-rank[data-rank="5"] .hud-rank-name { color: #ffe7a8; }
-    .hud-bar { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(8, 16, 28, 0.45); overflow: hidden; }
+    .hud-rank[data-rank="0"] .hud-rank-name { color: rgba(242, 238, 254, 0.7); }
+    .hud-rank[data-rank="4"] .hud-rank-name, .hud-rank[data-rank="5"] .hud-rank-name { color: var(--acid); }
+    .hud-bar { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(14, 6, 30, 0.45); overflow: hidden; }
     .hud-bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); }
     .hud-rank.up .hud-rank-name { animation: hud-pop 420ms ease-out; }
     @keyframes hud-pop { 0% { transform: scale(1.35); } 100% { transform: none; } }
     .hud-rank-name { display: inline-block; transform-origin: left center; }
 
-    .hud-timer { margin-top: 8px; font-size: 24px; font-weight: 800; color: #f4f8fc; display: none; }
+    .hud-timer { margin-top: 8px; font-size: 24px; font-weight: 800; color: var(--frost); display: none; }
     .hud-timer.on { display: block; }
-    .hud-timer.low { color: #ff8f86; }
+    .hud-timer.low { color: var(--hazard); }
 
     /* Trick log: newest at the bottom, older lines fade (set in hud.js). */
     .hud-log { position: absolute; left: 28px; top: 150px; width: 300px; margin: 0; padding: 0;
-        list-style: none; font-size: 14px; font-weight: 700; line-height: 1.3; color: #e3ecf6; }
+        list-style: none; font-size: 14px; font-weight: 700; line-height: 1.3; color: #e8e2fb; }
     .hud-log-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0;
         animation: hud-log-in 220ms ease-out; }
     .hud-log-name { overflow-wrap: anywhere; }
     .hud-log-pts { flex: none; color: var(--accent); font-weight: 800; }
-    .hud-log-row.sketchy .hud-log-pts { color: #f0c66e; }
-    .hud-log-row.bail { color: #ff8f86; }
-    .hud-log-row.bail .hud-log-pts { color: #ffd0cc; }
-    .hud-log-row.bank, .hud-log-row.rank { color: #ffe7a8; }
-    .hud-log-row.muted { color: rgba(219, 230, 242, 0.7); }
+    .hud-log-row.sketchy .hud-log-pts { color: var(--amber); }
+    .hud-log-row.bail { color: var(--hazard); }
+    .hud-log-row.bail .hud-log-pts { color: #ffc2cf; }
+    .hud-log-row.bank, .hud-log-row.rank { color: var(--acid); }
+    .hud-log-row.muted { color: rgba(242, 238, 254, 0.7); }
     @keyframes hud-log-in { from { transform: translateX(-8px); opacity: 0; } }
 
     .hud-balance { position: absolute; left: 50%; bottom: 124px; width: 220px; transform: translateX(-50%);
         opacity: 0; transition: opacity 120ms ease; }
     .hud-balance.on { opacity: 1; }
-    .hud-balance-track { position: relative; height: 8px; border-radius: 4px; background: rgba(8, 16, 28, 0.45); }
+    .hud-balance-track { position: relative; height: 8px; border-radius: 4px; background: rgba(14, 6, 30, 0.45); }
     .hud-balance-track::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px;
         margin-left: -1px; background: rgba(244, 248, 252, 0.6); }
     .hud-balance-track > i { position: absolute; top: -5px; width: 6px; height: 18px; margin-left: -3px;
         border-radius: 3px; background: var(--accent); }
-    .hud-balance.edge .hud-balance-track > i { background: #ff8f86; }
+    .hud-balance.edge .hud-balance-track > i { background: var(--hazard); }
 
     .hud-slot { position: absolute; left: 50%; top: 6vh; transform: translateX(-50%);
         width: clamp(360px, calc(100vw - 680px), 640px); text-align: center; }
@@ -226,21 +235,24 @@
     .hud-air, .hud-card { grid-area: 1 / 1; opacity: 0;
         transition: opacity 200ms ease, transform 200ms ease; transform: translateY(-6px); }
     .hud-air.on, .hud-card.on { opacity: 1; transform: none; }
-    .hud-air-value { font-size: clamp(48px, 7vw, 84px); font-weight: 800; line-height: 1; color: #f4f8fc; }
-    .hud-air-sub { margin-top: 6px; font-size: 16px; font-weight: 700; color: #e3ecf6; }
-    .hud-card-name { font-size: clamp(24px, 3.4vw, 38px); font-weight: 800; line-height: 1.15; color: #f4f8fc; text-wrap: balance; }
+    .hud-air-value { font-size: clamp(48px, 7vw, 84px); font-weight: 800; line-height: 1; color: var(--frost); }
+    .hud-air-sub { margin-top: 6px; font-size: 16px; font-weight: 700; color: #e8e2fb; }
+    .hud-card-name { font-family: var(--display); font-size: clamp(26px, 3.6vw, 42px); font-weight: 400;
+        line-height: 1.1; letter-spacing: 0.01em; color: var(--neon); text-wrap: balance;
+        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 18px rgba(255, 43, 209, 0.35); }
     .hud-card-points { margin-top: 6px; font-size: 20px; font-weight: 800; color: var(--accent); }
-    .hud-card[data-grade="sketchy"] .hud-card-points { color: #f0c66e; }
-    .hud-card[data-grade="bail"] .hud-card-name { color: #ff8f86; font-size: clamp(34px, 5vw, 56px); }
-    .hud-card[data-grade="bail"] .hud-card-points { color: #ffd0cc; }
-    .hud-card[data-grade="bank"] .hud-card-name { color: #ffe7a8; }
-    .hud-card-stats { margin-top: 4px; font-size: 15px; font-weight: 600; color: #dfe8f2; }
+    .hud-card[data-grade="sketchy"] .hud-card-points { color: var(--amber); }
+    .hud-card[data-grade="bail"] .hud-card-name { color: var(--hazard); font-size: clamp(36px, 5.2vw, 60px);
+        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 18px rgba(255, 77, 109, 0.35); }
+    .hud-card[data-grade="bail"] .hud-card-points { color: #ffc2cf; }
+    .hud-card[data-grade="bank"] .hud-card-name { color: var(--acid); }
+    .hud-card-stats { margin-top: 4px; font-size: 15px; font-weight: 600; color: #e1dbf5; }
     .hud-card-records { margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--accent); min-height: 1em; }
 
     .hud-chain { margin-top: 14px; opacity: 0; transition: opacity 200ms ease; }
     .hud-chain.on { opacity: 1; }
-    .hud-chain-moves { font-size: 15px; font-weight: 700; color: #e3ecf6; line-height: 1.35; }
-    .hud-chain-total { margin-top: 4px; font-size: 24px; font-weight: 800; color: #f4f8fc; }
+    .hud-chain-moves { font-size: 15px; font-weight: 700; color: #e8e2fb; line-height: 1.35; }
+    .hud-chain-total { margin-top: 4px; font-size: 24px; font-weight: 800; color: var(--frost); }
     .hud-chain-total b { color: var(--accent); font-weight: 800; }
     .hud-chain .hud-bar { width: 180px; margin: 6px auto 0; height: 4px; }
 
@@ -248,15 +260,15 @@
         opacity: 0; transition: opacity 120ms ease; }
     .hud-charge.on { opacity: 1; }
     .hud-charge .hud-bar { height: 7px; }
-    .hud-charge.full .hud-bar > i { background: #f4f8fc; }
+    .hud-charge.full .hud-bar > i { background: var(--frost); }
     .hud-charge .hud-bar { position: relative; }
     .hud-sweet { position: absolute; top: -3px; bottom: -3px; left: 75%; width: 16.7%; border-radius: 2px;
-        border: 2px solid #ffd23f; display: none; z-index: 1; }
+        border: 2px solid var(--acid); display: none; z-index: 1; }
     .hud-charge.lip .hud-sweet { display: block; }
-    .hud-charge.sweet .hud-bar > i { background: #ffd23f; }
+    .hud-charge.sweet .hud-bar > i { background: var(--acid); }
     .hud-perfect { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
-        font-size: 30px; font-weight: 800; color: #ffd23f; opacity: 0;
-        text-shadow: 0 2px 4px rgba(4, 10, 20, 0.7); }
+        font-family: var(--display); font-size: 34px; font-weight: 400; color: var(--acid); opacity: 0;
+        text-shadow: 0 2px 4px rgba(10, 4, 22, 0.7); }
     .hud-perfect.on { animation: hud-perfect 900ms ease-out; }
     @keyframes hud-perfect {
         0% { opacity: 0; transform: translateX(-50%) scale(0.7); }
@@ -270,21 +282,21 @@
     }
 
     .hud-track { position: fixed; left: 28px; bottom: 26px; z-index: 40; pointer-events: none;
-        font-size: 14px; font-weight: 700; color: #e3ecf6; opacity: 0; transition: opacity 400ms ease;
-        text-shadow: 0 2px 3px rgba(4, 10, 20, 0.6); }
+        font-size: 14px; font-weight: 700; color: #e8e2fb; opacity: 0; transition: opacity 400ms ease;
+        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
     .hud-track.on { opacity: 1; }
     .hud-pad { position: absolute; right: 28px; bottom: 26px; font-size: 14px; font-weight: 700;
-        color: #e3ecf6; opacity: 0; transition: opacity 400ms ease; }
+        color: #e8e2fb; opacity: 0; transition: opacity 400ms ease; }
     .hud-pad.on { opacity: 1; }
     .hud-hurt { position: absolute; inset: 0; opacity: 0;
         background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 10, 12, 0.55) 100%); }
 
     .hud-records { position: absolute; right: 28px; top: 22px; min-width: 210px;
-        font-size: 14px; font-weight: 600; color: rgba(225, 234, 244, 0.85); }
-    .hud-records-title { margin-bottom: 6px; font-size: 14px; font-weight: 800; color: #f4f8fc; }
+        font-size: 14px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
+    .hud-records-title { margin-bottom: 6px; font-size: 14px; font-weight: 800; color: var(--frost); }
     .hud-rec { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0;
         transition: color 300ms ease; }
-    .hud-rec-value { color: #f4f8fc; font-weight: 700; }
+    .hud-rec-value { color: var(--frost); font-weight: 700; }
     .hud-rec.new, .hud-rec.new .hud-rec-value { color: var(--accent); }
     /* Narrow screens: the trick card drops below the score and rank so a long
        name cannot run over them. */
@@ -309,17 +321,16 @@
 
     <div id="boot">
         <div class="boot-inner">
-            <div class="wordmark">CORDUROY</div>
-            <div class="tagline">built on SNOWFLOW</div>
+            <div class="wordmark">Neon Powder</div>
             <div class="bar"><div class="bar-fill" id="boot-bar"></div></div>
-            <div class="phase" id="boot-phase">initialising</div>
+            <div class="phase" id="boot-phase">initializing</div>
         </div>
     </div>
 
     <div id="nogpu">
         <div>
             <b>WebGPU is not available in this browser.</b><br />
-            Corduroy requires a WebGPU-capable browser. Try Chrome 113+ on a desktop GPU.
+            Neon Powder needs a WebGPU-capable browser. Try Chrome 113+ on a desktop GPU.
         </div>
     </div>
 

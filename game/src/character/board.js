@@ -140,7 +140,7 @@ export class Board {
         this.material.backFaceCulling = true;
         // Black topsheet, orange and yellow chevrons (research 09).
         this.material.setColor3("topColor", new Color3(0.018, 0.019, 0.022));
-        this.material.setColor3("stripeColor", new Color3(0.75, 0.16, 0.02));
+        this.material.setColor3("stripeColor", new Color3(0.02, 0.62, 0.78)); // cyan graphic
         this.material.setFloat("propMode", 0);
         this.mesh.material = this.material;
 

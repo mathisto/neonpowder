@@ -148,10 +148,11 @@ fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     let v = d.x * cos(yaw) - d.y * sin(yaw);
     if (u < -48.0 || u > L + 4.0 || abs(v) > W) { return vec4f(0.0); }
 
-    var col = vec3f(0.90, 0.16, 0.13);                      // large: red
-    if (H < 1.6) { col = vec3f(0.16, 0.66, 0.30); }          // small: green
-    else if (H < 2.1) { col = vec3f(0.14, 0.42, 0.86); }     // medium: blue
-    if (rail) { col = vec3f(0.98, 0.78, 0.10); }
+    // Neon Powder dye: size still reads small to large, in the HUD's neon.
+    var col = vec3f(0.95, 0.08, 0.62);                      // large: magenta
+    if (H < 1.6) { col = vec3f(0.45, 0.92, 0.08); }          // small: acid lime
+    else if (H < 2.1) { col = vec3f(0.42, 0.14, 0.98); }     // medium: electric violet
+    if (rail) { col = vec3f(0.02, 0.80, 0.96); }
 
     // Anti-aliased band: 1 inside [a, b], fading over the pixel footprint.
     let aa = max(pw, 0.02);

@@ -57,17 +57,18 @@ const CHAR_CASCADES = 2;
  */
 const PALETTE = [
     // rgb, roughness
-    // Corduroy outerwear (docs/research/09-board-and-outfit.md): a saturated
-    // shell against white snow, a dark yoke and pants for the silhouette, a
-    // bright gaiter at the face. Nylon shell roughness 0.6 to 0.8.
-    [0.560, 0.105, 0.022, 0.64], // 0 jacket shell and sleeves, signal orange
-    [0.014, 0.070, 0.085, 0.66], // 1 yoke over the shoulders, deep teal
+    // Neon Powder outerwear (docs/research/09-board-and-outfit.md): a
+    // saturated shell against white snow, a dark yoke and pants for the
+    // silhouette, a bright gaiter at the face. Nylon shell roughness 0.6 to 0.8.
+    // The palette is the HUD's: magenta shell, cyan trim, violet-black.
+    [0.560, 0.018, 0.300, 0.62], // 0 jacket shell and sleeves, neon magenta
+    [0.020, 0.010, 0.060, 0.66], // 1 yoke over the shoulders, violet-black
     [0.230, 0.225, 0.205, 0.82], // 2 collar lining, warm pale
     [0.022, 0.022, 0.025, 0.55], // 3 gloves, boots and belt, black
     [0.135, 0.095, 0.072, 0.85], // 4 skin, deep in shade
-    [0.600, 0.360, 0.020, 0.70], // 5 gaiter and trim, mustard yellow
+    [0.010, 0.420, 0.560, 0.68], // 5 gaiter and trim, electric cyan
     [0.700, 0.720, 0.760, 0.85], // 6 fur (unused by the fabric shader)
-    [0.034, 0.037, 0.044, 0.76], // 7 pants, charcoal
+    [0.030, 0.022, 0.048, 0.76], // 7 pants, violet charcoal
 ];
 
 /**

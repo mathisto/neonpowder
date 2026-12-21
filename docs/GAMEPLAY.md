@@ -209,6 +209,18 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   own trench and berms fade out within about 2 m of the board, where the board packs the snow flat. They were
   not in the physics height and used to bury the board to the shins. The trench still shows behind.
 
+## Name, type and palette
+
+- **The game is called Neon Powder.** The folder and the saved-data keys (`corduroy.*`) keep the first name, so
+  saved runs and records survive the rename. SNOWFLOW's MIT credit moved to the root `README.md`.
+- **Black Crush** (Figuree Studio, personal-use demo) sets the title, the landed-trick name, "Perfect!" and
+  "Bail". The demo draws every digit as one watermark block, so digits fall back to a heavy system face. The
+  font file stays out of git; the README says where it goes and what a public release needs.
+- **The palette** is one set across the HUD and the world. Magenta names things: trick names, the rank, the
+  rider's jacket, large kickers and slalom gates. Cyan counts things: points, bars, the board graphic, rails and
+  their night glow. Acid lime marks the exceptional: perfect pops, chain banks, new records, small kickers.
+  Red is a bail. Medium kickers are electric violet, so kicker size still reads small to large.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.

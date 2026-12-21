@@ -41,8 +41,8 @@ const PANEL_LO = 0.85;
 const PANEL_HI = 1.6;
 const POLE_H = 1.85;
 
-const RED = [0.80, 0.06, 0.05];
-const BLUE = [0.05, 0.16, 0.78];
+const RED = [0.82, 0.03, 0.50];  // Neon Powder: magenta gate
+const BLUE = [0.02, 0.62, 0.86]; // and cyan
 
 /** The course in park cell (ci, cj), or null: { key, gates: [{x, z}], x0, x1, z0, z1 }. */
 export function courseAt(ci, cj) {

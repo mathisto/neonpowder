@@ -49,11 +49,11 @@ export class RailMeshes {
             }
         );
         this.material.backFaceCulling = true;
-        this.material.setColor3("topColor", new Color3(0.96, 0.70, 0.06)); // powder-coated yellow, matching the dye
-        this.material.setColor3("stripeColor", new Color3(0.96, 0.70, 0.06));
+        this.material.setColor3("topColor", new Color3(0.02, 0.80, 0.96)); // powder-coated cyan, matching the dye
+        this.material.setColor3("stripeColor", new Color3(0.02, 0.80, 0.96));
         this.material.setFloat("propMode", 1);
         // Warm amber LED, a shade off the yellow paint so it reads as light.
-        this.material.setColor3("glowColor", new Color3(1.0, 0.62, 0.12));
+        this.material.setColor3("glowColor", new Color3(0.10, 0.90, 1.0)); // neon cyan
         this.mesh.material = this.material;
 
         shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(
