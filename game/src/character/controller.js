@@ -24,8 +24,22 @@
 
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
-import { input, rumble } from "../core/input.js";
+import { input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
+
+/**
+ * The controls the rider being updated reads. The player's controller reads
+ * the pad (`core/input.js`); an AI rider sets `controller.input` to its own
+ * object of the same shape (see src/npc/brain.js) and its rumble goes nowhere.
+ * Bound at the top of `update` and `crash`, the only ways in from outside.
+ */
+let input = padInput;
+let rumble = padRumble;
+const noRumble = () => {};
+function bindControls(ch) {
+    input = ch.input || padInput;
+    rumble = ch.input ? noRumble : padRumble;
+}
 
 const _n = new Vector3();
 const _r = new Vector3();
@@ -130,6 +144,8 @@ export class CharacterController {
      */
     constructor(terrain) {
         this.terrain = terrain;
+        /** Controls: null reads the pad; an AI rider sets its own (see `bindControls`). */
+        this.input = null;
 
         this.position = new Vector3(0, 0, 0);
         this.velocity = new Vector3(0, 0, 0);
@@ -280,6 +296,7 @@ export class CharacterController {
     update(dt, rig) {
         // Paused (the overlay's freeze): nothing moves, and nothing divides by 0.
         if (!(dt > 0)) return;
+        bindControls(this);
         const h = Math.min(dt, 1 / 30);
         this.prevVelocity.copyFrom(this.velocity);
         this.landImpact = 0;
@@ -493,6 +510,7 @@ export class CharacterController {
      */
     crash(what, nx, nz, rig) {
         if (this.bail > 0) return;
+        bindControls(this);
         const into = -(this.velocity.x * nx + this.velocity.z * nz);
         const hit = Scalar.Clamp(0.45 + Math.max(0, into) / 22, 0.45, 1);
         if (this.pressDir) this._endPress(false);
@@ -508,7 +526,8 @@ export class CharacterController {
         rig.addTrauma(0.9 + 0.4 * hit);
         rig.fovKick?.(-0.1 * hit);
         rumble(1, 1, 320);
-        setTimeout(() => rumble(0.8 * hit, 0.6, 200), 280);
+        const late = rumble;
+        setTimeout(() => late(0.8 * hit, 0.6, 200), 280);
     }
 
     /** Lost the balance: over the nose or onto the tail, and down. */
@@ -661,7 +680,8 @@ export class CharacterController {
             rig.addTrauma(0.75 + 0.5 * hit);
             rig.fovKick?.(-0.08 * hit);
             rumble(1, 1, 260);
-            setTimeout(() => rumble(0.9 * hit, 0.5, 180), 300);
+            const late = rumble;
+            setTimeout(() => late(0.9 * hit, 0.5, 180), 300);
         } else {
             rig.addTrauma(Math.min(0.5, this.landImpact * 0.025));
             rumble(Math.min(1, this.landImpact / 16), 0.3, 120);

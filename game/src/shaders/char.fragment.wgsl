@@ -60,7 +60,13 @@ uniform shadowSoftness: f32;
 uniform shadowBias: f32;
 
 /// Per material slot: rgb = albedo, a = base roughness.
+#ifdef NPC
+/// The other riders (src/npc/crowd.js): eight slots per rider, rider after
+/// rider, so one draw dresses every one of them differently.
+uniform matAlbedo: array<vec4f, 160>;
+#else
 uniform matAlbedo: array<vec4f, 8>;
+#endif
 /// Per material slot: (sheen, anisotropy, transmission, weave depth).
 uniform matParams: array<vec4f, 8>;
 
@@ -166,9 +172,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (twoSided) { N = -N; }
     let geoN = N;
 
+#ifdef NPC
+    let slot = clamp(i32(input.vAux.x + 0.5), 0, 159);
+    let par = uniforms.matParams[slot % 8];
+#else
     let slot = clamp(i32(input.vAux.x + 0.5), 0, 7);
-    let alb4 = uniforms.matAlbedo[slot];
     let par = uniforms.matParams[slot];
+#endif
+    let alb4 = uniforms.matAlbedo[slot];
     var albedo = alb4.rgb;
     var roughness = alb4.a;
     let sheenAmt = par.x;
