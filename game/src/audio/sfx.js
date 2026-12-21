@@ -472,6 +472,59 @@ export class Sfx {
         // The knock under the snap.
         this._drop(260 + Math.random() * 200, 90, 0.05, level * 0.6, when);
     }
+
+    // ---- trees and gates
+    // Contact sounds for world/trees.js and world/slalom.js.
+
+    /**
+     * Riding through a pine's outer branches: a soft swish of needles, a
+     * crackle of twigs and the flump of snow knocked off them.
+     * @param {number} level 0..1, from speed and how deep into the branches
+     * @param {number} depth 0 the crown's edge .. 1 next to the trunk
+     */
+    brush(level, depth) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running" || level <= 0.01) return;
+        const t = ctx.currentTime;
+        const dur = 0.22 + 0.2 * depth;
+        const s = ctx.createBufferSource();
+        s.buffer = this.noise;
+        const bp = filter(ctx, "bandpass", 2600, 0.8, null);
+        bp.frequency.setValueAtTime(3200, t);
+        bp.frequency.exponentialRampToValueAtTime(900, t + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(0.32 * level, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(bp).connect(g).connect(this.master);
+        s.start(t, Math.random() * 1.5, dur + 0.05);
+        const twigs = 3 + Math.round(6 * depth);
+        for (let i = 0; i < twigs; i++) {
+            this._burst(0.07 * level * (0.5 + Math.random()), 3500 + Math.random() * 3000, 0.012 + Math.random() * 0.012, "bandpass", Math.random() * dur * 0.7);
+        }
+        this._burst(0.2 * level * (0.4 + 0.6 * depth), 420, 0.3 + 0.15 * depth, "lowpass", 0.04);
+    }
+
+    /**
+     * A slalom gate hit: "pole" is a hard plastic whack with a crunch of snow
+     * at its hinge, "cloth" the slap of the panel across the body.
+     * @param {"pole"|"cloth"} kind
+     * @param {number} strength 0..1
+     */
+    gate(kind, strength) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running") return;
+        const k = Math.min(1, Math.max(0, strength));
+        if (kind === "pole") {
+            this._burst(0.1 + 0.24 * k, 2800, 0.045, "bandpass");
+            this._drop(720, 300, 0.08, 0.08 + 0.18 * k);
+            this._crunch(0.1 + 0.2 * k, 0.01, 0.09, 1800);
+        } else {
+            this._burst(0.12 + 0.24 * k, 3800, 0.03, "highpass");
+            this._burst(0.08 + 0.18 * k, 900, 0.18, "lowpass", 0.01);
+            this._drop(180, 90, 0.08, 0.06 + 0.12 * k);
+        }
+    }
 }
 
 /** Pentatonic steps, so a growing chain climbs a scale. */

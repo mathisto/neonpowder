@@ -7,7 +7,8 @@
  * blue are on a race hill, and the rider passes between the two flags. A flag
  * is a giant-slalom panel: two flex poles on spring hinges with a cloth panel
  * sleeved between them (gateFlags.js). Riding into one knocks the poles over
- * and pushes the fabric aside; it never crashes the rider.
+ * and pushes the fabric aside. It never crashes the rider, but each hit costs
+ * a little speed, with a whack or a slap, a buzz in the pad and a small jolt.
  *
  * Every gate also builds a gate streak of its own, apart from the chain: each
  * gate in an unbroken run of gates (across courses) is worth more, and a miss
@@ -55,6 +56,14 @@ const NEAR = 12;
 const HALF_RATE = 30;
 /** Wind speed at windStrength 1, m/s. */
 const WIND = 4.5;
+/**
+ * Share of the rider's speed a hit takes, from a glancing one to a full one:
+ * a pole, and the panel across the body. One frame's hits take at most
+ * HIT_LOSS_MAX between them.
+ */
+const POLE_LOSS = [0.015, 0.05];
+const CLOTH_LOSS = [0.025, 0.08];
+const HIT_LOSS_MAX = 0.14;
 
 const RED = [0.82, 0.03, 0.50];  // Neon Powder: magenta gate
 const BLUE = [0.02, 0.62, 0.86]; // and cyan
@@ -104,6 +113,8 @@ export class Slalom {
         this.scene = scene;
         this.terrain = terrain;
         this.sfx = opts.sfx || null;
+        /** The camera rig, for a jolt on a hit; main.js sets it. */
+        this.rig = null;
         /** Built courses near the rider, by key. */
         this.courses = new Map();
         /** The course being run, for the HUD: { passed, total, t } or null. */
@@ -448,7 +459,7 @@ export class Slalom {
         this._rp = { x: p.x, y: p.y, z: p.z };
 
         for (const s of this.slots) if (s.course && s.dirty) this._upload(s, false);
-        if (hits.length) this._sound(hits);
+        if (hits.length) this._feel(hits, ch);
 
         const st = this.stats;
         st.near = near.length;
@@ -458,23 +469,31 @@ export class Slalom {
         st.ms = performance.now() - t0;
     }
 
-    /** A plastic whack for a pole, a flap for the panel, and a light buzz. */
-    _sound(hits) {
-        let pole = 0, cloth = 0;
+    /**
+     * A hit: a share of the speed, a plastic whack for a pole or a slap for
+     * the panel, a buzz in the pad and a small jolt of the camera.
+     */
+    _feel(hits, ch) {
+        let pole = 0, cloth = 0, keep = 1;
         for (const h of hits) {
+            const loss = h.kind === "pole" ? POLE_LOSS : CLOTH_LOSS;
+            keep *= 1 - (loss[0] + (loss[1] - loss[0]) * h.strength);
             if (h.kind === "pole") pole = Math.max(pole, h.strength);
             else cloth = Math.max(cloth, h.strength);
         }
-        this.lastHit = { pole, cloth, t: this._time };
-        if (pole > 0) rumble(0.05 + 0.2 * pole, 0.2 + 0.4 * pole, 45);
-        const sfx = this.sfx;
-        if (!sfx || !sfx.ctx || sfx.ctx.state !== "running") return;
-        // The Sfx one-shot helpers: a bright tick over a hollow knock.
-        if (pole > 0) {
-            sfx._burst(0.08 + 0.22 * pole, 2800, 0.045, "bandpass");
-            sfx._drop(700, 320, 0.07, 0.06 + 0.16 * pole);
+        keep = Math.max(1 - HIT_LOSS_MAX, keep);
+        const v = ch.velocity;
+        const sp = Math.hypot(v.x, v.z);
+        if (ch.bail <= 0) {
+            v.x *= keep;
+            v.z *= keep;
         }
-        if (cloth > 0) sfx._burst(0.06 + 0.16 * cloth, 800, 0.16, "lowpass");
+        this.lastHit = { pole, cloth, t: this._time, speed: sp, lost: sp * (1 - keep) };
+        const k = Math.max(pole, cloth);
+        rumble(0.08 + 0.25 * k, 0.25 + 0.4 * k, 60 + 40 * k);
+        this.rig?.addTrauma?.(0.04 + 0.12 * k);
+        if (pole > 0) this.sfx?.gate("pole", pole);
+        if (cloth > 0) this.sfx?.gate("cloth", cloth);
     }
 }
 

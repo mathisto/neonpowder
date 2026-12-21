@@ -17,13 +17,19 @@
  * corridor through the trees instead: 6 to 8 pairs of trees, 15 m apart down
  * the fall line and offset to alternate sides, each pair a gate, between two
  * walls of pines. The gate trees carry magenta and cyan tape, red and blue in
- * turn as on a race hill. Riding between a pair scores through the slalom's
+ * turn as on a race hill, and Christmas decorations. Riding between a pair scores through the slalom's
  * own API (`tricks.gate`, `tricks.slalom`), so a tree run builds the same gate
  * streak and holds the chain the same way.
  *
  * Trees are solid: a trunk hit at 4 m/s or more crashes the rider, as the light
- * towers do; slower contact leans on it. Riding through the low branches sheds
- * snow off them.
+ * towers do; slower contact leans on it. Riding through the outer branches
+ * slows the rider, more the deeper and faster, and sheds snow off them.
+ *
+ * Christmas trees. The gate trees of every tree run are decorated: a strand
+ * of multicolor bulbs studded round every tier, red, gold and silver baubles,
+ * and a gold star on top (`buildDecor` in treeMesh.js). The decorations are a
+ * mesh of their own per near band, thin-instanced over the decorated trees
+ * only. Bulbs and star light up at night like the lift cables.
  *
  * Drawing: three levels of detail of one generated conifer (`treeMesh.js`),
  * each a thin-instanced mesh, bucketed by distance from the camera in 32 m
@@ -44,6 +50,7 @@ import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Vector4 } from "@babylonjs/core/Maths/math.vector";
 
 import { S } from "../core/settings.js";
+import { rumble } from "../core/input.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -51,7 +58,7 @@ import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
 import { courseAt, coursesIn } from "./slalom.js";
 import { pylonAt } from "./night.js";
 import { liftAt, COL as LIFT_COL, BLOCK as LIFT_BLOCK } from "./lifts.js";
-import { buildTree, crownRadius, TRUNK_R } from "./treeMesh.js";
+import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
 import treeVert from "../shaders/tree.vertex.wgsl?raw";
@@ -59,6 +66,10 @@ import treeFrag from "../shaders/tree.fragment.wgsl?raw";
 import treeDepthVert from "../shaders/treeDepth.vertex.wgsl?raw";
 import treePrepassVert from "../shaders/treePrepass.vertex.wgsl?raw";
 import treePrepassFrag from "../shaders/treePrepass.fragment.wgsl?raw";
+import treeDecorLib from "../shaders/lib/treeDecor.wgsl?raw";
+import decorVert from "../shaders/treeDecor.vertex.wgsl?raw";
+import decorFrag from "../shaders/treeDecor.fragment.wgsl?raw";
+import decorPrepassVert from "../shaders/treeDecorPrepass.vertex.wgsl?raw";
 
 // ----------------------------------------------------------------- layout
 /** Run spacing across the hill, and their half-width (m). */
@@ -94,6 +105,8 @@ const ckey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 /** Which shadow cascades each band of detail draws into. */
 const CASTS = [[0, 1], [1, 2], [2]];
 const LOD_CAP = [4000, 12000, 48000];
+/** Decorated trees drawn with their decorations, near and middle bands. */
+const DECOR_CAP = [600, 1600];
 /** Rebuild the buckets when the camera has moved this far (m). */
 const REBUILD_MOVE = 6;
 /** Streaming window around the camera (m). */
@@ -106,6 +119,18 @@ const GEN_BUDGET = 1.5;
 // ----------------------------------------------------------- collision
 const REACH = 0.32;
 const CRASH_SPEED = 4;
+/**
+ * Brushing the outer branches, between the crown's edge (depth 0) and the
+ * trunk's crash reach (depth 1). Entering a tree takes a share of the speed at
+ * once, from BRUSH_HIT at the edge to BRUSH_HIT_DEEP at the trunk; staying in
+ * the branches drags at BRUSH_DRAG to BRUSH_DRAG_DEEP of the speed a second.
+ * Below BRUSH_MIN m/s the branches only bend.
+ */
+const BRUSH_HIT = 0.02;
+const BRUSH_HIT_DEEP = 0.07;
+const BRUSH_DRAG = 0.1;
+const BRUSH_DRAG_DEEP = 0.45;
+const BRUSH_MIN = 2.5;
 
 const F = 12; // floats per instance: three vec4 attributes
 
@@ -119,6 +144,10 @@ function registerTreeShaders() {
     ShaderStore.ShadersStoreWGSL.treeDepthVertexShader = treeDepthVert;
     ShaderStore.ShadersStoreWGSL.treePrepassVertexShader = treePrepassVert;
     ShaderStore.ShadersStoreWGSL.treePrepassPixelShader = treePrepassFrag;
+    ShaderStore.IncludesShadersStoreWGSL.treeDecor = treeDecorLib;
+    ShaderStore.ShadersStoreWGSL.treeDecorVertexShader = decorVert;
+    ShaderStore.ShadersStoreWGSL.treeDecorPixelShader = decorFrag;
+    ShaderStore.ShadersStoreWGSL.treeDecorPrepassVertexShader = decorPrepassVert;
 }
 
 // ------------------------------------------------------------------ noise
@@ -232,7 +261,7 @@ function blocked(x, z, c) {
 }
 
 /** One tree's instance record. */
-function tree(x, z, h, w, r, ribbon = 0) {
+function tree(x, z, h, w, r, ribbon = 0, decor = ribbon > 0 ? 1 : 0) {
     const yaw = r() * Math.PI * 2;
     const lean = r() < 0.25 ? 0.02 + 0.03 * r() : 0.012 * r();
     const la = r() * Math.PI * 2;
@@ -242,6 +271,7 @@ function tree(x, z, h, w, r, ribbon = 0) {
         seed: r(), tint: r() * 2 - 1,
         snow: Math.min(1, Math.max(0, 0.45 + 0.5 * vnoise(x, z, 140, 104) + (r() - 0.5) * 0.3)),
         ribbon,
+        decor,
         trunk: TRUNK_R * h * w + 0.03,
         g: undefined,
     };
@@ -259,7 +289,7 @@ function pack(trees) {
         const o = i * F;
         d[o] = t.x; d[o + 1] = t.z; d[o + 2] = t.yaw; d[o + 3] = t.h;
         d[o + 4] = t.w; d[o + 5] = t.lx; d[o + 6] = t.lz; d[o + 7] = t.seed;
-        d[o + 8] = t.tint; d[o + 9] = t.snow; d[o + 10] = t.ribbon; d[o + 11] = 0;
+        d[o + 8] = t.tint; d[o + 9] = t.snow; d[o + 10] = t.ribbon; d[o + 11] = t.decor;
     });
     return d;
 }
@@ -295,6 +325,12 @@ export class Trees {
         this._brush = new Map();
         /** Night glow on the gate tape, 0..1; main.js leaves it to night. */
         this.night = null;
+        /** Sound for brushing the branches, and the camera rig to jolt; main.js sets them. */
+        this.sfx = null;
+        this._rig = null;
+        this.brushDepth = 0;
+        /** The last ride into a tree's branches, for tests: { depth, speed, lost, t }. */
+        this.lastBrush = null;
         this.counts = [0, 0, 0];
         this.triangles = 0;
 
@@ -352,6 +388,43 @@ export class Trees {
                 if (at >= 0) map.renderList.splice(at, 1);
             });
         }
+        // Christmas decorations: one mesh per near band, thin-instanced over
+        // the decorated trees only, so an undecorated pine pays nothing.
+        this.decorMeshes = [];
+        this.decorMaterials = [];
+        this.decorBuffers = [];
+        this.decorGpu = [];
+        this.decorCounts = [0, 0];
+        this._decorTris = [];
+        for (let lod = 0; lod < 2; lod++) {
+            const geo = buildDecor(lod);
+            this._decorTris.push(geo.triangles);
+            const m = new Mesh("treeDecor" + lod, scene);
+            m.renderingGroupId = 1;
+            m.alwaysSelectAsActiveMesh = true;
+            m.doNotSyncBoundingInfo = true;
+            const vd = new VertexData();
+            vd.positions = geo.positions;
+            vd.normals = geo.normals;
+            vd.indices = geo.indices;
+            vd.applyToMesh(m, false);
+            m.setVerticesData("anchor", geo.anchor, false, 4);
+            m.setVerticesData("aux", geo.aux, false, 4);
+            const buf = new Float32Array(DECOR_CAP[lod] * F);
+            const gpu = new Buffer(scene.getEngine(), buf, true, F, false, true);
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeA", 0, 4));
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeB", 4, 4));
+            m.setVerticesBuffer(gpu.createVertexBuffer("treeC", 8, 4));
+            m.thinInstanceSetBuffer("matrix", new Float32Array(DECOR_CAP[lod] * 16), 16, true);
+            m.thinInstanceCount = 1;
+            m.isVisible = false;
+            const mat = this._makeDecorMaterial("treeDecor" + lod);
+            m.material = mat;
+            this.decorMeshes.push(m);
+            this.decorMaterials.push(mat);
+            this.decorBuffers.push(buf);
+            this.decorGpu.push(gpu);
+        }
         // Prepass materials come from `registerPrepass`.
         this._generateAll(0, 0);
     }
@@ -367,7 +440,7 @@ export class Trees {
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "ambientIntensity", "ribbonGlow",
+                    "ambientIntensity", "ribbonGlow", "decorGlow",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: ["heightTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
@@ -379,6 +452,33 @@ export class Trees {
         mat.setTexture("skyLUT", this.sky.lut);
         for (let i = 0; i < CASCADE_COUNT; i++) mat.setTexture("cascade" + i, this.shadows.maps[i]);
         mat.setFloat("ribbonGlow", 0);
+        mat.setFloat("decorGlow", 0);
+        this.allMats.push(mat);
+        return mat;
+    }
+
+    _makeDecorMaterial(name) {
+        const mat = new ShaderMaterial(
+            name, this.scene, { vertex: "treeDecor", fragment: "treeDecor" },
+            {
+                attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
+                uniforms: [
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind",
+                    "sunDir", "sunRadiance", "shR",
+                    "cascadeMatrices", "cascadeSplits", "cascadeParams",
+                    "shadowTexel", "shadowSoftness", "shadowBias",
+                    "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
+                    "ambientIntensity", "decorGlow",
+                ],
+                samplers: ["heightTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
+                shaderLanguage: ShaderLanguage.WGSL,
+            }
+        );
+        mat.backFaceCulling = false;
+        mat.setTexture("heightTex", this.hf.heightTex);
+        mat.setTexture("skyLUT", this.sky.lut);
+        for (let i = 0; i < CASCADE_COUNT; i++) mat.setTexture("cascade" + i, this.shadows.maps[i]);
+        mat.setFloat("decorGlow", 0);
         this.allMats.push(mat);
         return mat;
     }
@@ -418,6 +518,22 @@ export class Trees {
             depth.registerCaster(m, mat);
             return mat;
         });
+        this.decorPrepassMats = this.decorMeshes.map((m, lod) => {
+            const mat = new ShaderMaterial(
+                "treeDecorPrepass" + lod, this.scene, { vertex: "treeDecorPrepass", fragment: "treePrepass" },
+                {
+                    attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "cameraPos"],
+                    samplers: ["heightTex"],
+                    shaderLanguage: ShaderLanguage.WGSL,
+                }
+            );
+            mat.backFaceCulling = false;
+            mat.setTexture("heightTex", this.hf.heightTex);
+            this.allMats.push(mat);
+            depth.registerCaster(m, mat);
+            return mat;
+        });
     }
 
     /** Light-pool consumers, for night.addConsumers. */
@@ -429,6 +545,11 @@ export class Trees {
             const m = this.meshes[i];
             await whenReady(this.materials[i], "trees" + i, [m, true]);
             if (this.prepassMats) await whenReady(this.prepassMats[i], "treesPrepass" + i, [m, true]);
+        }
+        for (let i = 0; i < 2; i++) {
+            const m = this.decorMeshes[i];
+            await whenReady(this.decorMaterials[i], "treeDecor" + i, [m, true]);
+            if (this.decorPrepassMats) await whenReady(this.decorPrepassMats[i], "treeDecorPrepass" + i, [m, true]);
         }
     }
 
@@ -552,7 +673,11 @@ export class Trees {
                 if (tr.x >= x0 && tr.x < x1 && tr.z >= z0 && tr.z < z1) trees.push(tr);
             }
         }
-        return { ci, cj, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, trees, data: pack(trees) };
+        const decor = trees.filter((t) => t.decor);
+        return {
+            ci, cj, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, trees, data: pack(trees),
+            nDecor: decor.length, decorData: decor.length ? pack(decor) : null,
+        };
     }
 
     _range(cx, cz) {
@@ -616,6 +741,8 @@ export class Trees {
     /** Sort every chunk's trees into the three levels of detail. */
     _bucket(cx, cz) {
         const counts = [0, 0, 0];
+        const dc = [0, 0];
+        const dbufs = this.decorBuffers;
         const bufs = this.buffers;
         const far2 = LOD_FAR.map((d) => d * d);
         const half = CHUNK * 0.7072;
@@ -636,6 +763,10 @@ export class Trees {
                     bufs[lod].set(c.data, counts[lod] * F);
                     counts[lod] += n;
                 }
+                if (lod < 2 && c.nDecor && dc[lod] + c.nDecor <= DECOR_CAP[lod]) {
+                    dbufs[lod].set(c.decorData, dc[lod] * F);
+                    dc[lod] += c.nDecor;
+                }
                 continue;
             }
             for (let i = 0; i < c.trees.length; i++) {
@@ -646,6 +777,10 @@ export class Trees {
                 if (l < 0 || counts[l] >= LOD_CAP[l]) continue;
                 bufs[l].set(c.data.subarray(i * F, i * F + F), counts[l] * F);
                 counts[l]++;
+                if (t.decor && l < 2 && dc[l] < DECOR_CAP[l]) {
+                    dbufs[l].set(c.data.subarray(i * F, i * F + F), dc[l] * F);
+                    dc[l]++;
+                }
             }
         }
         this.counts = counts;
@@ -660,6 +795,16 @@ export class Trees {
                 this.gpuBuffers[l].updateDirectly(this.buffers[l], 0, counts[l]);
             }
             this.triangles += counts[l] * this._tris[l];
+        }
+        this.decorCounts = dc;
+        for (let l = 0; l < 2; l++) {
+            const m = this.decorMeshes[l];
+            m.isVisible = dc[l] > 0 && S.showTerrain !== false;
+            if (dc[l] > 0) {
+                m.thinInstanceCount = dc[l];
+                this.decorGpu[l].updateDirectly(this.decorBuffers[l], 0, dc[l]);
+            }
+            this.triangles += dc[l] * this._decorTris[l];
         }
     }
 
@@ -680,6 +825,27 @@ export class Trees {
         const day = this.night ? this.night._daySun : 20;
         const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
         if (this.prepassMats) for (const m of this.prepassMats) m.setVector3("cameraPos", cameraPos);
+        if (this.decorPrepassMats) for (const m of this.decorPrepassMats) m.setVector3("cameraPos", cameraPos);
+        // Christmas lights: dark by day, lit at dusk like the lift cables.
+        const decorGlow = day * 0.05 * (this.night ? this.night.amount : 0);
+        for (const m of this.decorMaterials) {
+            m.setVector3("cameraPos", cameraPos);
+            m.setVector3("sunDir", sky.sunDir);
+            m.setColor3("sunRadiance", sky.sunRadiance);
+            m.setArray4("shR", sky.sh);
+            bindMatrixArray(m, "cascadeMatrices", sh.matrixData);
+            m.setVector4("cascadeSplits", this._splits);
+            m.setArray4("cascadeParams", sh.paramData);
+            m.setFloat("shadowTexel", sh.texelSize);
+            m.setFloat("shadowSoftness", 1.2);
+            m.setFloat("shadowBias", 0.03);
+            m.setFloat("fogDensity", S.fogDensity);
+            m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
+            m.setFloat("fogStart", S.fogStart);
+            m.setFloat("aerialStrength", S.aerialStrength);
+            m.setFloat("ambientIntensity", S.ambientIntensity);
+            m.setFloat("decorGlow", decorGlow);
+        }
         for (const m of this.materials) {
             m.setVector3("cameraPos", cameraPos);
             m.setVector3("sunDir", sky.sunDir);
@@ -697,6 +863,7 @@ export class Trees {
             m.setFloat("aerialStrength", S.aerialStrength);
             m.setFloat("ambientIntensity", S.ambientIntensity);
             m.setFloat("ribbonGlow", glow);
+            m.setFloat("decorGlow", decorGlow);
         }
     }
 
@@ -817,6 +984,7 @@ export class Trees {
      * @param {import("../character/controller.js").CharacterController} ch
      */
     collide(ch, rig) {
+        this._rig = rig;
         if (ch.rail) return;
         const p = ch.position;
         for (const t of this.near(p.x, p.z, 1)) {
@@ -848,34 +1016,93 @@ export class Trees {
         }
     }
 
-    /** Riding through the low branches knocks the snow off them. */
+    /**
+     * Riding through a tree's outer branches: they slow the rider, more the
+     * deeper and faster, with a swish, a puff of snow off the boughs, a buzz in
+     * the pad and a jolt of the camera. The trunk itself is `collide`'s.
+     */
     _branches(dt, ch) {
         const p = ch.position;
         const v = ch.velocity;
         const sp = Math.hypot(v.x, v.z);
         const seen = this._seen || (this._seen = new Set());
         seen.clear();
+        /** How deep the rider is in any tree's branches this frame, 0..1, for tests. */
+        this.brushDepth = 0;
         if (ch.rail) return;
         for (const t of this.near(p.x, p.z, 3.5)) {
             const g = this._ground(t);
             if (g === null) continue;
-            const rel = (p.y + 0.9 - g) / t.h;
+            // The lowest tier's skirt droops to the snow, so anywhere below the
+            // crown base counts as the bottom of the crown.
+            const rel = Math.max(CROWN_BASE, (p.y + 0.9 - g) / t.h);
             const R = crownRadius(rel) * t.h * t.w;
             if (R <= 0) continue;
             const d = Math.hypot(p.x - t.x, p.z - t.z);
-            if (d > R * 0.92 || d < t.trunk) continue;
+            const edge = R * 0.92;
+            if (d > edge || d < t.trunk) continue;
             seen.add(t);
-            if (sp < 2.5) continue;
-            const was = this._brush.get(t);
-            this._brush.set(t, (was || 0) + dt);
-            if (!was) this._shed(t, p, ch, 16 + Math.min(30, sp * 1.2));
-            else this._shed(t, p, ch, Math.min(4, sp * 0.12 * dt * 60));
-            // The branches drag a little.
-            const k = Math.max(0, 1 - 0.12 * dt);
+            const inner = t.trunk + REACH;
+            const depth = Math.min(1, Math.max(0, (edge - d) / Math.max(0.3, edge - inner)));
+            this.brushDepth = Math.max(this.brushDepth, depth);
+            if (sp < BRUSH_MIN || !(dt > 0)) continue;
+            const was = this._brush.get(t) || 0;
+            this._brush.set(t, was + dt);
+            if (!was) {
+                // The first touch is always at the edge, so the hit is sized
+                // by how deep the rider's line will take them: the closest
+                // the current heading passes the trunk.
+                const toward = v.x * (t.x - p.x) + v.z * (t.z - p.z) > 0;
+                const miss = toward ? Math.abs((v.x * (t.z - p.z) - v.z * (t.x - p.x)) / sp) : d;
+                const line = Math.min(1, Math.max(0, (edge - miss) / Math.max(0.3, edge - inner)));
+                this._hitBranches(t, p, ch, Math.max(depth, line), sp);
+            } else {
+                this._shed(t, p, ch, Math.min(4, sp * (0.08 + 0.12 * depth) * dt * 60));
+                // A long push through the boughs keeps rustling.
+                if (Math.floor(was / 0.28) !== Math.floor((was + dt) / 0.28)) {
+                    this.sfx?.brush(0.55 * Math.min(1, sp / 20) * (0.4 + 0.6 * depth), depth);
+                }
+            }
+            const k = Math.max(0, 1 - (BRUSH_DRAG + (BRUSH_DRAG_DEEP - BRUSH_DRAG) * depth) * dt);
             v.x *= k;
             v.z *= k;
         }
         for (const t of this._brush.keys()) if (!seen.has(t)) this._brush.delete(t);
+    }
+
+    /** The moment the rider rides into a tree's branches. */
+    _hitBranches(t, p, ch, depth, sp) {
+        const v = ch.velocity;
+        const k = 1 - (BRUSH_HIT + (BRUSH_HIT_DEEP - BRUSH_HIT) * depth);
+        v.x *= k;
+        v.z *= k;
+        const lvl = Math.min(1, sp / 20) * (0.4 + 0.6 * depth);
+        this.lastBrush = { depth, speed: sp, lost: sp * (1 - k), t: this._time };
+        this._shed(t, p, ch, 14 + 30 * depth + Math.min(24, sp));
+        this._puff(t, p, ch, depth);
+        this.sfx?.brush(lvl, depth);
+        rumble(0.06 + 0.3 * lvl, 0.2 + 0.4 * lvl, 80 + 80 * depth);
+        this._rig?.addTrauma?.(0.05 + 0.2 * lvl);
+    }
+
+    /** Snow thrown sideways off the boughs the rider pushed aside. */
+    _puff(t, p, ch, depth) {
+        const sp = this.spray;
+        if (!sp) return;
+        const v = ch.velocity;
+        let nx = p.x - t.x, nz = p.z - t.z;
+        const nl = Math.hypot(nx, nz) || 1;
+        nx /= nl;
+        nz /= nl;
+        const n = 14 + Math.round(26 * depth);
+        for (let i = 0; i < n; i++) {
+            const out = 1.5 + Math.random() * 2.5;
+            sp.emit(
+                p.x + (Math.random() - 0.5) * 0.8, p.y + 0.5 + Math.random() * 1.6, p.z + (Math.random() - 0.5) * 0.8,
+                v.x * 0.5 + nx * out + (Math.random() - 0.5), 0.6 + Math.random() * 1.6, v.z * 0.5 + nz * out + (Math.random() - 0.5),
+                0.18 + Math.random() * 0.24, 0.8 + Math.random() * 0.8, 0, 2.2, 1
+            );
+        }
     }
 
     /** A puff of snow shaken off a tree around the rider. */

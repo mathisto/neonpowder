@@ -197,10 +197,12 @@ async function boot() {
     // Slalom gates in some of the park's empty cells.
     const slalom = new Slalom(scene, terrain, { shadows, depthPass, sfx });
     hud.slalom = slalom;
+    slalom.rig = rig;
     // Pine forest along the runs, stands to the horizon, tree runs to weave through.
     const trees = new Trees(scene, terrain, sky, shadows, spray);
     trees.registerPrepass(depthPass);
     trees.night = night;
+    trees.sfx = sfx;
     night.glowMats.push(rails.material);
     // Chairlifts: solid towers, moving chairs, and haul ropes the rider can grind.
     const lifts = new Lifts(scene, sky, terrain, shadows);

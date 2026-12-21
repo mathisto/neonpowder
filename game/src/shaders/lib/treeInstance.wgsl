@@ -19,7 +19,7 @@
 // Babylon's own thin-instance matrix only carries the instance count):
 //   treeA = (x, z, yaw, height m)
 //   treeB = (width scale, lean x, lean z, seed 0..1)
-//   treeC = (tint -1..1, snow load 0..1, ribbon 0/1/2, unused)
+//   treeC = (tint -1..1, snow load 0..1, ribbon 0/1/2, decorated 0/1)
 // -----------------------------------------------------------------------------
 
 struct TreePoint {

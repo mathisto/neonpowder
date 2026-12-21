@@ -23,6 +23,7 @@ varying vInst: vec4f;
 varying vViewDist: f32;
 varying vFade: f32;
 varying vFrame: f32;
+varying vDecor: f32;
 
 var skyLUT: texture_2d<f32>;
 var skyLUTSampler: sampler;
@@ -50,8 +51,10 @@ uniform fogHeightFalloff: f32;
 uniform fogStart: f32;
 uniform aerialStrength: f32;
 uniform ambientIntensity: f32;
-/// LED tape on tree-run gates at night, scaled like the rail glow. 0 by day.
+/// Glow of the tape on tree-run gates: a little by day, like the rail LEDs at night.
 uniform ribbonGlow: f32;
+/// Christmas lights at full night (0 by day): their spill on the needles.
+uniform decorGlow: f32;
 
 uniform spellLightPos: array<vec4f, 8>;
 uniform spellLightCol: array<vec4f, 8>;
@@ -149,20 +152,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (under) {
             ao *= 0.55;
         }
-        // Tree-run gates wear a garland of LED string lights: a helix of
-        // bulbs round the outside of the crown, magenta or cyan.
-        if (input.vInst.z > 0.5 && s > 0.45) {
-            let turn = ang / 6.28318530718 + input.vLocal.y * 7.0 + seed;
-            let wire = abs(fract(turn) - 0.5);
-            let bulb = abs(fract(ang * 4.0 + input.vLocal.y * 30.0) - 0.5);
-            if (wire < 0.035) {
-                var c = MAGENTA;
-                if (input.vInst.z > 1.5) { c = CYAN; }
-                let lit = smoothstep(0.3, 0.12, bulb);
-                albedo = mix(vec3f(0.02), c, lit);
-                snow = 0.0;
-                emissive = c * uniforms.ribbonGlow * (0.15 + 0.85 * lit);
-            }
+        // A decorated tree at night: the string lights spill colored light
+        // onto the needles round the edge of each tier, in patches.
+        if (input.vDecor > 0.5 && uniforms.decorGlow > 0.0) {
+            let h = noise2(vec2f(ang * 3.0 + seed * 7.0, input.vLocal.y * 22.0)) * 0.5 + 0.5;
+            var spill = mix(vec3f(1.0, 0.1, 0.05), vec3f(0.1, 0.9, 0.2), smoothstep(0.3, 0.5, h));
+            spill = mix(spill, vec3f(1.0, 0.5, 0.1), smoothstep(0.5, 0.7, h));
+            spill = mix(spill, vec3f(0.15, 0.3, 1.0), smoothstep(0.75, 0.9, h));
+            let rim = smoothstep(0.55, 0.95, s) * select(1.0, 0.4, under);
+            emissive = spill * uniforms.decorGlow * 0.1 * rim;
         }
     }
     snow = clamp(snow, 0.0, 1.0);
