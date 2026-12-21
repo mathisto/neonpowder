@@ -26,6 +26,7 @@ import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
+import { PipeRide } from "./pipeRide.js";
 
 /**
  * The controls the rider being updated reads. The player's controller reads
@@ -195,7 +196,7 @@ export class CharacterController {
         this.landImpact = 0;
         /** Set for one frame on a jump: 1 for the first, 2 for the double. */
         this.jumped = 0;
-        /** What threw the rider into the air: "jump", "kicker", "crest", "berm", "rail". */
+        /** What threw the rider into the air: "jump", "kicker", "crest", "berm", "rail", "pipe". */
         this.launch = "";
 
         /** Crouch for a charged jump, 0..1, eased. */
@@ -287,6 +288,8 @@ export class CharacterController {
         this.bermHop = 0;
         /** Highest ground speed seen this session, m/s. */
         this.topSpeed = 0;
+        /** Halfpipe riding: its own unrolled physics (see pipeRide.js). */
+        this.pipeRide = new PipeRide(this, { GRAVITY, JUMP_TAP, JUMP_FULL, CHARGE_T, PIVOT_H });
     }
 
     /**
@@ -321,7 +324,8 @@ export class CharacterController {
         this.powerCarve = this.grounded && !this.pressDir && !bailing && this.speed > 3 ? input.powerCarve : 0;
         const turnK = this.pressDir ? 0.35 : this.powerCarve ? POWER_TURN : 1;
         if (this.grounded) this.facing += steer * TURN * h * turnK;
-        rig.chaseYaw = angleDamp(rig.chaseYaw, this.facing, this.rail ? 4 : 2.2, h);
+        const pipeYaw = this.pipeRide.camYaw();
+        rig.chaseYaw = angleDamp(rig.chaseYaw, pipeYaw ?? this.facing, this.rail ? 4 : 2.2, h);
 
         // A charge carried through a launch is dropped once the button is let go.
         if (!input.jumpHeld) this._carry = 0;
@@ -332,6 +336,8 @@ export class CharacterController {
             this._finish(h);
             return;
         }
+        // In a halfpipe the snow is ridden unrolled; the pipe has its own step.
+        if (this.grounded && this.pipeRide.engage() && this.pipeRide.step(h, rig, steer, bailing)) return;
 
         if (this.grounded) this._rideStep(h, rig, steer);
 
@@ -440,12 +446,16 @@ export class CharacterController {
             this.vy -= GRAVITY * h;
             this.position.y += this.vy * h;
             this._airStep(h);
+            this.pipeRide.airStep(h);
             // Coming down onto a rail?
             if (this.park && !bailing && this.vy < 2 && this._tryRail(px, py, pz, rig)) {
                 this._finish(h);
                 return;
             }
-            if (this.position.y <= gy) this._land(gy, rig);
+            if (this.position.y <= gy) {
+                this._land(gy, rig, this.pipeRide.impact());
+                this.pipeRide.landed();
+            }
         }
         this._prevGroundY = gy;
         this._finish(h);
@@ -462,7 +472,7 @@ export class CharacterController {
         const lean = input.lean || 0;
         // A crest or berm hop of under PRESS_HOP seconds keeps the press going.
         const hop = !this.grounded && (this.launch === "crest" || this.launch === "berm") && this.airTime < PRESS_HOP;
-        const can = (this.grounded || hop) && !this.rail && !bailing && this.speed > 2.5;
+        const can = (this.grounded || hop) && !this.rail && !this.pipeRide.active && !bailing && this.speed > 2.5;
         const dir = can && Math.abs(lean) > 0.5 ? Math.sign(lean) : 0;
         if (dir !== this.pressDir) {
             if (this.pressDir) this._endPress(false);
@@ -629,9 +639,9 @@ export class CharacterController {
         this.grab = g;
     }
 
-    _land(gy, rig) {
+    _land(gy, rig, impact) {
         const j = this.jump;
-        this.landImpact = Math.max(0, this._groundVy - this.vy);
+        this.landImpact = impact ?? Math.max(0, this._groundVy - this.vy);
         this.position.y = gy;
         this.grounded = true;
         this._groundVy = 0;
@@ -922,9 +932,10 @@ export class CharacterController {
             );
             this.trickActive = true;
         }
+        this.pipeRide.applyTilt();
     }
 
-    _rideStep(h, rig, steer) {
+    _rideStep(h, rig, steer, pipePull) {
         // Camera shake only from a loaded edge at speed.
         const load = Math.abs(steer) * (this.speed / RIDE_MAX);
         if (load > 0.25) rig.addTrauma((load - 0.25) * 1.35 * h);
@@ -936,7 +947,7 @@ export class CharacterController {
         // fall line, so facing along it pulls forward. (SNOWFLOW had this sign
         // reversed; its symmetric dunes hid it, a real grade does not.)
         this.terrain.normalAt(this.position.x, this.position.z, _n);
-        const pull = (_n.x * fx + _n.z * fz) * SLOPE_PULL;
+        const pull = pipePull ?? (_n.x * fx + _n.z * fz) * SLOPE_PULL;
 
         const bailing = this.bail > 0;
         // A manual is not a tuck; dragging the tail scrubs a little speed. A

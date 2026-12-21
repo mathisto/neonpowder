@@ -37,10 +37,36 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // coordinates, so a re-bake centred anywhere joins the last one exactly.
     h -= SLOPE_GRADE * p.y;
 
+    // Halfpipes: flatten the landform under each pipe and its decks toward a
+    // smooth line down its center (a B-spline through the landform sampled
+    // every 30 m), so dunes never tilt the floor and rocks never poke through.
+    // This stays in the CPU mirror; only the sharp profile below is exact.
+    var rockMask = rock.y;
+    let fl = pipeFlatten(p);
+    if (fl.x > 0.0) {
+        let s = p.y / 30.0;
+        let i = floor(s);
+        let f = s - i;
+        let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+        let w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+        let w2 = (1.0 + 3.0 * f + 3.0 * f * f - 3.0 * f * f * f) / 6.0;
+        let w3 = f * f * f / 6.0;
+        var refH = 0.0;
+        for (var m = 0; m < 4; m++) {
+            let zk = (i - 1.0 + f32(m)) * 30.0;
+            let hk = terrainMacro(vec2f(fl.y, zk), uniforms.windAngle, uniforms.heightAmp) - SLOPE_GRADE * zk;
+            var wm = w0;
+            if (m == 1) { wm = w1; } else if (m == 2) { wm = w2; } else if (m == 3) { wm = w3; }
+            refH += hk * wm;
+        }
+        h = mix(h, refH, fl.x);
+        rockMask *= 1.0 - fl.x;
+    }
+
     // Park features sit on the slope. The CPU subtracts these from its readback
     // and adds them back exactly (see Heightfield.heightAt), so physics sees
     // the sharp lip and the GPU's filtered copy is only for looks.
     h += parkHeight(p);
 
-    fragmentOutputs.color = vec4f(h, rock.y, 0.0, 1.0);
+    fragmentOutputs.color = vec4f(h, rockMask, 0.0, 1.0);
 }

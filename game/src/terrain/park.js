@@ -14,6 +14,14 @@
  * Sizes follow docs/research/06-park-and-tricks.md: small to large kickers of
  * roughly 1 to 2.6 m, rails of 9 to 17 m, spaced so a rider at speed meets a
  * feature every few seconds and can pick a line between them.
+ *
+ * Halfpipes (docs/research/12-halfpipe.md) take whole cells. A few columns of
+ * cells are pipe lanes, where most cells are pipes, and pipe cells that touch
+ * end to end join into one long pipe. A pipe is carved down into the slope: a
+ * flat bottom, two circular transitions that steepen to 80 degrees at the lip,
+ * and a flat deck on each side. The bake also flattens the landform under the
+ * pipe and its decks, so dunes never tilt the floor; the CPU mirror keeps that
+ * smooth flattening and adds the sharp profile exactly, as it does kickers.
  */
 
 export const CELL_X = 34;
@@ -37,6 +45,86 @@ const RAIL_REACH = 0.75;
 const RAIL_WINDOW = 0.9;
 const RAIL_ALIGN = 0.6;
 
+// ------------------------------------------------------------- halfpipes
+/** Share of cell columns that are pipe lanes, and of a lane's cells that hold a pipe. */
+const P_LANE = 0.16;
+const P_LANE_PIPE = 0.62;
+/** Pipes outside the lanes, as a share of all other cells. */
+const P_PIPE = 0.05;
+/** Half the flat bottom, the transition radius and its top angle (radians). */
+export const PIPE_FLAT = 4.0;
+export const PIPE_R = 5.5;
+export const PIPE_TOP = (80 * Math.PI) / 180;
+/** Lip distance from the center line, and wall height above the flat bottom. */
+export const PIPE_LIP = PIPE_FLAT + PIPE_R * Math.sin(PIPE_TOP);
+export const PIPE_DEPTH = PIPE_R * (1 - Math.cos(PIPE_TOP));
+/** Gap before the first pipe of a run and after the last, and their ramps in and out. */
+const PIPE_GAP = 6;
+const PIPE_IN = 18;
+const PIPE_OUT = 22;
+/** The landform is flattened out to here from the center line, fading out by PIPE_FLAT1. */
+const PIPE_FLAT0 = PIPE_LIP + 3.5;
+const PIPE_FLAT1 = 16.5;
+/** Height-texture texel, metres: the bake prefilters the profile at this spacing. */
+const BAKE_TEXEL = 0.5;
+
+/** Is cell (ci, cj) a halfpipe? */
+export function pipeCell(ci, cj) {
+    if (cj <= 0 && cj >= -1 && ci >= -1 && ci <= 0) return false; // keep the start clear
+    const p = hash(ci, cj, 28);
+    return hash(ci, 0, 27) < P_LANE ? p < P_LANE_PIPE : p < P_PIPE;
+}
+
+/** Wall height above the flat bottom at distance `a` from the center line. */
+export function pipeProfile(a) {
+    a = Math.abs(a);
+    if (a <= PIPE_FLAT) return 0;
+    if (a >= PIPE_LIP) return PIPE_DEPTH;
+    const d = a - PIPE_FLAT;
+    return PIPE_R - Math.sqrt(PIPE_R * PIPE_R - d * d);
+}
+
+/** Slope of the profile (rise over run, >= 0) at distance `a` from the center line. */
+export function pipeSlope(a) {
+    a = Math.abs(a);
+    if (a <= PIPE_FLAT || a >= PIPE_LIP) return 0;
+    const d = a - PIPE_FLAT;
+    return d / Math.sqrt(PIPE_R * PIPE_R - d * d);
+}
+
+/**
+ * A pipe cell's depth envelope at z, 0..1: it ramps in at the top of a run and
+ * out at the bottom, and is 1 where it joins another pipe cell.
+ */
+export function pipeEnvelope(ci, cj, z) {
+    const top = !pipeCell(ci, cj - 1), bot = !pipeCell(ci, cj + 1);
+    const zA = cj * CELL_Z + PIPE_GAP, zB = (cj + 1) * CELL_Z - PIPE_GAP;
+    let e = 1;
+    if (top) e *= smoothstep(zA, zA + PIPE_IN, z);
+    if (bot) e *= 1 - smoothstep(zB - PIPE_OUT, zB, z);
+    return e;
+}
+
+/** The pipe's offset from the deck at (x, z): 0 on the deck, -depth on the floor. */
+export function pipeHeight(x, z) {
+    const ci = Math.floor(x / CELL_X), cj = Math.floor(z / CELL_Z);
+    if (!pipeCell(ci, cj)) return 0;
+    const a = Math.abs(x - (ci + 0.5) * CELL_X);
+    if (a >= PIPE_LIP) return 0;
+    const e = pipeEnvelope(ci, cj, z);
+    return e > 0 ? e * (pipeProfile(a) - PIPE_DEPTH) : 0;
+}
+
+/**
+ * What the bake stores for the pipe: the profile prefiltered against the
+ * bicubic B-spline the clipmap reconstructs with, so the drawn wall lands on
+ * the physics wall instead of a few centimetres inside it.
+ */
+export function pipeBakeHeight(x, z) {
+    const t = BAKE_TEXEL;
+    return (8 * pipeHeight(x, z) - pipeHeight(x - t, z) - pipeHeight(x + t, z)) / 6;
+}
+
 export function hash(a, b, c) {
     let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
@@ -51,6 +139,18 @@ export function hash(a, b, c) {
  */
 export function cellFeature(ci, cj) {
     if (cj === 0 && (ci === 0 || ci === -1)) return null; // keep the start clear
+    if (pipeCell(ci, cj)) {
+        // Shaped like a long, flat feature so the night lights and pylons keep
+        // clear of it: x, z is the top of the cell's stretch, L its length.
+        const top = !pipeCell(ci, cj - 1), bot = !pipeCell(ci, cj + 1);
+        const z0 = cj * CELL_Z + (top ? PIPE_GAP : 0);
+        const z1 = (cj + 1) * CELL_Z - (bot ? PIPE_GAP : 0);
+        return {
+            ci, cj, rail: false, pipe: true, top, bot,
+            x: (ci + 0.5) * CELL_X, z: z0, yaw: 0,
+            L: z1 - z0, H: 0, W: 2 * (PIPE_LIP + 4), railLen: 0,
+        };
+    }
     const r = hash(ci, cj, 21);
     if (r >= P_RAIL) return null;
     const rail = r >= P_KICKER;
@@ -69,6 +169,7 @@ export function cellFeature(ci, cj) {
 
 /** One kicker's height above the slope at (x, z). */
 export function kickerHeight(k, x, z) {
+    if (k.pipe) return 0;
     const dx = x - k.x, dz = z - k.z;
     const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
     const u = dx * sy + dz * cy;
@@ -99,8 +200,75 @@ fn parkHash(a: i32, b: i32, c: i32) -> f32 {
     return f32(h) / 4294967296.0;
 }
 
+fn parkIsPipe(ci: i32, cj: i32) -> bool {
+    if (cj <= 0 && cj >= -1 && ci >= -1 && ci <= 0) { return false; }
+    let p = parkHash(ci, cj, 28);
+    if (parkHash(ci, 0, 27) < ${P_LANE}) { return p < ${P_LANE_PIPE}; }
+    return p < ${P_PIPE};
+}
+
+fn pipeProfile(a0: f32) -> f32 {
+    let a = abs(a0);
+    if (a <= ${PIPE_FLAT.toFixed(4)}) { return 0.0; }
+    if (a >= ${PIPE_LIP.toFixed(6)}) { return ${PIPE_DEPTH.toFixed(6)}; }
+    let d = a - ${PIPE_FLAT.toFixed(4)};
+    return ${PIPE_R.toFixed(4)} - sqrt(${(PIPE_R * PIPE_R).toFixed(4)} - d * d);
+}
+
+fn pipeEnvelope(ci: i32, cj: i32, z: f32) -> f32 {
+    let zA = f32(cj) * ${CELL_Z}.0 + ${PIPE_GAP}.0;
+    let zB = f32(cj + 1) * ${CELL_Z}.0 - ${PIPE_GAP}.0;
+    var e = 1.0;
+    if (!parkIsPipe(ci, cj - 1)) { e *= smoothstep(zA, zA + ${PIPE_IN}.0, z); }
+    if (!parkIsPipe(ci, cj + 1)) { e *= 1.0 - smoothstep(zB - ${PIPE_OUT}.0, zB, z); }
+    return e;
+}
+
+fn pipeHeight(p: vec2f) -> f32 {
+    let ci = i32(floor(p.x / ${CELL_X}.0));
+    let cj = i32(floor(p.y / ${CELL_Z}.0));
+    if (!parkIsPipe(ci, cj)) { return 0.0; }
+    let a = abs(p.x - (f32(ci) + 0.5) * ${CELL_X}.0);
+    if (a >= ${PIPE_LIP.toFixed(6)}) { return 0.0; }
+    let e = pipeEnvelope(ci, cj, p.y);
+    return e * (pipeProfile(a) - ${PIPE_DEPTH.toFixed(6)});
+}
+
+// What the bake stores: prefiltered against the B-spline reconstruction (see park.js).
+fn pipeBakeHeight(p: vec2f) -> f32 {
+    let t = ${BAKE_TEXEL.toFixed(3)};
+    return (8.0 * pipeHeight(p) - pipeHeight(p - vec2f(t, 0.0)) - pipeHeight(p + vec2f(t, 0.0))) / 6.0;
+}
+
+// How much of the landform the pipe flattens at p (0..1), and the pipe's
+// center line x. The bake blends the landform toward a smoothed line along it.
+fn pipeFlatten(p: vec2f) -> vec2f {
+    let ci = i32(floor(p.x / ${CELL_X}.0));
+    let cj = i32(floor(p.y / ${CELL_Z}.0));
+    let xc = (f32(ci) + 0.5) * ${CELL_X}.0;
+    let wx = 1.0 - smoothstep(${PIPE_FLAT0.toFixed(4)}, ${PIPE_FLAT1.toFixed(4)}, abs(p.x - xc));
+    if (wx <= 0.0) { return vec2f(0.0, xc); }
+    var w = 0.0;
+    for (var j = -1; j <= 1; j++) {
+        let c = cj + j;
+        if (!parkIsPipe(ci, c)) { continue; }
+        let z0 = f32(c) * ${CELL_Z}.0;
+        let z1 = z0 + ${CELL_Z}.0;
+        // Into the run from above and out of it below, the flattening fades
+        // over 10 m; where two pipe cells meet it is whole on both sides.
+        var rise = select(0.0, 1.0, p.y >= z0);
+        if (!parkIsPipe(ci, c - 1)) { rise = smoothstep(z0 - 6.0, z0 + 4.0, p.y); }
+        var fall = select(0.0, 1.0, p.y < z1);
+        if (!parkIsPipe(ci, c + 1)) { fall = 1.0 - smoothstep(z1 - 4.0, z1 + 6.0, p.y); }
+        let wz = rise * fall;
+        w = max(w, wz);
+    }
+    return vec2f(w * wx, xc);
+}
+
 fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
     if (cj == 0 && (ci == 0 || ci == -1)) { return 0.0; }
+    if (parkIsPipe(ci, cj)) { return 0.0; }
     let r = parkHash(ci, cj, 21);
     if (r >= ${P_RAIL}) { return 0.0; }
     let rail = r >= ${P_KICKER};
@@ -132,6 +300,7 @@ fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
 // red large); rails and their feeds are yellow. Returns rgb and coverage.
 fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     if (cj == 0 && (ci == 0 || ci == -1)) { return vec4f(0.0); }
+    if (parkIsPipe(ci, cj)) { return vec4f(0.0); }
     let r = parkHash(ci, cj, 21);
     if (r >= ${P_RAIL}) { return vec4f(0.0); }
     let rail = r >= ${P_KICKER};
@@ -177,10 +346,40 @@ fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     return vec4f(col, a);
 }
 
+// A pipe's dye: a magenta coping line along each lip, on the deck edge, so
+// the lip reads from inside and from above; a violet line where each wall
+// meets the flat bottom; and dashed lead-ins down to the top of a run.
+fn pipePaint(p: vec2f, pw: f32) -> vec4f {
+    let ci = i32(floor(p.x / ${CELL_X}.0));
+    let cj = i32(floor(p.y / ${CELL_Z}.0));
+    let a = abs(p.x - (f32(ci) + 0.5) * ${CELL_X}.0);
+    let aa = max(pw, 0.02);
+    if (parkIsPipe(ci, cj)) {
+        let e = pipeEnvelope(ci, cj, p.y);
+        let k = smoothstep(0.15, 0.5, e);
+        let coping = (1.0 - smoothstep(0.0, aa, abs(a - ${(PIPE_LIP + 0.3).toFixed(4)}) - 0.18)) * k;
+        let foot = (1.0 - smoothstep(0.0, aa, abs(a - ${PIPE_FLAT.toFixed(4)}) - 0.09)) * k * 0.85;
+        if (coping >= foot) { return vec4f(0.95, 0.08, 0.62, coping); }
+        return vec4f(0.42, 0.14, 0.98, foot);
+    }
+    // The cell below starts a run: dashes in line with both lips.
+    if (parkIsPipe(ci, cj + 1)) {
+        let zA = f32(cj + 1) * ${CELL_Z}.0 + ${PIPE_GAP}.0;
+        let back = zA - p.y;
+        if (back > 0.0 && back < 46.0) {
+            let dash = step(fract(back / 3.2), 0.62);
+            let fade = 1.0 - smoothstep(6.0, 46.0, back) * 0.65;
+            let line = 1.0 - smoothstep(0.0, aa, abs(a - ${(PIPE_LIP + 0.32).toFixed(4)}) - 0.12);
+            return vec4f(0.95, 0.08, 0.62, dash * fade * line);
+        }
+    }
+    return vec4f(0.0);
+}
+
 fn parkPaint(p: vec2f, pw: f32) -> vec4f {
     let ci = i32(floor(p.x / ${CELL_X}.0));
     let cj = i32(floor(p.y / ${CELL_Z}.0));
-    var best = vec4f(0.0);
+    var best = pipePaint(p, pw);
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let c = parkPaintCell(ci + i, cj + j, p, pw);
@@ -199,9 +398,11 @@ fn parkHeight(p: vec2f) -> f32 {
             h = max(h, parkCell(ci + i, cj + j, p));
         }
     }
-    return h;
+    return h + pipeBakeHeight(p);
 }
 `;
+
+const _pipe = { ci: 0, cj: 0, x: 0, v: 0, e: 0, de: 0, angle: 0 };
 
 export class Park {
     constructor() {
@@ -225,6 +426,28 @@ export class Park {
         return h;
     }
 
+    /** Kickers plus the halfpipes: everything the CPU adds to the landform. */
+    featureHeight(x, z) {
+        return this.kickerHeight(x, z) + pipeHeight(x, z);
+    }
+
+    /**
+     * The halfpipe at (x, z), between its lips, or null. Filled into `out`:
+     * center line x, signed offset v from it, depth envelope e and its slope
+     * along z, and the wall's signed angle (radians, positive rising toward +x).
+     */
+    pipeAt(x, z, out = _pipe) {
+        const ci = Math.floor(x / CELL_X), cj = Math.floor(z / CELL_Z);
+        if (!pipeCell(ci, cj)) return null;
+        const xc = (ci + 0.5) * CELL_X, v = x - xc;
+        if (Math.abs(v) >= PIPE_LIP) return null;
+        const e = pipeEnvelope(ci, cj, z);
+        out.ci = ci; out.cj = cj; out.x = xc; out.v = v; out.e = e;
+        out.de = (pipeEnvelope(ci, cj, z + 0.05) - pipeEnvelope(ci, cj, z - 0.05)) / 0.1;
+        out.angle = Math.sign(v) * Math.atan(e * pipeSlope(v));
+        return out;
+    }
+
     /** True on or very near a kicker or feed ramp. */
     kickerAt(x, z) {
         return this.kickerHeight(x, z) > 0.03;
@@ -236,6 +459,7 @@ export class Park {
      */
     lipZone(x, z) {
         for (const k of this.featuresIn(x - 2, z - 2, x + 2, z + 2)) {
+            if (k.pipe) continue;
             const dx = x - k.x, dz = z - k.z;
             const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
             const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
