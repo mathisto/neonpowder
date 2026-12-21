@@ -231,6 +231,10 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   scheme, timed run length (1, 2, 3 or 5 minutes), trick log lines, night riding, quality preset, resolution,
   bloom, depth of field, reflections, film grain and distant mountains. "All settings (F1)" opens the full
   developer panel.
+- **First-run quality check:** the game starts on Ultra. Four seconds into the first ride it measures the median
+  frame over four seconds, and while that is longer than 22 ms (under about 45 fps) it steps down to High, then
+  Balanced, then lowers the resolution to 60%, measuring again after each step. It saves what it settled on, says
+  so once in the tip line, and never runs again. Choosing a quality or resolution in the menu stops it for good.
 - **YouTube:** paste a watch, youtu.be, shorts, playlist or music.youtube.com link, a video ID or a playlist ID.
   It plays through YouTube's embedded player on the privacy-enhanced host, which stays visible bottom-right at
   356 by 200 px with a "Now playing" line, as YouTube's terms require (at least 200 by 200). The built-in tracks
@@ -287,6 +291,11 @@ how many (none, a few, some, busy). All riders draw in one call through the crow
 (`src/npc/crowd.js`), and multiplayer friends draw through it too, wearing their chosen color; when every
 slot is taken, a friend replaces an AI rider.
 
+Riders cut the snow the way the player does: a groove behind a snowboard and two thin lines behind skis, in the
+same deformation field, so the slope around the player fills with fresh tracks. Within 30 m they are heard too:
+the three nearest grounded riders each carve in stereo, panned by where they are and duller with distance, and a
+bail or a hard landing nearby is a quieter crunch or thump than the player's own.
+
 ## Chairlifts
 
 Chairlifts run up the fall line on the night pylons' column boundaries, so no pylon ever cuts a line, with one
@@ -329,6 +338,8 @@ slightly. About 70% of the park cells left empty by features and slalom courses 
 garlanded pines (magenta and cyan string lights that glow at night) 15 m apart, with an alternating swing. Pass
 between each pair for gate points and a slalom bonus at the end; missing a pair after the first ends the run.
 The trees are code-built spruces at three levels of detail, about 13,000 in view for roughly 0.6 ms of GPU time.
+A tree the camera swings into fades out: each tree checks the camera against its own crown and dithers away
+within 2.5 m of it, so a chase camera in a tree run sees the rider instead of a screen of needles.
 
 ## Sky, far ranges and the aurora
 
@@ -347,6 +358,12 @@ height" under Atmosphere.
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
 - Rail balance and rail tricks beyond 50-50 and boardslide.
-- Quarterpipes, halfpipes and step-downs.
+- Quarterpipes and step-downs. Halfpipes run straight down the fall line only, and just outside a pipe's lip the
+  drawn deck sits up to 0.28 m below the physics for a few centimeters, where the bake smooths the corner.
 - A breakbeat track. None of the verified CC0 candidates is one yet.
 - Rumble works in Chrome and Edge through `dual-rumble`; it has not been felt on a real pad yet.
+- Internet multiplayer needs the relay (`server/relay.mjs`) running somewhere public; it is not deployed. Two
+  tabs on one machine already ride together over BroadcastChannel.
+- A public release needs the Black Crush font licensed from Figuree Studio or replaced: the file in use is the
+  personal-use demo and stays out of the repository.
+- The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
