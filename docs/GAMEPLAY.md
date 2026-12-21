@@ -287,6 +287,20 @@ how many (none, a few, some, busy). All riders draw in one call through the crow
 (`src/npc/crowd.js`), and multiplayer friends draw through it too, wearing their chosen color; when every
 slot is taken, a friend replaces an AI rider.
 
+## Chairlifts
+
+Chairlifts run up the fall line on the night pylons' column boundaries, so no pylon ever cuts a line, with one
+on each side of the start. Towers stand every 40 to 70 m, clear of every feature's run-in, ramp and landing and
+of slalom courses; a span can stretch to 160 m to cross a slalom. The haul ropes sag between towers and stay
+about 6 m above the snow mid-span.
+
+The ropes are rails. Come down onto one from a big air and the board locks to it as a "Cable 50-50" or "Cable
+Boardslide", scored like a rail. Rolling off at a tower drops onto the next span, so a grind can run tower to
+tower, and drag holds it near 18 m/s. Chairs travel the loop round the bull wheels, many carrying riders; a grind
+passes their grips with a knock in the pad, since bailing on every chair would end a grind every second or two.
+Towers, terminals and huts are solid day and night, by the light towers' rule. At night the ropes glow cyan like
+the rails, and each tower carries a magenta beacon. Kickers aimed at a cable are not built yet.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
