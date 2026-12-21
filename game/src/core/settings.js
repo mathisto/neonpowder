@@ -73,9 +73,23 @@ export const S = {
     wakeMesh: false,
     /** Density of the plume shed off the wake's lip. */
     wakeSpray: 1.0,
-    /** Screen-space speed streaks while surfing. */
+    /**
+     * Peripheral radial blur at speed. It used to draw radial spindrift strands
+     * too, which read as a warp-speed starfield; world-space snowfall replaced
+     * them, and the blur alone is kept, at half its old strength.
+     */
     windStreaks: true,
-    streakStrength: 1.0,
+    streakStrength: 0.5,
+
+    // -------------------------------------------------------------- snowfall
+    /** Ambient falling snow by day: a fraction of the flake pool, 0 = none. */
+    snowfall: 0.18,
+    /** Multiplier on `snowfall` at night, where the floodlights pick it out. */
+    snowfallNight: 3.0,
+    /** Scale on flake size; distant flakes are held at 1.5 px regardless. */
+    flakeSize: 1.0,
+    /** Scale on the flakes' wind drift and gusts (on top of `windStrength`). */
+    snowWind: 1.0,
 
     // ---------------------------------------------------------------- spells
     /** Master toggle. Off cancels everything in flight and hides both meshes. */
@@ -164,6 +178,15 @@ export const SCHEMA = [
         ],
     },
     {
+        group: "Snowfall",
+        items: [
+            { k: "snowfall", l: "Snowfall", t: "f", min: 0, max: 1, step: 0.01 },
+            { k: "snowfallNight", l: "Night x", t: "f", min: 0, max: 6, step: 0.1 },
+            { k: "flakeSize", l: "Flake size", t: "f", min: 0.3, max: 3, step: 0.01 },
+            { k: "snowWind", l: "Flake wind", t: "f", min: 0, max: 3, step: 0.01 },
+        ],
+    },
+    {
         group: "Deformation",
         items: [
             { k: "deformDepth", l: "Depth", t: "f", min: 0, max: 3, step: 0.01 },
@@ -184,8 +207,8 @@ export const SCHEMA = [
             { k: "wakeMesh", l: "Wave surface", t: "b" },
             { k: "wakeHeight", l: "Wake height", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "wakeSpray", l: "Plume density", t: "f", min: 0, max: 2.5, step: 0.01 },
-            { k: "windStreaks", l: "Speed streaks", t: "b" },
-            { k: "streakStrength", l: "Streak amt", t: "f", min: 0, max: 2, step: 0.01 },
+            { k: "windStreaks", l: "Speed blur", t: "b" },
+            { k: "streakStrength", l: "Blur amt", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "showWake", l: "Wake mesh", t: "b" },
         ],
     },

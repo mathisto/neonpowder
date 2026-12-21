@@ -31,6 +31,7 @@ import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { Snowfall } from "./snowfall.js";
 
 /**
  * Pool size. A hard cap, not a target — an emission is simply dropped when it is
@@ -113,6 +114,12 @@ export class SprayField {
 
         this._camPos = new Vector3();
         this._t = 0;
+
+        // Ambient falling snow. It shares this system's lighting, shadow and
+        // fog uniforms, so it is owned and updated here; it keeps no per-flake
+        // state, so it never touches the pool above.
+        this.snowfall = new Snowfall(scene, sky, shadows);
+        this._pushShared = (m) => this._pushLighting(m);
     }
 
     _makeMaterial() {
@@ -261,12 +268,11 @@ export class SprayField {
         this.liveCount = live;
         this.dataTex.update(d);
         this._pushUniforms();
+        this.snowfall.update(dt, cameraPos, this._pushShared);
     }
 
     _pushUniforms() {
         const m = this.material;
-        const sky = this.sky;
-        const sh = this.shadows;
         const cam = this.scene.activeCamera;
 
         // Billboard basis, straight off the view matrix.
@@ -277,6 +283,13 @@ export class SprayField {
         m.setVector3("cameraPos", this._camPos);
         m.setVector3("camRight", _right);
         m.setVector3("camUp", _up);
+        this._pushLighting(m);
+    }
+
+    /** Sun, sky, shadow and fog: everything airborne snow is lit by. */
+    _pushLighting(m) {
+        const sky = this.sky;
+        const sh = this.shadows;
         m.setVector3("sunDir", sky.sunDir);
         m.setColor3("sunRadiance", sky.sunRadiance);
         m.setArray4("shR", sky.sh);
@@ -298,9 +311,11 @@ export class SprayField {
 
     async warmUp() {
         await whenReady(this.material, "spray material", [this.mesh, false]);
+        await this.snowfall.warmUp();
     }
 
     dispose() {
+        this.snowfall.dispose();
         this.mesh.dispose();
         this.material.dispose();
         this.dataTex.dispose();
