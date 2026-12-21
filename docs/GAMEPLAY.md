@@ -253,6 +253,16 @@ than 1.5 px. Snowfall is light by day and three times heavier at night, where th
 F1 "Snowfall" group sets the amount, the night multiplier, flake size and flake wind. The old radial speed
 strands drawn in the final screen pass are gone; the peripheral speed blur stays at half its old strength.
 
+## Slalom gates you can hit
+
+Each gate is two flags, each built like a giant-slalom panel: two 3 cm poles on spring hinges with a 1.0 by
+0.72 m fabric panel sleeved between them, printed with a hem, a hatched band and the gate number. Brushing a pole
+folds it over (up to about 80°); it springs back with a damped wobble and settles in about two seconds. Riding
+into a panel pushes the fabric aside, and its pull folds both poles. Gates break away: they never crash or slow
+the rider, and judging is unchanged. The panels flutter in the game's wind with gusts and a ripple traveling
+downwind. A hit gives a plastic knock or a fabric flap and a light rumble. Only flags within 80 m of the rider
+are simulated, at half rate past 30 m, for about 0.4 ms of CPU a frame.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
