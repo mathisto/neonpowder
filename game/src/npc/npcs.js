@@ -23,7 +23,7 @@ import { Crowd, newPuppetState, stateFromController } from "./crowd.js";
 import { randomOutfit } from "./outfits.js";
 import { Brain, KINDS, newControls, rand } from "./brain.js";
 import { mark } from "../core/perf.js";
-import { CELL_X, CELL_Z, cellFeature } from "../terrain/park.js";
+import { CELL_X, CELL_Z, cellFeatures } from "../terrain/park.js";
 import { courseAt } from "../world/slalom.js";
 
 /** Half the spacing of a skier's two lines, metres. */
@@ -118,9 +118,8 @@ export class NpcSystem {
         this.obstacles = [];
         this.count = DEFAULT_COUNT;
         this.enabled = true;
-        /** Kicker or rail cells claimed by a park rat, so two do not share one. */
+        /** Kickers or rails claimed by a park rat (by feature key), so two do not share one. */
         this.claims = new Map();
-        this._cells = new Map();
         this._courses = new Map();
         this._started = false;
         this.ms = 0;
@@ -143,20 +142,12 @@ export class NpcSystem {
 
     // ------------------------------------------------------------- world
 
-    /** The park feature in cell (ci, cj), cached. */
-    feature(ci, cj) {
-        const key = ci * 100003 + cj;
-        let f = this._cells.get(key);
-        if (f === undefined) {
-            f = cellFeature(ci, cj);
-            if (f) {
-                const sy = Math.sin(f.yaw), cy = Math.cos(f.yaw);
-                f.dx = sy; f.dz = cy;
-                f.key = key;
-            }
-            this._cells.set(key, f);
-        }
-        return f;
+    /**
+     * The park features in cell (ci, cj): one, none, or a stretch of a park
+     * line. The park caches them, with dx, dz (heading) and a unique key.
+     */
+    features(ci, cj) {
+        return cellFeatures(ci, cj);
     }
 
     /** The slalom course in cell (ci, cj), cached. */
@@ -176,8 +167,8 @@ export class NpcSystem {
         const j0 = Math.floor(z0 / CELL_Z) - 1, j1 = Math.floor(z1 / CELL_Z) + 1;
         for (let j = j0; j <= j1; j++) {
             for (let i = i0; i <= i1; i++) {
-                const k = this.feature(i, j);
-                if (k) fn(k);
+                const f = this.features(i, j);
+                for (let n = 0; n < f.length; n++) fn(f[n]);
             }
         }
     }

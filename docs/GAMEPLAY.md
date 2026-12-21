@@ -134,6 +134,42 @@ Kickers are part of the terrain bake, so they render as snow, take shadows and g
 same formula exactly, which keeps the lip's angle sharp for the physics. `src/terrain/park.js` generates
 the WGSL the bake uses, so the two cannot drift apart.
 
+### Park lines
+
+Research: `research/15-park-lines.md`. About one cell in ten starts a line that runs down that cell and the
+next one (about 240 m), so a line takes about 21% of the cells. Lines start on every fourth row, with a
+different phase in each column, and never at the start area or next to a halfpipe. Each line sits on a
+straight lane with a small random yaw, and a clear runout past its last feature keeps trees out of the
+landing. There are three types, in equal shares:
+
+| Line | Features, distance from the first foot |
+| --- | --- |
+| Jump line | kickers of 1.3, 1.6, 1.9 and 2.3 m at 0, 62, 124 and 186 m |
+| Jib line | down rail 12 m, box 10 m, kinked rail 11 m, rainbow rail 10 m, down rail 14 m, 29 to 31 m apart |
+| Mixed line | 1.7 m kicker, kinked rail, box, 2.0 m kicker, down rail |
+
+Kinked and rainbow rails are polylines; the trick name gets the shape ("Kink 50-50", "Rainbow 50-50", "Box
+50-50"). A pair of line features shares one floodlight tower at night.
+
+We rode each line with a scripted rider:
+
+- **Jump line at 18 m/s.** A full pop flies 34 to 37 m (1.8 to 2.0 s) and lands 22 to 25 m before the next
+  lip; a perfect release flies 35 to 40 m and lands 18 m short. No pop flies 16 to 20 m. Every landing was
+  clean, and speed stayed between 15 and 19 m/s. At 21.5 m/s a perfect release flies 42 to 53 m and lands
+  only 3.5 m before the third lip, so the line is built for about 18 m/s and allows up to about 20.
+- **Jib line at 15 m/s.** Rolling off each rail locked all five (12, 10, 11, 10 and 14 m of grind) with
+  roll-off air of 4 to 7.5 m. A full pop off a rail flies 31 to 40 m and skips the next feature.
+- **Mixed line at 16 m/s.** Kicker (36 m of air), kink, box, kicker (37 m), down rail, all clean, at 14 to
+  21 m/s.
+
+AI park riders pick line features too. They size each charge so the predicted landing falls at least 16 m
+before the next foot, roll off rails mid-line, and keep their target through a crest hop on the way in. In
+the browser an AI rider cleared every feature of all three lines.
+
+Frame time at a line, 1024 by 768 at full resolution with the clock frozen: CPU frame median 2.0 and 1.9 ms
+and GPU median 1.5 and 1.4 ms with lines, against 1.8 and 1.9 ms CPU and 1.5 and 1.6 ms GPU before. The
+difference is within run-to-run noise.
+
 ## Old tracks
 
 The snow carries the lines of earlier riders: deterministic S-curves stamped into the deformation buffer

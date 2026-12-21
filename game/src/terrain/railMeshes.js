@@ -16,6 +16,10 @@ import { whenReady } from "../core/gpuUtil.js";
 
 const BAR = 0.045; // half-width of the rail bar, metres
 const POST = 0.03;
+/** A box: half-width and half-thickness of its slide surface, and its legs. */
+const BOX_W = 0.26;
+const BOX_T = 0.06;
+const BOX_LEG = 0.08;
 
 export class RailMeshes {
     /**
@@ -100,10 +104,16 @@ export class RailMeshes {
     _rebuild() {
         const pos = [], nrm = [], idx = [];
         for (const r of this.park.rails.values()) {
-            // The bar: its top is the rail line the rider stands on.
-            box(pos, nrm, idx, r.x0, r.y0 - BAR, r.z0, r.x1, r.y1 - BAR, r.z1, BAR, BAR);
+            // The bar, one box per segment of a kinked or rainbow rail: its
+            // top is the rail line the rider stands on. A box is a wide slab
+            // on wider legs.
+            const hw = r.box ? BOX_W : BAR, hh = r.box ? BOX_T : BAR;
+            for (let i = 0; i < r.n; i++) {
+                box(pos, nrm, idx, r.xs[i], r.ys[i] - hh, r.zs[i], r.xs[i + 1], r.ys[i + 1] - hh, r.zs[i + 1], hw, hh);
+            }
+            const post = r.box ? BOX_LEG : POST;
             for (const [x, y, z, g] of r.posts) {
-                box(pos, nrm, idx, x, y - BAR * 2, z, x, g, z, POST, POST);
+                box(pos, nrm, idx, x, y - hh * 2, z, x, g, z, post, post);
             }
         }
         this._apply(pos, nrm, idx);

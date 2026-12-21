@@ -99,12 +99,16 @@ export function spotFor(k) {
             tx: k.x, tz: k.z + ua, tH: 0.5,
         };
     }
-    const u = -SPOT_BACK, v = side * (k.W * 0.5 + SPOT_SIDE);
-    const x = k.x + u * sy + v * cy, z = k.z + u * cy - v * sy;
+    // A park line has one tower per pair of features, beside the first of the
+    // pair: both report the same spot, and the shared key keeps it single.
+    const f = k.lead || k;
+    const u = -SPOT_BACK, v = side * (f.W * 0.5 + SPOT_SIDE);
+    const x = f.x + u * sy + v * cy, z = f.z + u * cy - v * sy;
     // Aim: the lip, or a third of the way along a rail.
-    const ua = k.rail ? k.L + k.railLen * 0.35 : k.L;
-    const tx = k.x + ua * sy, tz = k.z + ua * cy;
-    return { key: "s" + k.ci + "," + k.cj, spot: true, x, z, h: SPOT_H, tx, tz, tH: k.rail ? 0.6 : k.H * 0.7 };
+    const ua = f.rail ? f.L + f.railLen * 0.35 : f.L;
+    const tx = f.x + ua * sy, tz = f.z + ua * cy;
+    const key = "s" + k.ci + "," + k.cj + (k.lead ? "," + f.n : "");
+    return { key, spot: true, x, z, h: SPOT_H, tx, tz, tH: f.rail ? 0.6 : f.H * 0.7 };
 }
 
 export class Night {

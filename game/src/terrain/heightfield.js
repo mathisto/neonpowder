@@ -202,7 +202,7 @@ export class Heightfield {
         if (this.park) {
             const x1 = ox + span * t, z1 = oz + span * t;
             for (const k of this.park.featuresIn(ox, oz, x1, z1)) {
-                if (k.pipe) continue;
+                if (k.pipe || k.runout) continue;
                 const r = k.L + Math.max(0.8, 0.7 * k.H) + k.W;
                 const i0 = Math.max(0, Math.floor((k.x - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((k.x + r - ox) / t));
                 const j0 = Math.max(0, Math.floor((k.z - r - oz) / t)), j1 = Math.min(span - 1, Math.ceil((k.z + r - oz) / t));

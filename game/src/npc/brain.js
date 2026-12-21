@@ -57,6 +57,12 @@ const G = 17;
 const SPIN_RATE = Math.PI * 4;
 const FLIP_RATE = Math.PI * 3.2;
 const FEATURE_AHEAD_MIN = 12, FEATURE_AHEAD_MAX = 95;
+/** The next feature of a park line can be picked this close, when the rider is already in its lane. */
+const LINE_AHEAD_MIN = 4, LINE_LANE = 3;
+/** Land at least this far before the next foot of a line, to set up its pop. */
+const LINE_SETUP = 16;
+/** Charges a line rider may hold (seconds), biggest first; 0.5 is in the perfect window. */
+const LINE_CHARGES = [0.59, 0.5, 0.4, 0.28, 0.15, 0];
 
 export class Brain {
     /** @param {import("./npcs.js").NpcRider} r */
@@ -136,9 +142,13 @@ export class Brain {
             return;
         }
 
-        if (ch.rail) { this._rail(dt, wasHeld); return; }
-        if (!ch.grounded) { this._air(dt, wasHeld); return; }
+        if (ch.rail) { this._rail(dt, wasHeld); this._wasGrounded = false; return; }
+        if (!ch.grounded) { this._air(dt, wasHeld); this._wasGrounded = false; return; }
         this.plan = null;
+        // Just down from a jump or a rail: look for the next feature now, so a
+        // park line's next takeoff is picked before it is steered around.
+        if (!this._wasGrounded) this._look = 0;
+        this._wasGrounded = true;
 
         // ---------------------------------------------------- choose a line
         let want = 0;
@@ -206,13 +216,15 @@ export class Brain {
     _pick() {
         const r = this.r, sys = r.system, p = r.ch.position;
         let best = null, bestD = 1e9;
-        sys.eachFeature(p.x - 45, p.z + FEATURE_AHEAD_MIN, p.x + 45, p.z + FEATURE_AHEAD_MAX, (k) => {
+        sys.eachFeature(p.x - 45, p.z + LINE_AHEAD_MIN, p.x + 45, p.z + FEATURE_AHEAD_MAX, (k) => {
             const ez = k.z - p.z, ex = k.x - p.x;
-            if (ez < FEATURE_AHEAD_MIN || ez > FEATURE_AHEAD_MAX) return;
+            // In a line's lane its next feature is close by design.
+            const min = k.line && Math.abs(ex) < LINE_LANE ? LINE_AHEAD_MIN : FEATURE_AHEAD_MIN;
+            if (ez < min || ez > FEATURE_AHEAD_MAX) return;
             // Reachable: no further across than the hill ahead allows.
             if (Math.abs(ex) > ez * 0.55 + 2) return;
-            if (k.pipe || sys.claims.has(k.key)) return;
-            if (k.rail && !sys.park.rails.has(k.ci + "," + k.cj)) return;
+            if (k.pipe || k.runout || sys.claims.has(k.key)) return;
+            if (k.rail && !sys.park.rails.has(k.id)) return;
             const d = ez + Math.abs(ex) * 1.5;
             if (d < bestD) { bestD = d; best = k; }
         });
@@ -222,7 +234,29 @@ export class Brain {
             this._hold = 0;
             this._wasRail = false;
             this._perfect = Math.random() < 0.6;
+            this._lineQ = undefined;
         }
+    }
+
+    /**
+     * In a park line, the biggest charge (seconds) whose air lands at least
+     * LINE_SETUP before the next feature's foot; null off a line. Air comes
+     * from the lip's angle and the pop, as the controller flies it; the 0.85
+     * matches measured air off a medium kicker (2.11 s at 18 m/s, full pop).
+     */
+    _lineCharge(k, sp) {
+        if (!k.line || !k.next) return null;
+        const room = k.next - k.L - LINE_SETUP;
+        const lip = (2 * k.H) / k.L;
+        for (const q of LINE_CHARGES) {
+            const c = q / 0.6, kk = c * (0.55 + 0.45 * c);
+            const pop = q > 0 ? 4.8 + 5.8 * kk : 0;
+            const perf = q >= 0.45 && q <= 0.55 ? 1.2 : 1;
+            const w = (sp * (lip - 0.27) + pop) * perf + 0.27 * sp;
+            const T = (0.85 * (w + Math.sqrt(w * w + 2 * G * k.H))) / G;
+            if (0.97 * sp * T <= room) return q;
+        }
+        return 0;
     }
 
     /** Line up on the target; returns a heading, or null when it is given up. */
@@ -243,14 +277,17 @@ export class Brain {
         if (k.rail) return want;          // ride straight up the feed: the rail takes us
 
         // The pop: hold so the charge peaks at the lip, release just before it.
+        // In a line, only as big a pop as lands before the next feature.
         const toLip = k.L - t;
         const sp = Math.max(ch.speed, 4);
-        const holdFor = this._perfect ? 0.5 : 0.6;
-        if (t > -3 && toLip / sp < holdFor + 0.04 && toLip > 0) {
+        if (this._lineQ === undefined && t > -12) this._lineQ = this._lineCharge(k, sp);
+        const q = this._lineQ ?? (this._perfect ? 0.5 : 0.59);
+        const holdFor = this._lineQ == null ? (this._perfect ? 0.5 : 0.6) : q + 0.01;
+        if (q > 0 && t > -3 && toLip / sp < holdFor + 0.04 && toLip > 0) {
             this._hold += dt;
             I.jumpHeld = true;
             const charge = ch._charge || 0;
-            const ready = this._perfect ? charge >= 0.5 : charge >= 0.59;
+            const ready = charge >= q;
             if (ready || toLip / sp < 0.05) {
                 I.jumpHeld = false;
                 I.jumpReleased = true;
@@ -272,7 +309,10 @@ export class Brain {
         const s = ch._railS || 0, dir = ch._railDir || 1;
         const left = dir > 0 ? rl.length - s : s;
         const sp = Math.max(4, ch.speed);
-        I.jumpHeld = left / sp < 0.62;
+        // Mid-line, roll off the end to stay low for the next feature; a big
+        // pop would fly past its takeoff.
+        const tgt = this.target;
+        I.jumpHeld = !(tgt && tgt.line && tgt.next > 0) && left / sp < 0.62;
         this._wasRail = true;
     }
 
@@ -281,7 +321,9 @@ export class Brain {
         const r = this.r, ch = r.ch, I = this.in;
         I.jumpHeld = false;
         I.moveX = 0;
-        if (this.target && !this.target.rail) this.drop();
+        // Off the kicker: on to the next one. A crest or berm hop on the way
+        // to it keeps the target (in a line one often comes just before it).
+        if (this.target && !this.target.rail && ch.launch !== "crest" && ch.launch !== "berm") this.drop();
         // Off a rail's feed ramp, on the way onto the rail: no tricks.
         if (this.target && this.target.rail && !this._wasRail) return;
         if (!this.plan) this.plan = this._planTrick();
@@ -351,7 +393,7 @@ export class Brain {
         };
         const tgt = this.target;
         sys.eachFeature(p.x - look, p.z - 4, p.x + look, p.z + look, (k) => {
-            if (k === tgt) return;
+            if (k === tgt || k.runout) return;
             const len = k.L + (k.rail ? k.railLen : 0.8 * k.H + 1);
             const rad = k.rail ? 1.3 : k.W * 0.5 + 0.6;
             for (let s = 0.5; s < len; s += Math.max(2, rad)) test(k.x + k.dx * s, k.z + k.dz * s, rad, 1.1);
