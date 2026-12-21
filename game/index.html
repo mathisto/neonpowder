@@ -249,6 +249,25 @@
     .hud-charge.on { opacity: 1; }
     .hud-charge .hud-bar { height: 7px; }
     .hud-charge.full .hud-bar > i { background: #f4f8fc; }
+    .hud-charge .hud-bar { position: relative; }
+    .hud-sweet { position: absolute; top: -3px; bottom: -3px; left: 75%; width: 16.7%; border-radius: 2px;
+        border: 2px solid #ffd23f; display: none; z-index: 1; }
+    .hud-charge.lip .hud-sweet { display: block; }
+    .hud-charge.sweet .hud-bar > i { background: #ffd23f; }
+    .hud-perfect { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
+        font-size: 30px; font-weight: 800; color: #ffd23f; opacity: 0;
+        text-shadow: 0 2px 4px rgba(4, 10, 20, 0.7); }
+    .hud-perfect.on { animation: hud-perfect 900ms ease-out; }
+    @keyframes hud-perfect {
+        0% { opacity: 0; transform: translateX(-50%) scale(0.7); }
+        15% { opacity: 1; transform: translateX(-50%) scale(1.1); }
+        70% { opacity: 1; transform: translateX(-50%) scale(1); }
+        100% { opacity: 0; transform: translateX(-50%) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .hud-perfect.on { animation: hud-perfect-fade 900ms linear; }
+        @keyframes hud-perfect-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+    }
 
     .hud-track { position: fixed; left: 28px; bottom: 26px; z-index: 40; pointer-events: none;
         font-size: 14px; font-weight: 700; color: #e3ecf6; opacity: 0; transition: opacity 400ms ease;

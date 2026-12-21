@@ -280,6 +280,7 @@ async function boot() {
         // figure has been solved.
         figure.update(dt);
         // Board base sits under the ankles, which the figure sinks into the snow.
+        // The board's base sits 6 cm under the foot plant (the boot soles).
         character.boardLift = -figure.figure.sink - 0.06;
         contact.update(dt);
         tracks.update();

@@ -28,6 +28,10 @@ uniform windAngle: f32;
 uniform sastrugiAmp: f32;
 
 uniform deformCenter: vec2f;
+// Corduroy: the rider's position. The board packs the snow under it flat, so
+// the sastrugi and the rider's own trench and berms fade out within about two
+// metres. Neither is in the CPU heightfield, and left in they buried the board.
+uniform riderXZ: vec2f;
 uniform deformSize: f32;
 uniform deformDepthScale: f32;
 
@@ -56,7 +60,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
         let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
-        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade;
+        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade
+            * smoothstep(0.8, 2.4, distance(worldXZ, uniforms.riderXZ));
     }
 
     // Carved snow must cast and receive its own shadow, so the depth pass has to
@@ -73,7 +78,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,
             cv.spacing
-        ) * dfade;
+        ) * dfade
+            * smoothstep(0.9, 2.2, distance(worldXZ, uniforms.riderXZ));
     }
 
     vertexOutputs.position = uniforms.lightViewProjection * vec4f(worldXZ.x, h, worldXZ.y, 1.0);

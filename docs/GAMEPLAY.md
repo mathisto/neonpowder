@@ -11,7 +11,6 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Carve | Left stick | A / D or arrows, or hold right click and move the mouse sideways |
 | Tuck, brake | RT, LT | W, S on the snow |
 | Jump | Hold A to crouch, release | Hold Space or left click, release |
-| Double jump | A in the air | Space or left click in the air |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
 | Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
@@ -193,6 +192,22 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   is too short to be named, so a chord never reads as "Indy to Stalefish".
 - **Bails sound harsher:** a driven, clipped crunch on impact, more bone cracks on a hard hit, and a gritty
   stuttering scrape as the body slides.
+
+## Perfect release, rail pops, the board on the snow
+
+- **No double jump.** A press in the air does nothing; height comes from the charge and the ramp.
+- **Perfect release.** On the top of a kicker's ramp (from 55% of the way up to just past the lip), the charge
+  bar shows a gold window from 0.45 s to 0.55 s of the 0.6 s charge. Letting go inside it, Mario Kart
+  mini-turbo style, pops 20% higher, flashes "Perfect!" with a chime, adds style, and scores a Perfect Pop
+  (150) on landing. Landing it clean adds a boost that fades over 1.4 s. In a scripted test a perfect pop left the
+  ramp at 15.5 m/s, against 12.7 m/s for a plain full charge, and rose 6.9 m.
+- **Charging on rails.** A charge held onto a rail carries over, even through the feed ramp's launch. Holding
+  jump on a rail charges, letting go pops off with the same curve as on snow, and holding to the end fires the
+  charged pop there. A pop goes up whatever the rail's slope: a full one leaves at 10.6 m/s and rises 3.3 m;
+  rolling off without one drops away.
+- **The board shows.** The rider stands a few centimeters up on the snow, and the wind ridges and the rider's
+  own trench and berms fade out within about 2 m of the board, where the board packs the snow flat. They were
+  not in the physics height and used to bury the board to the shins. The trench still shows behind.
 
 ## Not done yet
 

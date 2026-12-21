@@ -221,7 +221,7 @@ export class Figure {
         this.hoodPitch = 0;
         this.armPhase = 0;
         /** How far the figure has settled into the snow, metres. */
-        this.sink = 0.04;
+        this.sink = -0.11;
 
         this._t = 0;
         this._prevGait = 0;
@@ -285,7 +285,11 @@ export class Figure {
         // The figure settles into the snow it is standing on. Reading the real
         // depth would mean a GPU readback; this is the same number the contact
         // brushes are writing, held on the CPU.
-        this.sink = damp(this.sink, 0.045 + surf * 0.055, 4, h);
+        // Corduroy: a board rides on the snow. The sink is negative, so the
+        // rider stands a few centimeters up: the drawn snow sits a little
+        // above the physics height, and SNOWFLOW's wading figure (up to 10 cm
+        // down) buried the board. Deep powder still swallows a little of it.
+        this.sink = damp(this.sink, -0.11 + surf * 0.03, 4, h);
 
         // ------------------------------------------------------------- spine
         const gx = ch.position.x;

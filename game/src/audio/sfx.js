@@ -184,7 +184,9 @@ export class Sfx {
             this._burst(0.22 + 0.25 * ch.pop, 1400, 0.16, "lowpass");
             this._drop(170, 60, 0.18, 0.35 + 0.3 * ch.pop);
         }
-        if (ch.jumped === 2) this._burst(0.22, 2200, 0.2, "bandpass");
+        // Perfect pop: a bright rising chime; the landing boost gets a whoosh.
+        if (ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
+        if (ch.boostStart) this._burst(0.35, 900, 0.5, "bandpass");
         if (ch.bermHop > 0) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
         if (ch.landImpact > 0 && !ch.bailHit) {
             const i = Math.min(1, ch.landImpact / 14);

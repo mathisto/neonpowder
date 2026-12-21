@@ -155,6 +155,10 @@ export class TrickSystem {
     /** @param {number} dt @param {import("./controller.js").CharacterController} ch */
     update(dt, ch) {
         this.events.length = 0;
+        if (ch.perfect) {
+            this.events.push({ kind: "perfect" });
+            this._gainFlow(60);
+        }
         const onSnow = ch.grounded && !ch.rail;
 
         // ---------------------------------------------------------- chain
@@ -402,6 +406,9 @@ export class TrickSystem {
             } else {
                 moves.push({ name: "Nollie", points: 80 * this._freshness("Nollie") });
             }
+        }
+        if (r.perfect && r.grade !== "bail") {
+            moves.push({ name: "Perfect Pop", points: 150 * this._freshness("Perfect Pop") });
         }
         if (!moves.length && r.airTime > 0.6) moves.push({ name: "Straight Air", points: 0 });
 

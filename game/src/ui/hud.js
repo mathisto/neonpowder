@@ -85,7 +85,12 @@ export class Hud {
 
         // Jump charge.
         this.chargeEl = el("div", "hud-charge", root);
-        this.chargeBar = el("i", "", el("div", "hud-bar", this.chargeEl));
+        const chargeTrack = el("div", "hud-bar", this.chargeEl);
+        // The perfect-release window, shown on a kicker's lip.
+        this.chargeSweet = el("b", "hud-sweet", chargeTrack);
+        this.chargeBar = el("i", "", chargeTrack);
+        this.perfectEl = el("div", "hud-perfect", root);
+        this.perfectEl.textContent = "Perfect!";
 
         // Manual balance: a needle to keep centered.
         this.balanceEl = el("div", "hud-balance", root);
@@ -142,6 +147,11 @@ export class Hud {
         for (const ev of t.events) {
             if (ev.kind === "land") this._showCard(ev);
             else if (ev.kind === "bail") this._showBail(ev);
+            else if (ev.kind === "perfect") {
+                this.perfectEl.classList.remove("on");
+                void this.perfectEl.offsetWidth;
+                this.perfectEl.classList.add("on");
+            }
             else if (ev.kind === "bank" && ev.count > 1) this._showBank(ev);
             this._logEvent(ev);
             if (ev.records && ev.records.length) {
@@ -202,6 +212,9 @@ export class Hud {
         if (charging) {
             this.chargeBar.style.width = (ch.charge01 * 100).toFixed(1) + "%";
             this.chargeEl.classList.toggle("full", ch.charge01 >= 1);
+            this.chargeEl.classList.toggle("lip", !!ch.lipZone);
+            const t = ch.charge01 * 0.6;
+            this.chargeEl.classList.toggle("sweet", !!ch.lipZone && t >= 0.45 && t <= 0.55);
         }
 
         // The bail flash fades out.
@@ -299,6 +312,9 @@ export class Hud {
         } else if (ev.kind === "slalom" && ev.passed > 0) {
             text = `Missed a gate after ${ev.passed}`;
             kind = "muted";
+        } else if (ev.kind === "perfect") {
+            text = "Perfect pop";
+            kind = "rank";
         } else if (ev.kind === "rank" && ev.up) {
             text = `Style up: ${RANKS[ev.rank].name}`;
             kind = "rank";

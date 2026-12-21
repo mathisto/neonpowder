@@ -229,6 +229,20 @@ export class Park {
         return this.kickerHeight(x, z) > 0.03;
     }
 
+    /**
+     * On the top of a kicker's ramp, from 55% of the way up to just past the
+     * lip: where a perfectly timed release counts (see the controller).
+     */
+    lipZone(x, z) {
+        for (const k of this.featuresIn(x - 2, z - 2, x + 2, z + 2)) {
+            const dx = x - k.x, dz = z - k.z;
+            const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+            const u = dx * sy + dz * cy, v = dx * cy - dz * sy;
+            if (Math.abs(v) < k.W * 0.5 && u > k.L * 0.55 && u < k.L + 0.4) return true;
+        }
+        return false;
+    }
+
     /** Every feature whose footprint may touch the rectangle. */
     *featuresIn(x0, z0, x1, z1) {
         const i0 = Math.floor(x0 / CELL_X) - 1, i1 = Math.floor(x1 / CELL_X) + 1;

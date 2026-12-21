@@ -59,7 +59,17 @@ const GRAVITY = 17;
 const JUMP_TAP = 4.8;
 const JUMP_FULL = 10.6;
 const CHARGE_T = 0.6;
-const DOUBLE_JUMP_V = 6.2;
+/**
+ * Perfect release: let go of a charged jump in this window (seconds of charge)
+ * on the top of a kicker's ramp, Mario Kart mini-turbo style, for more height,
+ * a style bump, and a speed boost on a clean landing.
+ */
+const PERFECT_LO = 0.45;
+const PERFECT_HI = 0.55;
+const PERFECT_LIFT = 1.2;
+/** The landing boost: seconds, and extra push at its start, m/s^2. */
+const BOOST_T = 1.4;
+const BOOST = 6;
 /** Crest test: how far ahead to look (s), and the clearance that means air (m). */
 const LOOK_T = 0.12;
 const LIFT_GAP = 0.12;
@@ -163,7 +173,6 @@ export class CharacterController {
         /** 0 on the snow, 1 in the air. Eased, for posing. */
         this.air01 = 0;
         this.vy = 0;
-        this.jumpsLeft = 1;
         /** Seconds since leaving the ground. */
         this.airTime = 0;
         /** Set for one frame on touchdown: downward speed at impact, m/s. */
@@ -276,6 +285,7 @@ export class CharacterController {
         this.landImpact = 0;
         this.jumped = 0;
         this.bermHop = 0;
+        this.boostStart = false;
         this.report = null;
         this.pressReport = null;
         this.crashReport = null;
@@ -296,8 +306,12 @@ export class CharacterController {
         if (this.grounded) this.facing += steer * TURN * h * turnK;
         rig.chaseYaw = angleDamp(rig.chaseYaw, this.facing, this.rail ? 4 : 2.2, h);
 
+        // A charge carried through a launch is dropped once the button is let go.
+        if (!input.jumpHeld) this._carry = 0;
         if (this.rail) {
             this._railStep(h, rig);
+            this.charge01 = this._armed && this.rail ? this._charge / CHARGE_T : 0;
+            this.crouch01 = expDamp(this.crouch01, this.rail && input.jumpHeld ? 0.4 + 0.6 * this.charge01 : 0, 12, h);
             this._finish(h);
             return;
         }
@@ -305,8 +319,9 @@ export class CharacterController {
         if (this.grounded) this._rideStep(h, rig, steer);
 
         // ---------------------------------------------------------- jump
-        // Hold to crouch and charge, release to pop. In the air, a press is
-        // the double jump.
+        // Hold to crouch and charge, release to pop. There is no double jump.
+        this.perfect = false;
+        this.lipZone = this.grounded && !!this.park?.lipZone(this.position.x, this.position.z);
         if (this.grounded && !bailing) {
             if (input.jumpHeld || input.jumpPressed) {
                 this._armed = true;
@@ -317,8 +332,16 @@ export class CharacterController {
                 // holding it pays and a tap stays a small ollie.
                 const c = this._charge / CHARGE_T;
                 const k = c * (0.55 + 0.45 * c);
-                this.vy = this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k;
+                const perfect = this.lipZone && this._charge >= PERFECT_LO && this._charge <= PERFECT_HI;
+                this.vy = (this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * (perfect ? PERFECT_LIFT : 1);
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
+                this.jump.perfect = perfect;
+                this.perfect = perfect;
+                if (perfect) {
+                    rig.addTrauma(0.25);
+                    rig.fovKick?.(0.09);
+                    rumble(0.6, 1, 140);
+                }
                 this.jumped = 1;
                 this.pop = c;
                 rig.addTrauma(0.06 + 0.22 * c);
@@ -330,15 +353,8 @@ export class CharacterController {
                 if (c >= 1 && this.charge01 < 1) rumble(0.35, 0.5, 70);
                 else if (Math.random() < 0.25) rumble(0, 0.08 + 0.3 * c, 40);
             }
-        } else if (!this.grounded && input.jumpPressed && this.jumpsLeft > 0 && !bailing) {
-            this.jumpsLeft--;
-            this._armed = false;
-            this._charge = 0;
-            this.vy = Math.max(this.vy, 0) + DOUBLE_JUMP_V;
-            this.jump.doubled = true;
-            this.jumped = 2;
         }
-        this.charge01 = this._armed && this.grounded ? this._charge / CHARGE_T : 0;
+        this.charge01 = this._armed && (this.grounded || this.rail) ? this._charge / CHARGE_T : 0;
         this.crouch01 = expDamp(
             this.crouch01, this.grounded && input.jumpHeld ? 0.4 + 0.6 * (this._charge / CHARGE_T) : 0, 12, h
         );
@@ -519,11 +535,13 @@ export class CharacterController {
         // A berm or a crest is not a jump: a charge being held survives it, and
         // if the button is let go in the air the jump fires on touchdown.
         if (why !== "berm" && why !== "crest") {
+            // A charge still held (rolling off a rail's feed ramp, say) is
+            // kept aside: landing on a rail picks it back up.
+            this._carry = why !== "jump" && input.jumpHeld ? Math.max(this._charge, this._carry || 0) : 0;
             this._armed = false;
             this._charge = 0;
         }
         this.launch = why;
-        this.jumpsLeft = 1;
         this.spinRate = 0;
         this.flipRate = 0;
         // Spin and flip keep whatever residue a sketchy landing left: zero them.
@@ -597,8 +615,13 @@ export class CharacterController {
         this.landImpact = Math.max(0, this._groundVy - this.vy);
         this.position.y = gy;
         this.grounded = true;
-        this.jumpsLeft = 1;
         this._groundVy = 0;
+        // Still holding a charge carried through the launch: keep charging.
+        if (this._carry && input.jumpHeld) {
+            this._armed = true;
+            this._charge = this._carry;
+        }
+        this._carry = 0;
         this.boardNormal.copyFrom(this.groundNormal);
 
         // Judge the rotation against the nearest clean angle.
@@ -617,6 +640,11 @@ export class CharacterController {
         const speedIn = this.speed;
         this.velocity.x *= 1 - loss;
         this.velocity.z *= 1 - loss;
+        // A perfect pop landed clean: the mini-turbo.
+        if (j.perfect && grade === "clean") {
+            this._boost = BOOST_T;
+            this.boostStart = true;
+        }
 
         // Parts are measured before the landing trims the angles.
         const parts = partsReport(j, this.spin, this.flip);
@@ -662,7 +690,7 @@ export class CharacterController {
             offAxis: j.offAxisTime > 0.12,
             grabs: j.grabs,
             switch0: j.switch0,
-            doubled: j.doubled,
+            perfect: !!j.perfect,
             nollie: !!j.nollie,
             speed: this.speed,
             parts,
@@ -693,7 +721,7 @@ export class CharacterController {
                 distance: Math.hypot(this.position.x - j.x0, this.position.z - j.z0),
                 height: j.maxClear, drop: 0, spin: deg,
                 flips: flipN, offAxis: j.offAxisTime > 0.12, grabs: j.grabs,
-                switch0: j.switch0, doubled: j.doubled, nollie: !!j.nollie, speed: this.speed, ontoRail: true,
+                switch0: j.switch0, perfect: !!j.perfect, nollie: !!j.nollie, speed: this.speed, ontoRail: true,
                 parts: partsReport(j, (deg * Math.PI) / 180, flipN * Math.PI * 2),
             };
         }
@@ -714,8 +742,17 @@ export class CharacterController {
         this.grab = 0;
         this._railStart = hit.s;
         this._railTime = 0;
+        // A charge held onto the rail carries on; one from before a launch
+        // that cleared it comes back.
+        if (input.jumpHeld) {
+            this._armed = true;
+            this._charge = Math.max(this._charge, this._carry || 0);
+        } else {
+            this._armed = false;
+            this._charge = 0;
+        }
+        this._carry = 0;
         this.vy = 0;
-        this.jumpsLeft = 1;
         this.facing = Math.atan2(r.dx * hit.dir, r.dz * hit.dir);
         this.boardNormal.set(0, 1, 0);
         rig.addTrauma(0.15);
@@ -742,7 +779,13 @@ export class CharacterController {
         if (Math.random() < 0.3) rumble(0.05, 0.25, 40);
 
         const off = this._railS < 0 || this._railS > r.length;
-        const hop = input.jumpPressed;
+        // Hold to charge on the rail too; letting go pops off it. Holding to
+        // the end fires the charged jump there.
+        if (input.jumpHeld || input.jumpPressed) {
+            this._armed = true;
+            this._charge = Math.min(CHARGE_T, this._charge + h);
+        }
+        const hop = this._armed && (input.jumpReleased || !input.jumpHeld || off);
         if (off) this._railS = Scalar.Clamp(this._railS, 0, r.length);
         this._snapToRail();
 
@@ -760,15 +803,23 @@ export class CharacterController {
                 switch0: this.switch,
             };
             const spin = this.spin;
+            // Read before _takeOff clears the charge.
+            const c = hop ? this._charge / CHARGE_T : 0;
             this.rail = null;
             this._takeOff("rail");
             // Coming off a boardslide the board turns back in line by itself.
             this.spin = spin;
             if (spin !== 0) this.spinRate = -Math.sign(spin) * FINISH_MIN;
-            this.vy = vy + (hop ? JUMP_TAP : 1.0);
+            // A pop goes up off the rail, whatever its slope; rolling off
+            // the end keeps the rail's own line.
+            this.vy = hop ? Math.max(vy, 0) + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * c * (0.55 + 0.45 * c) : vy + 1.0;
             this.jumped = hop ? 1 : 0;
-            this.jumpsLeft = 1;
-        }
+            if (hop) {
+                this.pop = c;
+                rig.addTrauma(0.06 + 0.22 * c);
+                rumble(0.25 + 0.55 * c, 0.2, 90);
+            }
+            }
     }
 
     // ---------------------------------------------------------- bookkeeping
@@ -867,7 +918,11 @@ export class CharacterController {
         const tuck = bailing || this.pressDir ? 0 : input.tuck;
         let brake = bailing ? 0.6 : this.pressDir < 0 ? Math.max(0.3, input.brake * 0.3) : input.brake;
         if (this.powerCarve) brake = Math.max(brake, POWER_BRAKE);
-        const thrust = CRUISE + pull + TUCK * tuck - BRAKE * brake;
+        // The perfect-pop boost fades out over BOOST_T.
+        const boost = this._boost > 0 && !bailing ? BOOST * (this._boost / BOOST_T) : 0;
+        this._boost = Math.max(0, (this._boost || 0) - h);
+        this.boosting = boost > 0;
+        const thrust = CRUISE + pull + TUCK * tuck - BRAKE * brake + boost;
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
@@ -902,7 +957,7 @@ export class CharacterController {
 function newJump() {
     return {
         x0: 0, z0: 0, y0: 0, maxClear: 0, maxSpin: 0, maxFlip: 0,
-        offAxisTime: 0, grabs: [], switch0: false, doubled: false, launch: "",
+        offAxisTime: 0, grabs: [], switch0: false, perfect: false, launch: "",
         parts: [],
     };
 }

@@ -105,7 +105,7 @@ export class Terrain {
                     "detailStrength", "glintIntensity", "glintGrazing",
                     "sssStrength", "sssRadius",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
+                    "riderXZ", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
@@ -149,7 +149,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "deformCenter", "deformSize", "deformDepthScale",
+                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -174,7 +174,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "deformCenter", "deformSize", "deformDepthScale",
+                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -282,6 +282,8 @@ export class Terrain {
         if (deformTex !== this._boundDeform) {
             this.setDeformTexture(deformTex);
         }
+        this._rider = this._rider || new Vector2();
+        this._rider.set(focus.x, focus.z);
         const deformCenter = this.deform.center;
         const deformSize = this.deform.size;
 
@@ -331,6 +333,7 @@ export class Terrain {
         m.setFloat("ambientIntensity", S.ambientIntensity);
 
         m.setVector2("deformCenter", deformCenter);
+        m.setVector2("riderXZ", this._rider);
         m.setFloat("deformSize", deformSize);
         m.setFloat("deformTexel", this.deform.texel);
         m.setFloat("deformDepthScale", S.deformDepth);
@@ -357,6 +360,8 @@ export class Terrain {
             pm.setFloat("windAngle", windAngle);
             pm.setFloat("sastrugiAmp", S.sastrugiStrength);
             pm.setVector2("deformCenter", deformCenter);
+            pm.setVector2("riderXZ", this._rider);
+        m.setVector2("riderXZ", this._rider);
             pm.setFloat("deformSize", deformSize);
             pm.setFloat("deformDepthScale", S.deformDepth);
         }
@@ -378,6 +383,7 @@ export class Terrain {
                 d.setFloat("windAngle", windAngle);
                 d.setFloat("sastrugiAmp", S.sastrugiStrength);
                 d.setVector2("deformCenter", deformCenter);
+                d.setVector2("riderXZ", this._rider);
                 d.setFloat("deformSize", deformSize);
                 d.setFloat("deformDepthScale", S.deformDepth);
             }
