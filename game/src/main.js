@@ -36,6 +36,7 @@ import { SurfWake } from "./vfx/surfWake.js";
 import { Board } from "./character/board.js";
 import { Night } from "./world/night.js";
 import { Slalom } from "./world/slalom.js";
+import { Trees } from "./world/trees.js";
 import { Runs } from "./game/runs.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
@@ -183,13 +184,17 @@ async function boot() {
     // Slalom gates in some of the park's empty cells.
     const slalom = new Slalom(scene, terrain);
     hud.slalom = slalom;
+    // Pine forest along the runs, stands to the horizon, tree runs to weave through.
+    const trees = new Trees(scene, terrain, sky, shadows, spray);
+    trees.registerPrepass(depthPass);
+    trees.night = night;
     night.glowMats.push(rails.material);
     const runs = new Runs(tricks);
     hud.runs = runs;
     sfx.runs = runs;
     night.addConsumers(
         terrain.material, wake.material, spray.material,
-        figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials
+        figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials, ...trees.lightMaterials
     );
 
     // The rig needs ground heights to keep the spring arm above the snow.
@@ -218,6 +223,7 @@ async function boot() {
     board.update(rig.camera.position);
     await board.warmUp();
     await rails.warmUp();
+    await trees.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
     await depthPass.warmUp();
     post.update(0, 0, rig.distance);
@@ -266,10 +272,12 @@ async function boot() {
 
         character.update(dt, rig);
         night.collide(character, rig);
+        trees.collide(character, rig);
         tricks.update(dt, character);
         // After the trick system clears its events, so gate events reach the
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
+        trees.update(dt, character, tricks, rig.camera);
         runs.update(dt, character, input.runPressed);
         sfx.update(dt, character, tricks);
         music.update(dt, character);
@@ -342,7 +350,7 @@ async function boot() {
             (terrain.mesh.metadata ? terrain.mesh.metadata.triangles : 0) +
             (S.showCharacter ? figure.triangles : 0) +
             (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
-            spray.liveCount * 2;
+            spray.liveCount * 2 + trees.triangles;
 
         sample(dtMs);
         checkSpike(dtMs);
@@ -355,7 +363,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
+        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, trees, runs,
         overlay, terrain, sky, shadows, post, depthPass, menu, youtube,
         S, input, perfStats: stats,
     };
