@@ -96,7 +96,33 @@ export const input = {
     spellHeld2: false,
 
     locked: false,
+    /** One frame: open or close the pause menu (Start/Menu/+, Escape, P). */
+    menuPressed: false,
+    /** One frame: the mouse capture was lost (Escape while captured). */
+    lockLost: false,
 };
+
+/** Switch the pad scheme and remember it. */
+export function setScheme(s) {
+    if (s === input.scheme) return;
+    input.scheme = s;
+    input.schemeChanged = true;
+    try { localStorage.setItem(SCHEME_KEY, s); } catch { /* storage blocked */ }
+}
+
+/**
+ * Zero every gameplay control for this frame, for while the pause menu is
+ * open. Edges are dropped too, so a press that closes the menu does not jump.
+ */
+export function suppressInput() {
+    input.moveX = 0; input.moveZ = 0; input.moving = false;
+    input.lookX = 0; input.lookY = 0; input.zoomDelta = 0;
+    input.nightPressed = false; input.runPressed = false;
+    input.lean = 0; input.powerCarve = 0; input.tuck = 0; input.brake = 0;
+    input.jumpHeld = false; input.jumpPressed = false; input.jumpReleased = false;
+    input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false;
+    input.mouseSteer = 0;
+}
 
 /** Grab ids, in the order the HUD and the trick namer use them. */
 export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail", "Stalefish", "Mute", "Japan", "Rocket"];
@@ -152,7 +178,9 @@ export function initInput(canvas, hooks) {
     });
 
     document.addEventListener("pointerlockchange", () => {
+        const was = input.locked;
         input.locked = document.pointerLockElement === canvas;
+        if (was && !input.locked) input.lockLost = true;
         if (!input.locked) {
             // Drop held state so the rider doesn't hold a grab while unfocused.
             for (const k in keys) keys[k] = false;
@@ -222,6 +250,9 @@ export function initInput(canvas, hooks) {
         }
         if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
         if (e.repeat) return;
+        // Typing in a menu field is not riding.
+        if (e.target instanceof HTMLInputElement && e.target.type === "text") return;
+        if (e.code === "Escape" || e.code === "KeyP") input.menuPressed = true;
         keys[e.code] = true;
         if (e.code === "Space") input.jumpPressed = true;
         if (e.code === "KeyT" && !e.repeat) input.nightPressed = true;
@@ -386,11 +417,8 @@ export function pollInput() {
     }
     input.lean = lean;
     input.powerCarve = powerCarve;
-    if (pMenu && !prevPadMenu) {
-        input.scheme = input.scheme === "advanced" ? "classic" : "advanced";
-        input.schemeChanged = true;
-        try { localStorage.setItem(SCHEME_KEY, input.scheme); } catch { /* storage blocked */ }
-    }
+    // Start / Menu / + opens the pause menu (the scheme switch lives there).
+    if (pMenu && !prevPadMenu) input.menuPressed = true;
     prevPadMenu = pMenu;
     input.spinAxis = Math.max(-1, Math.min(1, spinAxis));
     input.flipAxis = Math.max(-1, Math.min(1, flipAxis));
@@ -423,6 +451,8 @@ export function endFrame() {
     input.jumpPressed = false;
     input.jumpReleased = false;
     input.recenter = false;
+    input.menuPressed = false;
+    input.lockLost = false;
 }
 
 export function isDown(code) {

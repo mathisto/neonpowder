@@ -25,6 +25,10 @@ export class Music {
     /** @param {import("./sfx.js").Sfx} sfx */
     constructor(sfx) {
         this.sfx = sfx;
+        /** Music level (the pause menu's volume times LEVEL). */
+        this.level = LEVEL;
+        /** Off while YouTube plays, or when the player turns it off. */
+        this.enabled = true;
         this.order = shuffle(TRACKS.map((_, i) => i));
         this.pos = -1;
         this.el = null;
@@ -34,7 +38,7 @@ export class Music {
         this.label.className = "hud-track";
         document.body.appendChild(this.label);
         window.addEventListener("keydown", (e) => {
-            if (e.code === "KeyN" && !e.repeat && this.out) this.next();
+            if (e.code === "KeyN" && !e.repeat && this.out && this.enabled) this.next();
         });
     }
 
@@ -44,9 +48,23 @@ export class Music {
         this.lp.type = "lowpass";
         this.lp.frequency.value = 20000;
         this.out = ctx.createGain();
-        this.out.gain.value = LEVEL;
+        this.out.gain.value = this.level;
         this.lp.connect(this.out).connect(this.sfx.master);
         this.next();
+    }
+
+    /** Music volume, 0..1 (the menu slider). */
+    setVolume(v) {
+        this.level = LEVEL * v;
+        if (this.out) this.out.gain.setTargetAtTime(this.level, this.sfx.ctx.currentTime, 0.05);
+    }
+
+    /** Turn the built-in tracks on or off (paused, not lost). */
+    setEnabled(on) {
+        this.enabled = on;
+        if (!this.el) return;
+        if (on) this.el.play().catch(() => {});
+        else this.el.pause();
     }
 
     next() {
@@ -64,7 +82,7 @@ export class Music {
         this.src.connect(this.lp);
         this.track = t;
         this._played = 0;
-        el.play().catch(() => {});
+        if (this.enabled) el.play().catch(() => {});
         this.label.textContent = `${t.title} · ${t.artist}`;
         this.label.classList.add("on");
         this._title = TITLE_TIME;
@@ -80,10 +98,10 @@ export class Music {
         // The pad's View (Back) button skips, on the press.
         const pad = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
         const back = !!pad?.buttons[8]?.pressed;
-        if (back && !this._back) this.next();
+        if (back && !this._back && this.enabled) this.next();
         this._back = back;
 
-        if (this.track.seconds && !this.el.paused) {
+        if (this.enabled && this.track.seconds && !this.el.paused) {
             this._played += dt;
             if (this._played > this.track.seconds) this.next();
         }
@@ -94,8 +112,8 @@ export class Music {
             this.lp.frequency.setValueAtTime(420, t);
             this.lp.frequency.exponentialRampToValueAtTime(20000, t + 1.6 + ch.bailHit);
             this.out.gain.cancelScheduledValues(t);
-            this.out.gain.setValueAtTime(LEVEL * 0.35, t);
-            this.out.gain.linearRampToValueAtTime(LEVEL, t + 1.4 + ch.bailHit);
+            this.out.gain.setValueAtTime(this.level * 0.35, t);
+            this.out.gain.linearRampToValueAtTime(this.level, t + 1.4 + ch.bailHit);
         }
 
         if (this._title > 0) {

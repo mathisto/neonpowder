@@ -221,6 +221,21 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   their night glow. Acid lime marks the exceptional: perfect pops, chain banks, new records, small kickers.
   Red is a bail. Medium kickers are electric violet, so kicker size still reads small to large.
 
+## Pause menu and YouTube music
+
+- **Opening it:** Start, Menu or + on a pad, Escape or P on the keyboard, or losing the mouse capture once riding
+  has started. The world stops while it is open; B, Start or Resume closes it. The scheme switch moved here
+  from the Menu button.
+- **Pad navigation:** the D-pad or left stick moves between rows, left and right change a value, A selects.
+- **Options, saved between visits:** YouTube music, built-in tracks on or off, music and master volume, pad
+  scheme, timed run length (1, 2, 3 or 5 minutes), trick log lines, night riding, quality preset, resolution,
+  bloom, depth of field, reflections, film grain and distant mountains. "All settings (F1)" opens the full
+  developer panel.
+- **YouTube:** paste a watch, youtu.be, shorts, playlist or music.youtube.com link, a video ID or a playlist ID.
+  It plays through YouTube's embedded player on the privacy-enhanced host, which stays visible bottom-right at
+  356 by 200 px with a "Now playing" line, as YouTube's terms require (at least 200 by 200). The built-in tracks
+  pause while it plays. A video whose owner blocks embedding says so, and a playlist skips past it.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.

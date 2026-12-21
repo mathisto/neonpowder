@@ -1,0 +1,389 @@
+/**
+ * The pause menu: Start / Menu / + on a pad, Escape or P on the keyboard, or
+ * losing the mouse capture. The world stops while it is open.
+ *
+ * A native <dialog> (shown modal) carries focus and Escape. A pad drives it
+ * too: D-pad or left stick moves between rows, left and right change a value,
+ * A activates, B or Start resumes.
+ *
+ * Options are saved in localStorage and applied at load.
+ */
+
+import { S, set, applyPreset } from "../core/settings.js";
+import { input, setScheme } from "../core/input.js";
+
+const STORE = "neonpowder.options.v1";
+const DEFAULTS = {
+    master: 1, music: 1, builtIn: true,
+    runSeconds: 120, trickLog: 12,
+    quality: "ultra", resolutionScale: 1,
+    bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
+};
+
+function load() {
+    try {
+        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE) || "{}") };
+    } catch {
+        return { ...DEFAULTS };
+    }
+}
+
+/** Build a labelled row: <label> text + control. */
+function row(label, control, id) {
+    const r = document.createElement("div");
+    r.className = "pm-row";
+    const l = document.createElement("label");
+    l.textContent = label;
+    l.htmlFor = id;
+    control.id = id;
+    r.append(l, control);
+    return r;
+}
+
+function el(tag, props = {}, kids = []) {
+    const e = document.createElement(tag);
+    Object.assign(e, props);
+    for (const k of kids) e.append(k);
+    return e;
+}
+
+export class PauseMenu {
+    /**
+     * @param {{ night: any, music: any, sfx: any, runs: any, overlay: any, yt: any }} deps
+     */
+    constructor(deps) {
+        Object.assign(this, deps);
+        this.opts = load();
+        this.isOpen = false;
+        this.started = false;
+        this._prev = {};
+        this._repeat = 0;
+        this._build();
+        this._applyAll();
+        this.yt.onChange = () => this._syncMusic();
+    }
+
+    _save() {
+        try { localStorage.setItem(STORE, JSON.stringify(this.opts)); } catch { /* storage blocked */ }
+    }
+
+    _applyAll() {
+        const o = this.opts;
+        this.sfx.setVolume(o.master);
+        this.music.setVolume(o.music);
+        this.yt.setVolume(o.master * o.music);
+        if (!o.builtIn) this.music.setEnabled(false);
+        set("runSeconds", o.runSeconds);
+        set("trickLog", o.trickLog);
+        if (o.quality !== "ultra") applyPreset(o.quality);
+        set("resolutionScale", o.resolutionScale);
+        for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
+    }
+
+    _build() {
+        const d = (this.dialog = el("dialog", { className: "pm" }));
+        d.setAttribute("aria-labelledby", "pm-title");
+        d.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            this.close();
+        });
+
+        const head = el("div", { className: "pm-head" }, [
+            el("h1", { id: "pm-title", textContent: "Paused" }),
+        ]);
+        const resume = el("button", { className: "pm-primary", textContent: "Resume", type: "button" });
+        resume.onclick = () => this.close();
+        const run = el("button", { textContent: "Start a timed run", type: "button" });
+        run.onclick = () => {
+            this.close();
+            this._wantRun = true;
+        };
+        const actions = el("div", { className: "pm-actions" }, [resume, run]);
+
+        // ---- music
+        const url = el("input", {
+            type: "text", placeholder: "YouTube link, video ID or playlist ID",
+            value: this.yt.saved, spellcheck: false, autocomplete: "off",
+        });
+        url.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") this.yt.play(url.value);
+            e.stopPropagation();
+        });
+        const play = el("button", { textContent: "Play", type: "button" });
+        play.onclick = () => this.yt.play(url.value);
+        const pause = el("button", { textContent: "Pause", type: "button" });
+        pause.onclick = () => (this.yt.playing ? this.yt.pause() : this.yt.resume());
+        const next = el("button", { textContent: "Next", type: "button" });
+        next.onclick = () => this.yt.next();
+        const stop = el("button", { textContent: "Stop", type: "button" });
+        stop.onclick = () => {
+            this.yt.stop();
+            if (!this.opts.builtIn) this.music.setEnabled(false);
+        };
+        this.ytPause = pause;
+        this.ytNext = next;
+        this.ytStop = stop;
+        this.ytStatus = el("p", { className: "pm-status" });
+        this.ytStatus.setAttribute("role", "status");
+        const urlRow = row("YouTube", url, "pm-yt");
+        urlRow.classList.add("pm-wide");
+
+        const music = el("section", {}, [
+            el("h2", { textContent: "Music" }),
+            urlRow,
+            el("div", { className: "pm-buttons" }, [play, pause, next, stop]),
+            this.ytStatus,
+            this._check("Built-in tracks", "builtIn", (v) => {
+                if (!this.yt.player) this.music.setEnabled(v);
+            }),
+            this._range("Music volume", "music", 0, 1, 0.05, (v) => {
+                this.music.setVolume(v);
+                this.yt.setVolume(this.opts.master * v);
+            }, (v) => Math.round(v * 100) + "%"),
+            this._range("Master volume", "master", 0, 1, 0.05, (v) => {
+                this.sfx.setVolume(v);
+                this.yt.setVolume(v * this.opts.music);
+            }, (v) => Math.round(v * 100) + "%"),
+        ]);
+
+        // ---- controls and game
+        const scheme = this._select("Pad scheme", null, [
+            ["advanced", "Advanced: bumpers spin, triggers lean"],
+            ["classic", "Classic: the stick spins and flips"],
+        ], (v) => setScheme(v), () => input.scheme);
+        const game = el("section", {}, [
+            el("h2", { textContent: "Game" }),
+            scheme,
+            this._select("Timed run", "runSeconds", [
+                [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
+            ], (v) => set("runSeconds", v)),
+            this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
+            this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
+        ]);
+
+        // ---- graphics
+        const all = el("button", { textContent: "All settings (F1)", type: "button" });
+        all.onclick = () => {
+            this.close();
+            this.overlay.toggle();
+        };
+        const gfx = el("section", {}, [
+            el("h2", { textContent: "Graphics" }),
+            this._select("Quality", "quality", [
+                ["ultra", "Ultra"], ["high", "High"], ["balanced", "Balanced"],
+            ], (v) => {
+                applyPreset(v);
+                // A preset sets its own scale; keep the slider in step.
+                this.opts.resolutionScale = S.resolutionScale;
+                this._save();
+                this._sync();
+            }),
+            this._range("Resolution", "resolutionScale", 0.5, 1.5, 0.05, (v) => set("resolutionScale", v),
+                (v) => Math.round(v * 100) + "%"),
+            this._check("Bloom", "bloom", (v) => set("bloom", v)),
+            this._check("Depth of field", "dof", (v) => set("dof", v)),
+            this._check("Reflections", "ssr", (v) => set("ssr", v)),
+            this._check("Film grain", "grain", (v) => set("grain", v)),
+            this._check("Distant mountains", "showMountains", (v) => set("showMountains", v)),
+            el("div", { className: "pm-buttons" }, [all]),
+        ]);
+
+        const body = el("div", { className: "pm-body" }, [actions, music, game, gfx]);
+        const hint = el("p", {
+            className: "pm-hint",
+            textContent: "Pad: D-pad moves, left and right change, A selects, B resumes.",
+        });
+        d.append(head, body, hint);
+        document.body.appendChild(d);
+        this.resumeBtn = resume;
+    }
+
+    _check(label, key, apply, read) {
+        const c = el("input", { type: "checkbox" });
+        c._read = read || (() => this.opts[key]);
+        c.addEventListener("change", () => {
+            if (key) {
+                this.opts[key] = c.checked;
+                this._save();
+            }
+            apply(c.checked);
+        });
+        const r = row(label, c, "pm-" + (key || label.replace(/\W+/g, "-").toLowerCase()));
+        r.classList.add("pm-check");
+        return r;
+    }
+
+    _range(label, key, min, max, step, apply, fmt) {
+        const r = el("input", { type: "range", min, max, step });
+        const out = el("output", { className: "pm-out" });
+        r._read = () => this.opts[key];
+        r._fmt = fmt;
+        r._out = out;
+        r.addEventListener("input", () => {
+            const v = Number(r.value);
+            this.opts[key] = v;
+            out.textContent = fmt(v);
+            this._save();
+            apply(v);
+        });
+        const wrap = el("div", { className: "pm-range" }, [r, out]);
+        const rw = row(label, wrap, "pm-wrap-" + key);
+        rw.querySelector("label").htmlFor = "pm-" + key;
+        r.id = "pm-" + key;
+        return rw;
+    }
+
+    _select(label, key, options, apply, read) {
+        const s = el("select");
+        for (const [v, t] of options) s.append(el("option", { value: String(v), textContent: t }));
+        s._read = read || (() => this.opts[key]);
+        s.addEventListener("change", () => {
+            const raw = s.value;
+            const v = typeof options[0][0] === "number" ? Number(raw) : raw;
+            if (key) {
+                this.opts[key] = v;
+                this._save();
+            }
+            apply(v);
+        });
+        return row(label, s, "pm-" + (key || label.replace(/\W+/g, "-").toLowerCase()));
+    }
+
+    /** Pull every control's value from the live state. */
+    _sync() {
+        for (const c of this.dialog.querySelectorAll("input, select")) {
+            if (!c._read) continue;
+            const v = c._read();
+            if (c.type === "checkbox") c.checked = !!v;
+            else c.value = String(v);
+            if (c._out) c._out.textContent = c._fmt(Number(v));
+        }
+        this._syncMusic();
+    }
+
+    _syncMusic() {
+        const yt = this.yt;
+        const on = !!yt.player;
+        this.ytPause.disabled = !on;
+        this.ytNext.disabled = !on || !yt.source?.list;
+        this.ytStop.disabled = !on;
+        this.ytPause.textContent = yt.playing || !on ? "Pause" : "Resume";
+        this.ytStatus.textContent = yt.status || (yt.title ? "Playing " + yt.title : "");
+    }
+
+    open() {
+        if (this.isOpen) return;
+        this.isOpen = true;
+        this._sync();
+        if (document.pointerLockElement) document.exitPointerLock();
+        this.dialog.showModal();
+        this.resumeBtn.focus();
+    }
+
+    close() {
+        if (!this.isOpen) return;
+        this.isOpen = false;
+        this.dialog.close();
+        document.getElementById("view")?.focus();
+    }
+
+    /**
+     * Once a frame, before the game reads input. Opens and closes the menu,
+     * drives it from the pad, and blanks gameplay input while it is open.
+     * @returns {boolean} true while the world should stand still
+     */
+    update(dt) {
+        // The first press of anything starts the game proper; before that a
+        // lost mouse capture is just the page loading.
+        if (input.moving || input.jumpPressed || input.locked) this.started = true;
+
+        const overlayUp = this.overlay.visible;
+        if (!this.isOpen) {
+            if (input.menuPressed && !overlayUp) this.open();
+            else if (input.lockLost && this.started && !overlayUp) this.open();
+        } else if (input.menuPressed && !(document.activeElement instanceof HTMLInputElement
+            && document.activeElement.type === "text")) {
+            this.close();
+        }
+        if (this._wantRun && !this.isOpen) {
+            this._wantRun = false;
+            input.runPressed = true;
+        }
+        if (!this.isOpen) return false;
+        this._pad(dt);
+        return true;
+    }
+
+    _pad(dt) {
+        const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+        const now = {};
+        for (const p of pads) {
+            if (!p || !p.connected) continue;
+            const b = (i) => !!p.buttons[i]?.pressed;
+            const ly = p.axes[1] || 0, lx = p.axes[0] || 0;
+            now.up = now.up || b(12) || ly < -0.6;
+            now.down = now.down || b(13) || ly > 0.6;
+            now.left = now.left || b(14) || lx < -0.6;
+            now.right = now.right || b(15) || lx > 0.6;
+            now.a = now.a || b(0);
+            now.b = now.b || b(1);
+        }
+        // Held directions repeat after a short delay.
+        const dir = now.up ? "up" : now.down ? "down" : now.left ? "left" : now.right ? "right" : "";
+        let fire = "";
+        if (dir && !this._prev[dir]) {
+            fire = dir;
+            this._repeat = 0.4;
+        } else if (dir) {
+            this._repeat -= dt;
+            if (this._repeat <= 0) {
+                fire = dir;
+                this._repeat = 0.11;
+            }
+        }
+        if (fire === "up" || fire === "down") this._move(fire === "up" ? -1 : 1);
+        if (fire === "left" || fire === "right") this._change(fire === "left" ? -1 : 1);
+        if (now.a && !this._prev.a) this._activate();
+        if (now.b && !this._prev.b) this.close();
+        this._prev = now;
+    }
+
+    _focusables() {
+        return [...this.dialog.querySelectorAll("button, input, select")].filter((e) => !e.disabled);
+    }
+
+    _move(step) {
+        const list = this._focusables();
+        const i = list.indexOf(document.activeElement);
+        const next = list[(i + step + list.length) % list.length] || list[0];
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+    }
+
+    _change(step) {
+        const e = document.activeElement;
+        if (e instanceof HTMLInputElement && e.type === "range") {
+            if (step > 0) e.stepUp(); else e.stepDown();
+            e.dispatchEvent(new Event("input"));
+        } else if (e instanceof HTMLSelectElement) {
+            const n = e.options.length;
+            e.selectedIndex = (e.selectedIndex + step + n) % n;
+            e.dispatchEvent(new Event("change"));
+        } else if (e instanceof HTMLInputElement && e.type === "checkbox") {
+            e.checked = step > 0;
+            e.dispatchEvent(new Event("change"));
+        } else if (e instanceof HTMLButtonElement) {
+            // Side by side buttons: left and right step through them.
+            this._move(step);
+        }
+    }
+
+    _activate() {
+        const e = document.activeElement;
+        if (e instanceof HTMLButtonElement) e.click();
+        else if (e instanceof HTMLInputElement && e.type === "checkbox") {
+            e.checked = !e.checked;
+            e.dispatchEvent(new Event("change"));
+        }
+    }
+}

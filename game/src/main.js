@@ -18,7 +18,9 @@ import { S, onChange } from "./core/settings.js";
 import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
-import { initInput, pollInput, endFrame, input } from "./core/input.js";
+import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
+import { PauseMenu } from "./ui/pauseMenu.js";
+import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
 import { Character } from "./character/character.js";
@@ -196,6 +198,8 @@ async function boot() {
     const post = new PostChain(scene, rig.camera, depthPass, sky);
 
     const overlay = new Overlay({ rig, character });
+    const youtube = new YouTubeMusic(music);
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube });
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ------------------------------------------------------------- warm-up
@@ -249,6 +253,11 @@ async function boot() {
         time += dt;
 
         pollInput();
+        // The pause menu stops the world and takes the controls.
+        if (menu.update(dtMs / 1000)) {
+            suppressInput();
+            dt = 0;
+        }
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are
         // whole-frame, so the GPU row is a total and these are not subdivisions
@@ -347,7 +356,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, runs,
-        overlay, terrain, sky, shadows, post, depthPass,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube,
         S, input, perfStats: stats,
     };
 }

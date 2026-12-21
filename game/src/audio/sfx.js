@@ -24,6 +24,8 @@ const MASTER = 0.8;
 
 export class Sfx {
     constructor() {
+        /** Master volume from the pause menu, 0..1. */
+        this.volume = 1;
         this.ctx = null;
         this.muted = false;
         this._chargeOn = false;
@@ -38,7 +40,13 @@ export class Sfx {
 
     setMuted(m) {
         this.muted = m;
-        if (this.master) this.master.gain.setTargetAtTime(m ? 0 : MASTER, this.ctx.currentTime, 0.05);
+        if (this.master) this.master.gain.setTargetAtTime(m ? 0 : MASTER * this.volume, this.ctx.currentTime, 0.05);
+    }
+
+    /** Master volume, 0..1 (the pause menu's slider). */
+    setVolume(v) {
+        this.volume = v;
+        this.setMuted(this.muted);
     }
 
     _start() {
@@ -54,7 +62,7 @@ export class Sfx {
         comp.attack.value = 0.004;
         comp.release.value = 0.2;
         this.master = ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : MASTER;
+        this.master.gain.value = this.muted ? 0 : MASTER * this.volume;
         this.master.connect(comp).connect(ctx.destination);
 
         // Two seconds of white noise feeds every noisy voice.
