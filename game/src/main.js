@@ -191,6 +191,8 @@ async function boot() {
         terrain.material, wake.material, spray.material,
         figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials
     );
+    // Ambient snowfall: heavier at night, and lit by the floodlights.
+    spray.snowfall.attachNight(night);
 
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
