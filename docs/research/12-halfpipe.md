@@ -48,7 +48,7 @@ wall, and the board is nudged toward a chosen landing point each frame
   pipe, so a lane holds runs of 100 to 700 m; a lone pipe is about 108 m, inside the real range.
 - **Pitch is the slope's own 15 degrees.** The bake flattens the dunes under the pipe toward a smooth line, so
   the floor is level across and follows the hill along.
-- **Adopted the snapping idea:** at the lip most of the speed across the pipe is cancelled and a small drift
+- **Adopted the snapping idea:** at the lip most of the speed across the pipe is canceled and a small drift
   brings the rider back 0.4 m inside the lip. Spins and grabs use the ordinary landing judge.
 - **Rejected a true vertical:** the height texture is 0.5 m per texel, and a vertical drawn through it rounds
   off by tens of centimeters; 80 degrees at the lip keeps the drawn wall within millimeters of the physics.
