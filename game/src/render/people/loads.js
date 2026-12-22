@@ -132,8 +132,8 @@ export const LOADS = {
             feet: [{ at: [-0.13, 1.13, 1.25], turn: [-0.1, -0.3, 0] }, { at: [0.13, 1.13, 1.25], turn: [0.1, -0.3, 0] }],
         },
     }],
-    // The lift hut's operator at the window, and two in the gondola station.
-    hut: [person(-0.45, 0.65, -0.35, standing(-Math.PI / 2, { head: [0.25, 0.10, 0], hands: [reach(-0.18, 1.08, 0.34), reach(0.20, 1.06, 0.33)] }), L("beanie", "shell"))],
+    // The lift hut's operator at the window, low enough to be seen in it, and two in the gondola station.
+    hut: [person(-0.45, 0.42, -0.35, standing(-Math.PI / 2, { head: [0.25, 0.10, 0], hands: [reach(-0.18, 1.08, 0.34), reach(0.20, 1.06, 0.33)] }), L("beanie", "shell", "baggy", 0, 0, 0.93))],
     station: [
         person(0.45, 1.09, 0.4, standing(1.2, { head: [0.3, 0.12, 0], hands: [reach(-0.18, 1.08, 0.34), reach(0.20, 1.06, 0.33)] }), L("beanie", "vest")),
         person(-0.4, 1.09, -1.6, standing(-1.4, { head: [-0.4, 0.05, 0], hands: folded() }), L("hair", "shell", "slim", 0, -1, 0.96)),

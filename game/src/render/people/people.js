@@ -92,10 +92,11 @@ export class People {
 
     /**
      * A set of a load on some machine's `Hardware`, drawn at each level to these distances.
+     * Whoever is indoors stands in the machine's own shadow and casts none.
      * @param {import("../hardware/hardware.js").Hardware} hardware @param {string} load @param {number[]} far @param {number} cap
      */
     on(hardware, load, far, cap, o = {}) {
-        return hardware.set(far.map((d, i) => [`${load}.${i}`, d]), cap, { ...o, skin: this });
+        return hardware.set(far.map((d, i) => [`${load}.${i}`, d]), cap, { shadow: !LOADS[load][0].indoors, ...o, skin: this });
     }
 }
 
