@@ -26,7 +26,7 @@ export const S = {
     ambientBlue: 1.0, // strength of the cool shadow shift
 
     // ------------------------------------------------------------- atmosphere
-    fogDensity: 0.0072,
+    fogDensity: 0.0055,
     fogHeightFalloff: 0.045,
     fogStart: 24,
     aerialStrength: 1.0,
@@ -129,7 +129,7 @@ export const S = {
     // this exposure it lands near AgX normalised 0.79, where the curve's slope
     // is 0.09 per stop. Higher exposures push it into the shoulder, where the
     // slope collapses and every lit slope resolves to the same flat white.
-    exposure: 0.105,
+    exposure: 0.34,
     contrast: 1.14,
     bloomStrength: 0.22,
     grainStrength: 0.022,

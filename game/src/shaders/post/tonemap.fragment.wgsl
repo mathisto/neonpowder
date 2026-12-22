@@ -90,6 +90,21 @@ fn agxLook(color: vec3f, sat: f32) -> vec3f {
     return max(vec3f(0.0), l + (color - l) * sat);
 }
 
+/// Print the curve on brighter paper.
+///
+/// AgX spreads sixteen stops over the display and keeps its white for a source
+/// four stops over middle gray. Snow is white at two and a half, so untouched the
+/// brightest thing on this hill comes out light gray, and pushing it further with
+/// exposure only flattens it: the slope of the curve up there is falling. A plain
+/// gain moves snow to where paper white is and steepens its texture by as much.
+/// Above `KNEE` it bends over, so what is brighter still keeps its edges.
+const PAPER: f32 = 1.35;
+const KNEE: f32 = 0.70;
+fn paperWhite(c: vec3f) -> vec3f {
+    let m = c * PAPER;
+    return select(m, KNEE + (1.0 - KNEE) * (1.0 - exp(-(m - KNEE) / (1.0 - KNEE))), m > vec3f(KNEE));
+}
+
 // ------------------------------------------------------------------ ACES
 
 fn acesFitted(x: vec3f) -> vec3f {
@@ -178,8 +193,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // lifts toward mid grey and the whole frame goes flat and milky —
         // which on snow is indistinguishable from "the shader is wrong".
         var v = agx(c);
-        v = agxLook(v, 1.14);
-        mapped = pow(max(AGX_OUT * v, vec3f(0.0)), vec3f(2.2));
+        v = agxLook(v, 1.25);
+        mapped = paperWhite(pow(max(AGX_OUT * v, vec3f(0.0)), vec3f(2.2)));
     } else if (uniforms.mode < 1.5) {
         // The Narkowicz fit is already display-linear.
         mapped = acesFitted(c);

@@ -11,6 +11,24 @@ uniform sunIntensity: f32;
 uniform groundBounce: vec3f;
 /// 1 while night riding is on: the moonlit sky is graded toward deep blue.
 uniform night: f32;
+/// Strength of the day sky's own blue: the "Ambient blue" setting, 0 to 2.
+uniform blue: f32;
+
+/// What the integral above leaves out of a mountain sky: ozone, which takes the
+/// red and some of the green on a long slant path, and the thin air of two
+/// thousand meters, which scatters a fifth less. As baked, the sky gave level
+/// ground 26% of the beam's light against the 10 to 15% of a clear day, so the sun
+/// hardly told on snow; the zenith was slate and the horizon band gray; and since
+/// shaded snow, fog and distance all take their color from this one table,
+/// so were they. Least toward the sun, whose glow keeps its warmth, and more as the
+/// sun goes down: ozone is why the zenith stays blue at dusk and not green.
+fn clearAir(col: vec3f, dir: vec3f) -> vec3f {
+    let hz = 1.0 - smoothstep(0.0, 0.35, dir.y);
+    let away = 1.0 - 0.75 * smoothstep(0.55, 1.0, dot(dir, uniforms.sunDir));
+    let tint = mix(vec3f(0.48, 0.68, 0.90), vec3f(0.58, 0.73, 0.92), hz);
+    let path = clamp(0.245 / (max(uniforms.sunDir.y, 0.0) + 0.02), 0.5, 2.2);
+    return col * pow(tint, vec3f(uniforms.blue * away * path * (1.0 - uniforms.night)));
+}
 
 /// The horizon glow.
 ///
@@ -29,10 +47,10 @@ fn horizonGlow(col: vec3f, y: f32) -> vec3f {
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let dir = latLongToDir(input.vUV);
-    var col = horizonGlow(
+    var col = clearAir(horizonGlow(
         nishitaSky(dir, uniforms.sunDir, uniforms.sunIntensity, uniforms.groundBounce),
         dir.y
-    );
+    ), dir);
 
     // ---- below the horizon ------------------------------------------------
     // The integral hands over to the flat snow-bounce radiance two degrees
@@ -50,10 +68,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // same azimuth, easing into the snow bounce toward the nadir.
     if (dir.y < 0.0) {
         let hz = normalize(vec3f(dir.x, 0.006, dir.z));
-        let horizon = horizonGlow(
+        let horizon = clearAir(horizonGlow(
             nishitaSky(hz, uniforms.sunDir, uniforms.sunIntensity, uniforms.groundBounce),
             0.0
-        );
+        ), hz);
         let down = smoothstep(0.0, 1.0, -dir.y);
         col = mix(horizon, uniforms.groundBounce, down * (2.0 - down));
     }

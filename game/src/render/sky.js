@@ -19,6 +19,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { S } from "../core/settings.js";
+import { SLOPE_GRADE } from "../core/world.js";
 import { whenReady } from "../core/gpuUtil.js";
 
 const LUT_W = 512;
@@ -212,8 +213,10 @@ export class Sky {
         const r = Math.exp(-(tauR[0] * warm + tauM) * airMass);
         const g = Math.exp(-(tauR[1] * warm + tauM) * airMass);
         const b = Math.exp(-(tauR[2] * warm + tauM) * airMass);
+        // Night: white moonlight, seen as blue. A tint, since no air does this.
+        const moon = this.night?.enabled ? MOON : WHITE;
 
-        this.sunRadiance.set(r * this.sunScale, g * this.sunScale, b * this.sunScale);
+        this.sunRadiance.set(r * moon[0] * this.sunScale, g * moon[1] * this.sunScale, b * moon[2] * this.sunScale);
 
         const m = Math.max(r, Math.max(g, b)) || 1;
         this.sunColor.set(r / m, g / m, b / m);
@@ -266,10 +269,13 @@ export class Sky {
 
     /** Radiance leaving the snow, from everything currently landing on it. */
     _updateGroundBounce() {
-        // Irradiance arriving on horizontal ground: direct sun (cosine-weighted)
-        // plus the whole sky hemisphere, which the SH already integrates.
+        // What lands on the hill: the sun as the snow shader itself takes it
+        // (wrapped, on the slope and not on level ground, or the light sent up
+        // is not the light of the snow on screen), plus the whole sky
+        // hemisphere, which the SH already integrates.
         const up = this._irradianceUp();
-        const c = Math.max(0, this.sunDir.y);
+        const ndl = (this.sunDir.y + SLOPE_GRADE * this.sunDir.z) / Math.hypot(1, SLOPE_GRADE);
+        const c = Math.max(0, (ndl + SNOW_WRAP) / (1 + SNOW_WRAP) ** 2);
         const er = this.sunRadiance.r * c + up[0];
         const eg = this.sunRadiance.g * c + up[1];
         const eb = this.sunRadiance.b * c + up[2];
@@ -306,6 +312,7 @@ export class Sky {
             // find undefined, and write NaN straight into the uniform buffer.
             t.setColor3("groundBounce", this.groundBounce);
             t.setFloat("night", this.night && this.night.enabled ? 1 : 0);
+            t.setFloat("blue", S.ambientBlue);
             t.render();
         }
     }
@@ -425,6 +432,16 @@ export class Sky {
         sh.set(this.shSky);
         const n = this.night ? this.night.amount : 0;
         if (n * this.swell > 0) this._swellSH(sh, n * this.swell);
+        if (n > 0) {
+            // Moonlit snow throws its light up. The bake grades the whole night
+            // sky to blue, ground included, which leaves a red jacket nothing to
+            // give back; this puts the snow's own color under everything that
+            // stands on it. Lower hemisphere only, so the snow itself stays dark.
+            for (let b = 0; b < 3; b++) {
+                sh[b] += MOON_BOUNCE[b] * n * 1.7725;
+                sh[4 + b] -= MOON_BOUNCE[b] * n * 1.535;
+            }
+        }
         const k = n * S.auroraStrength * AURORA_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * 0.37));
         if (k <= 0) return;
         const neon = S.auroraNeon;
@@ -472,6 +489,11 @@ const _irrTmp = new Float32Array(3);
 const _wind = new Vector2(0, 1);
 const _farOrigin = new Vector2(0, 0);
 const _aurora = new Vector4(0, 0, 0, 0);
+/** The moon's beam as a rider's eye has it; the disc itself stays white. */
+const MOON = [0.60, 0.80, 1.16];
+const WHITE = [1, 1, 1];
+/** What moonlit snow sends up at night, on top of the baked sky's lower half. */
+const MOON_BOUNCE = [0.18, 0.21, 0.30];
 /** Mean radiance of the aurora's fill on the snow, at strength 1. */
 const AURORA_FILL = 0.004;
 /** The aurora hour: strength added to the sky's, and the three lights it lays on the snow. */
@@ -481,5 +503,7 @@ const SWELL_LIGHT = [[0.02, 1.0, 0.32], [0.0, 0.5, 0.85], [0.95, 0.02, 0.65]];
 /** Must match FAR_PARALLAX in ridge.wgsl. */
 const FAR_PARALLAX = 0.2;
 
+/** The snow's wrap: `wrapAmount` in snow.fragment.wgsl. */
+const SNOW_WRAP = 0.62;
 /** Fresh snow reflects most of what hits it, slightly more at the blue end. */
 const SNOW_ALBEDO = [0.83, 0.86, 0.91];
