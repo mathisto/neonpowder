@@ -76,8 +76,6 @@ class Avalanche {
         this._queue = [];
         this._captor = { step: (h, ch, rig) => this._tumble(h, ch, rig) };
         this._surfer = { step: (h, ch) => this._surf(h, ch) };
-        this._cap0 = 0;
-        this._capAdd = this._thrustAdd = 0;
         this._reset();
         this._dom();
 

@@ -308,7 +308,6 @@ export class RaceMode {
         // The place as it will stand: nobody behind can still beat a time already set.
         const next = race.order().find((e) => e !== you);
         const g = race.time(next) - you.done;
-        // `hud.card` is shadowed by the card's own element.
         this.game.hud._card_(
             you.place === 1 ? "bank" : "gap", you.place === 1 ? "You win" : ORDINAL(you.place), clock(you.done),
             you.place === 1 ? `${next.c.name} is ${Math.abs(g).toFixed(1)} s back` : `${next.c.name} was ${Math.abs(g).toFixed(1)} s ahead`, null,
