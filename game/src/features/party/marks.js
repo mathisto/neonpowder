@@ -32,7 +32,7 @@ export const LIME = [0.66, 1.0, 0.04];
 export const CYAN = [0.02, 0.88, 1.0];
 const AMBER = [1.0, 0.42, 0.06];
 const RED = [1.0, 0.07, 0.1];
-/** Light against day snow and against the night, in scene units (settings.js `exposure` is 0.105). */
+/** Light against day snow and against the night, in scene units: by day sunlit snow is about 2, by night 0.2. */
 const DAY = 9, NIGHT = 2.6;
 
 const _n = new Vector3();

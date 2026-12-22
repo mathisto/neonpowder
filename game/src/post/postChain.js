@@ -396,10 +396,10 @@ export class PostChain {
 
         // ---- bloom knee ----------------------------------------------------
         // Threshold in exposed units, so it does not move when the exposure
-        // slider does. Sunlit snow here exposes to ~1.26, so anything near 1.0
-        // puts the entire lit half of the frame above the knee and the bloom
-        // becomes a uniform milky veil. At 3.0 the field sits a stop and a half
-        // below it and only the sun disc, the glints and lit spray reach it.
+        // slider does. Sunlit snow here exposes to 0.5 to 0.7, and to about 1.2
+        // where a face meets the sun squarely, so anything near 1.0 puts lit
+        // snow above the knee and the bloom becomes a uniform milky veil. At
+        // 3.0 the brightest of it sits a stop and a half below and only the sun disc, the glints and lit spray reach it.
         const th = 3.0;
         const knee = 1.4;
         this._bloomCurve.x = th;
