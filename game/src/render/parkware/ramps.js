@@ -80,6 +80,58 @@ function settle(list, r) {
     return low.map((_, i) => near(low, i, (...q) => q.reduce((a, b) => a + b) / q.length));
 }
 
+/** The banner strip, down from its head in parts of its scale: where the hem ends, and where the row of names does (art/park/trims.py). */
+const HEM = 0.13, ROW = 0.45;
+/** Cloth to leave between print and snow, m. */
+const CLEAR = 0.04;
+
+const sizeOf = (k) => (k.H > 2.7 ? 4 : k.H < 1.6 ? 1 : k.H < 2.1 ? 2 : 3);
+
+/**
+ * What a banner says. Nothing printed on it may run into the snow: one row of
+ * whole names as large as the cloth that shows allows, or bars where fewer
+ * than two fit.
+ * @param {any} k the kicker
+ * @param {number} foot where the cloth begins
+ * @param {(u: number) => number} shown how much cloth is clear of the snow at u, m
+ * @param {boolean} numbered whether it says how big the kicker is
+ */
+export function bannerPlan(k, foot, shown, numbered) {
+    const L = k.L, step = (L - foot) / 60, clear = Array.from({ length: 61 }, (_, i) => shown(foot + i * step) - CLEAR);
+    const least = (from, to) => {
+        let d = 9;
+        for (let i = Math.max(0, Math.floor((from - foot) / step)); i <= Math.min(60, Math.ceil((to - foot) / step)); i++) d = Math.min(d, clear[i]);
+        return d;
+    };
+    const at = (size, chevrons) => {
+        const plates = [], top = 0.15 * size;
+        let end = L - 0.10;
+        const plate = (name, most, wide) => {
+            const h = Math.min(most, least(end - most * wide, end) - top);
+            if (h < 0.12) return;
+            plates.push({ name, from: end - h * wide, w: h * wide, top, h });
+            end -= h * wide;
+        };
+        if (numbered) plate("size", Math.max(0.42, 0.5 * size), 1);
+        if (chevrons) for (let i = 0; i < 3; i++) plate("chevron", 0.34 * size, 0.75);
+        return { size, plates, to: end - 0.14 * size };
+    };
+    let best = null;
+    for (let size = 1.6; size > 0.47; size -= 0.05) {
+        const p = at(size, true);
+        let n = 0;
+        while (p.to - (n + 1) * size > foot && least(p.to - (n + 1) * size, p.to - n * size) > ROW * size) n++;
+        // Three large names say more than five small ones, and one by itself looks lost.
+        const worth = Math.min(n, 3) * size;
+        if (n > 1 && (!best || worth > best.worth)) best = { ...p, n, worth };
+    }
+    // Neon runs along the big jump's sides, across the cloth: no names behind it.
+    if (best && k.big) return { ...best, what: "plain", from: best.to };
+    if (best) return { ...best, what: "names", from: best.to - best.n * best.size };
+    const p = at(0.5, false);
+    return { ...p, what: "stripes", from: foot };
+}
+
 /**
  * @param {any} k a kicker, as park.js describes it
  * @param {(x: number, z: number) => number} base the ground without it
@@ -99,11 +151,13 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     const prof = (u) => (u <= L ? H * (u / L) ** 2 : H * (1 - (u - L) / back));
     const wide = (v) => { const t = clamp(Math.abs(v) - hw + 0.7, 0, 1); return 1 - t * t * (3 - 2 * t); };
 
-    /** A piece of the surface from (u0, v0) to (u1, v1); `face` 1 if it is behind the lip, `off` meters square off it. */
+    /** A piece of the surface from (u0, v0) to (u1, v1), `v0` and `v1` numbers or functions of u; `face` 1 if it is behind the lip, `off` meters square off it. */
     const patch = (u0, u1, nu, v0, v1, nv, row, map, lift = null, face = 0, off = 0) => {
         const [r0, r1] = typeof row === "string" ? kit.row(row) : row, e = face ? 1e-4 : -1e-4;
+        // Sides that are not straight are worked out once a column.
+        const along = (v) => (v.call ? Array.from({ length: nu + 1 }, (_, j) => v(u0 + ((u1 - u0) * j) / nu)) : null), from = along(v0), to = along(v1);
         kit.sheet(nv, nu, (i, j, o) => {
-            const u = u0 + ((u1 - u0) * j) / nu, v = v0 + ((v1 - v0) * i) / nv;
+            const u = u0 + ((u1 - u0) * j) / nu, a = from ? from[j] : v0, b = to ? to[j] : v1, v = a + ((b - a) * i) / nv;
             const q = Math.abs(u - L) < 1e-6 ? u + e : u;
             const du = (q <= L ? (2 * H * q) / (L * L) : -H / back) * wide(v) + gu;
             const t = clamp(Math.abs(v) - hw + 0.7, 0, 1);
@@ -210,25 +264,42 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
         if (tall) {
             const cloth = () => kit.look({ tint: paint, rough: 0.62, metal: led ? 1 : 0, kind: CLOTH, lit: led ? 0.35 : 0 });
             const hem = bank(s);
-            // Printed so that the upper row of names stands clear of the snow.
-            const size = clamp(down(L * 0.8, hem(L * 0.8)) / 0.56, 0.45, 1.6);
-            cloth();
-            patch(foot, L, nu, a, b, far ? 2 : 5, "banner", (u, v) => [((u - L) * s) / (4 * size), 1 - down(u, v) / size], (u) => (u < foot + 0.4 ? -0.02 : 0));
-            // At the lip, how big it is, and chevrons on the way to it.
-            const high = clamp(down(L - 0.5, hem(L - 0.5)) - 0.17 * size, 0.16, 0.52 * size), top = 0.125 * size;
-            const { prints } = kit.ware.meta, number = led ? 0 : k.H > 2.7 ? 4 : k.H < 1.6 ? 1 : k.H < 2.1 ? 2 : 3;
-            let end = L - 0.10;
-            const plate = (name, w, mirrored) => {
-                const [p0, q0, p1, q1] = prints[name], from = end - w, m = mirrored && s < 0;
-                // The cloth's own slope, from one depth to the other.
-                const vAt = (d) => { let lo = edge, hi = low; for (let i = 0; i < 12; i++) { const q = (lo + hi) / 2; if (down(L - 0.5, q) < d) lo = q; else hi = q; } return lo; };
-                patch(from, end, far ? 1 : 3, s * vAt(top), s * vAt(top + high), far ? 1 : 3, [q0, q1],
-                    (u, v) => { const t = (u - from) / w; return [p0 + (p1 - p0) * (m ? 1 - t : t), 1 - (down(u, v) - top) / high]; }, null, 0, 0.022);
-                end = from;
+            /** How much cloth shows at u, m, and the place at u that is d down the cloth. */
+            const shown = (u) => down(u, hem(u));
+            const vAt = (u, d) => {
+                let lo = edge, hi = low, dl = 0, dh = down(u, low);
+                if (dh <= d) return low;
+                for (let i = 0; i < 4; i++) { const q = (lo + hi) / 2, dq = down(u, q); if (dq < d) { lo = q; dl = dq; } else { hi = q; dh = dq; } }
+                return lo + ((hi - lo) * (d - dl)) / (dh - dl);
+            };
+            const plan = bannerPlan(k, foot, shown, !led), { size } = plan;
+            // Three bands: the hem, the one the names are in, and what is left down to the snow.
+            const bands = [[0, HEM * size, 1], [HEM * size, ROW * size, far ? 1 : 2], [ROW * size, 9, far ? 1 : 2]];
+            const deep = Math.max(shown(L), ROW * size) - HEM * size;
+            const { prints } = kit.ware.meta, [p0, q0, p1, q1] = prints.stripes;
+            const lay = (from, to, what) => {
+                if (to - from < 0.01) return;
+                const n = Math.max(1, Math.round((nu * (to - from)) / (L - foot)));
+                bands.forEach(([d0, d1, nv], band) => {
+                    const striped = band && what === "stripes", wordless = band > 1 || (band && what !== "names");
+                    patch(from, to, n, d0 ? (u) => s * vAt(u, d0) : a, d1 < 9 ? (u) => s * vAt(u, d1) : b, nv, striped ? [q0, q1] : "banner", (u, v) => {
+                        const d = down(u, v);
+                        // Bars that lean toward the lip.
+                        if (striped) return [p0 + (p1 - p0) * ((u - from + d * 0.8) / Math.max(16 * 0.24, to - from + 0.8)), 0.5];
+                        return [((u - plan.to) * s) / (4 * size), wordless ? 0.20 - 0.19 * clamp((d - HEM * size) / deep, 0, 1) : 1 - d / size];
+                    }, (u) => (u < foot + 0.4 ? -0.02 : 0));
+                });
             };
             cloth();
-            if (number) plate("size" + number, high, true);
-            for (let i = 0; i < 3; i++) plate("chevron", high * 0.75, false);
+            lay(foot, plan.from, "plain");
+            lay(plan.from, plan.to, plan.what);
+            lay(plan.to, L, "plain");
+            // At the lip, how big it is, and chevrons on the way to it.
+            for (const { name, from, w, top, h } of plan.plates) {
+                const [p0, q0, p1, q1] = prints[name === "size" ? "size" + sizeOf(k) : name], m = name === "size" && s < 0;
+                patch(from, from + w, far ? 1 : 3, (u) => s * vAt(u, top), (u) => s * vAt(u, top + h), far ? 1 : 3, [q0, q1],
+                    (u, v) => { const t = (u - from) / w; return [p0 + (p1 - p0) * (m ? 1 - t : t), 1 - (down(u, v) - top) / h]; }, null, 0, 0.022);
+            }
         } else {
             snow();
             patch(foot, L, nu, a, b, 4, "rake", (u, v) => [u / 4, (Math.abs(b) - Math.abs(v)) / 0.5], sink);

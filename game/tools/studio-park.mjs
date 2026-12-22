@@ -120,6 +120,20 @@ export default async ({ run, look, want, log }) => {
             await look(`park-ramp-${n}-chase`, await height(at(k, -3, 0), 1), off(k, -6, 0.4, 2.2), 1.02);
         }
     }
+    if (want("park-big")) {
+        // The big jump's own kicker, the largest there is, with the neon that runs beside it.
+        const k = await run(async () => {
+            const { landmarkCell, jumpKicker } = await import("/src/world/reserve.js");
+            for (let n = 0; n < 900; n++) {
+                const m = landmarkCell((n % 15) - 7, Math.floor(n / 15));
+                if (m?.kind === "jump") return { ...jumpKicker(m), dx: 0, dz: 1 };
+            }
+        });
+        await go(k.x, k.z, 16, 6);
+        const lip = await height(at(k, k.L, 0), 0);
+        await look("park-big", [lip[0], lip[1] - 1.2, lip[2]], off(k, -10, 20, 3), 0.8);
+        await look("park-big-chase", await height(at(k, 2, 0), 1), off(k, -7, 0.4, 2.4), 1.02);
+    }
     if (want("park-race")) {
         const c = await run(async () => {
             const g = SNOWFLOW;
@@ -169,6 +183,7 @@ export default async ({ run, look, want, log }) => {
         }
         await run(async () => { SNOWFLOW.night.setEnabled(true, true); });
         await look("park-jam-gap", await height([s.x - 5, 0, s.z + 76], 0.8), [5, 1.6, -8], 0.9);
+        await look("park-jam-fence", await height([s.x - 10.5, 0, s.z + 60], 0.4), [6, 1.6, -4], 0.9);
         await run(async () => { SNOWFLOW.runs.quit(); await SNOWFLOW.ride(0.2); });
     }
 };
