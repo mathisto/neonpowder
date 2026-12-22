@@ -237,19 +237,20 @@ export class Gondolas {
 
     // ------------------------------------------------------------- cabins
 
-    _cabins(G, dt, p) {
+    /** Pose the cabins of line `G` near `p`, at its clock, into `to` (a replay has its own set and clock). */
+    _cabins(G, dt, p, clock = G.clock, to = this) {
         const zt = G.sites[0], zb = G.sites[G.sites.length - 1];
         const loop = 2 * (zb - zt) + 2 * Math.PI * G.half;
         const count = Math.max(1, Math.round(loop / SPACING)), gap = loop / count;
         for (let c = 0; c < count; c++) {
-            const u = (c * gap + G.phase * gap + CABIN_V * G.clock) % loop;
+            const u = (c * gap + G.phase * gap + CABIN_V * clock) % loop;
             const id = G.key + ":" + c;
-            let cab = this._pool.get(id);
+            let cab = to._pool.get(id);
             if (!this.lifts._chairAt(G, u, _q) || Math.abs(_q.z - p.z) > CABIN_FAR || Math.abs(_q.x - p.x) > CABIN_FAR) {
-                if (cab) this._pool.delete(id);
+                if (cab) to._pool.delete(id);
                 continue;
             }
-            if (!cab) this._pool.set(id, (cab = this._cabin(G, c)));
+            if (!cab) to._pool.set(id, (cab = this._cabin(G, c)));
             const len = zb - zt, arc = Math.PI * G.half;
             cab.turning = !(u < len || (u > len + arc && u < 2 * len + arc));
             cab.side = _q.x > G.x ? 1 : -1;
@@ -259,11 +260,14 @@ export class Gondolas {
                 const run = Math.hypot(_r.x - _q.x, _r.z - _q.z);
                 pitch = run > 0.1 ? Math.atan2(_q.y - _r.y, run) : cab.pitch;
             }
-            cab.pitch = cab.body.fresh ? pitch : cab.pitch + (pitch - cab.pitch) * Math.min(1, dt * 6);
+            if (to !== this) {
+                cab.ridden = to.ridden === id;
+                cab.pitch = to.pitches.get(id) ?? pitch;
+            } else cab.pitch = cab.body.fresh ? pitch : cab.pitch + (pitch - cab.pitch) * Math.min(1, dt * 6);
             cab.body.begin(dt);
             // `_chairAt` hangs things from the chairlift rope's middle: up to this cable's top.
-            cab.body.setEuler(_q.x, _q.y + 0.045, _q.z, Math.atan2(_q.tx, _q.tz), cab.pitch, 0.02 * Math.sin(this.time * 0.9 + c * 2.1) * (cab.ridden ? 0 : 1));
-            this.cabins.push(cab);
+            cab.body.setEuler(_q.x, _q.y + 0.045, _q.z, Math.atan2(_q.tx, _q.tz), cab.pitch, 0.02 * Math.sin(to.time * 0.9 + c * 2.1) * (cab.ridden ? 0 : 1));
+            to.cabins.push(cab);
         }
     }
 
@@ -353,9 +357,9 @@ export class Gondolas {
         Lifts.prototype.forEachSolidNear.call(this, x0, z0, x1, z1, cb);
     }
 
-    draw(kit) {
+    draw(kit, cabins = this.cabins) {
         const { cabinA, cabinB } = kit.sets;
-        for (const cab of this.cabins) (cab.alt ? cabinA : cabinB).add(cab.body.m);
+        for (const cab of cabins) (cab.alt ? cabinA : cabinB).add(cab.body.m);
     }
 }
 

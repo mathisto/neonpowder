@@ -39,7 +39,7 @@ station, and the meter warns from 34 m.
 
 Everything is in `game/src/features/machines/`: `index.js` (wiring, HUD, sound placement), `body.js` (a moving body
 and a rail fixed to it), `place.js` (where cats and gondola lines may go), `cats.js`, `gondola.js`, `heli.js`,
-`hang.js`, `meshes.js`, `lights.js` and `sound.js`.
+`hang.js`, `meshes.js`, `lights.js`, `sound.js` and `replay.js`.
 
 The contract for a moving rail is written above `STILL` in `character/controller.js`. A rail with `moving: true`
 gives its velocity in `vx`, `vy` and `vz` from `pointAt`, and may set `friction`, `shake`, `worth`, `bonus` and a
@@ -51,6 +51,13 @@ Other features can read `game.features.by.machines`:
   `helicopter` and `chair`.
 - `cats`, `cabins` and `helicopter`: positions of the live machines.
 - `eachOver` and `forEachSolidNear`: what can be cleared, and what to steer around.
+
+## In a replay
+
+`replay.js` saves the machines 20 times a second for the clips feature and draws them between two saved states. The live
+machines rest meanwhile, and a second set of cats, cabins and helicopter is drawn in their place. When a clip plays
+more than 100 m from where the rider waits, the gondola lines are looked up around the clip and put back afterwards.
+The film's director asks `film.hides`, so it puts the camera on the rider's side of the helicopter.
 
 ## Testing
 
@@ -71,10 +78,18 @@ The physics was also run against the real controller on a plain slope with no GP
   at 28 m/s. Swings match across the three frame rates to within 1 degree. A lean into a tower stays 2.5 m from
   its pole.
 
+`npm run probe -- tools/checks/machines-replay.mjs` records a snowcat passing, a cabin slide, a helicopter ride and a chair
+hang, and plays each one back. The cabin slide is also played from a kilometer down the mountain. In every film
+frame the machine was within 0.5 cm of where it had been, and nothing hid the rider behind the helicopter. Afterwards the
+live machines, the grip, the swing and the rider matched to the last digit, and the ride went on. Saving a state takes
+about 0.02 to 0.03 ms, and drawing the machines in a replay about 0.12 ms a frame.
+
 Not tested, or known to be rough:
 
 - The sounds have not been listened to, and a gamepad has not been tried.
 - GPU cost has not been measured.
+- The held chair's tilt is drawn one frame late in a replay.
+- The replay check runs by day, with no other riders on the machines and without saving a video file.
 - AI riders steer around machines but do not collide with them. Of 12 aimed at a snowcat that came near it, 1 passed
   through.
 - Each player has their own machines: in multiplayer they are not shared, and others do not see the hanging pose.

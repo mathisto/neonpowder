@@ -36,6 +36,8 @@ const SLIP = 2.6;
 /** Hardest it pulls toward a catch, m/s^2. */
 const PULL = 42;
 const REACH = 90;
+/** The rotor's turn, rad/s. */
+export const ROTOR_RATE = 31;
 /** Distance kept from a lift or gondola line, m. */
 const LINE_KEEP = 15;
 
@@ -350,7 +352,7 @@ export class Heli {
         this.pitch += (wantP - this.pitch) * k;
         this.roll += (wantR - this.roll) * k;
         this.body.setEuler(this.p.x, this.p.y, this.p.z, f, this.pitch, this.roll);
-        this.rotor = (this.rotor + dt * 31) % (Math.PI * 2);
+        this.rotor = (this.rotor + dt * ROTOR_RATE) % (Math.PI * 2);
     }
 
     railContact(px, py, pz, pos, vel, vy, grounded) {
