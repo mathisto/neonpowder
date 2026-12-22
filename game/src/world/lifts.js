@@ -81,8 +81,8 @@ const SEGS = 16;
 const ROPE_R = 0.045;
 
 /** Haul rope speed (fixed-grip chairlifts run about 2 to 2.5 m/s). */
-const ROPE_V = 2.3;
-const CHAIR_GAP = 24;
+export const ROPE_V = 2.3;
+export const CHAIR_GAP = 24;
 /** Chairs drawn within this distance of the camera; per-template capacity. */
 const CHAIR_FAR = 340;
 const CHAIR_CAP = 160;
@@ -171,7 +171,7 @@ function registerLiftShaders() {
 
 
 /** Can a tower (or, `wide`, a terminal and its hut) stand at (x, z)? */
-function siteClear(park, x, z, half, wide) {
+export function siteClear(park, x, z, half, wide) {
     const side = wide ? half + 6 : 2.5;
     for (const f of park.featuresIn(x - 25, z - 80, x + 25, z + 80)) {
         const dx = x - f.x, dz = z - f.z;
@@ -411,7 +411,7 @@ export function aabb(g, cx, cy, cz, hx, hy, hz, c, a = 0) {
 }
 
 /** A box along A-B, half-sizes hw (side) and hh (up). */
-function seg(g, ax, ay, az, bx, by, bz, hw, hh, c, a = 0) {
+export function seg(g, ax, ay, az, bx, by, bz, hw, hh, c, a = 0) {
     let dx = bx - ax, dy = by - ay, dz = bz - az;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
@@ -643,6 +643,8 @@ export class Lifts {
         this._srcRamps = new Map();
         this._srcX = this._srcZ = NaN;
         this.time = 0;
+        /** A chair someone hangs from: { L, c, tilt }, tilt its extra swing (radians). */
+        this.hung = null;
         this._cpuVersion = -1;
         this._dirty = true;
         this._tickZ = NaN;
@@ -1151,7 +1153,7 @@ export class Lifts {
                 const tpl = this._tpl[(L.quad ? "q" : "d") + (loaded ? (alt ? "b" : "a") : "empty")];
                 if (tpl.n >= CHAIR_CAP) continue;
                 // Heading, a little sway, and the mirror.
-                const sw = 0.04 * Math.sin(1.3 * t + c * 1.7);
+                const sw = 0.04 * Math.sin(1.3 * t + c * 1.7) + (this.hung && this.hung.L === L && this.hung.c === c ? this.hung.tilt : 0);
                 const cs = Math.cos(sw), sn = Math.sin(sw);
                 const Xx = at.tz * m, Xz = -at.tx * m;
                 const o = tpl.n * 16, b = tpl.buf;
