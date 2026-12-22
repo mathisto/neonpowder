@@ -134,7 +134,7 @@ export default async ({ page, run, log }) => {
         const z = spots.sites[2];
         const y = await run(async ({ x, z }) => { studio.on = false; await put(x + 14, z - 10); await SNOWFLOW.ride(1, { drive: (i) => { i.brake = 1; } }); return SNOWFLOW.terrain.heightAt(x, z); }, { x: spots.liftX, z });
         await look("lift-tower", [spots.liftX, y + 6, z], [13, 0, -12], 0.8, 0.5);
-        const c = await run(() => { const c = SNOWFLOW.lifts.chairs[0]; const m = c?.mesh.thinInstanceGetWorldMatrices?.()[0]?.m; return m ? [m[12], m[13], m[14]] : null; });
+        const c = await run(() => { const { _quads: q, _doubles: d } = SNOWFLOW.lifts, m = [q, d].flatMap((s) => s.loads.flat()).flatMap((s) => s.levels).find((l) => l.n > 0)?.buf; return m ? [m[12], m[13], m[14]] : null; });
         if (c) await look("chair", [c[0], c[1] - 1.2, c[2]], [3.6, 0.2, 3.2], 0.7);
     }
     if (want("cat")) {

@@ -18,6 +18,8 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3, Vector4 } from "@babylonjs/core/Maths/math";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesDeclaration";
@@ -26,6 +28,7 @@ import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesVertex";
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
 import { bindMatrixArray, whenReady } from "../../core/gpuUtil.js";
 import { loadMaps, loadModel } from "../../core/model.js";
+import { fillMips } from "../../character/gearMaterial.js";
 import vert from "./hardware.vertex.wgsl?raw";
 import frag from "./hardware.fragment.wgsl?raw";
 
@@ -35,20 +38,21 @@ const BEHIND = 45;
 /** How far a shadow is thrown across the snow, m. */
 const THROW = 22;
 
-function material(name, scene, sky, shadows, glass) {
+/** @param {boolean} glass @param {any} [plates] where a number is painted: see `Hardware.numbered` */
+function material(name, scene, sky, shadows, glass, plates) {
     ShaderStore.ShadersStoreWGSL.hardwareVertexShader = vert;
     ShaderStore.ShadersStoreWGSL.hardwarePixelShader = frag;
     const m = new ShaderMaterial(name, scene, { vertex: "hardware", fragment: "hardware" }, {
-        attributes: ["position", "normal", "uv", "mat"],
+        attributes: ["position", "normal", "uv", "mat", ...(plates ? ["tag"] : [])],
         uniforms: [
             "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR", "ambientIntensity",
             "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
             "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-            "glow", "glowColor", "beaconColor", ...SPELL_LIGHT_UNIFORMS,
+            "glow", "glowColor", "beaconColor", "plates", ...SPELL_LIGHT_UNIFORMS,
         ],
-        samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", ...(glass ? [] : ["formMap", "paintMap"])],
+        samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", ...(glass ? [] : ["formMap", "paintMap"]), ...(plates ? ["numerals"] : [])],
         shaderLanguage: ShaderLanguage.WGSL,
-        defines: glass ? ["#define HARD_GLASS"] : [],
+        defines: glass ? ["#define HARD_GLASS"] : plates ? ["#define HARD_NUMBER"] : [],
         needAlphaBlending: glass,
     });
     // Mirrored instances turn their faces round: draw both sides of everything.
@@ -60,6 +64,10 @@ function material(name, scene, sky, shadows, glass) {
     m.setFloat("glow", 0);
     m.setFloat("shadowSoftness", 1.2);
     m.setFloat("shadowBias", 0.02);
+    if (plates) {
+        m.setArray4("plates", plates.flat());
+        m.setTexture("numerals", numerals(scene));
+    }
     if (glass) {
         m.alphaMode = Constants.ALPHA_PREMULTIPLIED;
         m.disableDepthWrite = true;
@@ -77,6 +85,8 @@ export class Hardware {
     constructor(name, { scene, sky, shadows, lifts, night, depthPass }) {
         this.name = name;
         this.scene = scene;
+        this._sky = sky;
+        this._night = night;
         this.shadows = shadows;
         this.material = material(name, scene, sky, shadows, false);
         this.glass = material(name + "Glass", scene, sky, shadows, true);
@@ -92,12 +102,30 @@ export class Hardware {
         /** What the file says about itself (`meta`), once loaded. */
         this.meta = null;
         if (night) this.glowAt(night);
+        /** Materials other than these that sets here are drawn with, and who fills their parts. */
+        this._skins = new Set();
         this._px = this._pz = this._fx = 0;
         this._fz = 1;
     }
 
     glowAt(night) {
+        this._night = night;
         night.glowMats.push(...this.materials);
+    }
+
+    /**
+     * The body's material, with two figures painted on it that every copy has
+     * its own of. A plate is a place on the model for them: `[along, up,
+     * height, edge]`, seen from outside on the walls that face x, or z in the
+     * second plate, and farther out than `edge`. A plate of height 0 is none.
+     * Call before the sets that use it (`number: true`) are made.
+     * @param {[number[], number[]]} plates
+     */
+    numbered(plates) {
+        this.number = material(this.name + "Number", this.scene, this._sky, this.shadows, false, plates);
+        this.materials.push(this.number);
+        this._lifts.extraMaterials.push(this.number);
+        this._night?.glowMats.push(this.number);
     }
 
     /**
@@ -106,18 +134,21 @@ export class Hardware {
      * @param {{ glass?: boolean, cascades?: number, moving?: boolean, shadow?: boolean, ghost?: boolean }} [o]
      *   `ghost`: only its shadow is seen. `prepass`: false for a skin on something that is in it.
      *   `from`: nearer than this it is something else's turn, m
+     *   `number`: painted with the figures in its tag. `skin`: `{ material, part(name) }`, whose parts these are
+     *   when they are not the file's (render/people). Both give every copy a `tag` of two numbers: see `mark`.
      */
-    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false, prepass = true, from = 0 } = {}) {
-        const s = new InstanceSet(levels, cap, from, (part, near, far) => {
+    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false, prepass = true, from = 0, number = false, skin = null } = {}) {
+        if (skin) this._skins.add(skin);
+        const s = new InstanceSet(levels, cap, from, number || !!skin, (part, near, far) => {
             const m = new Mesh(`${this.name}_${part}`, this.scene);
             m.renderingGroupId = 1;
             m.alwaysSelectAsActiveMesh = true;
             m.doNotSyncBoundingInfo = true;
             m.isPickable = false;
             m.isVisible = false;
-            m.material = ghost ? this._ghost() : glass ? this.glass : this.material;
+            m.material = ghost ? this._ghost() : skin ? skin.material : glass ? this.glass : number ? this.number : this.material;
             fill(m, null);
-            this._meshes.push({ m, part });
+            this._meshes.push({ m, part, skin });
             if (!glass) {
                 // Only the cascades its shadow can reach from between those distances.
                 const ends = this.shadows.splits;
@@ -162,14 +193,17 @@ export class Hardware {
         const [model, form, paint] = await Promise.all([loadModel(this.name), loadMaps(this.name, this.scene), loadMaps(this.name + "-paint", this.scene)]);
         this.meta = model.meta;
         this.parts = model.parts;
-        this.material.setTexture("formMap", form);
-        this.material.setTexture("paintMap", paint);
-        this.push();
-        for (const { m, part } of this._meshes) {
-            if (!model.parts[part]) throw new Error(`model ${this.name} has no part ${part}`);
-            fill(m, model.parts[part]);
+        for (const m of this.number ? [this.material, this.number] : [this.material]) {
+            m.setTexture("formMap", form);
+            m.setTexture("paintMap", paint);
         }
-        for (const mat of [...this.materials, ...(this._none ? [this._none] : [])]) {
+        this.push();
+        for (const { m, part, skin } of this._meshes) {
+            if (skin) { fill(m, await skin.part(part)); continue; }
+            if (!model.parts[part]) throw new Error(`model ${this.name} has no part ${part}`);
+            fill(m, model.parts[part], model.meta.mats);
+        }
+        for (const mat of new Set([...this.materials, ...[...this._skins].map((k) => k.material), ...(this._none ? [this._none] : [])])) {
             const q = this._meshes.find((e) => e.m.material === mat);
             if (!q) continue;
             q.m.isVisible = true;
@@ -226,19 +260,57 @@ const NOTHING = {
     uv: new Float32Array(6), mat: new Float32Array(12), index: new Uint32Array([0, 1, 2]),
 };
 
-/** Put a part's streams in a mesh, or next to nothing until it is loaded. */
-function fill(m, part) {
-    const p = part || NOTHING;
-    m.setVerticesData(VertexBuffer.PositionKind, p.position, false, 3);
-    m.setVerticesData(VertexBuffer.NormalKind, p.normal, false, 3);
-    m.setVerticesData(VertexBuffer.UVKind, p.uv, false, 2);
-    m.setVerticesData("mat", p.mat, false, 4);
+/**
+ * Put a part's streams in a mesh, or next to nothing until it is loaded.
+ * @param {number[][]} [mats] roughness, metal and emission code of what `kind` counts, if the file has no `mat`
+ */
+function fill(m, part, mats) {
+    const p = part || NOTHING, n = p.position.length / 3;
+    for (const [k, v] of Object.entries(p)) {
+        if (k === "index") continue;
+        if (k !== "kind") { m.setVerticesData(k === "uv" ? VertexBuffer.UVKind : k, v, false, v.length / n); continue; }
+        const mat = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            mat.set(mats[v[i * 2]], i * 4);
+            mat[i * 4 + 3] = v[i * 2 + 1] / 255;
+        }
+        m.setVerticesData("mat", mat, false, 4);
+    }
     m.setIndices(p.index);
+}
+
+/** The lettering's strokes (art/machines/hard.py), on a grid of 4 by 7: x and y of each point. */
+const STROKES = [
+    "03 05 16 26 35 31 20 10 01 03", "05 16 10", "05 16 26 35 34 00 30", "05 16 26 35 34 23 13;23 32 31 20 10 01", "26 02 32;24 20",
+    "36 06 04 24 33 31 20 10 01", "35 26 16 05 01 10 20 31 32 23 03", "06 36 35 10", "13 04 05 16 26 35 34 23 13 02 01 10 20 31 32 23", "33 13 04 05 16 26 35 31 20 10 01",
+];
+let _numerals = null;
+/** The ten figures side by side. The shader has their size: 5 by 8 units each, the grid in the middle. */
+function numerals(scene) {
+    if (_numerals) return _numerals;
+    const U = 16, c = document.createElement("canvas");
+    c.width = 50 * U;
+    c.height = 8 * U;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.fillRect(0, 0, c.width, c.height);
+    x.strokeStyle = "#fff";
+    x.lineWidth = 6 * 0.17 * U;
+    x.lineCap = x.lineJoin = "round";
+    STROKES.forEach((s, i) => s.split(";").forEach((run) => {
+        x.beginPath();
+        // Rows of a raw texture run up.
+        for (const p of run.split(" ")) x.lineTo((i * 5 + 1 + Number(p[0])) * U, (1 + Number(p[1])) * U);
+        x.stroke();
+    }));
+    const t = RawTexture.CreateRGBATexture(new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer), c.width, c.height, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
+    fillMips(t);
+    return (_numerals = t);
 }
 
 /** One thing drawn many times, each copy at the level of detail its distance asks for. */
 export class InstanceSet {
-    constructor(levels, cap, from, make) {
+    constructor(levels, cap, from, tagged, make) {
         this.cap = cap;
         this.from = from;
         this.levels = levels.map(([part, far], i) => {
@@ -246,9 +318,12 @@ export class InstanceSet {
             const buf = new Float32Array(16 * cap);
             buf[15] = 1; buf[13] = -1e4;
             mesh.thinInstanceSetBuffer("matrix", buf, 16, false);
+            const tag = tagged ? new Float32Array(2 * cap) : null;
+            if (tag) mesh.thinInstanceSetBuffer("tag", tag, 2, false);
             mesh.thinInstanceCount = 1;
-            return { part, far, mesh, buf, n: 0 };
+            return { part, far, mesh, buf, tag, n: 0 };
         });
+        this._last = null;
     }
 
     begin() {
@@ -257,15 +332,25 @@ export class InstanceSet {
 
     /** Room for one more at this distance: `{ buf, o }` to write its matrix at, or null. */
     next(distance = 0) {
+        this._last = null;
         if (distance <= this.from && this.from) return null;
         for (const l of this.levels) {
             if (distance > l.far) continue;
             if (l.n >= this.cap) return null;
             _slot.buf = l.buf;
             _slot.o = 16 * l.n++;
+            this._last = l;
             return _slot;
         }
         return null;
+    }
+
+    /** The tag of the copy placed last, if it was near enough to be placed. */
+    mark(a, b) {
+        const l = this._last;
+        if (!l) return;
+        l.tag[2 * l.n - 2] = a;
+        l.tag[2 * l.n - 1] = b;
     }
 
     add(m, distance = 0) {
@@ -301,11 +386,12 @@ export class InstanceSet {
     }
 
     flush() {
-        for (const { mesh, n } of this.levels) {
+        for (const { mesh, n, tag } of this.levels) {
             mesh.isVisible = n > 0;
             if (!n) continue;
             mesh.thinInstanceCount = n;
             mesh.thinInstanceBufferUpdated("matrix");
+            if (tag) mesh.thinInstanceBufferUpdated("tag");
         }
     }
 }

@@ -14,6 +14,14 @@ varying vNormal: vec3f;
 varying vUV: vec2f;
 varying vMat: vec4f;
 varying vViewDist: f32;
+#ifdef HARD_NUMBER
+varying vPlace: vec4f;
+varying vFacing: vec3f;
+var numerals: texture_2d<f32>;
+var numeralsSampler: sampler;
+/// On walls facing x, then z: along, up, height of a figure, how far out the wall is.
+uniform plates: array<vec4f, 2>;
+#endif
 
 var skyLUT: texture_2d<f32>;
 var skyLUTSampler: sampler;
@@ -63,6 +71,27 @@ const CAB_LAMP: vec3f = vec3f(1.0, 0.72, 0.42);
 /// What the light bars give off by day, against the sun.
 const DAY_LED: f32 = 0.10;
 
+#ifdef HARD_NUMBER
+/// How much of this point a two-figure number covers. `foot` is a pixel, meters.
+fn numberAt(p: vec3f, n: vec3f, number: f32, foot: f32) -> f32 {
+    let side = abs(n.x) > abs(n.z);
+    let plate = uniforms.plates[select(1, 0, side)];
+    let wall = select(p.z, p.x, side);
+    if (plate.z <= 0.0 || abs(wall) < plate.w || abs(select(n.z, n.x, side)) < 0.6) { return 0.0; }
+    // To the right of someone looking at it from outside.
+    let u = select(-p.x, p.z, side) * sign(wall) - plate.x * sign(select(1.0, wall, side));
+    let k = plate.z / 6.0;
+    // Units: a figure is 3 wide and 6 high, the next one starts 4.4 on.
+    let at = vec2f(u / k + 3.7, (p.y - plate.y) / k + 3.0);
+    let first = at.x < 3.7;
+    let x = at.x - select(4.4, 0.0, first);
+    if (x < -0.7 || x > 3.7 || at.y < -0.7 || at.y > 6.7) { return 0.0; }
+    let digit = select(i32(number + 0.5) % 10, i32(number + 0.5) / 10, first);
+    let lod = log2(max(foot / k * 16.0, 1.0));
+    return textureSampleLevel(numerals, numeralsSampler, vec2f((f32(digit) * 5.0 + 1.0 + x) / 50.0, (1.0 + at.y) / 8.0), lod).r;
+}
+#endif
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let world = input.vWorld;
@@ -97,17 +126,29 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let cover = clamp(F + (1.0 - F) * 0.22, 0.0, 1.0);
     fragmentOutputs.color = vec4f(col, cover);
 #else
+    let dp1 = dpdx(world); let dp2 = dpdy(world);
     let form = textureSample(formMap, formMapSampler, input.vUV);
     let paint = textureSample(paintMap, paintMapSampler, input.vUV).rgb;
-    let albedo = pow(paint, vec3f(2.2));
+    var albedo = pow(paint, vec3f(2.2));
     let ao = form.b * input.vMat.w;
     // On a glossy panel, what is painted near black is a grille and what is near white is frost: neither shines.
     let lo = min(albedo.r, min(albedo.g, albedo.b));
     let hi = max(albedo.r, max(albedo.g, albedo.b));
     rough = max(rough, 0.85 * max(smoothstep(0.30, 0.50, lo) * (1.0 - input.vMat.y), (1.0 - smoothstep(0.035, 0.075, hi)) * 0.75));
 
+#ifdef HARD_NUMBER
+    if (kind < 0.5 && input.vViewDist < 90.0) {
+        // Under the frost, over the paint.
+        let on = numberAt(input.vPlace.xyz, input.vFacing, input.vPlace.w, max(length(dp1), length(dp2))) * (1.0 - smoothstep(0.30, 0.50, lo));
+        albedo = mix(albedo, vec3f(0.66, 0.68, 0.75), on);
+        rough = mix(rough, 0.45, on);
+    }
+#endif
+    // Black trim shows only what it mirrors, and a low sun is orange: keep it black.
+    let ink = (1.0 - metal) * (1.0 - smoothstep(0.030, 0.075, max(albedo.r, max(albedo.g, albedo.b))));
+    let sunOn = mix(sun, dot(sun, vec3f(0.2126, 0.7152, 0.0722)) * vec3f(0.88, 0.90, 1.12), ink * 0.85);
+
     // The maps' frame, from how the texture runs over the screen.
-    let dp1 = dpdx(world); let dp2 = dpdy(world);
     let du1 = dpdx(input.vUV); let du2 = dpdy(input.vUV);
     let n2 = (form.rg * 2.0 - 1.0);
     let c2 = cross(dp2, N); let c1 = cross(N, dp1);
@@ -127,14 +168,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         shadow = mix(sunShadow(world, geoN, input.vViewDist, rot), 1.0, smoothstep(SHADOW_FAR * 0.8, SHADOW_FAR, input.vViewDist));
     }
 
-    let f0 = mix(vec3f(0.045), albedo, metal);
+    let f0 = mix(vec3f(0.045 - 0.020 * ink), albedo, metal);
     let base = albedo * (1.0 - metal);
-    var col = base * INV_PI * sun * wrapDiffuse(NdL, 0.08) * shadow;
+    var col = base * INV_PI * sunOn * wrapDiffuse(NdL, 0.08) * shadow;
     if (NdL > 0.0) {
         let H = normalize(V + L);
         let D = distributionGGX(clamp(dot(N, H), 0.0, 1.0), rough);
         let Vis = visSmithGGXCorrelated(NdV, NdL, rough);
-        col += sun * min(D * Vis, 30.0) * fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), f0) * NdL * shadow;
+        col += sunOn * min(D * Vis, 30.0) * fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), f0) * NdL * shadow;
     }
 
     // The sky's light, and snow's from below.

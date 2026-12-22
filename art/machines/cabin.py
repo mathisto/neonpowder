@@ -69,11 +69,7 @@ def paint(c):
     c.col[:] = ink(c.col, np.where(body(P) > -0.02, panes(P) - 0.034, 1), (0.020, 0.020, 0.026))
     inside = inner(P, c.N)
     c.col[inside] = SLOTS["trim"][0]
-    side = np.abs(c.N[:, 0]) > 0.6
-    # Over the doors, clear of the racks.
-    c.col[:] = ink(c.col, np.where(side & ~inside, text(u, y + 0.60, "21", 0.17, 0.17), 1), (0.72, 0.74, 0.80))
-    end = np.abs(c.N[:, 2]) > 0.6
-    c.col[:] = ink(c.col, np.where(end & ~inside, text(P[:, 0] * np.where(z > 0, -1, 1), y + 2.12, "21", 0.30, 0.17), 1), (0.72, 0.74, 0.80))
+    # Over the doors and on the ends the game paints each cabin's own number (features/machines/meshes.js).
 
 
 def detail(P, N):
@@ -229,46 +225,13 @@ add(rbox("lamp", (0.45, -0.490, 0), (0.030, 0.008, 1.55), 0.004, 1), mirror=True
 add(tube("steel", [(0.80, -0.66, -1.5), (0.80, -0.66, 1.5)], 0.013, 5), mirror=True, far=0)
 
 
-def person(P):
-    """Standing, hands low, 1.68 m to the top of the helmet; feet at 0."""
-    x = np.abs(P[:, 0])
-    m = np.column_stack([x, P[:, 1:]])
-    d = capsule(m, (0.10, 0.10, 0.0), (0.10, 0.80, 0.0), 0.075, 0.095)
-    d = smin(d, capsule(m, (0.10, 0.045, -0.04), (0.11, 0.045, 0.12), 0.055), 0.03)
-    d = smin(d, capsule(P, (0, 0.86, -0.01), (0, 1.24, -0.01), 0.150, 0.165), 0.06)
-    d = smin(d, capsule(m, (0.19, 1.27, -0.01), (0.27, 0.98, 0.03), 0.070, 0.058), 0.05)
-    d = smin(d, capsule(m, (0.27, 0.98, 0.03), (0.19, 0.80, 0.17), 0.055, 0.045), 0.03)
-    d = smin(d, capsule(P, (0, 1.34, 0.0), (0, 1.42, 0.02), 0.07), 0.05)
-    return smin(d, ellipsoid(P, (0, 1.54, 0.02), (0.115, 0.135, 0.135)), 0.015)
-
-
-who = soft("jacket", person, (-0.42, -0.05, -0.25), (0.42, 1.75, 0.3), 0.014, 760, "w1" + inspect.getsource(person))
-
-
-def rider(group, x, z, yaw, jacket, pants="seat", helmet="helmet"):
-    o = copy(who, f"who{len(M.parts)}")
-    EDGES[o.name] = np.zeros((0, 3), np.float32)
-    reslot(o, jacket, lambda c, n: (c[:, 1] > 0.74) & (c[:, 1] < 1.40))
-    reslot(o, pants, lambda c, n: (c[:, 1] <= 0.74))
-    reslot(o, helmet, lambda c, n: c[:, 1] >= 1.40)
-    reslot(o, "visor", lambda c, n: (c[:, 1] > 1.485) & (c[:, 1] < 1.60) & (c[:, 2] > 0.06))
-    p = moved(o, (x, -2.63, z), turn(ay=yaw))
-    bpy.data.objects.remove(o)
-    add(p, group=group, far=1)
-
-
-rider("ridersA", 0.72, -0.35, 1.4, "jacket")
-rider("ridersA", -0.70, 0.50, -1.7, "jackorange")
-rider("ridersA", 0.55, 1.25, 0.5, "jacklime", helmet="jackwhite")
-rider("ridersB", -0.72, -0.45, -1.3, "jackpink")
-rider("ridersB", 0.66, 0.42, 1.8, "jackwhite", helmet="jacket")
 log("parts", len(M.parts), sum(sum(len(f.vertices) - 2 for f in p["o"].data.polygons) * (2 if p["mirror"] else 1) for p in M.parts), "tris")
 
 if MODE == "tris":
     M.weigh()
     sys.exit()
 if MODE == "draft":
-    ok = ("body", "ridersA")
+    ok = ("body",)
     objs = [p["o"] for p in M.parts if p["group"] in ok and p["first"] == 0]
     objs += [moved(p["o"], flip=True) for p in M.parts if p["mirror"] and p["group"] in ok]
     draft(objs, os.path.join(SCRATCH, "cabin-draft.png"), (0, -1.45, 0), [(5.0, 0.6, 5.6), (-5.5, 2.6, 5)], (900, 560), 58, 12, -3.4)
@@ -276,7 +239,6 @@ if MODE == "draft":
 
 M.paint(ao_samples=20)
 M.save({
-    "body0": ("body", 0, 1), "body1": ("body", 1, 0.28), "body2": ("body", 2, 0.065), "glass": ("glass", 0, 1),
-    "ridersA0": ("ridersA", 0, 1), "ridersA1": ("ridersA", 1, 0.2), "ridersB0": ("ridersB", 0, 1), "ridersB1": ("ridersB", 1, 0.2),
+    "body0": ("body", 0, 0.86), "body1": ("body", 1, 0.28), "body2": ("body", 2, 0.065), "glass": ("glass", 0, 1),
 })
 log("done")

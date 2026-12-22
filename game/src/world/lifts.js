@@ -53,6 +53,7 @@ import { coursesIn } from "./slalom.js";
 import { spotFor } from "./night.js";
 import { reserveCuts } from "./reserve.js";
 import { Hardware } from "../render/hardware/hardware.js";
+import { People, OUTFITS } from "../render/people/people.js";
 
 import liftVert from "../shaders/lift.vertex.wgsl?raw";
 import liftFrag from "../shaders/lift.fragment.wgsl?raw";
@@ -513,30 +514,6 @@ function wheelRope(g, L, z, gy) {
     }
 }
 
-/**
- * A chair's passengers, in the chair's own frame: origin at the rope, +z the
- * way it travels, +x out from the line (instances are mirrored to make that
- * true). The chair is a model (art/machines/lift.py). `riders` lists the
- * occupied seats: [seat index, jacket, pants, helmet].
- */
-function passengerGeo(seats, riders) {
-    const g = geo();
-    const hw = seats * 0.29;
-    const ys = -2.45; // seat top
-    // Riders: snowboarders, board hanging off the front foot.
-    for (const [i, jacket, pants, helmet] of riders) {
-        const cx = -hw + 0.29 + i * 0.58;
-        aabb(g, cx, ys + 0.08, 0.04, 0.17, 0.08, 0.25, pants);
-        aabb(g, cx, ys - 0.22, 0.33, 0.15, 0.24, 0.08, pants);
-        aabb(g, cx, ys + 0.43, -0.16, 0.2, 0.28, 0.14, jacket);
-        aabb(g, cx, ys + 0.87, -0.14, 0.11, 0.12, 0.11, helmet);
-        aabb(g, cx, ys + 0.85, -0.02, 0.1, 0.035, 0.02, GLASS);
-        for (const s of [-1, 1]) aabb(g, cx + s * 0.22, ys + 0.4, 0.06, 0.06, 0.06, 0.22, jacket);
-        aabb(g, cx + 0.06, ys - 0.5, 0.42, 0.13, 0.015, 0.72, jacket.map((v) => v * 0.35));
-    }
-    return g;
-}
-
 // --------------------------------------------------------------------- Lifts
 
 export class Lifts {
@@ -617,42 +594,15 @@ export class Lifts {
         /** Towers and terminals standing: place, snow and rope heights, number. */
         this._stands = [];
 
-        // Passengers: two loads for a quad and two for a double. One
-        // thin-instanced mesh each, all on one material.
-        this.chairs = [];
-        this._tpl = {};
-        const mix = (seed, seats, skip) => {
-            const out = [];
-            for (let i = 0; i < seats; i++) {
-                if (skip.includes(i)) continue;
-                const r = hash(seed, i, 91);
-                out.push([i, JACKETS[Math.floor(r * JACKETS.length)],
-                    PANTS[Math.floor(hash(seed, i, 92) * PANTS.length)], HELMET[Math.floor(hash(seed, i, 93) * HELMET.length)]]);
-            }
-            return out;
-        };
-        for (const quad of [true, false]) {
-            const seats = quad ? 4 : 2;
-            for (const [name, riders] of [
-                ["a", mix(quad ? 1 : 3, seats, quad ? [2] : [])],
-                ["b", mix(quad ? 2 : 4, seats, quad ? [0, 3] : [1])],
-            ]) {
-                const m = new Mesh(`liftChair_${quad ? "q" : "d"}_${name}`, scene);
-                m.renderingGroupId = 1;
-                m.alwaysSelectAsActiveMesh = true;
-                m.doNotSyncBoundingInfo = true;
-                m.material = this.chairMaterial;
-                apply(m, passengerGeo(seats, riders));
-                const buf = new Float32Array(16 * CHAIR_CAP);
-                buf[15] = 1; buf[13] = -1e4;
-                m.thinInstanceSetBuffer("matrix", buf, 16, false);
-                m.thinInstanceCount = 1;
-                m.isVisible = false;
-                const c = { mesh: m, buf, n: 0 };
-                this.chairs.push(c);
-                this._tpl[(quad ? "q" : "d") + name] = c;
-            }
-        }
+        // Passengers (render/people/loads.js): two loads for a quad and two for a
+        // double, each with two casts in the same seats.
+        const people = this.people = new People({ scene, sky, shadows });
+        this.extraMaterials.push(people.material);
+        hw.materials.push(people.material);
+        const load = (name) => ["a", "b"].map((cast) => people.on(hw, name + cast, [14, 50, CHAIR_FAR], CHAIR_CAP));
+        this._quads.loads = [load("q0"), load("q1")];
+        this._doubles.loads = [load("d0"), load("d1")];
+        this._operator = people.on(hw, "hut", [9, 45], 16, still);
 
         const depthMat = (c) => noCull(new ShaderMaterial(
             "liftsDepth" + c, scene, { vertex: "liftDepth", fragment: "terrainDepth" },
@@ -664,7 +614,6 @@ export class Lifts {
             }
         ));
         shadows.registerCaster(this.mesh, depthMat);
-        for (const c of this.chairs) shadows.registerCaster(c.mesh, depthMat, 2);
     }
 
     _makeMaterial(name, chairs) {
@@ -703,18 +652,11 @@ export class Lifts {
             }
         ));
         depth.registerCaster(this.mesh, make());
-        // The chairs move along the rope: flag them for TAA (prepassMoving).
-        const chairPre = make("prepassMoving");
-        for (const c of this.chairs) depth.registerCaster(c.mesh, chairPre);
         this.hardware.registerPrepass(depth);
     }
 
     async warmUp() {
         await whenReady(this.material, "lifts", [this.mesh, false]);
-        const m = this.chairs[0].mesh;
-        m.isVisible = true;
-        await whenReady(this.chairMaterial, "liftChairs", [m, true]);
-        m.isVisible = false;
         await this.hardware.warmUp();
     }
 
@@ -779,6 +721,7 @@ export class Lifts {
         this._chairs(dt, camera.position, ch, rig);
         this._towers();
         this.hardware.end();
+        this.people.material.setFloat("time", this.time);
 
         const sky = this.sky;
         for (const m of [this.material, this.chairMaterial, ...this.extraMaterials]) {
@@ -1091,7 +1034,6 @@ export class Lifts {
     }
 
     _chairs(dt, cam, ch, rig) {
-        for (const c of this.chairs) c.n = 0;
         const t = this.time;
         const at = { x: 0, y: 0, z: 0, tx: 0, tz: 1, up: false };
         const grind = ch.rail instanceof CableRail ? ch.rail : null;
@@ -1125,22 +1067,16 @@ export class Lifts {
                 const seats = L.quad ? this._quads : this._doubles;
                 seats.chair.add(b, d);
                 seats.bar.addTurned(b, 0, BAR.y, BAR.z, loaded ? 0 : BAR.up, 1, d);
-                if (loaded && d < CHAIR_FAR * 1.5) {
-                    const tpl = this._tpl[(L.quad ? "q" : "d") + (alt ? "b" : "a")];
-                    if (tpl.n < CHAIR_CAP) tpl.buf.set(b, 16 * tpl.n++);
+                if (loaded) {
+                    const h = hash(L.k * 977 + L.j, c, 96) * OUTFITS, load = seats.loads[alt ? 1 : 0][h % 1 < 0.5 ? 0 : 1];
+                    load.add(b, d);
+                    load.mark(Math.floor(h), c * 1.9);
                 }
                 // A grip passing under the board on the rope being ground.
                 if (grind && grind.lift === L && Math.abs(at.x - ch.position.x) < 0.3) {
                     const d = Math.abs(at.z - ch.position.z);
                     if (d < near) near = d;
                 }
-            }
-        }
-        for (const c of this.chairs) {
-            c.mesh.isVisible = c.n > 0;
-            if (c.n > 0) {
-                c.mesh.thinInstanceCount = c.n;
-                c.mesh.thinInstanceBufferUpdated("matrix");
             }
         }
         // Riding over a grip: a knock in the pad and the camera.
@@ -1171,6 +1107,8 @@ export class Lifts {
                 const hx = x + hs * (half + 3.4), hz = z + s.end * 2;
                 this._hut.stand(d, hx, gy, hz, hs);
                 this._hutGlass.stand(d, hx, gy, hz, hs);
+                this._operator.stand(d, hx, gy, hz, hs);
+                this._operator.mark(Math.floor(hash(s.L.k * 977 + s.L.j, s.end, 97) * OUTFITS), x);
                 continue;
             }
             const h = (yr - 0.78 - gy) / pole;
