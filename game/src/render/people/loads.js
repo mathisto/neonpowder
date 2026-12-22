@@ -129,7 +129,7 @@ export const LOADS = {
         person(0.60, FLOOR, 0.42, standing(1.8, { head: [0.35, 0, 0], hands: [reach(-0.20, 1.34, 0.28), down(0.27)] }), L("hood", "shell", "baggy", 0, 0, 0.97)),
     ],
 
-    // In the racks on a cabin's doors (art/machines/cabin.py): three pairs of skis and a board.
+    // In the racks on a cabin's doors (art/machines/cabin.py): four pairs of skis and a board.
     racks: [
         pair(1.268, 1.20), pair(1.268, 1.465), pair(-1.272, -1.20),
         { indoors: false, things: [{ part: "board", m: [0, 0, 1, 0, 1, 0, 0, 0, 0.03, 1, 0, 0, 1.345, RACK + 0.78, -1.32, 1] }] },

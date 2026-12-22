@@ -48,14 +48,29 @@ function breaks(a, b, step, extra = []) {
     return out.sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 1e-5);
 }
 
-/** A kicker's height as the terrain draws it: its height map's values, smoothed (heightfield.js `baseAt`). */
-function drawnHeight(k, x, z) {
-    const fx = x / TEXEL - 0.5, fz = z / TEXEL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz);
-    const w = (t) => [(1 - t) ** 3 / 6, (4 - 6 * t * t + 3 * t ** 3) / 6, (1 + 3 * t + 3 * t * t - 3 * t ** 3) / 6, t ** 3 / 6];
-    const wx = w(fx - ix), wz = w(fz - iz);
-    let sum = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) sum += wx[i] * wz[j] * kickerHeight(k, (ix + i - 0.5) * TEXEL, (iz + j - 0.5) * TEXEL);
-    return sum;
+const _nodes = new Float32Array(64 * 64), _wx = [0, 0, 0, 0], _wz = [0, 0, 0, 0];
+function weights(w, t) {
+    const q = 1 - t;
+    w[0] = q * q * q / 6; w[1] = (4 - 6 * t * t + 3 * t * t * t) / 6; w[2] = (1 + 3 * t + 3 * t * t - 3 * t * t * t) / 6; w[3] = t * t * t / 6;
+}
+
+/** A kicker's height as the terrain draws it: its height map's values, smoothed (heightfield.js `baseAt`). Good until the next call, over 32 m. */
+function drawnHeight(k) {
+    _nodes.fill(-1);
+    return (x, z) => {
+        const fx = x / TEXEL - 0.5, fz = z / TEXEL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz);
+        weights(_wx, fx - ix);
+        weights(_wz, fz - iz);
+        let sum = 0;
+        for (let j = 0; j < 4; j++) {
+            for (let i = 0; i < 4; i++) {
+                const gx = ix + i - 1, gz = iz + j - 1, at = (gz & 63) * 64 + (gx & 63);
+                if (_nodes[at] < 0) _nodes[at] = kickerHeight(k, (gx + 0.5) * TEXEL, (gz + 0.5) * TEXEL);
+                sum += _wx[i] * _wz[j] * _nodes[at];
+            }
+        }
+        return sum;
+    };
 }
 
 /** Each value no higher than any it was near, and no corners. */
@@ -156,7 +171,7 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     /** Snow banked along the banner's foot on side `s`; how far out the cloth is bare to, by u. */
     const bank = (s) => {
         const step = 0.3, n = Math.round((L - foot) / step), du = (L - foot) / n;
-        const high = (u, v) => (led ? 0 : drawnHeight(k, X(u, v), Z(u, v)));
+        const drawn = led ? null : drawnHeight(k), high = (u, v) => (drawn ? drawn(X(u, v), Z(u, v)) : 0);
         const rows = Array.from({ length: n + 1 }, (_, i) => foot + i * du);
         const bare = settle(rows.map((u) => {
             let v = edge;
