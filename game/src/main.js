@@ -316,7 +316,10 @@ async function boot() {
     // Hit-stop: a bail freezes the world to a crawl for a moment.
     let hitStop = 0;
 
-    engine.runRenderLoop(() => {
+    // One frame of the game. An exception thrown here would end Babylon's
+    // render loop for good, which reads to the player as the game freezing, so
+    // the loop below catches it, reports it, and carries on with the next frame.
+    const frame = () => {
         const now = performance.now();
         let dtMs = now - prev;
         prev = now;
@@ -450,6 +453,16 @@ async function boot() {
         overlay.update(dtMs, engine);
 
         endFrame();
+    };
+    let frameErrors = 0;
+    engine.runRenderLoop(() => {
+        try {
+            frame();
+        } catch (err) {
+            // Every error for the first few, then one in a hundred, so a bug that
+            // fires every frame cannot flood the console.
+            if (frameErrors++ < 5 || frameErrors % 100 === 0) console.error(`Frame error ${frameErrors}:`, err);
+        }
     });
 
     await loading.done();

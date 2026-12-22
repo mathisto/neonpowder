@@ -461,7 +461,7 @@ export class Combat {
             af.uses = uses;
         } else {
             // Knocked loose: it lands beyond them, away from us.
-            const d = dirTo(att, vic) ? _d : { x: 0, z: 1 };
+            const d = dirTo(att.ch, vic.ch) ? _d : { x: 0, z: 1 };
             this.pickups.drop(q.x + d.x * 1.4, q.z + d.z * 1.4, w, uses, vic);
         }
         this.stats.steals++;
