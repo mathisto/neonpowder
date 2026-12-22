@@ -54,4 +54,28 @@ Other features can read `game.features.by.machines`:
 
 ## Testing
 
-@@TESTING@@
+`npm run probe -- tools/checks/machines.mjs` runs the real game for about 8 s after boot. It lands on a snowcat, a
+cabin and a helicopter skid, catches a chair, pumps the swing and lets go. It also starts a run on each one, which
+leaves the ride alone, and then places the rider at a start line, which must let go of everything. It passed, and so
+did `tools/smoke.mjs`. The machines took 0.33 to 0.35 ms of CPU a frame on the test PC.
+
+The physics was also run against the real controller on a plain slope with no GPU, at 30, 60 and 144 fps:
+
+- **Snowcat:** the ramps were entered from the snow at 6 to 28 m/s and the cage was landed on at 12 and 14 m/s, all
+  caught. The sides at 12 m/s crash, and 2.5 m/s only pushes. At 30 m/s the rider flies over.
+- **Gondola:** 420 rides at a ramp at 9 to 28 m/s all reached the cable. Landing on a cabin works both ways along the
+  line. A rider who drops below the roof before reaching it hits the cabin's end.
+- **Helicopter:** of 240 runs at kickers from 12 to 26 m/s, 188 landed on a skid. The rest mostly left a
+  kicker sideways. On the low pass a full pop landed on a skid at 10 to 28 m/s, and a short one never did.
+- **Chair:** a full pop from the snow with a grab held caught a chair at 13 to 18 of 30 spots at 10 and 18 m/s, and 26 of 30
+  at 28 m/s. Swings match across the three frame rates to within 1 degree. A lean into a tower stays 2.5 m from
+  its pole.
+
+Not tested, or known to be rough:
+
+- The sounds have not been listened to, and a gamepad has not been tried.
+- GPU cost has not been measured.
+- AI riders steer around machines but do not collide with them. Of 12 aimed at a snowcat that came near it, 1 passed
+  through.
+- Each player has their own machines: in multiplayer they are not shared, and others do not see the hanging pose.
+- Grip lost close to 3.2 m up can be a clean landing or a bail, depending on where the chair is over the snow.

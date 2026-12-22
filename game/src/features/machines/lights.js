@@ -21,6 +21,9 @@ const CAP = 1200;
 /** Nearest cats that get beams. */
 const CATS = 3;
 
+/** Steady lamps in place of flashes, for people who asked for less motion. */
+const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+
 const _o = { x: 0, y: 0, z: 0 };
 const _t = { x: 0, y: 0, z: 0 };
 const _right = new Vector3(), _up = new Vector3();
@@ -139,8 +142,8 @@ export class MachineLights {
             const a = this.time * 4.2 + c.start * 6;
             const p = c.body.out(-0.72, 2.45, -0.7, _o);
             const face = Math.cos(a - Math.atan2(cam.position.x - p.x, cam.position.z - p.z));
-            this.pink.sprite(p, 0.7 + 1.6 * Math.max(0, face) ** 6);
-            if (d < 120) this.pink.cone(p, Math.sin(a), 0, Math.cos(a), 5, 1.1);
+            this.pink.sprite(p, calm?.matches ? 1.2 : 0.7 + 1.6 * Math.max(0, face) ** 6);
+            if (d < 120 && !calm?.matches) this.pink.cone(p, Math.sin(a), 0, Math.cos(a), 5, 1.1);
             for (const x of [-0.7, 0.7]) this.warm.sprite(c.body.out(x, 1.2, 2.02, _o), 0.9);
             this.warm.sprite(c.body.out(0, 2.28, 1.24, _o), 1.2);
             if (n++ >= CATS) continue;
@@ -166,8 +169,8 @@ export class MachineLights {
             const dx = tx - p.x, dy = ty - p.y, dz = tz - p.z, l = Math.hypot(dx, dy, dz) || 1;
             this.warm.sprite(p, 2.2);
             this.warm.cone(p, dx / l, dy / l, dz / l, Math.min(l * 1.1, 46), Math.min(l, 42) * 0.13);
-            this.pink.sprite(heli.body.out(0, 0.6, -0.6, _t), this.time % 1 < 0.2 ? 2.6 : 0.5);
-            this.pink.sprite(heli.body.out(0, 3.1, -6.8, _t), this.time % 1 > 0.5 && this.time % 1 < 0.7 ? 2.2 : 0.4);
+            this.pink.sprite(heli.body.out(0, 0.6, -0.6, _t), calm?.matches ? 1.2 : this.time % 1 < 0.2 ? 2.6 : 0.5);
+            this.pink.sprite(heli.body.out(0, 3.1, -6.8, _t), calm?.matches ? 1 : this.time % 1 > 0.5 && this.time % 1 < 0.7 ? 2.2 : 0.4);
             lamp = { x: p.x, y: p.y, z: p.z, r: Math.min(80, l + 30), dx: (2 * dx) / l, dy: (2 * dy) / l, dz: (2 * dz) / l, k: Math.min(320, 40 + l * l * 0.3) };
         }
         this.warm.flush();

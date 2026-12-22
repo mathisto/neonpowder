@@ -32,11 +32,17 @@ export default async ({ run, log }) => {
             await g.ride(0.1, { drive: idle, each: steady });
             return M.on?.kind;
         };
+        // R starts the clock where the rider is, so the ride goes on; a mode with a
+        // start line puts the rider there, and that has to let go of everything.
         const restart = async (what) => {
+            const on = M.on?.kind;
             g.runs.start("score");
-            await g.ride(0.3);
-            need(!M.on && !ch.captor && !ch.rail && !lifts.hung, `a restart did not let go of the ${what}`);
-            need(Number.isFinite(ch.position.x + ch.position.y + ch.position.z), `the rider is nowhere after a restart from the ${what}`);
+            await g.ride(0.1, { drive: idle, each: steady });
+            need(g.runs.state === "run" && M.on?.kind === on && ch.bail <= 0, `starting a run on the ${what} broke the ride`);
+            await put(0, 300, { facing: 0, speed: 5 });
+            await g.ride(0.3, { drive: idle });
+            need(!M.on && !ch.captor && !ch.rail && !lifts.hung, `being placed did not let go of the ${what}`);
+            need(ch.bail <= 0 && Math.hypot(ch.position.x, ch.position.z - 300) < 8 && above() < 2, `the rider is not at the start line after the ${what}`);
         };
 
         await put(6, 60, { facing: 0, speed: 3 });
@@ -94,6 +100,8 @@ export default async ({ run, log }) => {
         need(M.on?.kind === "helicopter", `no skid after ${tries} full pops: the helicopter was ${M.heli.state}`);
         const from = ch.position.z;
         await g.ride(1.5, { drive: idle, each: steady });
+        const c = g.rig.camera.position;
+        need(Number.isFinite(c.x + c.y + c.z), "the camera is nowhere on the skid");
         report.heli = { tries, on: M.on?.kind ?? null, carried: +(ch.position.z - from).toFixed(1), above: +above().toFixed(1) };
         need(M.on?.kind === "helicopter" && report.heli.carried > 10, "the helicopter did not carry the rider");
         await restart("helicopter");
