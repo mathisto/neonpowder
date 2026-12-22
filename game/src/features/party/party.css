@@ -1,0 +1,43 @@
+/* Tag and Hot potato: the line at the top, the standings, names over riders,
+   the arrow at the screen's edge and the notice that a game is starting.
+   Colors and type are the game's (index.html). Lime is whoever is it. */
+.pt-top { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.pt-who { font-size: 22px; font-weight: 800; line-height: 1.15; color: var(--frost); }
+.pt-top[data-me="1"] .pt-who { color: var(--acid); }
+.pt-top[data-tone="hot"] .pt-who { color: var(--hazard); }
+.pt-sub { font-size: 16px; font-weight: 700; color: #e8e2fb; }
+
+.pt-list { list-style: none; margin: 0; padding: 0; font-size: 16px; font-weight: 700; color: rgba(242, 238, 254, 0.85); }
+.pt-list li { display: grid; grid-template-columns: 1.4em 1fr auto; gap: 6px; padding: 1px 0; }
+.pt-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-list b { font-weight: 800; color: var(--accent); }
+.pt-list .me { color: var(--frost); }
+.pt-list .it, .pt-list .it b { color: var(--acid); }
+.pt-list .out { color: rgba(242, 238, 254, 0.55); }
+.pt-list .out b { color: inherit; font-weight: 700; }
+
+.pt-over { position: fixed; inset: 0; z-index: 39; pointer-events: none; overflow: hidden; }
+.pt-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 4px; white-space: nowrap;
+    font-size: 16px; font-weight: 700; line-height: 1.25; color: var(--frost); background: rgba(10, 6, 20, 0.55); display: none; }
+.pt-tag.it { color: var(--ink); background: var(--acid); font-weight: 800; }
+.pt-tag.aim { outline: 2px solid var(--accent); }
+.pt-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
+.pt-arrow svg { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; fill: var(--acid);
+    stroke: rgba(10, 6, 20, 0.8); stroke-width: 2; }
+.pt-arrow span { position: absolute; font-size: 16px; font-weight: 800; color: var(--acid); white-space: nowrap;
+    transform: translate(-50%, -50%); text-shadow: 0 1px 3px rgba(5, 2, 12, 0.9); }
+.pt-arrow.prey svg { fill: var(--accent); }
+.pt-arrow.prey span { color: var(--accent); }
+.pt-edge { position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 58%, var(--edge, rgba(215, 255, 58, 0.5)) 125%); }
+
+/* A popover, so it shows over the results screen and the pause menu too. */
+.pt-call { position: fixed; inset: auto auto 72px 50%; transform: translateX(-50%); margin: 0; padding: 12px 20px;
+    border: 1px solid rgba(255, 43, 209, 0.5); border-radius: 10px; background: rgba(18, 9, 34, 0.95); color: var(--frost);
+    font-family: var(--ui); font-size: 18px; font-weight: 700; text-align: center; pointer-events: none; }
+.pt-call b { color: var(--neon); font-weight: 800; }
+
+@media (max-width: 760px) {
+    .pt-who { font-size: 18px; }
+    .pt-list li.pt-far { display: none; }
+}

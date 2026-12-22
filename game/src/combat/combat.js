@@ -359,6 +359,7 @@ export class Combat {
         const l = Math.hypot(nx, nz) || 1;
         nx /= l; nz /= l;
         this.stats.hits++;
+        this.onHit?.(att, vic, how);
         this._sound(how === "Snowball" ? "splat" : "hit", b, Math.min(1, 0.4 + dmg / 50));
         this._puff(b.x, b.y + CHEST, b.z, nx, nz, how === "Snowball" ? 18 : 8 + dmg * 0.3);
         if (att.player) {
