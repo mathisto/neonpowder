@@ -1,0 +1,115 @@
+/**
+ * The three goals under the records on the right, and the block about goals
+ * and gaps on the results screen. In a run they show at full strength with
+ * their bars; in free riding they step back until one of them moves.
+ */
+
+import { BY_ID } from "./goalData.js";
+
+/** Seconds a goal stays bright after it moved, in free riding. */
+const BRIGHT = 5;
+
+export function el(tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+}
+
+export class GoalHud {
+    /** @param {HTMLElement} region @param {import("./goals.js").GoalBoard} board @param {import("./gaps.js").GapBook} book */
+    constructor(region, board, book) {
+        this.board = board;
+        this.book = book;
+        this.root = el("section", "gl", region);
+        // The HUD is a live region; counters that tick all run would never let it rest.
+        this.root.setAttribute("aria-live", "off");
+        this.title = el("div", "gl-title", this.root, "Goals");
+        this.rows = [0, 1, 2].map(() => {
+            const row = el("div", "gl-row", this.root);
+            const text = el("span", "gl-text", row);
+            const num = el("span", "gl-num", row);
+            const bar = el("i", "", el("div", "hud-bar gl-bar", row));
+            return { row, text, num, bar, goal: null, shown: "", part: -1, step: 0, bright: 0 };
+        });
+        this.pin = el("div", "gl-pin", this.root);
+        this._pin = "";
+        this._quiet = null;
+    }
+
+    update(dt, inRun) {
+        let bright = inRun;
+        for (let i = 0; i < 3; i++) {
+            const r = this.rows[i], o = this.board.open[i];
+            if (!o) continue;
+            if (r.goal !== o) {
+                r.goal = o;
+                r.text.textContent = this.board.text(o);
+                r.row.dataset.tier = BY_ID.get(o.id).tier;
+                r.row.classList.remove("done", "tick");
+                r.shown = "\0";
+                r.part = -1;
+                r.step = Math.floor(o.v);
+                r.bright = BRIGHT;
+            }
+            const txt = o.done ? "Done" : this.board.progress(o);
+            if (txt !== r.shown) {
+                r.shown = txt;
+                r.num.textContent = txt;
+                r.row.classList.toggle("counted", !!txt);
+            }
+            const part = this.board.part(o);
+            if (Math.abs(part - r.part) > 0.004 || (part === 1) !== (r.part === 1)) {
+                r.part = part;
+                r.bar.style.transform = `scaleX(${part.toFixed(3)})`;
+            }
+            // A whole step up: a small jump, so it is seen without reading.
+            const g = BY_ID.get(o.id);
+            const step = g.fmt ? Math.floor(part * 4) : Math.floor(o.v);
+            if (step > r.step) this._pulse(r, "tick");
+            r.step = step;
+            if (r.bright > 0) {
+                r.bright -= dt;
+                bright = true;
+            }
+        }
+        if (this._quiet !== !bright) {
+            this._quiet = !bright;
+            this.root.classList.toggle("quiet", !bright);
+        }
+        const p = this.book.pinned;
+        const key = p ? p.id : "";
+        if (key !== this._pin) {
+            this._pin = key;
+            this.pin.textContent = p ? `Gap to try: ${p.hint.replace(/\.$/, "")}` : "";
+        }
+    }
+
+    done(o) {
+        const r = this.rows.find((x) => x.goal === o);
+        if (r) this._pulse(r, "done");
+    }
+
+    _pulse(r, cls) {
+        r.bright = BRIGHT;
+        r.row.classList.remove("tick", cls);
+        void r.row.offsetWidth;
+        r.row.classList.add(cls);
+    }
+}
+
+/** The results screen's block: goals finished in this run, gaps landed, and what the next set earns. */
+export function resultsBlock(goals, gaps, next) {
+    const box = el("section", "gl-results");
+    const list = el("dl", "pr-stats", box);
+    const row = (k, v, cls = "") => {
+        el("dt", "", list, k);
+        el("dd", cls, list, v);
+    };
+    row("Goals done", goals.length ? goals.join(", ") : "None this run", goals.length ? "gl-hit" : "");
+    const named = [...gaps].map(([g, n]) => g.name + (n.times > 1 ? ` ×${n.times}` : "") + (n.isNew ? " (new)" : ""));
+    row("Gaps landed", named.length ? named.join(", ") : "None this run", named.length ? "gl-gap" : "");
+    if (next) row("Next to earn", next);
+    return box;
+}

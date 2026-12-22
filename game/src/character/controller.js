@@ -353,7 +353,13 @@ export class CharacterController {
      */
     update(dt, rig) {
         // Paused (the overlay's freeze): nothing moves, and nothing divides by 0.
-        if (!(dt > 0)) return;
+        // One-frame reports must not be read again on every frame of the pause.
+        if (!(dt > 0)) {
+            this.report = this.pressReport = this.crashReport = null;
+            this.perfect = false;
+            this.bailHit = 0;
+            return;
+        }
         bindControls(this);
         const h = Math.min(dt, 1 / 30);
         this.prevVelocity.copyFrom(this.velocity);

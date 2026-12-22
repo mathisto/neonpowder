@@ -1,0 +1,103 @@
+/**
+ * Gear: jackets, board designs and edge glows, earned by finishing sets of
+ * goals or finding gaps. Nothing is sold and nothing is random: each item says
+ * what earns it. The first of each kind is what the rider has always worn.
+ *
+ * Jacket colors are linear albedo in the character palette's slots (see
+ * PALETTE in character/character.js, which explains why they run dark and
+ * saturated): shell, yoke, trim, pants. `net` is the color friends in a room
+ * see on the rider and the name tag.
+ */
+
+const KEY = "neonpowder.gear.v1";
+
+/** @typedef {{ id: string, slot: "jacket"|"board"|"glow", name: string, sets?: number, gaps?: number }} Item */
+
+export const GEAR = [
+    { id: "magenta", slot: "jacket", name: "Magenta Shell", net: "",
+        shell: [0.56, 0.018, 0.30], yoke: [0.02, 0.01, 0.06], trim: [0.01, 0.42, 0.56], pants: [0.03, 0.022, 0.048] },
+    { id: "cathode", slot: "jacket", name: "Cold Cathode", sets: 1, net: "#22f3ff",
+        shell: [0.012, 0.36, 0.52], yoke: [0.008, 0.012, 0.06], trim: [0.56, 0.018, 0.30], pants: [0.018, 0.022, 0.05] },
+    { id: "lime", slot: "jacket", name: "Sour Lime", gaps: 6, net: "#d7ff3a",
+        shell: [0.30, 0.50, 0.010], yoke: [0.02, 0.01, 0.06], trim: [0.56, 0.018, 0.30], pants: [0.026, 0.024, 0.034] },
+    { id: "taillight", slot: "jacket", name: "Taillight", sets: 3, net: "#ff4350",
+        shell: [0.56, 0.016, 0.022], yoke: [0.03, 0.006, 0.012], trim: [0.55, 0.30, 0.02], pants: [0.028, 0.026, 0.03] },
+    { id: "ultraviolet", slot: "jacket", name: "Ultraviolet", sets: 5, net: "#9a5cff",
+        shell: [0.16, 0.02, 0.54], yoke: [0.012, 0.006, 0.04], trim: [0.32, 0.52, 0.01], pants: [0.022, 0.016, 0.05] },
+    { id: "sodium", slot: "jacket", name: "Sodium Lamp", sets: 7, net: "#ffa23a",
+        shell: [0.60, 0.19, 0.008], yoke: [0.012, 0.03, 0.08], trim: [0.01, 0.42, 0.56], pants: [0.014, 0.02, 0.05] },
+    { id: "aurora", slot: "jacket", name: "Aurora", gaps: 14, net: "#34ffa2",
+        shell: [0.010, 0.34, 0.16], yoke: [0.10, 0.012, 0.32], trim: [0.42, 0.03, 0.46], pants: [0.02, 0.012, 0.055] },
+    { id: "blackout", slot: "jacket", name: "Blackout", sets: 10, net: "#6d5a9c",
+        shell: [0.014, 0.012, 0.02], yoke: [0.56, 0.018, 0.30], trim: [0.01, 0.42, 0.56], pants: [0.012, 0.011, 0.016] },
+    { id: "first-tracks", slot: "jacket", name: "First Tracks", gaps: 26, net: "#f2eefe",
+        shell: [0.60, 0.61, 0.66], yoke: [0.012, 0.36, 0.52], trim: [0.56, 0.018, 0.30], pants: [0.20, 0.21, 0.26] },
+
+    { id: "chevron", slot: "board", name: "Chevron" },
+    { id: "equalizer", slot: "board", name: "Equalizer", sets: 2 },
+    { id: "contour", slot: "board", name: "Contour Lines", gaps: 3 },
+    { id: "grid", slot: "board", name: "Night Grid", sets: 4 },
+    { id: "last-light", slot: "board", name: "Last Light", gaps: 10 },
+    { id: "bolt", slot: "board", name: "Short Circuit", sets: 6 },
+    { id: "checkpoint", slot: "board", name: "Checkpoint", sets: 9 },
+    { id: "constellation", slot: "board", name: "Constellation", gaps: 22 },
+    { id: "teeth", slot: "board", name: "Hound Teeth", sets: 12 },
+
+    { id: "glow-magenta", slot: "glow", name: "Magenta", rgb: [1.0, 0.17, 0.82] },
+    { id: "glow-ice", slot: "glow", name: "Ice", sets: 8, rgb: [0.10, 0.90, 1.0] },
+    { id: "glow-acid", slot: "glow", name: "Acid", gaps: 18, rgb: [0.70, 1.0, 0.12] },
+    { id: "glow-ember", slot: "glow", name: "Ember", sets: 14, rgb: [1.0, 0.36, 0.06] },
+];
+
+export const SLOTS = [["jacket", "Jackets"], ["board", "Boards"], ["glow", "Board edge glow"]];
+const FIRST = { jacket: "magenta", board: "chevron", glow: "glow-magenta" };
+const BY_ID = new Map(GEAR.map((g) => [g.id, g]));
+
+/** @param {Item} g @param {number} sets finished @param {number} gaps found */
+export function earned(g, sets, gaps) {
+    return (!g.sets || sets >= g.sets) && (!g.gaps || gaps >= g.gaps);
+}
+
+/** What earns an item, for its tile. */
+export function howTo(g) {
+    if (g.sets) return g.sets === 1 ? "Finish a set of goals" : `Finish ${g.sets} sets of goals`;
+    return g.gaps ? `Find ${g.gaps} gaps` : "";
+}
+
+/** The next item that finishing sets earns, or null. */
+export function nextBySets(sets) {
+    return GEAR.filter((g) => g.sets > sets).sort((a, b) => a.sets - b.sets)[0] || null;
+}
+
+/** "the Taillight jacket", for a sentence. */
+export function called(g) {
+    return g.slot === "jacket" ? `the ${g.name} jacket` : g.slot === "board" ? `the ${g.name} board` : `the ${g.name} edge glow`;
+}
+
+/** What the rider wears, saved, and put on the rider. */
+export class Wardrobe {
+    constructor(storage = globalThis.localStorage) {
+        this.storage = storage;
+        this.worn = { ...FIRST };
+        try {
+            const s = JSON.parse(storage.getItem(KEY) || "{}") || {};
+            for (const k of Object.keys(FIRST)) if (BY_ID.get(s[k])?.slot === k) this.worn[k] = s[k];
+        } catch { /* storage blocked */ }
+    }
+
+    get(slot) {
+        return BY_ID.get(this.worn[slot]);
+    }
+
+    /** Take off anything that is not earned (a wiped book, an edited save). */
+    check(sets, gaps) {
+        for (const k of Object.keys(FIRST)) if (!earned(this.get(k), sets, gaps)) this.worn[k] = FIRST[k];
+    }
+
+    wear(id) {
+        const g = BY_ID.get(id);
+        if (!g) return;
+        this.worn[g.slot] = id;
+        try { this.storage.setItem(KEY, JSON.stringify(this.worn)); } catch { /* storage full */ }
+    }
+}

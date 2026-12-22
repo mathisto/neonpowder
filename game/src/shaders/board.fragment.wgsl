@@ -30,6 +30,12 @@ uniform glowColor: vec3f;
 uniform spellLightPos: array<vec4f, 8>;
 uniform spellLightCol: array<vec4f, 8>;
 uniform spellLightCount: f32;
+#ifdef BOARD_GRAPHIC
+// The player's earned board design, nose at the top of the picture.
+uniform graphicOn: f32;
+var graphicTexSampler: sampler;
+var graphicTex: texture_2d<f32>;
+#endif
 
 // The board's half width at z (metres along it), as character/board.js
 // builds it: sidecut from 0.27 m tips to a 0.245 m waist, elliptical tips past
@@ -64,6 +70,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (band < 0.32) { albedo = uniforms.stripeColor; }
         rough = 0.28;
     }
+#ifdef BOARD_GRAPHIC
+    let art = pow(textureSample(graphicTex, graphicTexSampler, vec2f(lp.x / 0.27 + 0.5, 0.5 - lp.z / 1.56)).rgb, vec3f(2.2));
+    if (uniforms.graphicOn > 0.5) { albedo = art; rough = 0.28; }
+#endif
 
     const INV_PI: f32 = 0.31830988618;
     let ndl = max(dot(N, L), 0.0);
@@ -83,6 +93,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         );
     }
 
+#ifdef BOARD_GRAPHIC
+    // Neon ink: the design gives off a little of its own light, so it reads at night.
+    if (uniforms.graphicOn > 0.5) { col += art * 0.9; }
+#endif
+
     if (uniforms.glow > 0.0) {
         let side = 1.0 - abs(N.y);
         col += uniforms.glowColor * uniforms.glow * (0.25 + 0.75 * side * side);
@@ -94,7 +109,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let inset = boardHalfWidth(lp.z) - abs(lp.x);
         let wall = 1.0 - abs(N.y);
         let rim = select(0.0, 1.0 - smoothstep(0.014, 0.026, inset), isTop);
-        col += uniforms.edgeColor * uniforms.edgeGlow * max(rim, wall * wall);
+        var rimGlow = max(rim, wall * wall);
+#ifdef BOARD_GRAPHIC
+        // `wall` reads the world normal, so a flipped board would glow all over its face and hide the design.
+        if (uniforms.graphicOn > 0.5) { rimGlow = 1.0 - smoothstep(0.012, 0.022, inset); }
+#endif
+        col += uniforms.edgeColor * uniforms.edgeGlow * rimGlow;
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);
