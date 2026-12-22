@@ -53,12 +53,12 @@ Median brightness of snow, 0 to 255, and the share of the picture that is nearly
 | Piste | 125 | 209 | 0% | 0% |
 | Halfpipe | 94 | 170 | 0% | 0% |
 | Rider in shade | 83 | 159 | 3.9% | 0.2% |
-| Snowcat | 99 | 184 | 3.2% | 0.8% |
-| Low sun | 71 | 126 | 0% | 0% |
+| Snowcat | 99 | 183 | 3.2% | 0.8% |
+| Low sun | 71 | 127 | 0% | 0% |
 | Under lamps | 68 | 114 | 5.0% | 0.1% |
-| Night, off the lamps | 48 | 92 | 1.3% | 0.1% |
+| Night, off the lamps | 48 | 93 | 1.3% | 0.1% |
 | Night in the trees | 31 | 65 | 24.9% | 3.1% |
-| Jam crowd, off the floodlights | 37 | 115 | 3.0% | 0.5% |
+| Jam crowd, off the floodlights | 37 | 113 | 3.0% | 0.5% |
 | Hound at night | 31 | 70 | 14.9% | 1.8% |
 
 **Cost.** At 1920 by 1080, three alternating pairs of runs on the final code: the median frame went from 13.5 to 12.4 ms
@@ -83,3 +83,5 @@ python tools/lightsheet.py sheet.jpg before after
 - Thin people in black trousers far from any lamp are an outline at night, with little inside it.
 - Inside a gondola by day the walls are gray and plain, and the sun's glint on the pane can hide a face.
 - Low sun is blue almost everywhere. Only the far peaks catch warm light.
+- Heavy snowfall and fog have a clear blue sky above them. The game has no overcast sky, so the storm view tests fog and
+  flakes only.
