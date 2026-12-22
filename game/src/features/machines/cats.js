@@ -33,9 +33,10 @@ const _bk = { x: 0, z: 0 };
 const _p = new Vector3();
 
 export class Cats {
-    /** @param {*} game */
-    constructor(game) {
+    /** @param {*} game @param {number} [lookups] new stretches looked at in a frame */
+    constructor(game, lookups = LOOKUPS) {
         this.game = game;
+        this.lookups = lookups;
         this.park = game.park;
         this.hf = game.terrain.heightfield;
         this.time = 0;
@@ -61,7 +62,7 @@ export class Cats {
         const { live, park } = this;
         const c0 = Math.floor((p.x - REACH_X) / CELL_X), c1 = Math.floor((p.x + REACH_X) / CELL_X);
         const b0 = Math.floor((p.z - REACH_UP) / CAT_BLOCK), b1 = Math.floor((p.z + REACH_DOWN) / CAT_BLOCK);
-        let looks = LOOKUPS;
+        let looks = this.lookups;
         let changed = false;
         for (let b = b0; b <= b1; b++) {
             for (let ci = c0; ci <= c1; ci++) {

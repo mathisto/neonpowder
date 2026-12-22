@@ -16,6 +16,7 @@ import { Heli } from "./heli.js";
 import { Hang } from "./hang.js";
 import { MachineLights } from "./lights.js";
 import { MachineSound } from "./sound.js";
+import { Replay } from "./replay.js";
 
 /** Hanging hints are shown for this many catches. */
 const HINTS = 3;
@@ -30,6 +31,7 @@ export function create(game) {
     const hang = new Hang(game);
     const lights = new MachineLights(game);
     const sound = new MachineSound(game.sfx);
+    const film = new Replay(game, { kit, cats, gondolas, heli, lights });
     const was = { x: 0, y: 0, z: 0 };
     /** The camera's step away from the helicopter, eased. */
     const aside = { x: 0, back: 0 };
@@ -52,7 +54,14 @@ export function create(game) {
     let shown = "", warned = "", keyed = "", width = -1;
 
     const self = {
-        kit, sound, hang,
+        kit, sound, hang, film,
+        replay: {
+            save: (old) => film.save(old),
+            load: (state) => {
+                film.load(state);
+                if (film.on) hear(film.shown.cats, film.shown.heli, game.features.by.clips.stage === "film");
+            },
+        },
         catList: cats, gondolas, heli,
         materials: kit.materials,
 
@@ -82,6 +91,9 @@ export function create(game) {
         },
 
         pre(dt) {
+            // Held for a replay: the ground read here may be the replay's.
+            if (film.held) return film.rest();
+            film._moved = false;
             const p = character.position;
             was.x = p.x; was.y = p.y; was.z = p.z;
             cats.pre(dt, p);
@@ -96,6 +108,7 @@ export function create(game) {
         },
 
         step(dt) {
+            if (film.held) return;
             const r = character.rail;
             if (r && r.settle && dt > 0) r.settle(dt);
             for (const c of gondolas.cabins) c.ridden = r === c.rail;
@@ -107,7 +120,7 @@ export function create(game) {
             hang.step(dt);
         },
 
-        score() { hang.score(); },
+        score() { if (!film.held) hang.score(); },
         camera(dt) {
             hang.camera();
             // On a skid, step back and out from the fuselage.
@@ -122,13 +135,14 @@ export function create(game) {
         },
 
         draw(dt) {
+            if (film.on) return; // `replay.load` draws, once the clip has set the scene
             kit.begin();
             cats.draw(dt, kit, rig.camera.position);
             gondolas.draw(kit);
             heli.draw(dt, kit);
             kit.end();
             lights.draw(dt, cats, heli);
-            hear();
+            hear(cats, heli, true);
             readouts();
         },
 
@@ -153,25 +167,25 @@ export function create(game) {
     /** Loudness, side and pitch of a source `reach` meters loud, moving at (vx, vz). */
     const ear = { level: 0, pan: 0, pitch: 1 };
     function listen(x, y, z, vx, vz, reach) {
-        const c = rig.camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z;
+        const c = rig.camera.position, yaw = rig.camera.rotation.y, dx = x - c.x, dy = y - c.y, dz = z - c.z;
         const d = Math.hypot(dx, dy, dz) || 1;
         const k = Math.max(0, 1 - d / reach);
         ear.level = k * k;
-        ear.pan = Math.max(-0.9, Math.min(0.9, (dx * rig.right.x + dz * rig.right.z) / Math.max(d, 6)));
+        ear.pan = Math.max(-0.9, Math.min(0.9, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(d, 6)));
         const closing = ((character.velocity.x - vx) * dx + (character.velocity.z - vz) * dz) / d;
         ear.pitch = Math.max(0.85, Math.min(1.18, 1 + closing / 240));
         return d;
     }
 
-    function hear() {
+    function hear(cats, heli, loud) {
         let best = null, near = 90;
         for (const c of cats.list) {
             const d = c.ready ? Math.hypot(c.x - character.position.x, c.z - character.position.z) : Infinity;
             if (d < near) { near = d; best = c; }
         }
-        if (best) listen(best.x, best.y + 1, best.z, 0, 0, 90); else ear.level = 0;
+        if (best && loud) listen(best.x, best.y + 1, best.z, 0, 0, 90); else ear.level = 0;
         sound.diesel(ear.level, ear.pan, ear.pitch);
-        if (heli.here) listen(heli.p.x, heli.p.y, heli.p.z, heli.v.x, heli.v.z, 210); else ear.level = 0;
+        if (heli.here && loud) listen(heli.p.x, heli.p.y, heli.p.z, heli.v.x, heli.v.z, 210); else ear.level = 0;
         sound.rotor(ear.level, ear.pan, ear.pitch);
     }
 

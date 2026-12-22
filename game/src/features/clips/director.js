@@ -421,6 +421,8 @@ export class Film {
                 const u = k / 9.5;
                 if (g.heightAt(o.x + dx * u, o.z + dz * u) > o.y + dy * u - 0.08) hit = 1;
             }
+            // A helicopter's body hides whoever rides its far skid.
+            if (hit < 1 && this.game.features?.by.machines?.film?.hides(this.clip, t, o, tx, ty, tz)) hit = 1;
             // The film rests on its last frame, so that one has to be good.
             const w = t > this.end - 0.5 ? 4 : 1;
             bad += hit * w;
