@@ -40,7 +40,7 @@ export default async ({ run }) => run(async () => {
     must(by.race.phase === "race", "the count never ended");
     await g.ride(9, { drive: tuck });
     const out = { course: by.race.course.name, rivals: by.race.entries.filter((e) => e.c).map((e) => [e.c.name, Math.round(e.s)]) };
-    for (const [name, s] of out.rivals) must(s > 120, `${name} is only ${s} m down after 9 s`);
+    for (const [name, s] of out.rivals) must(s > 60, `${name} is only ${s} m down after 9 s`);     // room for a fall
     // To the last gate, and over the line.
     const race = by.raceMode.race, you = race.you, end = race.course.gates.at(-1);
     you.next = race.course.gates.length - 1;

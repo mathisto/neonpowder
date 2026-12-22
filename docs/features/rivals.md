@@ -86,12 +86,12 @@ Two shared files changed. `npc/npcs.js` leaves riders marked `guest` alone when 
 ## Tests
 
 - `npm run probe -- tools/checks/rivals.mjs` starts, restarts, quits and finishes both modes. It fails if the rider count, hound, night switch, rails, ramps, points multiplier, music level, meshes or display differ from before.
-- Every jam feature was ridden at 30, 60 and 144 fps, dead center and 0.7 m off. Of 66 approaches, 61 caught the rail. The other five came in 0.7 m off center at 20 m/s or more. The gap rail was lengthened and the rainbow's catch widened after that, and those were not measured again.
+- Every jam feature was ridden at 30, 60 and 144 fps, dead center and 0.7 m off. Of 66 approaches, 62 caught the rail. The other four came at the rainbow 0.7 m off center and at 20 m/s or more.
 - CPU cost in a race is about 0.2 ms a frame for the riders' decisions, with single frames up to 6 ms while a line is planned. The jam's ring costs about 0.12 ms.
 
 ## Not done or not tested
 
-- Races in the real game were ridden start to finish by a script on Even only. Easy and Hard were simulated, without the jump ramps the lifts and trees add.
+- In the real game a script rode four full races: two on Even, both won by about 4 seconds, one on Hard for second place and one on Easy for first. The table above comes from simulation, which leaves out the jump ramps that lifts and trees add.
 - Nobody has played either mode by hand, and nobody has listened to the sounds.
-- On a window 720 px high the results need scrolling to reach the buttons.
+- On a window 720 px high the results open at the top and the buttons are below the edge. Enter and A still press them.
 - Neither mode was tried in a multiplayer room. Riders and guests share 20 figures, so a full room gets a smaller ring or fewer rivals.
