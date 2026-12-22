@@ -79,7 +79,13 @@ All of it ran headless, through `tools/probe.mjs`, on 2026-12-22.
 - **Burn.** 4.0 s and a top speed of 42 to 44 m/s at 30, 60 and 144 fps. The rider's own thrust and limit read 0 and 36
   afterward.
 - **Kickers.** Eight park kickers at each frame rate: 112 to 115 m on average with boost, 64 to 68 m without. Every lip
-  launched. Six of the 24 boosted flights ended in a crash, against two of 24 without; we did not trace each one.
+  launched. Six of the 24 boosted flights ended in a crash, against two of 24 without. Every one we traced afterward was
+  a pine, or now and then a lift, standing in the flight line. The forest was cleared for 34 m past a lip, enough for a
+  slow jump. A tucked flight carries about 60 m and a boosted one 110 to 170 m.
+- **Kickers, cleared.** The forest now keeps out of a lane 9 m wide for 185 m past every lip. Straight off 24 kickers at 30,
+  60 and 144 fps, boosted flights then crashed 0, 1 and 1 times and flights without boost never. Both crashes
+  hit the same tree, 170 m out. On 66 kickers at 60 fps with the lane at 150 m, boosted crashes fell from 6 to 2 and the
+  others from 13 to 4. What is left is a gondola station, a lift tower and trees that mark a tree run's gate.
 - **Built ramps.** 28 ramps (24 throw over an obstacle, 4 up to a cable) at 32, 36, 40 and 44 m/s, on the center line and
   1 m off it, at the three frame rates. The launch refused any throw over 14 m, and at 40 m/s and up that sent riders
   into the light tower behind three ramps. The limit is now 20 m, and every throw clears its own obstacle. At 44 m/s, 10

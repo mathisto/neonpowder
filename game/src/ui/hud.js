@@ -94,6 +94,8 @@ export class Hud {
         // The trick log: a chat-log of what was landed, newest at the bottom.
         this.log = el("ol", "hud-log", left);
         this.log.setAttribute("aria-label", "Trick log");
+        // The log gives way when the column is short: a line shows whole or not at all.
+        new ResizeObserver(() => this._fitLog()).observe(this.log);
 
         // The center slot: airtime live, the trick card on landing.
         // One column, so nothing in it can overlap: the live readout and the
@@ -461,6 +463,13 @@ export class Hud {
             const age = rows.length - 1 - i;
             rows[i].style.opacity = String(Math.max(0.35, 1 - age * (0.6 / Math.max(1, max - 1))));
         }
+        this._fitLog();
+    }
+
+    /** Hides the lines the log has no full room for, oldest first. */
+    _fitLog() {
+        const top = this.log.getBoundingClientRect().top - 1;
+        for (const row of this.log.children) row.style.visibility = row.getBoundingClientRect().top < top ? "hidden" : "";
     }
 
     _runEvent(ev) {

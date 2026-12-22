@@ -26,12 +26,12 @@ import { Film, Tape } from "./tape.js";
 const LAST = 30, LAST_SHARE = 0.35;
 const SURVIVE_POINTS = 5000;
 /** Its pace at the start and at the end of that stretch, as a share of a straight tuck's top speed. */
-const PACE0 = 0.86, PACE1 = 0.975;
+const PACE0 = 0.86, PACE1 = 1.015;
 /** How far back it lets itself fall, m, start and end; further than that it runs harder. */
-const GAP0 = 42, GAP1 = 4;
+const GAP0 = 42, GAP1 = 2;
 /** The hunt mode: first wait, then each one shorter; each hunt faster. */
 const FIRST = 7, WAIT = 13, WAIT_LESS = 1.6, WAIT_MIN = 3;
-const HUNT_PACE = 0.9, HUNT_FASTER = 0.07, HUNT_T = 24;
+const HUNT_PACE = 0.84, HUNT_FASTER = 0.075, HUNT_T = 24;
 /** Remains and stain are cleared once the rider is this far off, m. */
 const FAR = 80;
 /** Scene seconds into the kill when a replay of it is asked for: the clip then runs on through the howl. */

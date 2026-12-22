@@ -127,6 +127,13 @@ const TOWER_LANE = OVER_LANDING + 36;
 /** Half the width of the lane kept clear of trees along a ramp's line. */
 const LANE = 5;
 /**
+ * The forest keeps out of a kicker's line this far past its lip, and this far
+ * to each side (m). A tuck flies 60 m off one on average and a boosted board
+ * 106 m, up to 170; the clearing in `blocked` ends at 34.
+ */
+const FLIGHT = 185;
+const FLIGHT_HALF = 4.5;
+/**
  * Tree hops: a ramp in front of a small stand of pines, between two columns of
  * the park, wherever a strip long enough is open. Rows of trees, meters past
  * the ramp's lip; the board passes HOP_OVER above each.
@@ -348,6 +355,23 @@ function kindAt(x, z, h) {
     if (q < 0.72 * bare) return (p * 91.3) % 1 < 0.55 ? GHOST : FLAG;
     if (h < 8.4 && (p * 57.1) % 1 < 0.6) return YOUNG;
     return (p * 73.9) % 1 < 0.58 ? FIR : SPRUCE;
+}
+
+/** Kickers whose flight lane may cross the rectangle. */
+function flights(park, x0, z0, x1, z1) {
+    const out = [];
+    for (const k of park.featuresIn(x0 - 62, z0 - FLIGHT - 10, x1 + 62, z1)) if (!k.rail && !k.pipe && !k.runout) out.push(k);
+    return out;
+}
+
+/** Is (x, z) where a rider who goes straight off one of these kickers flies or lands? */
+function inFlight(x, z, kickers) {
+    for (const k of kickers) {
+        const dx = x - k.x, dz = z - k.z, sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+        const u = dx * sy + dz * cy - k.L;
+        if (u > 0 && u < FLIGHT && Math.abs(dx * cy - dz * sy) < FLIGHT_HALF) return true;
+    }
+    return false;
 }
 
 /** One tree's instance record. */
@@ -903,6 +927,7 @@ export class Trees {
     _chunk(ci, cj) {
         const x0 = ci * CHUNK, z0 = cj * CHUNK, x1 = x0 + CHUNK, z1 = z0 + CHUNK;
         const clear = clearances(this.park, x0, z0, x1, z1, this);
+        const kickers = flights(this.park, x0, z0, x1, z1);
         const runs = [...this.runsIn(x0, z0, x1, z1), ...this.hopsIn(x0, z0, x1, z1)];
         const trees = [];
         const n = CHUNK / CAND;
@@ -913,7 +938,7 @@ export class Trees {
                 const z = (gj + 0.15 + 0.7 * hash(gi, gj, 112)) * CAND;
                 const d = density(x, z);
                 if (d <= 0 || hash(gi, gj, 113) >= d * CAND * CAND) continue;
-                if (blocked(x, z, clear)) continue;
+                if (blocked(x, z, clear) || inFlight(x, z, kickers)) continue;
                 let inRun = false;
                 for (const t of runs) {
                     if (x > t.box.x0 && x < t.box.x1 && z > t.box.z0 && z < t.box.z1) { inRun = true; break; }
