@@ -13,10 +13,15 @@
  * On a steep flank the drawn terrain and the profile differ by up to half a
  * meter, one way and the other. Snow is banked against the banner's foot, high
  * enough to cover what comes through, so the cloth ends in one line.
+ *
+ * Behind its size and chevrons the banner is a sponsor's, and a skirt of the same
+ * cloth hangs from the lip down the cut face (sponsors.js says whose).
  */
 
 import { kickerHeight } from "../../terrain/park.js";
-import { bar, CLOTH, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, round, SNOW } from "./parkware.js";
+import { HOUSE } from "../../brands/assign.js";
+import { bar, CLOTH, CYAN_TUBE, DYED, GLASS, Kit, PAINT, PINK_TUBE, round, SNOW, WORDMARK } from "./parkware.js";
+import { BARE } from "./sponsors.js";
 
 /** How proud of the ridden surface the skin lies, m. */
 export const PROUD = 0.006;
@@ -85,6 +90,9 @@ const HEM = 0.13, ROW = 0.45;
 /** Cloth to leave between print and snow, m. */
 const CLEAR = 0.04;
 
+/** A sponsor's cloth: its hem (wider under a light tube, which hides it from above), the least and most a name on it is high, and the gap after it by its height, m. */
+const SEAM = 0.05, LIT_SEAM = 0.27, NAME_LOW = 0.13, NAME_HIGH = 0.95, NAME_GAP = 0.9;
+
 const sizeOf = (k) => (k.H > 2.7 ? 4 : k.H < 1.6 ? 1 : k.H < 2.1 ? 2 : 3);
 
 /**
@@ -95,8 +103,10 @@ const sizeOf = (k) => (k.H > 2.7 ? 4 : k.H < 1.6 ? 1 : k.H < 2.1 ? 2 : 3);
  * @param {number} foot where the cloth begins
  * @param {(u: number) => number} shown how much cloth is clear of the snow at u, m
  * @param {boolean} numbered whether it says how big the kicker is
+ * @param {number} [brand] whose cloth it is: up to three of a sponsor's wordmarks go
+ *   where our name or the bars would, or none with BARE
  */
-export function bannerPlan(k, foot, shown, numbered) {
+export function bannerPlan(k, foot, shown, numbered, brand = HOUSE) {
     const L = k.L, step = (L - foot) / 60, clear = Array.from({ length: 61 }, (_, i) => shown(foot + i * step) - CLEAR);
     const least = (from, to) => {
         let d = 9;
@@ -125,6 +135,23 @@ export function bannerPlan(k, foot, shown, numbered) {
         const worth = Math.min(n, 3) * size;
         if (n > 1 && (!best || worth > best.worth)) best = { ...p, n, worth };
     }
+    if (brand < HOUSE && !k.big) {
+        const p = best || at(0.5, false);
+        if (brand === BARE) return { ...p, what: "stripes", from: foot };
+        const end = p.to + (best ? 0 : 0.02), seam = numbered ? SEAM : LIT_SEAM;
+        let names = null;
+        for (let n = 1; n <= 3; n++) {
+            for (let h = NAME_HIGH; h >= NAME_LOW; h -= 0.02) {
+                const from = end - n * (6 + NAME_GAP) * h;
+                if (from < foot || least(from, end) < seam + h + 0.02) continue;
+                // A second name has to be nearly as large as one alone.
+                const worth = h * Math.min(n, 2) ** 0.4;
+                if (!names || worth > names.worth) names = { n, h, seam, w: 6 * h, step: (6 + NAME_GAP) * h, worth };
+                break;
+            }
+        }
+        if (names) return { ...p, to: end, what: "sponsor", from: foot, names };
+    }
     // Neon runs along the big jump's sides, across the cloth: no names behind it.
     if (best && k.big) return { ...best, what: "plain", from: best.to };
     if (best) return { ...best, what: "names", from: best.to - best.n * best.size };
@@ -135,11 +162,11 @@ export function bannerPlan(k, foot, shown, numbered) {
 /**
  * @param {any} k a kicker, as park.js describes it
  * @param {(x: number, z: number) => number} base the ground without it
- * @param {{ led?: "cyan"|"pink"|null, far?: boolean }} [o] `led`: a built ramp, edged with light;
- *   `far`: fewer triangles
+ * @param {{ led?: "cyan"|"pink"|null, far?: boolean, brand?: number }} [o] `led`: a built ramp, edged with light;
+ *   `far`: fewer triangles; `brand`: whose it is
  * @returns {Kit}
  */
-export function rampKit(k, base, { led = null, far = false } = {}) {
+export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}) {
     const kit = new Kit(2600);
     const { L, H } = k, hw = k.W * 0.5, back = Math.max(0.8, 0.7 * H);
     const sy = Math.sin(k.yaw || 0), cy = Math.cos(k.yaw || 0);
@@ -153,7 +180,8 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
 
     /** A piece of the surface from (u0, v0) to (u1, v1), `v0` and `v1` numbers or functions of u; `face` 1 if it is behind the lip, `off` meters square off it. */
     const patch = (u0, u1, nu, v0, v1, nv, row, map, lift = null, face = 0, off = 0) => {
-        const [r0, r1] = typeof row === "string" ? kit.row(row) : row, e = face ? 1e-4 : -1e-4;
+        // `row` null: `map` gives places on a sponsor's mark, which may lie outside it.
+        const [r0, r1] = !row ? [0, 1] : typeof row === "string" ? kit.row(row) : row, e = face ? 1e-4 : -1e-4;
         // Sides that are not straight are worked out once a column.
         const along = (v) => (v.call ? Array.from({ length: nu + 1 }, (_, j) => v(u0 + ((u1 - u0) * j) / nu)) : null), from = along(v0), to = along(v1);
         kit.sheet(nv, nu, (i, j, o) => {
@@ -168,7 +196,7 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
             o[0] = X(u, v) + nx * off; o[1] = ride(q, v) + up + off / l; o[2] = Z(u, v) + nz * off;
             o[3] = nx; o[4] = 1 / l; o[5] = nz;
             const m = map(u, v);
-            o[6] = m[0]; o[7] = r0 + (r1 - r0) * clamp(m[1], 0, 1);
+            o[6] = m[0]; o[7] = row ? r0 + (r1 - r0) * clamp(m[1], 0, 1) : m[1];
         });
     };
     const dye = soak(led ? (led === "pink" ? MAGENTA : CYAN) : dyeOf(k));
@@ -214,6 +242,23 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
             patch(L + (d0 / slope) * back, L + (d1 / slope) * back, 1, ws[j], ws[j + 1], 1, "rake",
                 (u, v) => [v / 4, 1 - (((u - L) / back) * slope - top)], dig, 1);
         }
+    }
+
+    // The skirt: a sponsor's cloth from just under the lip, its name once, as large as
+    // it fits. It stops where the deck begins to roll over, so it lies flat.
+    if (brand >= 0 && brand < HOUSE && H > 1.35) {
+        const d0 = led ? 0.17 : k.big ? 0.34 : 0.13, tall = k.big ? 1.9 : Math.min(0.85, slope * 0.42), w = k.big ? 7 : hw - 0.72;
+        const h = Math.min(tall - SEAM - 0.06, (2 * w - 0.3) / 6), mid = d0 + SEAM + (tall - SEAM) / 2;
+        const at = (d) => L + (d / slope) * back, d = (u) => ((u - L) / back) * slope;
+        // In the same steps across as the face behind it: where the hill bends, both bend alike.
+        const cols = breaks(-w, w, far ? 3 : 1.2), lay = (from, to, row, map) => {
+            for (let i = 0; i + 1 < cols.length; i++) patch(at(from), at(to), 1, cols[i], cols[i + 1], 1, row, map, null, 1, 0.04);
+        };
+        kit.brand(brand, DYED, { lit: led ? 0.3 : 0, onSnow: true });
+        lay(d0, d0 + SEAM, "banner", (u, v) => [v / 2, 1 - (d(u) - d0) / 0.42]);
+        kit.brand(brand, WORDMARK, { lit: led ? 0.3 : 0, onSnow: true });
+        // Read from down the hill, looking up at it.
+        lay(d0 + SEAM, d0 + tall, null, (u, v) => [0.5 - v / (6 * h), 0.5 - (d(u) - mid) / h]);
     }
 
     // ------------------------------------------------- the flanks and trim
@@ -272,7 +317,7 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
                 for (let i = 0; i < 4; i++) { const q = (lo + hi) / 2, dq = down(u, q); if (dq < d) { lo = q; dl = dq; } else { hi = q; dh = dq; } }
                 return lo + ((hi - lo) * (d - dl)) / (dh - dl);
             };
-            const plan = bannerPlan(k, foot, shown, !led), { size } = plan;
+            const plan = bannerPlan(k, foot, shown, !led, brand), { size, names } = plan;
             // Three bands: the hem, the one the names are in, and what is left down to the snow.
             const bands = [[0, HEM * size, 1], [HEM * size, ROW * size, far ? 1 : 2], [ROW * size, 9, far ? 1 : 2]];
             const deep = Math.max(shown(L), ROW * size) - HEM * size;
@@ -291,8 +336,28 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
                 });
             };
             cloth();
-            lay(foot, plan.from, "plain");
-            lay(plan.from, plan.to, plan.what);
+            if (names) {
+                const glow = { lit: led ? 0.35 : 0 }, { h, w, step, seam } = names, top = seam + (Math.min(shown(plan.to), 1.2 * h + seam) - seam - h) * 0.4;
+                kit.brand(brand, DYED, glow);
+                const lap = (u) => (u < foot + 0.4 ? -0.02 : 0), hem = (u) => s * vAt(u, SEAM), along = (u) => ((u - plan.to) * s) / 2;
+                patch(foot, plan.to, Math.round(nu * 0.8), a, hem, 1, "banner", (u, v) => [along(u), 1 - down(u, v) / 0.42], lap);
+                // The rest of a wider one is plain: further down the print are our names.
+                if (seam > SEAM) patch(foot, plan.to, Math.round(nu * 0.8), hem, (u) => s * vAt(u, seam), 1, "banner", (u, v) => [along(u), 0.18 - 0.4 * (down(u, v) - SEAM)], lap);
+                kit.brand(brand, WORDMARK, glow);
+                for (let i = 0; i < names.n; i++) {
+                    // Each name has the cloth to halfway to the next; the last has all the rest.
+                    const end = plan.to - step * i, from = i + 1 < names.n ? end - step : foot, left = end - (step + w) / 2;
+                    const n = Math.max(2, Math.round((nu * (end - from)) / (L - foot)));
+                    patch(from, end, n, (u) => s * vAt(u, seam), b, far ? 2 : 3, null, (u, v) => {
+                        const t = (u - left) / w;
+                        return [s < 0 ? 1 - t : t, 1 - (down(u, v) - top) / h];
+                    }, (u) => (u < foot + 0.4 ? -0.02 : 0));
+                }
+                cloth();
+            } else {
+                lay(foot, plan.from, "plain");
+                lay(plan.from, plan.to, plan.what);
+            }
             lay(plan.to, L, "plain");
             // At the lip, how big it is, and chevrons on the way to it.
             for (const { name, from, w, top, h } of plan.plates) {

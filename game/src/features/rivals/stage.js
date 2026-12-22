@@ -16,6 +16,7 @@ import { pisteCenter, pisteHalfWidth } from "../../world/trees.js";
 import { openSnow } from "./courses.js";
 import { Kit, ParkMesh } from "../../render/parkware/parkware.js";
 import { deckKit, fencePanel } from "../../render/parkware/race.js";
+import { fenceBrand, jamBrand } from "../../render/parkware/sponsors.js";
 import { CYAN, glowOf, PINK } from "./neon.js";
 import { BackRows } from "./backRows.js";
 
@@ -129,7 +130,7 @@ export class Stage {
         park.setBuilt(park.built);
         character.railSources.push(this.source);
 
-        const kit = deckKit(new Kit(60000), y, site.x, site.z, y(site.x, site.z) + DECK_H);
+        const kit = deckKit(new Kit(60000), y, site.x, site.z, y(site.x, site.z) + DECK_H, jamBrand());
         this._fence(kit, y);
         this.stage.fill(kit);
         this.steel.setEnabled(true);
@@ -166,14 +167,14 @@ export class Stage {
     /** Low boards of cloth down both sides and across the bottom, lit along the top. */
     _fence(kit, y) {
         const { x, z } = this.site;
-        const panel = (xa, za, xb, zb, i) => fencePanel(kit, y, xa, za, xb, zb, i & 1 ? "cyan" : "pink", i);
+        const panel = (xa, za, xb, zb, i, side) => fencePanel(kit, y, xa, za, xb, zb, i & 1 ? "cyan" : "pink", i, fenceBrand(i, side));
         for (const s of [-1, 1]) {
             for (let u = 24, i = 0; u < 108; u += 4, i++) {
-                panel(x + s * HALF_W, z + u, x + s * HALF_W, z + u + 3.7, i);
+                panel(x + s * HALF_W, z + u, x + s * HALF_W, z + u + 3.7, i, s);
             }
         }
         for (let v = -HALF_W, i = 0; v < HALF_W - 1; v += 3.5, i++) {
-            panel(x + v, z + BOTTOM - 1.8, x + v + 3.3, z + BOTTOM - 1.8, i);
+            panel(x + v, z + BOTTOM - 1.8, x + v + 3.3, z + BOTTOM - 1.8, i, 0);
         }
     }
 

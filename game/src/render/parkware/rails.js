@@ -3,7 +3,9 @@
  * legs with their feet in packed snow, a light tube under each edge.
  */
 
-import { aim, bar, CYAN_TUBE, GLASS, Kit, PAINT, round, seat, section } from "./parkware.js";
+import { BRANDS, HOUSE } from "../../brands/assign.js";
+import { aim, bar, CYAN_TUBE, GLASS, Kit, PAINT, round, seat, section, WORDMARK } from "./parkware.js";
+import { BARE } from "./sponsors.js";
 
 /** Half the width of a bar, and of a box with its coping, m. */
 export const BAR = 0.045, BOX = 0.26;
@@ -36,14 +38,15 @@ function leg(kit, x, top, z, ground, color, far) {
  * @param {import("../../terrain/park.js").Rail} r
  * @param {boolean} [far] fewer triangles
  * @param {number[]} [color]
+ * @param {number} [brand] whose cloth hangs under it, or BARE
  * @returns {Kit}
  */
-export function railKit(r, far = false, color = PAINT.cyan) {
+export function railKit(r, far = false, color = PAINT.cyan, brand = BARE) {
     const F = far ? "Far" : "";
     const kit = new Kit(3000);
     const path = pathOf(r);
     const yaw = Math.atan2(r.hx, r.hz);
-    if (r.box) boxTop(kit, path, color);
+    if (r.box) boxTop(kit, path, color, brand >= 0 && brand < HOUSE ? BRANDS[brand].linear.cloth : PAINT.violet);
     else {
         kit.look({ ...STEEL, tint: color, lit: 0.72 });
         kit.sweep("rail", path, far ? farBar : barSection);
@@ -96,11 +99,40 @@ export function railKit(r, far = false, color = PAINT.cyan) {
             kit.sweep("painted", [[x - rx * w, ground + 0.10, z - rz * w], [x + rx * w, under - 0.03, z + rz * w]], round(0.014, 6));
         }
     }
+    if (brand >= 0) banner(kit, r, brand);
     return kit.trim();
 }
 
+/**
+ * A sponsor's cloth laced between two of the legs, clear of the snow and of the
+ * tubes: one to a rail, where it can be highest. Nobody rides under a rail.
+ */
+function banner(kit, r, brand) {
+    const under = r.box ? 0.215 : 0.10, p = r.posts;
+    let best = -1, tall = 0.24;
+    for (let i = 0; i + 1 < p.length; i++) {
+        const h = Math.min(0.62, Math.min(p[i][1] - p[i][3], p[i + 1][1] - p[i + 1][3]) - 0.3 - under - 0.13);
+        if (h > tall) { tall = h; best = i; }
+    }
+    if (best < 0) return;
+    const [x0, y0, z0] = p[best], [x1, y1, z1] = p[best + 1], l = Math.hypot(x1 - x0, z1 - z0), w = Math.min(tall * 6.4, l - 0.24);
+    if (w < 1.2) return;
+    const dx = (x1 - x0) / l, dz = (z1 - z0) / l, rise = (y1 - y0) / l;
+    for (const s of [-1, 1]) {
+        // Each side has its own print, a finger from the other.
+        const t = l / 2 - (s * w) / 2, ox = dz * s * 0.006, oz = -dx * s * 0.006;
+        kit.panel(brand, WORDMARK, [x0 + dx * t + ox, y0 + rise * t - under - tall, z0 + dz * t + oz], [dx * w * s, rise * w * s, dz * w * s], [0, tall, 0], { room: 0.04, lit: 0.3 });
+    }
+    // Laced at its corners.
+    kit.look({ tint: PAINT.dark, rough: 0.8 });
+    for (const e of [-1, 1]) {
+        const at = (d, y) => { const t = l / 2 + e * d; return [x0 + dx * t, y0 + rise * t + y, z0 + dz * t]; };
+        for (const [y, q] of [[-under - 0.02, -under + 0.02], [-under - tall + 0.02, -under - tall + 0.02]]) kit.sweep("painted", [at(w / 2 - 0.02, y), at(l / 2, q)], round(0.006, 3), { caps: false });
+    }
+}
+
 /** The box itself: a printed sheet between two coping pipes on a steel frame. */
-function boxTop(kit, path, color) {
+function boxTop(kit, path, color, plate) {
     const w = BOX - 2 * COPING + 0.004;
     // The sheet lies on the line: its top is what is ridden.
     kit.look({ tint: color, rough: 0.55, lit: 0.62 });
@@ -112,7 +144,7 @@ function boxTop(kit, path, color) {
         kit.look({ ...STEEL, tint: color, lit: 0.62 });
         kit.sweep("coping", path, round(COPING, 9, x, -COPING));
         // Side plate, and the light let into the foot of it.
-        kit.look({ tint: PAINT.violet, rough: 0.4, lit: 0.6 });
+        kit.look({ tint: plate, rough: 0.4, lit: 0.6 });
         kit.sweep("painted", path, bar(0.006, 0.050, 0, x + s * 0.004, -0.092));
         kit.look({ rough: 0.5 });
         kit.sweep("housing", path, section([[x, -0.128], [x + s * 0.030, -0.128], [x + s * 0.030, -0.137], [x, -0.146]], { hard: 30 }));
@@ -125,7 +157,7 @@ function boxTop(kit, path, color) {
         const l = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), d = [(p[0] - q[0]) / l, (p[1] - q[1]) / l, (p[2] - q[2]) / l];
         const a = [p[0] - d[0] * 0.004, p[1] - d[1] * 0.004 - 0.028, p[2] - d[2] * 0.004];
         const b = [a[0], a[1] - 0.115, a[2]];
-        kit.look({ tint: PAINT.violet, rough: 0.4, lit: 0.2 });
+        kit.look({ tint: plate, rough: 0.4, lit: 0.2 });
         kit.sweep("painted", [b, a], bar(BOX - 0.02, 0.006), { up: [d[0] * f, 0, d[2] * f] });
     }
 }

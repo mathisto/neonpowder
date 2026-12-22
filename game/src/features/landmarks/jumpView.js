@@ -15,7 +15,8 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { expDamp } from "../../core/camera.js";
 import { whenReady } from "../../core/gpuUtil.js";
 import { JUMP } from "../../world/reserve.js";
-import { buildJump, jumpLamps, jumpSolids, TOWER } from "./jumpSite.js";
+import { ParkMesh, parkware } from "../../render/parkware/parkware.js";
+import { buildJump, jumpBanner, jumpLamps, jumpSolids, TOWER } from "./jumpSite.js";
 import { Build, GroundLine, registerSolid, worldMesh } from "./kit.js";
 import beamVert from "./beam.vertex.wgsl?raw";
 import beamFrag from "./beam.fragment.wgsl?raw";
@@ -33,7 +34,10 @@ export class JumpView {
             new Build().apply(mesh);
             mesh.isVisible = false;
             registerSolid(game, mesh, "jump" + i);
-            this.slots.push({ mesh, site: null, line: null, best: 0, built: false, solids: [], lamps: [] });
+            // The park keeps this material lit and loaded: it is that of its rails.
+            const banner = new ParkMesh("jumpBanner" + i, game, { cascades: 0, material: game.rails.material });
+            banner.mesh.isVisible = false;
+            this.slots.push({ mesh, banner, site: null, line: null, best: 0, built: false, solids: [], lamps: [] });
         }
         ShaderStore.ShadersStoreWGSL.lmBeamVertexShader = beamVert;
         ShaderStore.ShadersStoreWGSL.lmBeamPixelShader = beamFrag;
@@ -73,7 +77,7 @@ export class JumpView {
         for (const slot of this.slots) {
             if (slot.site && !want.includes(slot.site)) {
                 Object.assign(slot, { site: null, line: null, built: false, solids: [], lamps: [] });
-                slot.mesh.isVisible = false;
+                slot.mesh.isVisible = slot.banner.mesh.isVisible = false;
                 dirty = true;
             }
         }
@@ -84,9 +88,11 @@ export class JumpView {
             slot.line = new GroundLine(this.game.terrain.heightfield, site.x, site.z0, site.len);
         }
         for (const slot of this.slots) {
-            if (!slot.site || (slot.built && slot.best === best) || !slot.line.ready()) continue;
+            if (!slot.site || (slot.built && slot.best === best) || !slot.line.ready() || !parkware()) continue;
             buildJump(slot.site, (z) => slot.line.y(z), best).apply(slot.mesh);
             slot.mesh.isVisible = true;
+            if (!slot.built) slot.banner.fill(jumpBanner(slot.site, (z) => slot.line.y(z)));
+            slot.banner.mesh.isVisible = true;
             slot.solids = jumpSolids(slot.site).map((o) => ({ ...o, top: slot.line.y(o.z) + o.h }));
             slot.lamps = jumpLamps(slot.site);
             slot.built = true;

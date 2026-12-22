@@ -5,7 +5,8 @@
  * plain boxes had it.
  */
 
-import { bar, BEACON, CLOTH, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, PLAIN, round, seat } from "./parkware.js";
+import { HOUSE } from "../../brands/assign.js";
+import { bar, BEACON, CLOTH, CYAN_TUBE, GLASS, Kit, LOCKUP, PAINT, PATTERN, PINK_TUBE, PLAIN, round, seat, WORDMARK } from "./parkware.js";
 
 const UPHILL = [0, 0, -1];
 const GALV = { tint: [0.80, 0.82, 0.88], rough: 0.45, metal: 0.35 };
@@ -53,11 +54,13 @@ function truss(kit, a, b, half, r, pitch, across) {
 }
 
 /**
- * The start or the finish: two truss towers and a board of cloth between them.
+ * The start or the finish: two truss towers and a board of cloth between them,
+ * and under it our name and the course's sponsor. From behind the board is the
+ * sponsor's.
  * @param {(x: number, z: number) => number} y the ground
- * @param {{ x: number, z: number, top: number, half: number, finish: boolean }} o
+ * @param {{ x: number, z: number, top: number, half: number, finish: boolean, brand?: number }} o
  */
-export function archKit(y, { x, z, top, half, finish }) {
+export function archKit(y, { x, z, top, half, finish, brand = HOUSE }) {
     const kit = new Kit(30000), color = finish ? "cyan" : "pink";
     for (const s of [-1, 1]) {
         const px = x + s * (half + 0.4), g = y(px, z);
@@ -103,12 +106,41 @@ export function archKit(y, { x, z, top, half, finish }) {
         for (let i = -1; i <= 1; i++) kit.put("hood", x + i * 1.5, top, z - 0.42);
     }
     kit.look({ rough: 0.65, lit: 0.3 });
-    cloth("name", x - 5, x + 5, true);
+    if (brand < HOUSE) {
+        kit.panel(brand, WORDMARK, [x + 5, top - h, z + 0.27], [-10, 0, 0], [0, 2 * h, 0], { room: 0.05, lit: 0.3 });
+        presented(kit, x, top - h - 0.24, z, finish, brand);
+        kit.look({ rough: 0.65, lit: 0.3 });
+    } else cloth("name", x - 5, x + 5, true);
     cloth("checks", x - w, x - 5, true);
     cloth("checks", x + 5, x + w, true);
     for (const s of [-1, 1]) neonTube(kit, [[x - w, top + s * 0.86, z - 0.28], [x + w, top + s * 0.86, z - 0.28]], color, { r: 0.07, out: UPHILL });
     snowLine(kit, x - half, x + half, z, y, color);
     return kit;
+}
+
+/**
+ * What hangs under an arch's board, its top at `y`: the sponsor under two words.
+ * The start has our name on the board already; the finish has it here, beside them.
+ */
+function presented(kit, x, y, z, ours, brand) {
+    const H = 1.02, strip = 0.30, w = 5.0, own = 4.0, x0 = ours ? x - (w + own) / 2 : x - w / 2, x1 = x0 + (ours ? own : 0);
+    const { prints } = kit.ware.meta, [u0, v0, u1, v1] = prints.presents, k = w / strip / (512 / 72);
+    const dark = { rough: 0.65, lit: 0.45 };
+    if (ours) kit.panel(HOUSE, WORDMARK, [x0, y - H, z - 0.20], [own, 0, 0], [0, H, 0], { room: 0.08, lit: 0.45 });
+    kit.look(dark);
+    // The words in the middle of their strip, its plain ends stretched to the corners.
+    const at = [0, 0.5 - 0.5 / k, 0.5 + 0.5 / k, 1], us = [0.005, 0.03, 0.97, 0.995];
+    kit.sheet(3, 1, (i, j, o) => {
+        o[0] = x1 + w * at[i]; o[1] = y - strip * (1 - j); o[2] = z - 0.20; o[3] = 0; o[4] = 0; o[5] = -1;
+        o[6] = u0 + (u1 - u0) * us[i]; o[7] = v0 + (v1 - v0) * j;
+    });
+    kit.panel(brand, WORDMARK, [x1, y - H, z - 0.20], [w, 0, 0], [0, H - strip, 0], { room: 0.04, lit: 0.45 });
+    // Its back is ours.
+    kit.panel(HOUSE, WORDMARK, [x1 + w, y - H, z - 0.18], [x0 - x1 - w, 0, 0], [0, H, 0], { room: 0.08, lit: 0.3 });
+    // A pipe along its head and one in its hem, hung from the truss.
+    kit.look(GALV);
+    for (const h of [y, y - H]) kit.sweep("galv", [[x0 - 0.05, h, z - 0.19], [x1 + w + 0.05, h, z - 0.19]], round(0.022, 6));
+    for (const p of [x0 + 0.3, x1 + w - 0.3]) kit.sweep("galv", [[p, y, z - 0.19], [p, y + 0.24, z - 0.19]], round(0.012, 5), { up: [0, 0, 1] });
 }
 
 /** The start's three lamps: `kinds` for each, or 0 for one that is off. */
@@ -122,9 +154,11 @@ export function lampKit(x, y, z, kinds) {
 
 /**
  * A checkpoint: two masts with a lantern on top, chevrons of light on a boom
- * pointing in, and the line between them.
+ * pointing in, and the line between them. The course's sponsor has a flag on the
+ * outside of each mast, so nothing hangs in the gate but what shows the way.
+ * @param {number} [brand]
  */
-export function checkpointKit(y, { x, z, half }, H) {
+export function checkpointKit(y, { x, z, half }, H, brand = HOUSE) {
     const kit = new Kit(16000);
     for (const s of [-1, 1]) {
         const px = x + s * half, g = y(px, z), h = g + 4.4;
@@ -145,13 +179,21 @@ export function checkpointKit(y, { x, z, half }, H) {
             const a = px - s * (0.9 + i * 0.95), tip = a - s * 0.7;
             neonTube(kit, [[a, h + 1, z - 0.06], [tip, h, z - 0.06], [a, h - 1, z - 0.06]], "pink", { r: 0.07, out: UPHILL });
         }
+        if (brand < HOUSE) {
+            const w = 2.7, tall = 1.0, foot = h - tall / 2, near = px + s * 0.24, far = px + s * (0.24 + w);
+            const lo = Math.min(near, far), hi = Math.max(near, far);
+            kit.panel(brand, LOCKUP, [lo, foot, z - 0.012], [w, 0, 0], [0, tall, 0], { room: 0.05, lit: 0.4 });
+            kit.panel(brand, LOCKUP, [hi, foot, z + 0.012], [-w, 0, 0], [0, tall, 0], { room: 0.05, lit: 0.4 });
+            kit.look(GALV);
+            for (const e of [foot, foot + tall]) kit.sweep("galv", [[px + s * 0.1, e, z], [far + s * 0.04, e, z]], round(0.024, 7));
+        }
     }
     snowLine(kit, x - half, x + half, z, y, "cyan");
     return kit;
 }
 
-/** The jam's drop-in deck, its top at `top`, reaching 6 m up the hill from (x, z). */
-export function deckKit(kit, y, x, z, top, hw = 2.4) {
+/** The jam's drop-in deck, its top at `top`, reaching 6 m up the hill from (x, z). `brand`: who shares its front with us. */
+export function deckKit(kit, y, x, z, top, brand = HOUSE, hw = 2.4) {
     // Tread plates on joists; their top is where the plain deck's was.
     kit.look({ tint: [1, 1, 1], rough: 0.45, metal: 0.2 });
     const [r0, r1] = kit.row("tread"), rows = Math.round((2 * hw) / 0.6);
@@ -183,7 +225,13 @@ export function deckKit(kit, y, x, z, top, hw = 2.4) {
         neonTube(kit, [[e + s * 0.055, top + 0.035, z - 6.2], [e + s * 0.055, top + 0.035, z - 0.2]], "pink", { r: 0.04 });
     }
     // Cloth down the front, under the edge that is dropped in from.
-    const f = y(x, z) - 0.15;
+    let f = y(x, z) - 0.15;
+    if (brand < HOUSE) {
+        // The sponsor along the foot of it, on the snow.
+        const tall = 0.84;
+        kit.panel(brand, WORDMARK, [x + hw, f, z - 0.17], [-2 * hw, 0, 0], [0, tall, 0], { room: 0.05, lit: 0.4, shift: 0.05 });
+        f += tall;
+    }
     kit.look({ rough: 0.65, lit: 0.4 });
     kit.sheet(6, 1, (i, j, o) => {
         const [u0, v0, u1, v1] = kit.ware.meta.prints.name;
@@ -194,8 +242,12 @@ export function deckKit(kit, y, x, z, top, hw = 2.4) {
     return kit;
 }
 
-/** One panel of the jam's fence: cloth between two posts, a tube along its head. */
-export function fencePanel(kit, y, xa, za, xb, zb, color, i) {
+/**
+ * One panel of the jam's fence: cloth between two posts, a tube along its head.
+ * Of six in a row one has our name large, one has it in rows, and four are
+ * `brand`'s: three with the name and one in its pattern.
+ */
+export function fencePanel(kit, y, xa, za, xb, zb, color, i, brand = HOUSE) {
     const l = Math.hypot(xb - xa, zb - za), dx = (xb - xa) / l, dz = (zb - za) / l;
     const ya = y(xa, za), yb = y(xb, zb), nx = dz, nz = -dx, named = i % 3 === 1;
     const [r0, r1] = kit.row("banner"), [u0, v0, u1, v1] = kit.ware.meta.prints.name;
@@ -218,7 +270,16 @@ export function fencePanel(kit, y, xa, za, xb, zb, color, i) {
     const names = (m, h, o) => put(o, (m * n) / 4, 1 - (1 - h) * 1.15), below = (m, h, o) => put(o, (m * n - 0.5) / 4, 1 - (1 - h) * 1.15);
     const plain = (m, h, o) => put(o, (m * n) / 4, 0.01 + 0.31 * h);
     const one = 1 - 0.45 / 1.15, two = 1 - 0.77 / 1.15;
-    for (const s of [-1, 1]) {
+    const sold = brand < HOUSE && i % 6 !== 1 && i % 6 !== 5;
+    if (sold) {
+        const high = 1.04, names = i % 6 !== 3, h = Math.min(0.60, (l - 0.24) / 6);
+        kit.brand(brand, names ? WORDMARK : PATTERN, { lit: 0.55 });
+        // Where the snow lies against it there is no lettering; a pattern is one tile high.
+        const print = names ? (m, t, o) => { o[6] = ((m - 0.5) * l) / (6 * h) + 0.5; o[7] = (t * high - 0.60) / h + 0.5; }
+            : (m, t, o) => { o[6] = (m * l) / (2 * high); o[7] = 0.001 + 0.998 * t; };
+        for (const s of [-1, 1]) sheet(s, 0, 1, 6, 0, 1, 2, print);
+    }
+    for (const s of sold ? [] : [-1, 1]) {
         if (named) {
             // The print's lowest tenth, stretched, is all the snow may cover.
             const big = (m, h, o) => { o[6] = u0 + (u1 - u0) * m; o[7] = v0 + (v1 - v0) * (h > 0.29 ? 0.10 + 0.90 * (h - 0.29) / 0.71 : 0.07 + 0.10 * h); };

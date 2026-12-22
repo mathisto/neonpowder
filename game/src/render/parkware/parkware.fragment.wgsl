@@ -9,6 +9,7 @@
 #include<snowShading>
 #include<snowAtmosphere>
 #include<snowSpellLights>
+#include<brandMark>
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
@@ -33,6 +34,9 @@ var paintMapSampler: sampler;
 // The hill's snow grain: normal x, y, and cavity.
 var detailTex: texture_2d<f32>;
 var detailTexSampler: sampler;
+// The sponsors' marks, or one empty texel until they are loaded.
+var brandTex: texture_2d<f32>;
+var brandTexSampler: sampler;
 
 uniform cameraPos: vec3f;
 uniform sunDir: vec3f;
@@ -110,6 +114,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let kind = select(code, code - 16.0, trim);
     let snow = kind > 6.5;
     let cloth = kind > 3.5 && kind < 4.5;
+    let sponsor = kind > 5.5 && kind < 6.5;
     const INV_PI: f32 = 0.31830988618;
     let sun = uniforms.sunRadiance;
     let far = smoothstep(4.0, 28.0, input.vViewDist);
@@ -120,7 +125,29 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var ao = input.vMat.w;
     var rough = max(input.vMat.x, 0.05);
     var metal = input.vMat.y;
-    if (trim) {
+    let du1 = dpdx(input.vUV); let du2 = dpdy(input.vUV);
+    var n2 = (form.rg * 2.0 - 1.0);
+    if (sponsor) {
+        // Its number and which of its marks: Kit.brand.
+        let word = i32(round(input.vMat.y * 255.0));
+        let brand = word & 15;
+        let piece = (word >> 4u) & 7;
+        metal = 0.0;
+        rough = input.vMat.x;
+        albedo = brandCloth(brand);
+        if (piece > 3) {
+            // No mark: the trims' own cloth, dyed. Its tones are hem and folds below the middle, eyelets above.
+            albedo = mix(albedo * mix(0.45, 1.0, clamp(paint.r * 2.0, 0.0, 1.0)), vec3f(0.80, 0.80, 0.84), clamp(paint.r * 2.0 - 1.0, 0.0, 1.0));
+        } else {
+            n2 = vec2f(0.0);
+            if (textureDimensions(brandTex).x > 1u) {
+                if (piece == BRAND_PATTERN) { albedo = brandPattern(brandTex, brandTexSampler, brand, input.vUV, du1, du2); }
+                else { albedo = brandPrint(brandTex, brandTexSampler, brand, piece, input.vUV, du1, du2); }
+            }
+        }
+        // Ink on vinyl is never as white as snow, nor as bright as a lamp.
+        albedo *= 0.86;
+    } else if (trim) {
         // From far off a worn rail has to read as its color: the wear closes over,
         // and so do the marks on teal and violet paint. White is a print: leave it.
         let bare = form.b * (1.0 - 0.9 * far * step(0.001, input.vTint.a));
@@ -150,8 +177,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // The maps' frame, from how the texture runs over the screen.
     let dp1 = dpdx(world); let dp2 = dpdy(world);
-    let du1 = dpdx(input.vUV); let du2 = dpdy(input.vUV);
-    let n2 = (form.rg * 2.0 - 1.0);
     let c2 = cross(dp2, N); let c1 = cross(N, dp1);
     let T = c2 * du1.x + c1 * du2.x;
     let B = c2 * du1.y + c1 * du2.y;
@@ -244,7 +269,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     );
 
     // Light goes on after the haze: a lit line still reads through fog.
-    if (kind > 0.5 && !snow && !cloth) {
+    if (kind > 0.5 && !snow && !cloth && !sponsor) {
         let dim = 1.0 / (1.0 + input.vViewDist * 0.004);
         // Glass: brightest where it is looked at square, and clips are dark.
         let core = (0.45 + 0.55 * NdV) * select(1.0, clamp(albedo.g * 1.4 + albedo.r * 0.6, 0.0, 1.0), trim);

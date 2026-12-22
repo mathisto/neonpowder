@@ -326,7 +326,7 @@ def tread(s):
 #: Where each print is on its page, in texels from its top left: x, y, w, h.
 PRINTS = {
     "start": (0, 0, 1024, 150), "finish": (0, 150, 1024, 150), "name": (0, 300, 1024, 170),
-    "checks": (0, 470, 512, 192), "stripes": (512, 470, 512, 192), "park": (0, 662, 512, 362), "size1": (512, 662, 180, 180), "size2": (693, 662, 180, 180), "size3": (512, 843, 180, 180), "size4": (693, 843, 180, 180),
+    "checks": (0, 470, 512, 192), "stripes": (512, 470, 512, 192), "presents": (0, 662, 512, 72), "size1": (512, 662, 180, 180), "size2": (693, 662, 180, 180), "size3": (512, 843, 180, 180), "size4": (693, 843, 180, 180),
     "chevron": (874, 662, 150, 64),
 }
 
@@ -414,17 +414,9 @@ def prints():
     x, y, w, h = PRINTS["stripes"]
     xx = np.tile(np.arange(w) + 0.5, (h, 1))
     C[y:y + h, x:x + w] = tone(0.5 + 0.5 * step(0.8, -0.8, np.abs(xx % 32 - 16) - 7))
-    # A round-cornered board for the foot of things: the park's own sign.
-    x, y, w, h = PRINTS["park"]
-    art = np.ones((h, w, 3)) * VIO
-    yy, xx = np.mgrid[0:h, 0:w].astype(float)
-    q = np.maximum(np.abs(xx - w / 2) - w / 2 + 20, np.abs(yy - h / 2) - h / 2 + 20)
-    art = mix(art, CYAN, step(1, -1, np.abs(q) - 4))
-    m = lettering((w, h), "Neon", (60, 60, w - 120, 130), NAME)
-    n = lettering((w, h), "POWDER PARK", (60, 230, w - 120, 60), track=0.08)
-    art = mix(mix(art, PINK * 1.1, m), WHITE, n)
-    a, c, b = cloth(w, h, 13, False)
-    C[y:y + h, x:x + w] = art
+    # Over a sponsor's name on the arches.
+    x, y, w, h = PRINTS["presents"]
+    C[y:y + h, x:x + w] = mix(np.ones((h, w, 3)) * INK * 1.4, WHITE, lettering((w, h), "PRESENTED BY", (70, 16, w - 140, h - 32), track=0.12))
     # On a kicker's cloth, in tones: how big it is, one to four, and one chevron that points to the right.
     for i in "1234":
         x, y, w, h = PRINTS["size" + i]
