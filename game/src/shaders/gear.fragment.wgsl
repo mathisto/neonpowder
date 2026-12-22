@@ -158,7 +158,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         case 5: { s = plain(vec3f(0.050, 0.042, 0.085), 0.86, 0.0, 0.0); }
         case 6: { s = plain(vec3f(0.62, 0.63, 0.68), 0.30 + 0.06 * grain, 1.0, 0.0); }
         case 7: { s = plain(accent, 0.34, 0.0, 0.35); }
-        case 8: { s = plain(vec3f(0.036, 0.030, 0.058) * (1.0 + 0.3 * grain), 0.62, 0.0, 0.0); }
+        case 8: { s = plain(vec3f(0.095, 0.078, 0.165) * (1.0 + 0.3 * grain), 0.62, 0.0, 0.0); }
         case 9: { s = plain(vec3f(0.62, 0.60, 0.70), 0.38, 0.0, 0.0); }
         case 10: { s = plain(vec3f(0.80, 0.84, 0.92), 0.75, 0.0, 0.0); }
         case 11: { s = plain(vec3f(0.03, 0.55, 0.66), 0.3, 0.0, 0.3); s.emit = vec3f(0.10, 0.90, 1.0) * (uniforms.glow * 1.2 + 0.25); }
@@ -217,7 +217,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
                 line = smoothstep(0.0030, 0.0040, inset) * smoothstep(0.0105, 0.0085, inset);
             }
             // Neon ink gives off a little of its own light, so it reads at night.
-            s.emit = art * 0.62 * s.coat * mix(1.0, ao, 0.8);
+            s.emit = art * 0.46 * s.coat * mix(1.0, ao, 0.8);
             // Chips along the outline show what is under the print.
             let chip = noise2(p * 210.0) * 0.6 + noise2(p * 640.0) * 0.4 - 0.10 - inset * 150.0;
             let c = smoothstep(0.0, 0.12, chip) * near;
@@ -246,7 +246,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (slot == 0) {
         let p = input.vUV;
         let d = max(footprint(p), 0.0);
-        let bank = exp(-d * 26.0) * 0.52 + 0.20 * smoothstep(0.35, 0.78, abs(p.y)) + 0.05;
+        let bank = exp(-d * 22.0) * 0.56 + 0.26 * smoothstep(0.35, 0.78, abs(p.y)) + 0.13;
         let n1 = noise2(p * vec2f(34.0, 24.0));
         let n2 = noise2(p * 118.0 + 7.0);
         let n3 = noise2(p * 420.0);

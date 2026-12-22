@@ -230,7 +230,7 @@ for k in (1, 2, 3, 4):
     openP[w] = a; openN[w] = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
 
 SIZE = 512 if "draft" in SHOW else 2048
-SOURCE = b"".join(open(m.__file__, "rb").read() for m in (B, W)) + open(__file__, "rb").read()
+SOURCE = b"".join(open(m.__file__, "rb").read() for m in (B, W)) + open(__file__, "rb").read().split(b"whole = arrays(")[0]
 
 
 def kept(kind, make):
@@ -279,7 +279,7 @@ for i, n in enumerate(("binding", "weapon1", "weapon2", "weapon3")):
         p.update(strap=whole["strap"][keep][:, 0], openPos=whole["openPos"][keep], openNrm=whole["openNrm"][keep])
     p["index"] = back.reshape(-1).astype(np.uint32)
     parts[n] = p
-save_maps(maps, "gear", 86)
+save_maps(maps, "gear", 76)
 export("gear", parts, {"deckY": B.DECK_Y, "board": {"length": K.BOARD.L, "wide": K.BOARD.wide[0], "camber": K.BOARD.camber, "thick": K.BOARD.thick},
                        "ski": {"length": K.SKI.L, "wide": K.SKI.wide[0], "camber": K.SKI.camber, "thick": K.SKI.thick}})
 print(f"built: {time.time() - t0:.0f} s")

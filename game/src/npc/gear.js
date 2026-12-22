@@ -54,8 +54,8 @@ function drawDesigns() {
         () => { bar(B, 0, 120); bar(L, 120, 16); bar(K, 136, 90); bar(L, 300, 10); bar(B, 310, 80); bar(K, 420, 92); x.fillStyle = L; x.fillRect(0, 440, 32, 40); },
         // A bolt.
         () => { bar(K, 0, H); poly(B, 40, 0, 4, 236, 28, 224, 6, 512, 58, 200, 34, 212, W, 0); poly(L, 48, 0, 18, 214, 40, 202, 24, 400, 50, 212, 26, 224, 58, 0); },
-        // Drops.
-        () => { for (const [u, v, r] of [[14, 60, 18], [46, 104, 24], [20, 168, 14], [50, 210, 9], [16, 330, 12], [44, 372, 20], [18, 430, 24], [50, 470, 14]]) { disc(B, u, v, r); disc(L, u - r * 0.3, v - r * 0.3, r * 0.3); } },
+        // Swells, each crest edged in light.
+        () => { [[70, B, 16], [130, L, 12], [330, B, 20], [400, K, 14], [450, B, 14]].forEach(([v, col, amp], n) => { for (const [d, c] of [[-7, L], [0, col]]) { x.fillStyle = c; x.beginPath(); x.moveTo(0, v + d + 70); for (let u = 0; u <= W; u += 4) x.lineTo(u, v + d + amp * Math.sin(u * 0.098 + n * 1.7)); for (let u = W; u >= 0; u -= 4) x.lineTo(u, v + 34 + amp * Math.sin(u * 0.098 + n * 1.7 + 0.9)); x.closePath(); x.fill(); } }); },
         // Checkers fading to plain.
         () => { for (let j = 0; j < 32; j++) for (let i = 0; i < 4; i++) { const f = Math.abs(j - 15.5) / 15.5; if ((i + j) & 1 && f > 0.3) { x.fillStyle = f > 0.62 ? L : B; const q = 16 * Math.min(1, (f - 0.2) * 1.6); x.fillRect(i * 16 + 8 - q / 2, j * 16 + 8 - q / 2, q, q); } } },
     ];
