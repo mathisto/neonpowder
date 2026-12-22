@@ -60,9 +60,10 @@ Median brightness of snow, 0 to 255, and the share of the picture that is nearly
 | Jam crowd, off the floodlights | 37 | 115 | 3.0% | 0.5% |
 | Hound at night | 31 | 70 | 14.9% | 1.8% |
 
-**Cost.** At 1920 by 1080, four alternating pairs of runs: the median frame is 9.8 ms before and after by day, and
-10.9 ms before and 10.8 ms after at night. The difference is inside the noise. The graphics card was shared with
-another game during the runs.
+**Cost.** At 1920 by 1080, three alternating pairs of runs on the final code: the median frame went from 13.5 to 12.4 ms
+by day and from 16.9 to 14.8 ms at night. Another game was using the graphics card, and runs of the same code differ by
+2 ms, so read it as no added cost. Four earlier pairs on a quieter card gave 9.8 and 9.8 ms by day, 10.9 and 10.8 ms at
+night.
 
 ## Checking it
 
