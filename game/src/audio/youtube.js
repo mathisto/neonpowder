@@ -53,10 +53,14 @@ export class YouTubeMusic {
     /** @param {import("./music.js").Music} music */
     constructor(music) {
         this.music = music;
+        music.other = this;
         this.player = null;
         this.source = null;
         this.playing = false;
         this.volume = 1;
+        /** The ride's share of the volume, 0..1 (audio/music.js), and when it was last sent. */
+        this.ride = 1;
+        this._sent = { v: -1, at: 0 };
         this.title = "";
         this.status = "";
         /** Called when the status or the title changes (the menu listens). */
@@ -133,7 +137,8 @@ export class YouTubeMusic {
             playerVars: vars,
             events: {
                 onReady: (e) => {
-                    e.target.setVolume(Math.round(this.volume * 100));
+                    this._sent.v = -1;
+                    this._send();
                     e.target.playVideo();
                 },
                 onStateChange: (e) => this._state(e.data),
@@ -193,6 +198,20 @@ export class YouTubeMusic {
     /** Volume, 0..1 (music slider times master). */
     setVolume(v) {
         this.volume = v;
-        this.player?.setVolume?.(Math.round(v * 100));
+        this._send();
+    }
+
+    /** The music's share of its volume while riding, 0..1. Each step is a message to the frame. */
+    setRide(k) {
+        this.ride = k;
+        if (performance.now() - this._sent.at > 60) this._send();
+    }
+
+    _send() {
+        const v = Math.round(this.volume * this.ride * 100);
+        if (v === this._sent.v || !this.player?.setVolume) return;
+        this._sent.v = v;
+        this._sent.at = performance.now();
+        this.player.setVolume(v);
     }
 }

@@ -1064,7 +1064,7 @@ export class CharacterController {
             // at full stick. The flight lasts until the rider comes back down
             // to the height the rope has fallen to by then.
             if (hop && Math.abs(steer) > RAIL_SIDE_MIN) {
-                const T = Math.max(0.3, (2 * (this.vy - vy)) / GRAVITY);
+                const T = Math.max(0.3, (2 * (this.vy - vy)) / (GRAVITY * this.ext.gravity));
                 const k = (Math.abs(steer) - RAIL_SIDE_MIN) / (1 - RAIL_SIDE_MIN);
                 const lat = Math.sign(steer) * (0.35 + 0.65 * k) * RAIL_SIDE_HOP / T;
                 const f = Math.atan2(vx, vz);

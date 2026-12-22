@@ -306,7 +306,7 @@ export class PipeRide {
         // Cancel the speed across the pipe; drift back in just enough to come
         // down LAND_IN inside the lip. Near the shallow ends less is cancelled.
         const cancel = smoothstep(0.25, 0.6, P.e);
-        const tAir = Math.max(0.35, (2 * vyUp) / K.GRAVITY);
+        const tAir = Math.max(0.35, (2 * vyUp) / (K.GRAVITY * c.ext.gravity));
         const drift = LAND_IN / tAir;
         const cross = sgn * out * Math.cos(thL) * (1 - cancel) - sgn * drift * cancel;
         c.position.y = c.terrain.heightAt(c.position.x, c.position.z);
