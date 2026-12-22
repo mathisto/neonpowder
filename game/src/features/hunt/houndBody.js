@@ -1,266 +1,258 @@
 /**
- * The Drifthound's body: a hump of shoulder over a lean back end, forelegs like
- * a bear's, a long skull full of teeth, ice growing out of its spine and brow.
- * Shoulder about 2 m off the snow, nose to rump about 3.6 m.
+ * The Drifthound's body and how it moves.
+ *
+ * The model is made in Blender (art/beast): one skin with its teeth, claws and
+ * ice, in three levels of detail, on 34 bones. The coat is laid over it here,
+ * at load time (coat.js). Shoulder about 2 m off the snow, nose to rump 3.4 m.
  *
  * `HoundRig.solve` poses it from a handful of numbers. The feet are placed
  * first and the legs reach for them, so they stay planted on the slope at any
- * speed and any lean of the body.
+ * speed and any lean of the body. The bones are transform nodes: a replay
+ * records and moves `meshes` and gets the whole animal, wind in the coat
+ * included. What is drawn follows them just before each frame.
  */
 
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { apply } from "../../world/lifts.js";
-import { geo, tube, loft, blob, spike, coat, rng, ICE, EYE, MEAT, BONE, RAW, IVORY } from "./shapes.js";
-import { fleshMaterial, caster } from "./flesh.js";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { loadMaps, loadModel } from "../../core/model.js";
+import { whenReady } from "../../core/gpuUtil.js";
+import { beastMaterial, beastCaster } from "./flesh.js";
+import { layCoat, packBones } from "./coat.js";
 
-const FUR = [0.5, 0.52, 0.6], ROOT = [0.11, 0.11, 0.16], SOOT = [0.035, 0.034, 0.055], TIP = [0.84, 0.86, 0.92];
-const HIDE = [0.24, 0.245, 0.3], GREY = [0.2, 0.2, 0.28], SKIN = [0.035, 0.022, 0.045], CLAW = [0.03, 0.028, 0.035];
-const FROST = [0.55, 0.9, 1.0], EYES = [1.0, 0.1, 0.4];
-
+const TAU = Math.PI * 2;
+/** Height of the point the trunk turns about; the kill's camera and contacts were set to it. */
 const MID_Y = 1.34;
-/** Neck pivot in the chest, head pivot along the neck, and where the teeth meet. */
-const NECK = [0, 0.2, 0.92];
-const NECK_LEN = 0.52;
+/** The rig's joints, standing, as in art/beast/shape.py: x to the left, y up, z ahead. */
+const NECK = [0, 0.2, 0.92], NECK_LEN = 0.52;
+/** Where the teeth meet, from the head's pivot. */
 const BITE = [0, -0.1, 0.6];
-/** Shoulders in the chest, hips in the rump: x, y, z. Then the bones. */
-const SHOULDER = [0.4, -0.05, 0.62], HIP = [0.33, -0.08, -0.72];
-const FORE = [0.62, 0.62], HIND = [0.6, 0.64];
+const BLADE = [0.2, 1.93, 0.36], SHOULDER = [0.4, 1.29, 0.62], ELBOW = [0.445, 0.765, 0.47], WRIST = [0.36, 0.13, 0.72], TOE = [0.36, 0.055, 0.845];
+const HIP = [0.3, 1.26, -0.72], KNEE = [0.345, 0.8, -0.47], HOCK = [0.29, 0.45, -0.98], BALL = [0.3, 0.09, -0.72];
+/** Height of the point `paws` and the gait place, over the snow: the forepaw's wrist. */
 const ANKLE = 0.13;
 /** Where each foot is in the gallop, and where it stands: front left, front right, hind left, hind right. */
 const FEET = [
     { s: 1, z: 0.72, off: 0.0, fore: true }, { s: -1, z: 0.72, off: 0.13, fore: true },
     { s: 1, z: -0.72, off: 0.5, fore: false }, { s: -1, z: -0.72, off: 0.62, fore: false },
 ];
+/** Share of a stride each foot is down, and how far ahead and behind it reaches at full speed, m. */
+const STANCE = 0.34, REACH = 0.84;
+/** Where in the stride it is stretched out longest: just before a forepaw lands. */
+const LONGEST = 0.93 * TAU;
+/** Levels of detail: from this far, m; locks of hair, how much wider, the most joints in one. */
+const LEVELS = [
+    { from: 0, locks: 6400, wide: 1, seg: 4 },
+    { from: 25, locks: 1900, wide: 1.75, seg: 2 },
+    { from: 70, locks: 560, wide: 2.9, seg: 1 },
+];
+/** Bones that hang off another; the rest are placed from the root. */
+const PARENT = { neck: "chest", head: "neck", jaw: "head", tongue: "jaw", drool: "jaw", snarl: "head", earL: "head", earR: "head", tail0: "rump", tail1: "tail0", tail2: "tail1", tail3: "tail2", bladeL: "chest", bladeR: "chest" };
 
-/** Fur lying back along the body: long and near black over the spine, dirty white below. */
-const lie = (long, w, a = 0) => (x, y, z, nx, ny, nz, r) => {
-    const top = Math.max(0, ny), k = r(), d = 0.7 + 0.6 * r();
-    const saddle = Math.min(1, Math.max(0, (ny - 0.15 + (r() - 0.5) * 0.5) * 1.6));
-    return {
-        len: long * (0.5 + 0.75 * r()) * (1 + top * 0.4), w: w * (0.4 + 0.45 * r()), lift: 0.4 + 0.45 * top,
-        dx: (r() - 0.5) * (0.4 + 0.7 * top), dy: ny < -0.2 ? -0.7 : -0.25 + 0.2 * top, dz: -1,
-        root: mix(ROOT, SOOT, saddle).map((c) => c * d), tip: mix(mix(FUR, TIP, 0.2 + 0.8 * k), mix(SOOT, GREY, k), saddle * 0.92),
-        a: typeof a === "function" ? a(x, y, z) : a,
-    };
-};
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (v) => { const k = clamp(v); return k * k * (3 - 2 * k); };
+const lerp = (a, b, k) => a + (b - a) * k;
 
-function chestGeo() {
-    const g = geo(), r = rng(11);
-    const red = (x, y, z) => Math.max(0, Math.min(0.85, (z - 0.45) * 1.5)) * (y < 0.25 ? 1 : 0.45);
-    loft(g, [
-        [0, -0.04, -0.34, 0.3, 0.32], [0, 0, 0, 0.4, 0.46], [0, 0.08, 0.34, 0.5, 0.6], [0, 0.12, 0.62, 0.52, 0.64],
-        [0, 0.12, 0.86, 0.42, 0.52], [0, 0.14, 1.04, 0.26, 0.32],
-    ], 16, (t, nx, ny) => [...mix(HIDE, SOOT, 0.5 + 0.5 * ny), 0.2 + 0.4 * t]);
-    coat(g, 0, g.idx.length, 2700, r, lie(0.27, 0.05, red));
-    // Ice through the hide along the spine: shards leaning back, tallest over the hump.
-    for (let i = 0; i < 9; i++) {
-        const z = 0.86 - i * 0.14, h = 0.18 + 0.3 * Math.exp(-(((i - 2.5) / 2.4) ** 2)), s = (i % 2 ? -1 : 1) * 0.06;
-        const y = 0.62 - Math.max(0, i - 3) * 0.045 - Math.max(0, 1 - i) * 0.12;
-        tube(g, s, y, z, s * 2.2, y + h, z - h * 0.75, 0.055, 0.004, 5, FROST, ICE);
-        tube(g, s * 0.4, y - 0.03, z - 0.06, s * -1.4, y + h * 0.55, z - 0.06 - h * 0.5, 0.036, 0.003, 4, FROST, ICE);
-    }
-    return g;
-}
+const _a = new Vector3(), _b = new Vector3(), _k = new Vector3(), _d = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3(), _v = new Vector3();
+const _q = new Quaternion(), _p = new Quaternion(), _m = new Matrix();
 
-function rumpGeo() {
-    const g = geo(), r = rng(12);
-    loft(g, [
-        [0, -0.02, 0.2, 0.32, 0.36], [0, -0.01, -0.15, 0.3, 0.32], [0, -0.03, -0.5, 0.34, 0.38], [0, -0.08, -0.82, 0.31, 0.36], [0, -0.1, -1.02, 0.17, 0.2],
-    ], 14, (t, nx, ny) => [...mix(HIDE, SOOT, 0.5 + 0.5 * ny), 0.15]);
-    coat(g, 0, g.idx.length, 1700, r, lie(0.24, 0.046, 0.15));
-    for (let i = 0; i < 4; i++) {
-        const z = -0.2 - i * 0.18, h = 0.16 - i * 0.025, s = (i % 2 ? -1 : 1) * 0.04;
-        tube(g, s, 0.3 - i * 0.02, z, s * 2, 0.3 + h, z - h * 0.8, 0.036, 0.003, 5, FROST, ICE);
-    }
-    return g;
-}
-
-function neckGeo() {
-    const g = geo(), r = rng(13);
-    const red = (x, y, z) => 0.95 * Math.min(1, Math.max(0, (z + 0.1) * 1.6)) * (y < 0.05 ? 1 : 0.35);
-    loft(g, [[0, 0, -0.3, 0.38, 0.44], [0, 0, 0.02, 0.34, 0.4], [0, 0.02, 0.32, 0.26, 0.29], [0, 0.03, 0.56, 0.2, 0.21]], 14,
-        (t, nx, ny) => [...mix(ROOT, SOOT, 0.5 + 0.5 * ny), 0.3 + 0.6 * t]);
-    coat(g, 0, g.idx.length, 1900, r, lie(0.27, 0.055, red));
-    return g;
-}
-
-function headGeo() {
-    const g = geo(), r = rng(14);
-    const red = (x, y, z) => Math.max(0, Math.min(0.95, 0.15 + (z - 0.1) * 1.9)) * (y > 0.12 ? 0.45 : 1);
-    // Skull, then the bare muzzle, wrinkled back off the teeth.
-    loft(g, [
-        [0, 0.03, -0.14, 0.17, 0.17], [0, 0.06, 0.04, 0.245, 0.2], [0, 0.07, 0.2, 0.235, 0.18], [0, 0.05, 0.34, 0.165, 0.14],
-        [0, 0.02, 0.42, 0.13, 0.115],
-    ], 14, (t, nx, ny) => [...mix(ROOT, SOOT, 0.5 + 0.5 * ny), 0.3 + 0.6 * t]);
-    const furTo = g.idx.length;
-    loft(g, [
-        [0, 0.035, 0.33, 0.145, 0.115], [0, 0.03, 0.44, 0.128, 0.1], [0, 0.026, 0.49, 0.134, 0.104], [0, 0.02, 0.55, 0.114, 0.088],
-        [0, 0.016, 0.6, 0.12, 0.092], [0, 0.01, 0.67, 0.104, 0.078], [0, 0.006, 0.73, 0.112, 0.082], [0, 0, 0.81, 0.09, 0.066], [0, -0.004, 0.86, 0.05, 0.04],
-    ], 14, SKIN, 0.95);
-    blob(g, 0, 0.05, 0.855, 0.05, 0.036, 0.04, [0.012, 0.01, 0.014], 0.6, 8);
-    // Gums, and the upper teeth hanging out of them.
-    for (const s of [1, -1]) {
-        tube(g, s * 0.1, -0.05, 0.36, s * 0.085, -0.05, 0.76, 0.026, 0.024, 6, RAW, MEAT);
-        spike(g, s * 0.078, -0.045, 0.775, s * 0.086, -0.235, 0.8, 0.027, IVORY, BONE, 6);
-        for (let i = 0; i < 6; i++) {
-            const z = 0.7 - i * 0.062, l = [0.075, 0.09, 0.105, 0.09, 0.08, 0.06][i] * (0.85 + 0.3 * r());
-            spike(g, s * (0.09 + i * 0.004), -0.05, z, s * (0.094 + i * 0.004), -0.055 - l, z - 0.012, 0.02, IVORY, BONE, 5);
-        }
-        for (let i = 0; i < 2; i++) spike(g, s * (0.018 + i * 0.027), -0.04, 0.83 - i * 0.015, s * (0.018 + i * 0.028), -0.105, 0.835 - i * 0.015, 0.012, IVORY, BONE, 4);
-        // The brow: a hard slanted ridge of ice-crusted bone over a sunken eye.
-        tube(g, s * 0.055, 0.105, 0.47, s * 0.21, 0.2, 0.25, 0.04, 0.05, 6, GREY, 0.3, true);
-        blob(g, s * 0.137, 0.105, 0.37, 0.05, 0.05, 0.06, [0.01, 0.006, 0.012], 0, 8);
-        // The eye itself, narrow, slanted down to the nose.
-        tube(g, s * 0.118, 0.092, 0.437, s * 0.178, 0.125, 0.385, 0.013, 0.02, 6, EYES, EYE, true);
-        // Ears laid flat back, one of them torn.
-        spike(g, s * 0.17, 0.17, 0.02, s * 0.29, 0.25, s > 0 ? -0.3 : -0.2, 0.085, GREY, 0.2, 4);
-        // Horns of ice, back and out and up again.
-        const H = [[0.12, 0.2, 0.1], [0.22, 0.36, -0.06], [0.33, 0.44, -0.27], [0.38, 0.58, -0.45], [0.36, 0.76, -0.54]], R = [0.062, 0.052, 0.038, 0.022, 0.003];
-        for (let i = 0; i < 4; i++) tube(g, s * H[i][0], H[i][1], H[i][2], s * H[i + 1][0], H[i + 1][1], H[i + 1][2], R[i], R[i + 1], 7, FROST, ICE);
-        // Whisker bristles off the cheek.
-        for (let i = 0; i < 9; i++) spike(g, s * 0.17, -0.02 - r() * 0.08, 0.2 + r() * 0.16, s * (0.24 + r() * 0.1), -0.12 - r() * 0.14, 0.05 + r() * 0.1, 0.028, GREY, 0.95, 3);
-    }
-    coat(g, 0, furTo, 1000, r, (x, y, z, nx, ny, nz, q) => (z > 0.3 && y < 0.12 ? null : { ...lie(0.17, 0.034, red)(x, y, z, nx, ny, nz, q), lift: 0.3 }));
-    // The roof of the mouth.
-    loft(g, [[0, -0.05, 0.2, 0.1, 0.02], [0, -0.05, 0.5, 0.09, 0.02], [0, -0.045, 0.78, 0.06, 0.016]], 8, RAW, MEAT);
-    return snub(g, 0.3);
-}
-
-/** A shorter, heavier muzzle than it was drawn with. */
-function snub(g, z0) {
-    for (let i = 0; i < g.pos.length; i += 3) {
-        const d = g.pos[i + 2] - z0;
-        if (d <= 0) continue;
-        g.pos[i + 2] = z0 + d * 0.8;
-        g.pos[i] *= 1 + Math.min(0.14, d * 0.6);
-        g.pos[i + 1] *= 1 + Math.min(0.18, d * 0.8);
-    }
-    return g;
-}
-
-function jawGeo() {
-    const g = geo(), r = rng(15);
-    loft(g, [
-        [0, 0, -0.04, 0.13, 0.08], [0, -0.03, 0.12, 0.135, 0.07], [0, -0.045, 0.32, 0.105, 0.05], [0, -0.045, 0.52, 0.085, 0.045], [0, -0.03, 0.62, 0.045, 0.03],
-    ], 12, SKIN, 0.95);
-    const n = g.idx.length;
-    coat(g, 0, n, 160, r, (x, y, z, nx, ny) => (ny > 0.1 || z > 0.42 ? null : {
-        len: 0.12 + 0.12 * r(), w: 0.03, dx: 0, dy: -0.8, dz: -0.7, root: ROOT, tip: FUR, a: 0.95,
-    }));
-    for (const s of [1, -1]) {
-        tube(g, s * 0.09, 0.012, 0.1, s * 0.066, 0.0, 0.56, 0.024, 0.02, 6, RAW, MEAT);
-        spike(g, s * 0.062, 0.0, 0.565, s * 0.068, 0.165, 0.575, 0.023, IVORY, BONE, 6);
-        for (let i = 0; i < 6; i++) {
-            const z = 0.49 - i * 0.062;
-            spike(g, s * (0.072 + i * 0.004), 0.01, z, s * (0.076 + i * 0.004), 0.075 + 0.03 * r(), z - 0.01, 0.017, IVORY, BONE, 5);
-        }
-        spike(g, s * 0.02, -0.005, 0.605, s * 0.02, 0.05, 0.615, 0.011, IVORY, BONE, 4);
-    }
-    // The tongue.
-    loft(g, [[0, 0.01, 0.05, 0.05, 0.02], [0, 0.03, 0.25, 0.052, 0.018], [0, 0.03, 0.45, 0.045, 0.013], [0, 0.015, 0.56, 0.022, 0.008]], 8, RAW, MEAT);
-    return snub(g, 0.14);
-}
-
-function tailGeo() {
-    const g = geo(), r = rng(16);
-    loft(g, [[0, 0, 0.05, 0.1, 0.1], [0, -0.05, -0.3, 0.09, 0.09], [0, -0.16, -0.65, 0.07, 0.07], [0, -0.22, -0.95, 0.03, 0.03]], 8, ROOT, 0.1);
-    coat(g, 0, g.idx.length, 600, r, lie(0.3, 0.05, 0.05));
-    return g;
-}
-
-/** An upper leg: from the joint down to the elbow or the knee. */
-function thighGeo(L, R, seed) {
-    const g = geo(), r = rng(seed);
-    loft(g, [[0, 0.04, 0, R * 0.2, R * 0.3], [0, -0.06, 0, R * 0.6, R * 0.8], [0, -L * 0.4, 0, R * 0.84, R], [0, -L - 0.03, 0, R * 0.5, R * 0.56]], 10,
-        [...HIDE, 0.3]);
-    // The shoulder's own fur, long enough to run into the flank's.
-    coat(g, 0, 180, 420, r, () => ({
-        len: 0.17 + 0.14 * r(), w: 0.034, lift: 0.35, dx: 0, dy: -0.7, dz: -0.8, root: ROOT, tip: mix(FUR, TIP, r()), a: 0.2,
-    }));
-    coat(g, 0, g.idx.length, 700, r, (x, y, z, nx, ny, nz) => ({
-        len: 0.13 + 0.12 * r(), w: 0.026, lift: 0.5, dx: 0, dy: -1, dz: -0.6, root: ROOT, tip: mix(FUR, TIP, r()), a: Math.min(0.8, 0.15 - y),
-    }));
-    return g;
-}
-
-/** A shin and its paw, the ankle ANKLE above the pads. */
-function shinGeo(L, R, paw, seed) {
-    const g = geo(), r = rng(seed);
-    loft(g, [[0, 0.05, 0, R * 0.95, R * 1.05], [0, -L * 0.35, 0, R * 0.78, R * 0.95], [0, -L * 0.8, 0.0, R * 0.62, R * 0.7], [0, -L - 0.02, 0.02, R * 0.8, R * 0.85]], 9,
-        (t) => [...mix(ROOT, FUR, 0.4 - 0.2 * t), 0.45 + 0.5 * t]);
-    coat(g, 0, g.idx.length, 460, r, (x, y, z, nx, ny, nz) => ({
-        len: 0.1 + 0.1 * r(), w: 0.022, lift: 0.3, dx: 0, dy: -1, dz: nz < 0 ? -0.7 : -0.1, root: ROOT, tip: mix(GREY, TIP, r()), a: Math.min(0.95, 0.3 - y * 0.9),
-    }));
-    const i0 = g.idx.length;
-    blob(g, 0, -L - 0.05, 0.08, paw, 0.085, paw * 1.25, mix(ROOT, FUR, 0.4), 0.95, 10);
-    coat(g, i0, g.idx.length, 150, r, (x, y, z, nx, ny) => (ny < -0.3 ? null : { len: 0.05, w: 0.016, lift: 0.15, dx: 0, dy: -0.2, dz: 0.6, root: ROOT, tip: FUR, a: 0.95 }));
-    for (let i = 0; i < 4; i++) {
-        const x = (i - 1.5) * paw * 0.52, z = 0.08 + paw * (1.12 - 0.1 * Math.abs(i - 1.5));
-        blob(g, x, -L - 0.07, z - 0.02, paw * 0.3, 0.05, 0.07, mix(ROOT, FUR, 0.3), 0.95, 6);
-        tube(g, x, -L - 0.055, z + 0.02, x * 1.12, -L - 0.07, z + 0.12, 0.024, 0.017, 6, CLAW, 0.5);
-        spike(g, x * 1.12, -L - 0.07, z + 0.12, x * 1.16, -L - 0.135, z + 0.2, 0.017, CLAW, 0.5, 6);
-    }
-    return g;
-}
-
-
-const _a = new Vector3(), _b = new Vector3(), _k = new Vector3(), _d = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
-
-/** Turn a limb mesh so its -y runs along `dir`, its z as near forward as that allows. */
-function aim(mesh, at, dir) {
+/** The frame of a limb along `dir`: -y runs down it, z as near ahead as that allows. */
+function frame(dir, out) {
     _y.copyFrom(dir).scaleInPlace(-1).normalize();
     _x.set(1, 0, 0);
     _x.subtractInPlace(_b.copyFrom(_y).scaleInPlace(_y.x)).normalize();
     Vector3.CrossToRef(_x, _y, _z);
-    mesh.position.copyFrom(at);
-    Quaternion.RotationQuaternionFromAxisToRef(_x, _y, _z, mesh.rotationQuaternion);
+    return Quaternion.RotationQuaternionFromAxisToRef(_x, _y, _z, out);
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a, b) => Math.hypot(...sub(a, b));
+
+/** A limb bone as modeled: how long, and how to undo its slant. */
+function bone(from, to, s) {
+    const rest = frame(new Vector3((to[0] - from[0]) * s, to[1] - from[1], to[2] - from[2]), new Quaternion());
+    return { l: len(from, to), undo: rest.conjugate() };
 }
 
 export class HoundRig {
     constructor(scene, lifts, shadows, depth) {
-        this.material = fleshMaterial("drifthound", lifts, shadows, 1);
-        const cast = caster("drifthound", scene, shadows, depth);
+        this.scene = scene;
+        this.material = beastMaterial("drifthound", lifts, shadows);
+        this.cast = beastCaster("drifthound", scene, shadows, depth);
         this.root = new TransformNode("drifthound", scene);
         this.root.rotationQuaternion = new Quaternion();
+        /** The bones, and last the wind: what a replay records. */
         this.meshes = [];
-        const part = (name, g, parent, p = [0, 0, 0]) => {
-            const m = new Mesh("drifthound-" + name, scene);
-            apply(m, g);
+        this.bones = {};
+        const node = (name, parent, x, y, z) => {
+            const n = new TransformNode("drifthound-" + name, scene);
+            n.parent = parent;
+            n.position.set(x, y, z);
+            n.rotationQuaternion = new Quaternion();
+            this.meshes.push(n);
+            this.bones[name] = n;
+            return n;
+        };
+        const N = this.bones, root = this.root;
+        this.chest = node("chest", root, 0, MID_Y, 0);
+        this.rump = node("rump", root, 0, MID_Y, 0);
+        this.neck = node("neck", this.chest, ...NECK);
+        this.head = node("head", this.neck, 0, 0.02, NECK_LEN);
+        this.jaw = node("jaw", this.head, 0, -0.09, 0.16);
+        node("tongue", this.jaw, 0, -0.01, 0.12);
+        node("drool", this.jaw, 0, -0.03, 0.44);
+        node("snarl", this.head, 0, 0, 0.5);
+        node("earL", this.head, 0.17, 0.15, 0.055);
+        node("earR", this.head, -0.17, 0.15, 0.055);
+        node("tail0", this.rump, 0, 0.08, -1.0);
+        node("tail1", N.tail0, 0, 0, -0.2);
+        node("tail2", N.tail1, 0, -0.13, -0.32);
+        node("tail3", N.tail2, 0, -0.19, -0.28);
+        this.legs = FEET.map((f) => {
+            const S = f.s > 0 ? "L" : "R", s = f.s;
+            const leg = { ...f, foot: new Vector3(), end: new Vector3(), down: true, step: false, pitch: 0 };
+            if (f.fore) {
+                leg.blade = node("blade" + S, this.chest, BLADE[0] * s, BLADE[1] - MID_Y, BLADE[2]);
+                leg.upper = node("upperF" + S, root, SHOULDER[0] * s, SHOULDER[1], SHOULDER[2]);
+                leg.lower = node("foreF" + S, root, ELBOW[0] * s, ELBOW[1], ELBOW[2]);
+                leg.paw = node("wristF" + S, root, WRIST[0] * s, WRIST[1], WRIST[2]);
+                leg.toes = node("toesF" + S, leg.paw, 0, TOE[1] - WRIST[1], TOE[2] - WRIST[2]);
+                leg.A = bone(SHOULDER, ELBOW, s); leg.B = bone(ELBOW, WRIST, s);
+            } else {
+                leg.upper = node("thighH" + S, root, HIP[0] * s, HIP[1], HIP[2]);
+                leg.lower = node("shankH" + S, root, KNEE[0] * s, KNEE[1], KNEE[2]);
+                leg.cannon = node("cannonH" + S, root, HOCK[0] * s, HOCK[1], HOCK[2]);
+                leg.paw = node("toesH" + S, root, BALL[0] * s, BALL[1], BALL[2]);
+                leg.A = bone(HIP, KNEE, s); leg.B = bone(KNEE, HOCK, s); leg.C = bone(HOCK, BALL, s);
+            }
+            return leg;
+        });
+        this.wind = node("wind", root, 0, 0, 0);
+        this._count = this.meshes.length - 1;
+        // The model was made with the mouth part open; everything else as the nodes stand now.
+        this._rest = this.jaw.rotationQuaternion;
+        this._out = new Float32Array(40 * 16);
+        for (let i = 0; i < 40; i++) this._out[i * 16] = this._out[i * 16 + 5] = this._out[i * 16 + 10] = this._out[i * 16 + 15] = 1;
+        this.material._checkUniform?.("bones");
+        this._lag = [];
+        /** Springs: tail and ears, tongue, coat. */
+        this.soft = { tx: 0, ty: 0, tvx: 0, tvy: 0, ear: 0, earV: 0, tg: 0, tgV: 0, w: new Vector3(), wv: new Vector3(), at: new Vector3(), v: new Vector3(), fresh: true };
+        this.levels = [];
+        this.level = -1;
+        this.triangles = 0;
+        this.root.setEnabled(false);
+        scene.onBeforeRenderObservable.add(() => this._draw());
+    }
+
+    // ---------------------------------------------------------------- build
+
+    /** The model off the network, the coat on it, everything on the GPU. Behind the loading screen. */
+    async load() {
+        const [model, map, fur] = await Promise.all([loadModel("beast"), loadMaps("beast", this.scene), loadMaps("beast-fur", this.scene)]);
+        fur.wrapU = fur.wrapV = Texture.CLAMP_ADDRESSMODE;
+        this.material.setTexture("skinTex", map);
+        this.material.setTexture("furTex", fur);
+        this.cast.fur(fur);
+        const { meta, parts } = model;
+        // Bones by the model's numbers.
+        this._order = meta.bones.map((n) => this.bones[n]);
+        Quaternion.FromEulerAnglesToRef(meta.gape, 0, 0, this.jaw.rotationQuaternion);
+        this._undo = this._order.map((n) => {
+            for (let p = n, up = []; p; p = p.parent) { up.unshift(p); if (!p.parent) for (const q of up) q.computeWorldMatrix(true); }
+            return n.getWorldMatrix().multiply(Matrix.Invert(this.root.getWorldMatrix())).invert();
+        });
+        this.jaw.rotationQuaternion.set(0, 0, 0, 1);
+        LEVELS.forEach((L, i) => {
+            const p = parts["l" + i], n = p.position.length / 3;
+            const coat = layCoat(p, L.locks, { wide: L.wide, seg: L.seg });
+            const m = new Mesh("drifthound-l" + i, this.scene);
+            const put = (kind, size, skin, more) => {
+                const a = new Float32Array(n * size + more.length);
+                a.set(skin);
+                a.set(more, n * size);
+                m.setVerticesData(kind, a, false, size);
+            };
+            const to01 = (a) => Float32Array.from(a, (v) => v / 255);
+            // Colors are kept as square roots, so that dark hide has its steps.
+            const color = Float32Array.from(p.color, (v, k) => (k % 4 < 3 ? (v / 255) ** 2 : v / 255));
+            const skin = new Float32Array(n * 3);
+            for (let k = 0; k < n; k++) {
+                const o = k * 6;
+                skin[k * 3] = packBones(p.skin[o], p.skin[o + 1], p.skin[o + 2]);
+                skin[k * 3 + 1] = p.skin[o + 3] / 255; skin[k * 3 + 2] = p.skin[o + 4] / 255;
+            }
+            put(VertexBuffer.PositionKind, 3, p.position, coat.position);
+            put(VertexBuffer.NormalKind, 3, p.normal, coat.normal);
+            put(VertexBuffer.UVKind, 2, p.uv, coat.uv);
+            put(VertexBuffer.ColorKind, 4, color, coat.color);
+            put("surf", 4, to01(p.surf), coat.surf);
+            put("tangent", 3, p.sway ?? new Float32Array(n * 3), coat.tangent);
+            put("skin", 3, skin, coat.skin);
+            const idx = new Uint32Array(p.index.length + coat.index.length);
+            idx.set(p.index);
+            idx.set(coat.index.map((k) => k + n), p.index.length);
+            m.setIndices(idx);
             m.material = this.material;
             m.isPickable = false;
             m.alwaysSelectAsActiveMesh = true;
+            m.doNotSyncBoundingInfo = true;
             m.renderingGroupId = 1;
-            m.parent = parent;
-            m.position.set(...p);
-            m.rotationQuaternion = new Quaternion();
-            cast(m);
-            this.meshes.push(m);
-            return m;
-        };
-        this.chest = part("chest", chestGeo(), this.root, [0, MID_Y, 0]);
-        this.rump = part("rump", rumpGeo(), this.root, [0, MID_Y, 0]);
-        this.neck = part("neck", neckGeo(), this.chest, NECK);
-        this.head = part("head", headGeo(), this.neck, [0, 0.02, NECK_LEN]);
-        this.jaw = part("jaw", jawGeo(), this.head, [0, -0.09, 0.16]);
-        this.tail = part("tail", tailGeo(), this.rump, [0, 0, -0.98]);
-        const fu = thighGeo(FORE[0], 0.2, 21), fl = shinGeo(FORE[1], 0.115, 0.135, 22);
-        const hu = thighGeo(HIND[0], 0.21, 23), hl = shinGeo(HIND[1], 0.095, 0.115, 24);
-        this.legs = FEET.map((f, i) => ({
-            ...f, u: part("thigh" + i, f.fore ? fu : hu, this.root), l: part("shin" + i, f.fore ? fl : hl, this.root),
-            foot: new Vector3(), down: true, step: false,
-        }));
-        this.triangles = this.meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
+            m.setEnabled(false);
+            this.cast(m);
+            this.levels.push(m);
+        });
+        this.triangles = this.levels[0].getTotalIndices() / 3;
+    }
+
+    async warmUp() {
+        await this.load();
+        this.root.setEnabled(true);
+        this.solve({ phase: 0, run: 0 });
+        for (const m of this.levels) {
+            m.setEnabled(true);
+            await whenReady(this.material, "drifthound", [m, false]);
+            m.setEnabled(false);
+        }
         this.root.setEnabled(false);
     }
+
+    /** Before each frame: the skin to where the bones are, at the level the distance asks for. */
+    _draw() {
+        const on = this.root.isEnabled(), cam = this.scene.activeCamera;
+        let want = -1;
+        if (on && this.levels.length) {
+            const c = cam.globalPosition, p = this.root.position;
+            const d = Math.hypot(c.x - p.x, c.y - p.y - 1, c.z - p.z) * Math.min(1, cam.fov / 0.8);
+            want = d < LEVELS[1].from ? 0 : d < LEVELS[2].from ? 1 : 2;
+        }
+        if (want !== this.level) {
+            this.levels[this.level]?.setEnabled(false);
+            this.levels[want]?.setEnabled(true);
+            this.level = want;
+        }
+        if (want < 0) return;
+        this.root.computeWorldMatrix(true);
+        // Parents come before what hangs on them.
+        for (const n of this.meshes) n.computeWorldMatrix(true);
+        for (let i = 0; i < this._order.length; i++) {
+            this._undo[i].multiplyToRef(this._order[i].getWorldMatrix(), _m);
+            _m.copyToArray(this._out, i * 16);
+        }
+        this.cast.bones(this._out, this.wind.position);
+        this.material._matrixArrays.bones = this._out;
+        this.material.setVector3("sway", this.wind.position);
+    }
+
+    // ----------------------------------------------------------------- pose
 
     /**
      * Pose it. Everything is optional but `phase` and `run`.
      * @param {object} o
      * @param {number} o.phase the gallop, radians
      * @param {number} o.run 0 standing .. 1 flat out
+     * @param {number} [o.dt] s since the last pose, for what swings
      * @param {number} [o.crouch] m the body drops
      * @param {number} [o.lean] radians the chest pitches down (up when negative)
      * @param {number} [o.neck] neck pitch, down positive
@@ -269,80 +261,201 @@ export class HoundRig {
      * @param {number} [o.tilt] head roll
      * @param {number} [o.jaw] radians open
      * @param {number} [o.twist] the chest's roll
+     * @param {number} [o.leap] the lunge: -1 gathered to spring .. 1 flung out full length
      * @param {(x: number, z: number) => number} [o.ground] height of the snow, root space
      * @param {(Vector3 | null)[]} [o.paws] root-space places for the forepaws
      */
     solve(o) {
-        const { phase, run, crouch = 0, lean = 0, neck = 0, nod = 0, yaw = 0, tilt = 0, jaw = 0, twist = 0 } = o;
-        const ph = phase, flex = Math.sin(ph) * run;
-        const bob = (0.11 * Math.sin(ph + 0.9) - 0.05) * run;
+        const { phase: ph, run, crouch = 0, lean = 0, neck = 0, nod = 0, yaw = 0, tilt = 0, jaw = 0, twist = 0, leap = 0 } = o;
+        const N = this.bones, dt = Math.min(0.05, o.dt || 0);
+        const air = ease(Math.abs(leap));
+        // Stretched out 1, bunched up -1.
+        const ext = lerp(Math.cos(ph - LONGEST) * run, leap, air);
+        const arch = Math.max(0, -ext), sag = Math.max(0, ext);
+        // Up in the two flights of a stride, highest in the gathered one.
+        const bob = (0.055 * Math.cos(ph - 0.42 * TAU) + 0.045 * Math.cos(2 * (ph - 0.42 * TAU)) - 0.05) * run * (1 - air) + 0.10 * Math.max(0, leap) - 0.13 * Math.max(0, -leap);
+        // Nose down onto the forelegs, up as the hind legs drive.
+        const pitch = 0.095 * Math.cos(ph - 0.17 * TAU) * run * (1 - air) - 0.10 * leap;
         const y = MID_Y - crouch + bob;
-        this.chest.position.set(0, y, 0);
-        this.rump.position.set(0, y, 0);
-        Quaternion.FromEulerAnglesToRef(lean + 0.17 * flex, yaw * 0.25, twist, this.chest.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(-lean * 0.2 - 0.2 * flex, -yaw * 0.12, -twist * 0.3, this.rump.rotationQuaternion);
-        // The head stays level while the body pumps under it.
-        Quaternion.FromEulerAnglesToRef(neck - 0.13 * flex, yaw * 0.6, 0, this.neck.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(nod - 0.05 * flex, yaw * 0.4, tilt, this.head.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(jaw, 0, 0, this.jaw.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(0.25 - 0.35 * run + 0.22 * Math.sin(ph - 1), 0.3 * Math.sin(ph * 0.5) - yaw * 0.4, 0, this.tail.rotationQuaternion);
+        const cp = pitch + 0.20 * arch - 0.07 * sag, rp = pitch * 0.5 - 0.34 * arch + 0.13 * sag;
+        this.chest.position.set(0, y + 0.05 * arch, 0.075 * ext);
+        this.rump.position.set(0, y + 0.05 * arch, -0.085 * ext);
+        const roll = 0.05 * Math.sin(ph + 0.6) * run * (1 - air);
+        Quaternion.FromEulerAnglesToRef(lean + cp, yaw * 0.25, twist + roll, this.chest.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(-lean * 0.2 + rp, -yaw * 0.12, -twist * 0.3 - roll, this.rump.rotationQuaternion);
+        // The head stays on what it is after while the body pumps behind it, thrust out as it stretches.
+        Quaternion.FromEulerAnglesToRef(neck - cp * 0.9 + 0.07 * arch, yaw * 0.6, -roll * 0.5, this.neck.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(nod - cp * 0.1 - 0.05 * arch, yaw * 0.4, tilt - roll * 0.5, this.head.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(jaw, 0.04 * Math.sin(ph * 0.5) * run, 0, this.jaw.rotationQuaternion);
+        // The lips draw back as it opens.
+        const open = clamp(jaw / 0.9);
+        N.snarl.position.set(0, 0.014 * open + 0.004, 0.5 - 0.016 * open);
+        this._swing(dt, o, open);
 
-        for (let i = 0; i < 4; i++) {
-            const L = this.legs[i];
-            const rest = L.fore ? SHOULDER : HIP, S = L.fore ? FORE : HIND, body = L.fore ? this.chest : this.rump;
-            // The joint, carried by its half of the body.
-            _a.set(rest[0] * L.s, rest[1], rest[2]);
-            _a.rotateByQuaternionToRef(body.rotationQuaternion, _a);
-            _a.addInPlace(body.position);
-            // The foot: planted for a third of the stride, thrown forward for the rest.
-            let u = ph / (Math.PI * 2) + L.off;
-            u -= Math.floor(u);
-            const reach = 0.78 * run, st = 0.34;
-            let fz, fy = 0;
-            if (u < st) fz = reach * (1 - (2 * u) / st);
-            else {
-                const k = (u - st) / (1 - st);
-                fz = reach * (-Math.cos(k * Math.PI));
-                fy = Math.sin(k * Math.PI) * (L.fore ? 0.5 : 0.42) * run;
-            }
-            const down = u < st || run < 0.05;
-            L.step = down && !L.down;
-            L.down = down;
-            const f = L.foot;
-            const paw = L.fore && o.paws ? o.paws[i] : null;
-            if (paw) f.copyFrom(paw);
-            else {
-                f.set((L.fore ? 0.36 : 0.3) * L.s * (1 - 0.35 * run), ANKLE + fy, L.z + fz);
-                f.y += o.ground ? o.ground(f.x, f.z) : 0;
-            }
-            // Two bones to it; elbows bend back, knees forward.
-            _d.copyFrom(f).subtractInPlace(_a);
-            const max = S[0] + S[1] - 0.02;
-            let l = _d.length();
-            if (l > max) { _d.scaleInPlace(max / l); l = max; }
-            l = Math.max(l, 0.25);
-            const c = (S[0] * S[0] + l * l - S[1] * S[1]) / (2 * S[0] * l);
-            const h = Math.sqrt(Math.max(0, 1 - c * c)) * S[0];
-            const bend = L.fore ? -1 : 1;
-            // Across the limb in its own plane, pointing the way the joint bends.
-            _k.set(0, -_d.z * _d.y / (l * l), 1 - (_d.z * _d.z) / (l * l));
-            _k.x = -_d.z * _d.x / (l * l);
-            if (_k.lengthSquared() < 1e-4) _k.set(0, 1, 0);
-            _k.normalize().scaleInPlace(h * bend);
-            _k.x += 0.05 * L.s;
-            _x.copyFrom(_d).scaleInPlace((c * S[0]) / l);
-            const knee = L.knee || (L.knee = new Vector3());
-            knee.copyFrom(_a).addInPlace(_x).addInPlace(_k);
-            const end = L.end || (L.end = new Vector3());
-            end.copyFrom(_a).addInPlace(_d);
-            const v = L.v || (L.v = new Vector3());
-            aim(L.u, _a, v.copyFrom(knee).subtractInPlace(_a));
-            aim(L.l, knee, v.copyFrom(end).subtractInPlace(knee));
+        for (let i = 0; i < 4; i++) this._leg(this.legs[i], o, i, ph, run, leap, air);
+    }
+
+    /** What is not muscle: tail, ears, tongue, spit and coat, half a beat behind the rest. */
+    _swing(dt, o, open) {
+        const s = this.soft, N = this.bones, { run, phase: ph, yaw = 0, neck = 0, nod = 0, tilt = 0 } = o;
+        this.root.computeWorldMatrix(true);
+        // How the head moves over the ground, felt by the coat a moment later.
+        this.neck.computeWorldMatrix(true);
+        this.chest.computeWorldMatrix(true);
+        this.head.computeWorldMatrix(true);
+        const at = _v.copyFrom(this.head.getAbsolutePosition());
+        if (s.fresh || !dt || Vector3.DistanceSquared(at, s.at) > 9) {
+            s.fresh = false;
+            s.at.copyFrom(at);
+            s.v.setAll(0); s.w.setAll(0); s.wv.setAll(0);
         }
+        if (dt > 0) {
+            const vx = (at.x - s.at.x) / dt, vy = (at.y - s.at.y) / dt, vz = (at.z - s.at.z) / dt;
+            s.at.copyFrom(at);
+            // Pressed back by the wind of its own running, flung by every change of it.
+            const push = (v) => -Math.sign(v) * Math.min(0.55, Math.abs(v) * 0.021);
+            const k = 95, c = 9;
+            for (const [a, v] of [["x", vx], ["y", vy * 1.6], ["z", vz]]) {
+                const goal = push(v) - clamp((v - s.v[a]) * 0.05, -0.35, 0.35);
+                s.v[a] += (v - s.v[a]) * Math.min(1, dt * 12);
+                s.wv[a] += ((goal - s.w[a]) * k - s.wv[a] * c) * dt;
+                s.w[a] = clamp(s.w[a] + s.wv[a] * dt, -0.9, 0.9);
+            }
+        }
+        this.wind.position.copyFrom(s.w);
+        const gx = 0.20 - 0.42 * run + 0.30 * Math.sin(ph - 1) * run, gy = 0.10 * Math.sin(ph * 0.5) * (0.4 + run) - yaw * 0.45;
+        const ge = 0.25 * run + 0.5 * open, gt = 0.10 * open - 0.35 * run * open + 0.12 * Math.sin(ph + 1.2) * run;
+        for (const [k, v, g, stiff, damp] of [["tx", "tvx", gx, 60, 7], ["ty", "tvy", gy, 45, 6], ["ear", "earV", ge, 160, 12], ["tg", "tgV", gt, 110, 9]]) {
+            if (!dt) { s[k] = g; s[v] = 0; continue; }
+            s[v] += ((g - s[k]) * stiff - s[v] * damp) * dt;
+            s[k] += s[v] * dt;
+        }
+        const up = -s.w.y * 0.5;
+        Quaternion.FromEulerAnglesToRef(s.tx * 0.6, s.ty * 0.7, 0, N.tail0.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(s.tx * 0.5 + 0.02 * s.tvx, s.ty * 0.8 - 0.03 * s.tvy, 0, N.tail1.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(s.tx * 0.35 + 0.05 * s.tvx, s.ty * 0.7 - 0.07 * s.tvy, 0, N.tail2.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(s.tx * 0.2 + 0.07 * s.tvx, s.ty * 0.5 - 0.09 * s.tvy, 0, N.tail3.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(-s.ear * 0.25 - up * 0.3, s.ear * 0.35, 0, N.earL.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(-s.ear * 0.25 - up * 0.3, -s.ear * 0.35, 0, N.earR.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(-s.tg * 0.8 + 0.12 * open, clamp(yaw * 0.25 - s.ty * 0.2, -0.3, 0.3), 0.12 * open, N.tongue.rotationQuaternion);
+        // Spit hangs down whatever the jaw does, and trails.
+        const hang = -(neck + nod + (o.jaw || 0) + (o.lean || 0)) + 0.62 + 0.55 * run + s.w.y * 0.6;
+        Quaternion.FromEulerAnglesToRef(hang, 0, -tilt * 0.8, N.drool.rotationQuaternion);
+    }
+
+    _leg(L, o, i, ph, run, leap, air) {
+        const { s, fore } = L;
+        // Where in its stride the foot is: planted for a third of it, thrown ahead for the rest.
+        let u = ph / TAU + L.off;
+        u -= Math.floor(u);
+        const reach = REACH * run;
+        let fz, fy = 0, pitch = 0, flex = 0, load = 0;
+        if (u < STANCE) {
+            const k = u / STANCE;
+            fz = reach * (1 - 2 * k);
+            // Off the heel, then off the toes.
+            const roll = ease((k - 0.55) / 0.45);
+            pitch = (fore ? 0.95 : 0.85) * roll;
+            fy = (fore ? 0.115 : 0.085) * roll;
+            flex = -pitch;
+            load = Math.sin(k * Math.PI);
+        } else {
+            const k = (u - STANCE) / (1 - STANCE), e = ease(k);
+            fz = reach * (-Math.cos(k * Math.PI));
+            fy = (Math.sin(k * Math.PI) ** 0.9 * (fore ? 0.52 : 0.44) + (fore ? 0.115 : 0.085) * (1 - e));
+            // Tucked under as it comes through, spread and toes up to land.
+            pitch = lerp(lerp(fore ? 0.95 : 0.85, fore ? 1.5 : 1.15, clamp(k * 3)), -0.30, ease((k - 0.25) / 0.65));
+            flex = 0.45 * Math.sin(k * Math.PI) - 0.25 * ease((k - 0.7) / 0.3);
+        }
+        fy *= run; pitch *= run; flex *= run; load *= run;
+        // Flung out in the lunge: claws first in front, off the hind toes behind.
+        if (air > 0) {
+            const out = leap > 0;
+            fz = lerp(fz, fore ? (out ? 0.92 - 0.1 * s : -0.16) : (out ? -0.98 : 0.52), air);
+            fy = lerp(fy, fore ? (out ? 0.62 + 0.08 * s : 0) : (out ? 0.12 : 0), air);
+            pitch = lerp(pitch, fore ? (out ? -0.75 : 0.1) : (out ? 1.0 : 0), air);
+            flex = lerp(flex, fore && out ? -0.35 : 0, air);
+        }
+        const down = u < STANCE || run < 0.05;
+        L.step = down && !L.down;
+        L.down = down;
+        const f = L.foot, paw = fore && o.paws ? o.paws[i] : null;
+        if (paw) {
+            f.copyFrom(paw);
+            pitch = 0.18; flex = 0.30; load = 1; fz = f.z - L.z;
+        } else {
+            const wide = (fore ? 0.36 : 0.3) * s * (1 - 0.32 * run * (1 - 0.6 * air));
+            f.set(wide, ANKLE + fy, L.z + fz);
+            f.y += o.ground ? o.ground(f.x, f.z) : 0;
+        }
+
+        // The joint, carried by its half of the body. The shoulder blade slides and turns on the ribs.
+        if (fore) {
+            const swing = clamp((fz - 0.05) / 0.85, -1.2, 1.2), a = -0.30 * swing;
+            const by = 0.075 * load + 0.03 * Math.abs(swing) * run, bz = 0.085 * swing;
+            L.blade.position.set(BLADE[0] * s, BLADE[1] - MID_Y + by, BLADE[2] + bz * 0.4);
+            Quaternion.FromEulerAnglesToRef(a, 0, -0.10 * load * s, L.blade.rotationQuaternion);
+            _a.set((SHOULDER[0] - BLADE[0]) * s, SHOULDER[1] - BLADE[1], SHOULDER[2] - BLADE[2]).rotateByQuaternionToRef(L.blade.rotationQuaternion, _a);
+            _a.addInPlace(L.blade.position);
+            _a.rotateByQuaternionToRef(this.chest.rotationQuaternion, _a).addInPlace(this.chest.position);
+        } else {
+            _a.set(HIP[0] * s, HIP[1] - MID_Y, HIP[2]).rotateByQuaternionToRef(this.rump.rotationQuaternion, _a).addInPlace(this.rump.position);
+        }
+        L.upper.position.copyFrom(_a);
+
+        // What the two long bones reach for: the wrist, or the hock over the ball of the foot.
+        const end = _d;
+        if (fore) end.copyFrom(f);
+        else {
+            f.y -= ANKLE - BALL[1];
+            const t = Math.atan2(f.z - _a.z, _a.y - f.y), k = 0.62 + 0.42 * t + 0.35 * pitch * (u < STANCE ? -0.7 : 0.6);
+            end.set(f.x - 0.01 * s, f.y + Math.cos(k) * L.C.l, f.z - Math.sin(k) * L.C.l);
+        }
+        const S0 = L.A.l, S1 = L.B.l, max = S0 + S1 - 0.015;
+        end.subtractInPlace(_a);
+        let l = end.length();
+        if (l > max) { end.scaleInPlace(max / l); l = max; }
+        const min = Math.abs(S0 - S1) + 0.06;
+        if (l < min) { end.scaleInPlace(min / l); l = min; }
+        const c = (S0 * S0 + l * l - S1 * S1) / (2 * S0 * l), h = Math.sqrt(Math.max(0, 1 - c * c)) * S0;
+        // Across the limb in its own plane, the way the joint bends: elbows back, knees ahead.
+        _k.set((-end.z * end.x) / (l * l), (-end.z * end.y) / (l * l), 1 - (end.z * end.z) / (l * l));
+        if (_k.lengthSquared() < 1e-4) _k.set(0, 1, 0);
+        _k.normalize().scaleInPlace(fore ? -h : h);
+        _k.x += (fore ? 0.055 : 0.045) * s * clamp(h / 0.2);
+        const mid = L.lower.position;
+        mid.copyFrom(end).scaleInPlace((c * S0) / l).addInPlace(_a).addInPlace(_k);
+        L.end.copyFrom(_a).addInPlace(end);
+        this._point(L.upper, _v.copyFrom(mid).subtractInPlace(_a), L.A);
+        this._point(L.lower, _v.copyFrom(L.end).subtractInPlace(mid), L.B);
+        if (fore) {
+            L.paw.position.copyFrom(L.end);
+            Quaternion.FromEulerAnglesToRef(pitch, 0.07 * s * (1 - run), 0, L.paw.rotationQuaternion);
+            Quaternion.FromEulerAnglesToRef(flex, 0, 0, L.toes.rotationQuaternion);
+        } else {
+            // If the leg could not reach, the foot comes with it.
+            L.cannon.position.copyFrom(L.end);
+            _v.copyFrom(f).subtractInPlace(L.end);
+            this._point(L.cannon, _v, L.C);
+            _v.normalize().scaleInPlace(L.C.l);
+            L.end.addInPlace(_v);
+            L.paw.position.copyFrom(L.end);
+            Quaternion.FromEulerAnglesToRef(pitch, 0.10 * s * (1 - run), 0, L.paw.rotationQuaternion);
+        }
+        L.pitch = pitch;
+    }
+
+    /** Turn a limb's bone to run along `dir`. */
+    _point(node, dir, B) {
+        frame(dir, _q).multiplyToRef(B.undo, _p);
+        node.rotationQuaternion.copyFrom(_p);
     }
 
     /** World position of the bite, between the canines, and the head's rotation. */
     mouth(out, rot = null) {
+        this.root.computeWorldMatrix(true);
+        this.chest.computeWorldMatrix(true);
+        this.neck.computeWorldMatrix(true);
         this.head.computeWorldMatrix(true);
         Vector3.TransformCoordinatesFromFloatsToRef(BITE[0], BITE[1], BITE[2], this.head.getWorldMatrix(), out);
         if (rot) this.head.getWorldMatrix().decompose(undefined, rot, undefined);
@@ -351,7 +464,6 @@ export class HoundRig {
 
     /** World position of foot `i`'s pads. */
     foot(i, out) {
-        const L = this.legs[i];
-        return Vector3.TransformCoordinatesToRef(L.end, this.root.computeWorldMatrix(true), out);
+        return Vector3.TransformCoordinatesToRef(this.legs[i].end, this.root.computeWorldMatrix(true), out);
     }
 }

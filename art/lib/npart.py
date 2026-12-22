@@ -317,6 +317,8 @@ def export(name, parts, meta=None):
             e = {"items": items, "count": len(a)}
             if k == "index":
                 kind = "u16" if a.max(initial=0) < 65536 else "u32"
+            elif a.dtype in (np.uint8, np.uint16):
+                kind = "u8" if a.dtype == np.uint8 else "u16"  # as they are: bone numbers, packed colors
             elif k == "normal":
                 kind, a = "i16", np.round(np.clip(a, -1, 1) * 32767)
                 e["scale"] = [1 / 32767] * items
