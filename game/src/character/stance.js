@@ -51,9 +51,9 @@ export function boardAxes(ch) {
     a[6] = zx; a[7] = zy; a[8] = zz;
     // A grab let go still eases out, so remember which one it was. On the snow the board lies flat at once.
     if (ch.grab) ch.held = ch.grab;
-    const k = (ch.grab01 || 0) * (ch.air01 || 0) ** 2 * (ch.ski ? 0.5 : 1);
+    const k = ch.grab01 || 0;
     if (k > 1e-3 && PULL[ch.held]) {
-        const w = k * (1 + 0.35 * (ch.tweak01 || 0));
+        const w = k * k * (3 - 2 * k) * (ch.air01 || 0) ** 2 * (ch.ski ? 0.5 : 1) * (1 + 0.35 * (ch.tweak01 || 0));
         tip(a, 6, 3, PULL[ch.held][0] * w);
         tip(a, 3, 0, PULL[ch.held][1] * w * (ch.switch ? -1 : 1));
     }

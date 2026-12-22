@@ -130,6 +130,7 @@ const DAMP = [0.68, 0.75, 0.8, 0.85, 0.8, 0.75, 0.7, 0.62, 0.72, 0.9, 0.8, 0.85,
 // ------------------------------------------------------- module-scope scratch
 const _knee = new Float32Array(3);
 const _elbow = new Float32Array(3);
+const _pole = new Float64Array(3);
 const _want = new Float64Array(N);
 const _rate = new Float64Array(N);
 const _out = [0, 0];
@@ -302,6 +303,7 @@ export class Figure {
         this._sagV = 0;
         /** Each hand's hold on the board, 0..1, and the grab it is for. */
         this._hold = new Float64Array(2);
+        this._holdV = new Float64Array(2);
         this._grab = 0;
 
         this._t = 0;
@@ -323,7 +325,13 @@ export class Figure {
         this._rail = 0;
         this._down = 0;
         this._jolt = 0;
+        /** How level the head keeps, 0..1, and what it takes for up. */
+        this._level = 0.75;
+        this._up = new Float64Array([0, 1, 0]);
         this._first = true;
+        /** Which way each elbow, knee and hand points (see _swivel), and whether that is known yet. */
+        this._turns = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(3));
+        this._settled = false;
         /** The travel direction in the frame the pose is solved in. */
         this._tx = this._ty = 0;
         this._tz = 1;
@@ -331,6 +339,7 @@ export class Figure {
         this._root = new Float64Array(3);
         this._at = new Float64Array(3);
         this._mark = new Float64Array(6);
+        this._give = new Float64Array(3);
         this._way = new Float64Array(6);
         this._palm = new Float64Array(6);
     }
@@ -361,7 +370,9 @@ export class Figure {
         this._settle(h, ch);
         this._torso(h, ch);
         for (let a = 0; a < 2; a++) this._arm(a, h, ch);
-        for (let f = 0; f < 2; f++) this._leg(f);
+        for (let f = 0; f < 2; f++) this._leg(f, h);
+
+        this._settled = true;
 
         // A feature's own pose (features/boost: the signature tricks).
         ch.pose?.(this, h);
@@ -401,6 +412,9 @@ export class Figure {
             this._fresh = true;
             this._vy = this._ax = this._az = this._spinV = this._flipV = this._sag = this._sagV = 0;
             this._fly = air > 0.5;
+            this.sink = -0.08;
+            this._level = 0.75;
+            this._up[0] = this._up[2] = 0; this._up[1] = 1;
             this._air = air;
             this._time = 9;
             this._lead = ch.switch ? 1 : -1;
@@ -422,10 +436,10 @@ export class Figure {
         // rider and board fall together.
         const vy = (p.y - this._py) / h, dv = clamp(vy - this._vy, -24, 24);
         this._vy = vy;
-        if (!fly) this._sagV -= dv * (bail ? 0.3 : 0.8);
+        if (!fly) this._sagV -= 6 * Math.tanh(dv / 6) * (bail ? 0.3 : 0.9);
         else if (!was) this._sagV += (this._pop = Math.max(0, dv)) * 0.16;
         this._pop *= Math.exp(-5 * h);
-        const w = fly ? 8 : 10.5;
+        const w = fly ? 8 : 7;
         this._sag = spring(this._sag, this._sagV, 0, w, fly ? 0.85 : 0.6, h);
         this._sagV = _out[1];
         if (this._sag < -0.55) { this._sag = -0.55; this._sagV = Math.max(0, this._sagV); }
@@ -542,10 +556,10 @@ export class Figure {
             for (const s of [-1, 1]) {
                 const beat = 0.012 * (sway * s + st.loose * Math.sin(t * 2.3 + s));
                 hand(s,
-                    mix(s, 0.36, 0.40) + 0.04 * st.arms - 0.08 * tuck - mix(s, 0.05, 0.02) * heel + mix(s, 0, 0.05) * toe,
-                    mix(s, -0.36, -0.30) + 0.03 * st.arms + beat + mix(s, -0.04, 0.17) * toe + mix(s, 0.16, 0.04) * heel
+                    mix(s, 0.34, 0.36) + 0.05 * st.arms - 0.08 * tuck - mix(s, 0.05, 0.02) * heel + mix(s, 0, 0.05) * toe,
+                    mix(s, -0.41, -0.38) + 0.03 * st.arms + beat + mix(s, -0.04, 0.17) * toe + mix(s, 0.16, 0.04) * heel
                         + 0.09 * this._brake + 0.04 * tuck - 0.05 * idle,
-                    mix(s, 0.20, 0.10) + beat + mix(s, 0.07, -0.16) * toe + mix(s, 0.13, 0.19) * heel + mix(s, 0.1, -0.22) * tuck - 0.06 * idle);
+                    mix(s, 0.22, 0.17) + beat + mix(s, 0.07, -0.16) * toe + mix(s, 0.13, 0.19) * heel + mix(s, 0.1, -0.22) * tuck - 0.06 * idle);
             }
         }
 
@@ -649,6 +663,8 @@ export class Figure {
         to(CP, g.cp); to(CY, q * (g.cy + 0.15 * tw) + 0.2 * clamp(this._spinV / 12, -1, 1)); to(CR, q * (g.cr + 0.16 * tw * Math.sign(g.cr || 1)));
         to(KNEE, 0.5);
         for (let i = 0; i < HANDS; i++) _rate[i] += 5 * e;
+        // Hips and shoulders go first, so the legs fold under them and not around the ankles.
+        _rate[FO] += 9 * e; _rate[CY] += 6 * e; _rate[HH] -= 6 * e;
         // The free arm, up and out behind it all.
         const free = g.hand === "both" ? -1 : (g.hand === "front") === (q < 0) ? 1 : 0;
         if (free >= 0) {
@@ -704,8 +720,8 @@ export class Figure {
             for (let i = 0; i < N; i++) { x[i] = w[i]; v[i] = 0; }
             this._fresh = false;
             this._first = true;
+            this._settled = false;
             this._sag = this._sagV = 0;
-            this.sink = -0.08;
             for (let a = 0; a < 2; a++) { this._hold[a] = 0; }
             return;
         }
@@ -757,7 +773,7 @@ export class Figure {
         // A throw draws the right shoulder back, then follows the ball.
         const cy = x[CY] * (1 - (ch.atkKind === 1 ? ak : 0)) + tw + (ch.atkKind === 3 ? ak * (0.35 - 0.7 * ramp(0.2, 0.55, ch.atkPhase || 0)) : 0);
         turned(C, S, cy, x[CP] + (ch.ski ? 0 : 0.3 * lean), x[CR] + (ch.ski ? 0.35 * lean : 0));
-        this._fit(ch);
+        this._fit(ch, h);
 
         this._bone(B_ROOT, root[0], root[1], root[2], P);
         for (let i = 0; i < 9; i++) _spine[i] = P[i] * 0.45 + C[i] * 0.55;
@@ -769,10 +785,13 @@ export class Figure {
         // ---- head ---------------------------------------------------------
         // Down the line, or at what is coming; turned as far as a neck goes,
         // and in a spin over the shoulder that will see it first.
-        const tight = this._fly ? 0.35 : 0.75 * (1 - this._down * 0.5);
         let vx = 0, vy = 1, vz = 0;
         if (ch.trickActive && !this._fly) { const m = ch.trickMatrix.m; vx = m[1]; vy = m[5]; vz = m[9]; }
         if (this._fly || vy < 0.3) { vx = S[3]; vy = S[4]; vz = S[5]; }
+        const U = this._up;
+        U[0] = damp(U[0], vx, 12, h); U[1] = damp(U[1], vy, 12, h); U[2] = damp(U[2], vz, 12, h);
+        vx = U[0]; vy = U[1]; vz = U[2];
+        const tight = this._level = damp(this._level, ch.bail > 0 ? 0.35 * this._down : this._fly ? 0.35 : 0.75, 10, h);
         squared(_girdle, C[3] + (vx - C[3]) * tight, C[4] + (vy - C[4]) * tight, C[5] + (vz - C[5]) * tight, C[6], C[7], C[8]);
         const G = _girdle, lx = this._tx, ly = this._ty - 0.14 - 0.2 * (this._fly ? 1 : 0), lz = this._tz;
         const lr = lx * G[0] + ly * G[1] + lz * G[2], lu = lx * G[3] + ly * G[4] + lz * G[5], lf = lx * G[6] + ly * G[7] + lz * G[8];
@@ -814,10 +833,11 @@ export class Figure {
      * shoulders to whatever a hand has hold of: the board in a grab, the bar
      * of a chairlift.
      */
-    _fit(ch) {
-        const P = _pelvis, C = _chest, root = this._root, hang = ch.hang01 || 0;
-        this._holds(ch);
-        for (let n = 0; n < 4; n++) {
+    _fit(ch, h) {
+        const C = _chest, root = this._root, hang = ch.hang01 || 0, give = this._give;
+        this._holds(ch, h);
+        const x0 = root[0], y0 = root[1], z0 = root[2];
+        for (let n = 0; n < 4 && this._hold[0] + this._hold[1] + hang > 0.01; n++) {
             for (let a = 0; a < 2; a++) {
                 this._seat();
                 const k = Math.max(this._hold[a], hang);
@@ -827,6 +847,20 @@ export class Figure {
                 const d = Math.hypot(dx, dy, dz), far = (d - ARM_LEN * 0.955) * k;
                 if (far > 0) { dx *= far / d; dy *= far / d; dz *= far / d; root[0] += dx; root[1] += dy; root[2] += dz; }
             }
+            this._stand();
+        }
+        // The body gets there in its own time: the hand waits for the shoulder.
+        const k = this._settled ? 1 - Math.exp(-20 * h) : 1;
+        give[0] += (root[0] - x0 - give[0]) * k; give[1] += (root[1] - y0 - give[1]) * k; give[2] += (root[2] - z0 - give[2]) * k;
+        root[0] = x0 + give[0]; root[1] = y0 + give[1]; root[2] = z0 + give[2];
+        this._stand();
+        this._seat();
+    }
+
+    /** The hips within reach of both ankles. */
+    _stand() {
+        const P = _pelvis, root = this._root;
+        for (let n = 0; n < 3; n++) {
             for (let f = 0; f < 2; f++) {
                 const s = f ? 0.1 : -0.1, q = this._feet[f];
                 const dx = root[0] + P[0] * s - P[3] * 0.05 - q[0], dy = root[1] + P[1] * s - P[4] * 0.05 - q[1], dz = root[2] + P[2] * s - P[5] * 0.05 - q[2];
@@ -834,13 +868,12 @@ export class Figure {
                 if (e) { root[0] += dx / d * e; root[1] += dy / d * e; root[2] += dz / d * e; }
             }
         }
-        this._seat();
     }
 
     // ----------------------------------------------------------------- arms
 
     /** Where a hand that has hold of something has it: wrist and the way the fingers go, world. */
-    _holds(ch) {
+    _holds(ch, h) {
         const g = ch.grab | 0, hang = ch.hang01 || 0, S = _stance, mark = this._mark, way = this._way;
         if (g && GRAB_POSE[g]) this._grab = g;
         const pose = GRAB_POSE[this._grab], k = clamp(ch.grab01 || 0, 0, 1);
@@ -848,7 +881,9 @@ export class Figure {
         for (let a = 0; a < 2; a++) {
             const o = a * 3, front = a === (ch.switch ? 1 : 0);
             const mine = pose && k > 0.001 && (pose.hand === "both" || (pose.hand === "front") === front);
-            this._hold[a] = mine ? k : 0;
+            // A hand sets off gently and arrives gently, whatever the button does.
+            this._hold[a] = mine ? clamp(spring(this._hold[a], this._holdV[a], ch.grab ? 1 : 0, 18, 0.92, h), 0, 1) : 0;
+            this._holdV[a] = mine ? _out[1] : 0;
             if (mine) {
                 // Board frame: x across, y up, z to the nose. Out from the edge there, and the board's half width.
                 const both = pose.hand === "both", z = pose.along - (both && !front ? 0.03 : 0), end = Math.abs(z) > 0.66;
@@ -937,22 +972,23 @@ export class Figure {
         if (ch.bail > 0) grip = ch.ski ? 0.7 : 0.15;
         this.grip[a] = damp(this.grip[a], grip, 18, h);
 
-        // Elbows hang back and out; hanging, or reaching down for the board, they point out.
-        const ho = hold, ex = -G[6] * 0.55 * (1 - ho) + G[0] * s * (0.5 + 0.5 * ho) - G[3] * (0.6 - 0.4 * ho);
-        const ey = -G[7] * 0.55 * (1 - ho) + G[1] * s * (0.5 + 0.5 * ho) - G[4] * (0.6 - 0.4 * ho);
-        const ez = -G[8] * 0.55 * (1 - ho) + G[2] * s * (0.5 + 0.5 * ho) - G[5] * (0.6 - 0.4 * ho);
-        solveTwoBone(sx, sy, sz, tx, ty, tz, ex, ey, ez, UPPER_LEN, FORE_LEN, _elbow);
+        // Elbows hang, a little back and out; from a rope, or reaching down for
+        // the board, they point out.
+        const back = 0.9 * (1 - hold), wide = 0.3 + 0.7 * hold, sunk = 0.35 - 0.15 * hold;
+        const ex = -G[6] * back + G[0] * s * wide - S[3] * sunk;
+        const ey = -G[7] * back + G[1] * s * wide - S[4] * sunk;
+        const ez = -G[8] * back + G[2] * s * wide - S[5] * sunk;
+        const L = this._swivel(a, C, tx - sx, ty - sy, tz - sz, ex, ey, ez, h);
+        solveTwoBone(sx, sy, sz, tx, ty, tz, L[0], L[1], L[2], UPPER_LEN, FORE_LEN, _elbow);
         // What the reach left short, the hand is short too: it stays on the wrist.
         let fx = tx - _elbow[0], fy = ty - _elbow[1], fz = tz - _elbow[2];
         d = Math.hypot(fx, fy, fz) || 1;
         fx /= d; fy /= d; fz /= d;
         tx = _elbow[0] + fx * FORE_LEN; ty = _elbow[1] + fy * FORE_LEN; tz = _elbow[2] + fz * FORE_LEN;
 
-        // Thumbs up and in, as hands carry themselves.
-        const rx = G[3] * 0.8 + G[6] * 0.6 - G[0] * s * 0.35, ry = G[4] * 0.8 + G[7] * 0.6 - G[1] * s * 0.35, rz = G[5] * 0.8 + G[8] * 0.6 - G[2] * s * 0.35;
-        const qx = C[6] + rx * 0.5, qy = C[7] + ry * 0.5, qz = C[8] + rz * 0.5;
-        this._setBone(upperB, sx, sy, sz, _elbow[0] - sx, _elbow[1] - sy, _elbow[2] - sz, qx, qy, qz);
-        this._setBone(foreB, _elbow[0], _elbow[1], _elbow[2], fx, fy, fz, rx, ry, rz);
+        this._hinged(upperB, foreB, sx, sy, sz, _elbow, tx, ty, tz, -L[0], -L[1], -L[2]);
+        // Thumbs on the side the elbow folds to, and in, as hands carry themselves.
+        const W = this.world, q0 = foreB * 16 + 8, rx = W[q0] - G[0] * s * 0.3, ry = W[q0 + 1] - G[1] * s * 0.3, rz = W[q0 + 2] - G[2] * s * 0.3;
         // A loose hand droops off the wrist; one that has hold turns its palm to it.
         let wx = fx - G[3] * 0.28 * limp, wy = fy - G[4] * 0.28 * limp, wz = fz - G[5] * 0.28 * limp;
         let zx = rx, zy = ry, zz = rz;
@@ -963,20 +999,68 @@ export class Figure {
             const ux = (m[q + 1] * v[q + 2] - m[q + 2] * v[q + 1]) * -s, uy = (m[q + 2] * v[q] - m[q] * v[q + 2]) * -s, uz = (m[q] * v[q + 1] - m[q + 1] * v[q]) * -s;
             zx += (ux - zx) * hold; zy += (uy - zy) * hold; zz += (uz - zz) * hold;
         }
-        this._setBone(handB, tx, ty, tz, wx, wy, wz, zx, zy, zz);
+        const Z = this._swivel(4 + a, C, wx, wy, wz, zx, zy, zz, h);
+        this._setBone(handB, tx, ty, tz, wx, wy, wz, Z[0], Z[1], Z[2]);
     }
 
     // ----------------------------------------------------------------- legs
 
     /** Knees go over the toes and apart; the sole lies in its binding. */
-    _leg(f) {
+    _leg(f, h) {
         const P = _pelvis, S = _stance, root = this._root, q = this._feet[f], s = f ? 1 : -1, k = this._x[KNEE] * s;
         const hx = root[0] + P[0] * s * 0.1 - P[3] * 0.05, hy = root[1] + P[1] * s * 0.1 - P[4] * 0.05, hz = root[2] + P[2] * s * 0.1 - P[5] * 0.05;
-        const px = P[6] * 0.5 + q[3] * 0.6 + S[0] * k + S[3] * 0.12, py = P[7] * 0.5 + q[4] * 0.6 + S[1] * k + S[4] * 0.12, pz = P[8] * 0.5 + q[5] * 0.6 + S[2] * k + S[5] * 0.12;
+        const [px, py, pz] = this._swivel(2 + f, P, q[0] - hx, q[1] - hy, q[2] - hz, P[6] * 0.5 + q[3] * 0.6 + S[0] * k + S[3] * 0.12, P[7] * 0.5 + q[4] * 0.6 + S[1] * k + S[4] * 0.12, P[8] * 0.5 + q[5] * 0.6 + S[2] * k + S[5] * 0.12, h);
         solveTwoBone(hx, hy, hz, q[0], q[1], q[2], px, py, pz, THIGH_LEN, SHIN_LEN, _knee);
-        this._setBone(f ? B_THIGH_R : B_THIGH_L, hx, hy, hz, _knee[0] - hx, _knee[1] - hy, _knee[2] - hz, px + P[6] * 0.6, py + P[7] * 0.6, pz + P[8] * 0.6);
-        this._setBone(f ? B_SHIN_R : B_SHIN_L, _knee[0], _knee[1], _knee[2], q[0] - _knee[0], q[1] - _knee[1], q[2] - _knee[2], px + q[3] * 0.6, py + q[4] * 0.6, pz + q[5] * 0.6);
+        this._hinged(f ? B_THIGH_R : B_THIGH_L, f ? B_SHIN_R : B_SHIN_L, hx, hy, hz, _knee, q[0], q[1], q[2], px, py, pz);
         this._setBone(f ? B_FOOT_R : B_FOOT_L, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8]);
+    }
+
+    /**
+     * Which way a knee, an elbow or a palm points, eased. `d` is the line from hip to
+     * ankle or shoulder to wrist and `p` the way the joint should go; when a
+     * limb swings through that very direction the answer jumps to the other
+     * side, and a joint has to travel there. Kept in the frame `F` it hangs
+     * from, so turning the whole body costs nothing. Returns three numbers.
+     */
+    _swivel(i, F, dx, dy, dz, px, py, pz, h) {
+        const l = 1 / (Math.hypot(dx, dy, dz) || 1), V = this._turns[i], o = _pole;
+        dx *= l; dy *= l; dz *= l;
+        let k = px * dx + py * dy + pz * dz;
+        px -= dx * k; py -= dy * k; pz -= dz * k;
+        k = 1 / (Math.hypot(px, py, pz) || 1);
+        px *= k; py *= k; pz *= k;
+        if (this._settled) {
+            let x = F[0] * V[0] + F[3] * V[1] + F[6] * V[2], y = F[1] * V[0] + F[4] * V[1] + F[7] * V[2], z = F[2] * V[0] + F[5] * V[1] + F[8] * V[2];
+            k = x * dx + y * dy + z * dz;
+            x -= dx * k; y -= dy * k; z -= dz * k;
+            k = Math.hypot(x, y, z);
+            if (k > 0.05) {
+                x /= k; y /= k; z /= k;
+                const nx = dy * z - dz * y, ny = dz * x - dx * z, nz = dx * y - dy * x;
+                const a = Math.atan2(nx * px + ny * py + nz * pz, x * px + y * py + z * pz), m = 11 * h, b = clamp(a * (1 - Math.exp(-24 * h)), -m, m);
+                const c = Math.cos(b), s = Math.sin(b);
+                px = x * c + nx * s; py = y * c + ny * s; pz = z * c + nz * s;
+            }
+        }
+        for (let j = 0; j < 3; j++) V[j] = px * F[j * 3] + py * F[j * 3 + 1] + pz * F[j * 3 + 2];
+        o[0] = px; o[1] = py; o[2] = pz;
+        return o;
+    }
+
+    /**
+     * Two bones from (hx, hy, hz) over the joint `k` to (ex, ey, ez), both
+     * turning about the hinge the pole gives them. Their fronts are square to
+     * that hinge and never to the pole itself, so a thigh lifted to point
+     * along it does not spin round.
+     */
+    _hinged(b0, b1, hx, hy, hz, k, ex, ey, ez, px, py, pz) {
+        const dx = ex - hx, dy = ey - hy, dz = ez - hz;
+        const ax = dy * pz - dz * py, ay = dz * px - dx * pz, az = dx * py - dy * px;
+        let x = k[0] - hx, y = k[1] - hy, z = k[2] - hz;
+        this._setBone(b0, hx, hy, hz, x, y, z, ay * z - az * y, az * x - ax * z, ax * y - ay * x);
+        if (b1 < 0) return;
+        x = ex - k[0]; y = ey - k[1]; z = ez - k[2];
+        this._setBone(b1, k[0], k[1], k[2], x, y, z, ay * z - az * y, az * x - ax * z, ax * y - ay * x);
     }
 
     _setBone(b, px, py, pz, yx, yy, yz, zx, zy, zz) {
@@ -1008,7 +1092,7 @@ function spring(x, v, to, w, z, h) {
 
 /** What the legs give of a jolt: a drop's worth of bend at most, and a short stretch the other way. */
 function soft(x) {
-    return x < 0 ? -0.33 * Math.tanh(-x / 0.33) : 0.1 * Math.tanh(x / 0.1);
+    return x < 0 ? -0.33 * Math.tanh(-x / 0.33) : 0.14 * Math.tanh(x / 0.14);
 }
 
 // ------------------------------------------------------------ side swings
