@@ -3,7 +3,7 @@
  * drawn as a strip of SLOTS characters, each an equal slice of the clock.
  *
  *   ▁        riding, nothing landed
- *   ▂ to █   the points landed in that slice, a step for each doubling
+ *   ▂ to █   the points landed in that slice
  *   ═        on a rail
  *   ¦        through gates
  *   ×        a bail
@@ -13,8 +13,9 @@
 
 const SLOTS = 24;
 const BARS = "▁▂▃▄▅▆▇█";
-/** Points for the first step up; each later step takes twice as many. */
-const STEP = 150;
+/** Points for the first step up, and how many times more each later step takes: █ is 2,400. */
+const STEP = 100;
+const GROW = 1.7;
 
 export const LEGEND = "Each mark is a slice of the clock. A taller bar is a bigger landing, ═ a rail, ¦ gates, × a bail.";
 
@@ -49,7 +50,7 @@ export class Picture {
         let s = "";
         for (let i = 0; i < this.n; i++) {
             const p = this.points[i];
-            const step = p < STEP ? 0 : Math.min(BARS.length - 1, 1 + Math.floor(Math.log2(p / STEP)));
+            const step = p < STEP ? 0 : Math.min(BARS.length - 1, 1 + Math.floor(Math.log(p / STEP) / Math.log(GROW)));
             // The one thing worth telling about the slice: a fall first, then a
             // big landing, then what was ridden.
             s += this.bail[i] ? "×" : step >= 4 ? BARS[step] : this.rail[i] ? "═" : this.gates[i] > 1 ? "¦" : BARS[step];

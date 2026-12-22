@@ -55,7 +55,7 @@ export class LinkError extends Error {}
 /**
  * @typedef {{
  *   seed: number, seconds: number, score: number, name: string,
- *   day: number, daily: boolean,     the UTC day it was ridden, and whether it was that day's scored run
+ *   day: number, daily: boolean,     the UTC day it was ridden, and whether as a daily run
  *   speed: number,                   at the start, m/s
  *   n: number,
  *   x: Float64Array, z: Float64Array,

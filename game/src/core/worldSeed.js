@@ -5,17 +5,22 @@
  * the CPU, `parkHash` and `groomHash` on the GPU) mixes in `SEED_MIX`.
  *
  *   ?seed=9f3a01c2    1 to 8 hex digits; without it, the seed is 0
+ *   ?go=daily         today's mountain (features/daily/), whatever the seed says
  *
  * Seed 0 mixes in 0, so it is the mountain the game has always had, bit for
  * bit. The land's shape (the dunes) is the same on every seed; what stands on
  * it is not. To change the seed the page has to load again.
  */
 
+import { dailySeed, dayOf } from "../features/daily/dates.js";
+
 const RE = /^[0-9a-f]{1,8}$/i;
 
 /** The seed in a query string, or 0 when it has none or it is malformed. */
 export function seedFromQuery(query) {
-    const s = new URLSearchParams(query || "").get("seed") || "";
+    const q = new URLSearchParams(query || "");
+    if (q.get("go") === "daily") return dailySeed(dayOf());
+    const s = q.get("seed") || "";
     return RE.test(s) ? parseInt(s, 16) >>> 0 : 0;
 }
 

@@ -3,7 +3,8 @@
  *
  * Each track is a deterministic S-curve down the fall line (+Z), seeded by its
  * lane and by a 260 m segment of the run, so the same stretch of mountain always
- * carries the same tracks. When persistence lands, recorded runs replace these.
+ * carries the same tracks. Lines that were really ridden here, the player's best
+ * and a friend's from a link (features/daily/), join them with `addLine`.
  *
  * Two halves:
  *  - Drawing. Tracks are stamped into the deformation field (the same GPU snow
@@ -32,6 +33,8 @@ const GROOVE_PACK = 2.6;
 
 /** Half-width of the packed floor, metres: inside it you are "in" the track. */
 const IN_TRACK = 0.42;
+/** Ridden lines are looked up by stretches of the run this long, metres. */
+const BAND = 8;
 
 function hash(a, b, c) {
     let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1) ^ SEED_MIX;
@@ -82,6 +85,42 @@ function presence(j, z) {
     return Math.min(inK, outK);
 }
 
+/**
+ * A line someone rode: points STEP apart or so along it, each with the yaw of
+ * travel there. Where the rider was in the air there are simply no points.
+ */
+class RiddenLine {
+    constructor(x, z, yaw) {
+        this.x = x;
+        this.z = z;
+        this.yaw = yaw;
+        /** Not stamped into the window it was added in yet. */
+        this.fresh = true;
+        /** Point indices by BAND of z. @type {Map<number, number[]>} */
+        this.bands = new Map();
+        for (let i = 0; i < x.length; i++) {
+            const b = Math.floor(z[i] / BAND);
+            const list = this.bands.get(b);
+            if (list) list.push(i);
+            else this.bands.set(b, [i]);
+        }
+    }
+
+    /** The point nearest (px, pz) within `reach` metres, or -1. */
+    near(px, pz, reach) {
+        let best = -1, d2 = reach * reach;
+        for (let b = Math.floor((pz - reach) / BAND); b <= Math.floor((pz + reach) / BAND); b++) {
+            const list = this.bands.get(b);
+            if (!list) continue;
+            for (const i of list) {
+                const d = (this.x[i] - px) ** 2 + (this.z[i] - pz) ** 2;
+                if (d < d2) { d2 = d; best = i; }
+            }
+        }
+        return best;
+    }
+}
+
 export class OldTracks {
     /** @param {import("../terrain/deformation.js").DeformationField} field */
     constructor(field) {
@@ -92,12 +131,26 @@ export class OldTracks {
         this._queue = [];
         /** Per-lane signed offset of the rider last frame, to spot crossings. */
         this._side = new Map();
+        /** Lines really ridden here, by name. @type {Map<string, RiddenLine>} */
+        this.lines = new Map();
 
         /** Outputs for the controller, refreshed by `sense()`. */
         this.inTrack = false;
         /** Set on the frame the rider crosses a track: 0..1 crossing strength. */
         this.crossed = 0;
         this.crossings = 0;
+    }
+
+    /** Carve a ridden line into this mountain, in place of any with the same name. */
+    addLine(name, x, z, yaw) {
+        this.lines.set(name, new RiddenLine(x, z, yaw));
+        this._side.delete(name);
+    }
+
+    /** What is already carved around the rider stays until the snow fills it. */
+    removeLine(name) {
+        this.lines.delete(name);
+        this._side.delete(name);
     }
 
     /** Queue stamps for track points that just entered the deformation window. */
@@ -124,6 +177,17 @@ export class OldTracks {
                 if (!fresh(c.x, z)) continue;
                 this._queue.push(c.x, z, Math.atan2(c.dx, 1), pr);
             }
+        }
+        for (const l of this.lines.values()) {
+            for (let b = Math.floor(z0 / BAND); b <= Math.floor(z1 / BAND); b++) {
+                const list = l.bands.get(b);
+                if (!list) continue;
+                for (const i of list) {
+                    const x = l.x[i], z = l.z[i];
+                    if (l.fresh ? x >= x0 && x <= x1 && z >= z0 && z <= z1 : fresh(x, z)) this._queue.push(x, z, l.yaw[i], 1);
+                }
+            }
+            l.fresh = false;
         }
         this._prev = [x0, z0, x1, z1];
 
@@ -172,6 +236,22 @@ export class OldTracks {
             if (Math.abs(d) < IN_TRACK && along > 0.9) this.inTrack = true;
             if (prevSide !== undefined && Math.sign(prevSide) !== Math.sign(d) && Math.abs(prevSide - d) < 3) {
                 this.crossed = Math.max(this.crossed, Math.min(1, across * 1.6) * pr);
+            }
+        }
+        for (const [name, l] of this.lines) {
+            const i = l.near(px, pz, 2);
+            if (i < 0) {
+                this._side.delete(name);
+                continue;
+            }
+            const tx = Math.sin(l.yaw[i]), tz = Math.cos(l.yaw[i]);
+            const d = (px - l.x[i]) * tz - (pz - l.z[i]) * tx;
+            const along = Math.abs(fx * tx + fz * tz);
+            const prevSide = this._side.get(name);
+            this._side.set(name, d);
+            if (Math.abs(d) < IN_TRACK && along > 0.9) this.inTrack = true;
+            if (prevSide !== undefined && Math.sign(prevSide) !== Math.sign(d)) {
+                this.crossed = Math.max(this.crossed, Math.min(1, 1.6 * Math.sqrt(Math.max(0, 1 - along * along))));
             }
         }
         if (this.crossed > 0.15) this.crossings++;

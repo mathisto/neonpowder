@@ -42,9 +42,9 @@ export class Recorder {
         if (dt > 0 && runs.state === "run" && runs.stats !== this._run) {
             this._run = runs.stats;
             this.on = runs.seconds >= SECONDS_MIN && runs.seconds <= SECONDS_MAX;
-            if (!this.on) return;
             this.t = 0;
             this.buf.n = 0;
+            if (!this.on) return;
             this.buf.speed = Math.hypot(ch.velocity.x, ch.velocity.z);
             this.buf.day = dayOf();
             this.limit = Math.min(SAMPLES_MAX, RATE * (runs.seconds + OVERTIME) + 1);
@@ -96,7 +96,7 @@ export class Recorder {
     finish(score, daily) {
         this.on = false;
         const b = this.buf;
-        if (b.n < 2) return null;
+        if (b.n < 2 || this.game.runs.stats !== this._run) return null;
         const run = newRun(b.n);
         for (const c of [...COLS, "flags", "points"]) run[c].set(b[c].subarray(0, b.n));
         const total = Math.max(0, Math.round(score));
