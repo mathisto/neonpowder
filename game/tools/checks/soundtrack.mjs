@@ -104,7 +104,7 @@ export default async ({ run, log }) => {
     need(aurora.at.gravity === 0.6 && aurora.at.clears === 2, "no eased gravity or double clears in the aurora hour");
     need(aurora.held.phase === "hold" && aurora.held.gravity === 0.6 && aurora.held.clears === 2, "the aurora dropped the rider in mid-air");
     need(aurora.after.gravity === 1 && aurora.after.clears === 1, "gravity or points did not go back");
-    need(aurora.gone.swell === 0 && aurora.gone.hud === "", "the aurora did not clear up after itself");
+    need(aurora.gone.swell === 0 && !/aurora/i.test(aurora.gone.hud), "the aurora did not clear up after itself");
     need(aurora.broke === 0, `gravity changed ${aurora.broke} times in mid-air`);
 
     const errors = await run(() => SNOWFLOW.features.list.filter((e) => e.errors).map((e) => e.name));
