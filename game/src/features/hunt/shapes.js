@@ -1,7 +1,6 @@
 /**
- * Geometry for the Drifthound and for what it leaves: lofted bodies, fur laid
- * over them in tapered tufts, and torn ends with meat and bone in them. Build
- * time only; the arrays are the ones `world/lifts.js` uses (`geo`, `tube`).
+ * Geometry for what the Drifthound leaves: rounded bodies, spikes, and torn
+ * ends with meat and bone in them. (The hound itself: art/beast.) Build time only; the arrays are the ones `world/lifts.js` uses (`geo`, `tube`).
  *
  * Vertex color a is the surface mask of `flesh.fragment.wgsl`.
  */
@@ -10,7 +9,7 @@ import { geo, tube } from "../../world/lifts.js";
 
 export { geo, tube };
 
-export const ICE = 1, EYE = 2, MEAT = 3, BONE = 4;
+export const MEAT = 3, BONE = 4;
 export const RAW = [0.3, 0.01, 0.012];
 export const IVORY = [0.72, 0.64, 0.48];
 
@@ -113,60 +112,6 @@ export function blob(g, cx, cy, cz, rx, ry, rz, c, a = 0, seg = 8) {
 /** A spike: a tooth, a claw, a shard. */
 export function spike(g, ax, ay, az, bx, by, bz, r, c, a = 0, sides = 5) {
     tube(g, ax, ay, az, bx, by, bz, r, 0.002, sides, c, a, false);
-}
-
-/**
- * Fur: `n` tapered tufts rooted on the triangles from `i0` to `i1`, each a flat
- * blade in two joints that leaves the skin at a slant and droops. Dark at the
- * root and lighter at the tip, which is what gives a coat its depth.
- * @param {(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: () => number) => any} lay
- *   per tuft: null for bare skin, or { len, w, dx, dy, dz, root, tip, a }
- */
-export function coat(g, i0, i1, n, r, lay) {
-    const { pos, nrm, idx } = g;
-    const cum = [];
-    let area = 0;
-    for (let i = i0; i < i1; i += 3) {
-        const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
-        const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-        const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-        area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-        cum.push(area);
-    }
-    for (let k = 0; k < n; k++) {
-        const t = r() * area;
-        let lo = 0, hi = cum.length - 1;
-        while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < t) lo = m + 1; else hi = m; }
-        const i = i0 + lo * 3;
-        let u = r(), v = r();
-        if (u + v > 1) { u = 1 - u; v = 1 - v; }
-        const w0 = 1 - u - v, A = idx[i] * 3, B = idx[i + 1] * 3, C = idx[i + 2] * 3;
-        const at = (arr, o) => arr[A + o] * w0 + arr[B + o] * u + arr[C + o] * v;
-        const x = at(pos, 0), y = at(pos, 1), z = at(pos, 2);
-        const nx = at(nrm, 0), ny = at(nrm, 1), nz = at(nrm, 2);
-        const f = lay(x, y, z, nx, ny, nz, r);
-        if (!f) continue;
-        let dx = nx * (f.lift ?? 0.45) + f.dx, dy = ny * (f.lift ?? 0.45) + f.dy, dz = nz * (f.lift ?? 0.45) + f.dz;
-        let l = Math.hypot(dx, dy, dz) || 1;
-        dx /= l; dy /= l; dz /= l;
-        // Across the blade: along the skin.
-        let sx = ny * dz - nz * dy, sy = nz * dx - nx * dz, sz = nx * dy - ny * dx;
-        l = Math.hypot(sx, sy, sz) || 1;
-        sx = (sx / l) * f.w; sy = (sy / l) * f.w; sz = (sz / l) * f.w;
-        const h = f.len * 0.55;
-        const mx = x - nx * 0.02 + dx * h, my = y - ny * 0.02 + dy * h, mz = z - nz * 0.02 + dz * h;
-        const tx = mx + (dx + f.dx * 0.5) * h, ty = my + (dy + f.dy * 0.5 - 0.25) * h, tz = mz + (dz + f.dz * 0.5) * h;
-        const b0 = pos.length / 3;
-        pos.push(x - nx * 0.02 - sx, y - ny * 0.02 - sy, z - nz * 0.02 - sz, x - nx * 0.02 + sx, y - ny * 0.02 + sy, z - nz * 0.02 + sz,
-            mx - sx * 0.7, my - sy * 0.7, mz - sz * 0.7, mx + sx * 0.7, my + sy * 0.7, mz + sz * 0.7, tx, ty, tz);
-        for (let q = 0; q < 5; q++) {
-            nrm.push(nx, ny, nz);
-            const e = q < 2 ? 0 : q < 4 ? 0.6 : 1;
-            for (let c = 0; c < 3; c++) g.col.push(f.root[c] + (f.tip[c] - f.root[c]) * e);
-            g.col.push(f.a ?? 0);
-        }
-        idx.push(b0, b0 + 1, b0 + 3, b0, b0 + 3, b0 + 2, b0 + 2, b0 + 3, b0 + 4);
-    }
 }
 
 /**

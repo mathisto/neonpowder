@@ -34,7 +34,6 @@
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 import { rumble } from "../core/input.js";
-import { whenReady } from "../core/gpuUtil.js";
 import { HoundRig } from "../features/hunt/houndBody.js";
 
 // ------------------------------------------------------------------ tuning
@@ -198,7 +197,7 @@ export class Drifthound {
         this.root = this.rig3d.root;
         this.meshes = this.rig3d.meshes;
         this._pose = {
-            phase: 0, run: 0, crouch: 0, lean: 0, neck: 0, nod: 0, yaw: 0, tilt: 0, jaw: 0, twist: 0, paws: null,
+            phase: 0, run: 0, crouch: 0, lean: 0, neck: 0, nod: 0, yaw: 0, tilt: 0, jaw: 0, twist: 0, paws: null, leap: 0, dt: 0,
             ground: (x, z) => {
                 const s = Math.sin(this.heading), c = Math.cos(this.heading);
                 return this.terrain.heightAt(this.x + s * z + c * x, this.z + c * z - s * x) - this.y - z * this._grade;
@@ -206,12 +205,13 @@ export class Drifthound {
         };
         this._grade = 0;
         this._turn = 0;
+        /** Coming down from a lunge, 1 to 0; seconds to the next breath when it stands. */
+        this._land = 0;
+        this._sigh = 0;
     }
 
     async warmUp() {
-        this.root.setEnabled(true);
-        await whenReady(this.material, "drifthound", [this.rig3d.chest, false]);
-        this.root.setEnabled(false);
+        await this.rig3d.warmUp();
     }
 
     // ---------------------------------------------------------------- frame
@@ -572,26 +572,34 @@ export class Drifthound {
         this.root.position.set(this.x, this.y - this._sink * 2.9, this.z);
 
         // A gallop: longer bounds, more than quicker ones, as it speeds up.
+        const stride = this._phase / (Math.PI * 2);
         this._phase += dt * run * (7 + this.speed * 0.3);
         o.phase = this._phase;
         o.run = run;
+        o.dt = dt;
         const chase = this.state === "chase";
         const near = chase ? Math.max(0, 1 - this.gap / 16) : 0;
         const lunge = this.lunge > 0 ? 1 : 0;
         const howl = this.state === "leaving" && this._stateT < 1.6 ? 1 : 0;
-        const k = Math.min(1, dt * 10);
-        const to = (key, v) => { o[key] += (v - o[key]) * k; };
-        to("jaw", lunge ? 1.0 : howl ? 0.55 : 0.16 + 0.4 * near + 0.05 * Math.sin(this.t * 5));
-        to("neck", howl ? -0.75 : 0.32 - 0.1 * lunge);
-        to("nod", howl ? -0.6 : -0.16 - 0.3 * lunge);
-        to("lean", howl ? -0.12 : -0.12 * lunge + 0.06 * run);
-        to("crouch", howl ? 0.1 : 0.14 * run + 0.05);
+        const to = (key, v, rate = 10) => { o[key] += (v - o[key]) * Math.min(1, dt * rate); };
+        // The lunge: bunched up on its haunches for a moment, then flung out full length, and down hard.
+        const spent = lunge ? 1 - this.lunge / LUNGE_T : 1;
+        if (!lunge && o.leap > 0.6) this._land = 1;
+        this._land = Math.max(0, this._land - dt * 2.6);
+        to("leap", lunge ? (spent < 0.2 ? -1 : 1) : 0, lunge && spent < 0.2 ? 26 : 17);
+        const sink = Math.sin(Math.min(1, (1 - this._land) * 1.8) * Math.PI) * (this._land > 0 ? 1 : 0);
+        to("jaw", lunge ? 1.18 : howl ? 0.62 : 0.24 + 0.42 * near + 0.07 * Math.sin(this._phase - 1.2) * run, lunge ? 20 : 10);
+        to("neck", howl ? -0.75 : 0.40 - 0.24 * lunge + 0.16 * sink);
+        to("nod", howl ? -0.6 : -0.20 - 0.34 * lunge);
+        to("lean", howl ? -0.12 : -0.10 * lunge + 0.05 * run + 0.10 * sink);
+        to("crouch", howl ? 0.1 : 0.15 * run + 0.05 + 0.24 * sink, 14);
         o.yaw = this._shake * 0.5 * Math.sin(this.t * 23) + this._turn * 0.25;
         o.tilt = this._shake * 0.3 * Math.sin(this.t * 19);
         o.twist = 0;
         o.paws = null;
         if (this.act) Object.assign(o, this.act);
         rig.solve(o);
+        this._breathe(dt, stride, run);
 
         if (this._sink <= 0.05 && this.speed > 1) {
             for (let i = 0; i < 4; i++) {
@@ -609,14 +617,29 @@ export class Drifthound {
         this.material.setFloat("glow", sun * (0.03 + 0.02 * (n ? n.amount : 0)));
     }
 
-    /** Snow thrown back off a paw. */
+    /** Steam: once a stride, as the belly is driven up into the lungs; slower when it stands. */
+    _breathe(dt, before, run) {
+        if (this._sink > 0.3 || (this.gap > 60 && this.state !== "kill")) return;
+        const now = this._phase / (Math.PI * 2);
+        this._sigh -= dt;
+        if (run > 0.3 ? Math.floor(now - 0.4) === Math.floor(before - 0.4) : this._sigh > 0) return;
+        this._sigh = 0.9 + Math.random() * 0.5;
+        const h = this.rig3d.head, v = this.speed * 0.8, m = this.rig3d.mouth(_p), w = h.getWorldMatrix().m;
+        for (let k = 0; k < 7; k++) {
+            const q = 0.6 + 2.2 * Math.random(), fx = Math.sin(this.heading) * v, fz = Math.cos(this.heading) * v, a = () => (Math.random() - 0.5) * 0.7;
+            this.spray?.emit(m.x, m.y + 0.05, m.z, fx + w[8] * q + a(), w[9] * q * 0.6 + 0.35 + a() * 0.4, fz + w[10] * q + a(),
+                0.07 + 0.10 * Math.random(), 0.5 + 0.6 * Math.random(), 0, 2.4, 0.22);
+        }
+    }
+
+    /** Snow thrown back off a paw: powder, and lumps the claws tore out. */
     _kick(p, i) {
         const s = this.spray, v = this.speed;
         const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-        for (let k = 0; k < (i < 2 ? 5 : 3); k++) {
-            const a = (Math.random() - 0.5) * 2.4;
-            s?.emit(p.x, p.y, p.z, fx * v * 0.35 + fz * a, 1 + Math.random() * 2.6, fz * v * 0.35 - fx * a,
-                0.04 + Math.random() * 0.07, 0.4 + Math.random() * 0.6, 0, 3);
+        for (let k = 0; k < (i < 2 ? 10 : 8); k++) {
+            const a = (Math.random() - 0.5) * 3, q = 0.1 + 0.4 * Math.random(), lump = k % 4 === 0;
+            s?.emit(p.x - fx * 0.15 * k * 0.3, p.y, p.z - fz * 0.15 * k * 0.3, fx * v * q + fz * a, 0.8 + Math.random() * (lump ? 4.2 : 2.8), fz * v * q - fx * a,
+                lump ? 0.025 + Math.random() * 0.03 : 0.05 + Math.random() * 0.1, 0.4 + Math.random() * 0.7, lump ? 1 : 0, lump ? 0.8 : 3);
         }
     }
 }
