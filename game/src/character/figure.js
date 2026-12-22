@@ -94,8 +94,11 @@ const HIP_HEIGHT = 0.95;
 /** Hanging by the hands (`ch.hang01`): the bar's height over the rider's reference point, and half the gap between them. */
 export const HANG_HANDS = 1.93;
 const HANG_GRIP = 0.24;
-/** Wrist to the middle of a closed hand, m. */
-const PALM = 0.075;
+/** Where a closed hand has what it holds: this far down the hand from the wrist, and out from it on the palm's side, m. */
+const DOWN = 0.088;
+const PALM = 0.036;
+/** Sine of the furthest a wrist bends to line a fist up with what it holds. */
+const WRIST = 0.75;
 
 /** The ride's own gravity (controller.js), for guessing when the snow comes. */
 const GRAVITY = 17;
@@ -300,8 +303,9 @@ export class Figure {
 
         /** How closed each hand is, left and right: 0 open, 1 a fist around something. */
         this.grip = new Float32Array(2);
-        /** How far a skier's poles are swept back along the skis, 0..1 (npc/crowd.js). */
-        this.poleBack = 0;
+        /** How far a skier's poles are swept back along the skis, 0..1. */
+        this._poleBack = 0;
+        this._shaft = new Float64Array(3);
         this.style = PLAIN;
 
         // The boots never leave the board, so nothing here steps; the contact
@@ -532,7 +536,7 @@ export class Figure {
         const toe = Math.max(0, L), heel = Math.max(0, -L), turn = Math.abs(L);
         const tuck = ground * ramp(17, 26, speed) * (1 - Math.min(1, turn * 1.6)) * (1 - this._brake) * (1 - charge);
         const breath = Math.sin(t * 1.5) * 0.012, sway = Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.37 + 1);
-        this.poleBack = tuck;
+        this._poleBack = tuck;
 
         if (ch.ski) {
             // Hips over the boots, shins on the tongues, hands ahead where they can be seen.
@@ -557,10 +561,10 @@ export class Figure {
             }
         } else {
             // Hips back over the heels, chest folded over the thighs, shoulders open to the nose.
-            w[HH] = 0.65 + 0.07 * idle - 0.03 * toe - 0.10 * heel - 0.13 * tuck - 0.09 * this._brake + breath * idle;
+            w[HH] = 0.65 + 0.07 * idle - 0.10 * heel - 0.13 * tuck - 0.09 * this._brake + breath * idle;
             w[FO] = -0.13 + 0.05 * idle + 0.15 * toe - 0.05 * heel - 0.04 * tuck - 0.04 * this._brake;
             w[AL] = 0.02 + 0.05 * tuck - 0.13 * this._brake;
-            w[LEAN] = 0.48 * L;
+            w[LEAN] = (0.48 - 0.04 * toe) * L;
             w[PP] = 0.32 - 0.18 * toe + 0.12 * heel + 0.2 * tuck - 0.1 * idle;
             w[PY] = lead * (0.22 + 0.1 * tuck) + 0.10 * lead * (heel - toe);
             // Toe side the chest stays up over driving knees; heel side it folds over a seat.
@@ -906,7 +910,7 @@ export class Figure {
                 const ex = end ? Math.sin(turn) * q : Math.sign(pose.side) * q, ez = end ? Math.cos(turn) * Math.sign(z) : 0;
                 const px = end ? ex * 0.15 : ex * half, pz = end ? Math.sign(z) * (0.63 + 0.15 * Math.cos(turn)) : z, py = end ? 0.055 : 0.012;
                 // The fingers go down past the edge and in under it.
-                const down = 0.94, inn = 0.34, rise = PALM * down + 0.004, out = PALM * inn + 0.016;
+                const down = 0.94, inn = 0.34, rise = DOWN * down - PALM * inn, out = DOWN * inn + PALM * down;
                 for (let i = 0; i < 3; i++) {
                     const e = A[i] * ex + A[6 + i] * ez, u = A[3 + i], b = (i === 0 ? p.x + n.x * lift : i === 1 ? p.y + n.y * lift : p.z + n.z * lift);
                     mark[o + i] = b + A[i] * px + u * (py + rise) + A[6 + i] * pz + e * out;
@@ -915,7 +919,7 @@ export class Figure {
                 }
             } else if (hang > 0.001) {
                 const s = a ? 1 : -1;
-                mark[o] = p.x + S[0] * s * HANG_GRIP; mark[o + 1] = p.y + HANG_HANDS - PALM; mark[o + 2] = p.z + S[2] * s * HANG_GRIP;
+                mark[o] = p.x + S[0] * s * HANG_GRIP - S[6] * PALM; mark[o + 1] = p.y + HANG_HANDS - DOWN; mark[o + 2] = p.z + S[2] * s * HANG_GRIP - S[8] * PALM;
                 way[o] = 0; way[o + 1] = 1; way[o + 2] = 0;
                 this._palm[o] = S[6]; this._palm[o + 1] = 0; this._palm[o + 2] = S[8];
             }
@@ -1005,15 +1009,49 @@ export class Figure {
         // A loose hand droops off the wrist; one that has hold turns its palm to it.
         let wx = fx - G[3] * 0.28 * limp, wy = fy - G[4] * 0.28 * limp, wz = fz - G[5] * 0.28 * limp;
         let zx = rx, zy = ry, zz = rz;
+        if (ch.ski || (a === 1 && ch.weapon > 0)) {
+            // What a fist holds runs out of it on the thumb's side, so the wrist
+            // turns the thumb along the pole or the weapon, as far as a wrist goes.
+            const u = this._along(a, ch, tx, ty, tz, G, swung), k = fx * u[0] + fy * u[1] + fz * u[2];
+            const m = clamp(k, -WRIST, WRIST), r = Math.sqrt((1 - m * m) / Math.max(1e-6, 1 - k * k));
+            zx = (u[0] - fx * k) * r + fx * m; zy = (u[1] - fy * k) * r + fy * m; zz = (u[2] - fz * k) * r + fz * m;
+            wx = fx - zx * m; wy = fy - zy * m; wz = fz - zz * m;
+        }
         if (hold > 0.001) {
             const q = a * 3, v = this._way, m = this._palm;
             wx += (v[q] - wx) * hold; wy += (v[q + 1] - wy) * hold; wz += (v[q + 2] - wz) * hold;
             // Thumb side: square to the fingers and the palm.
-            const ux = (m[q + 1] * v[q + 2] - m[q + 2] * v[q + 1]) * -s, uy = (m[q + 2] * v[q] - m[q] * v[q + 2]) * -s, uz = (m[q] * v[q + 1] - m[q + 1] * v[q]) * -s;
+            const ux = (m[q + 1] * v[q + 2] - m[q + 2] * v[q + 1]) * s, uy = (m[q + 2] * v[q] - m[q] * v[q + 2]) * s, uz = (m[q] * v[q + 1] - m[q + 1] * v[q]) * s;
             zx += (ux - zx) * hold; zy += (uy - zy) * hold; zz += (uz - zz) * hold;
         }
         const Z = this._swivel(4 + a, C, wx, wy, wz, zx, zy, zz, h);
         this._setBone(handB, tx, ty, tz, wx, wy, wz, Z[0], Z[1], Z[2]);
+    }
+
+    /**
+     * Which way a pole or a weapon in hand `a` should run, unit length, up its
+     * shaft: poles down and back beside the skis, baskets out of the snow and
+     * nearly flat in a tuck; a weapon carried forward and up, and through a
+     * swing (`swung`) out from the chest.
+     */
+    _along(a, ch, x, y, z, G, swung) {
+        const u = this._shaft, c = this._at, S = _stance;
+        if (a === 1 && ch.weapon > 0) {
+            const ox = x - c[0], oz = z - c[2], l = Math.hypot(ox, oz) || 1;
+            for (let i = 0; i < 3; i++) u[i] = (G[6 + i] * 0.75 + S[3 + i] * 0.75 + G[i] * 0.2) * (1 - swung);
+            u[0] += ox / l * swung; u[1] += 0.45 * swung; u[2] += oz / l * swung;
+        } else {
+            // Against the slope, not the tipped skis: the inside hand is close to the snow in a turn.
+            const A = boardAxes(ch), n = ch.boardNormal, p = ch.position, fx = A[6], fy = A[7], fz = A[8];
+            const high = (x - p.x) * n.x + (y - p.y) * n.y + (z - p.z) * n.z - 0.2;
+            const down = clamp(high / 1.05, 0.02, 0.86) * (1 - 0.65 * this._poleBack), back = Math.sqrt(0.9856 - down * down), out = a ? 0.12 : -0.12;
+            u[0] = n.x * down + fx * back - (n.y * fz - n.z * fy) * out;
+            u[1] = n.y * down + fy * back - (n.z * fx - n.x * fz) * out;
+            u[2] = n.z * down + fz * back - (n.x * fy - n.y * fx) * out;
+        }
+        const l = 1 / Math.hypot(u[0], u[1], u[2]);
+        u[0] *= l; u[1] *= l; u[2] *= l;
+        return u;
     }
 
     // ----------------------------------------------------------------- legs

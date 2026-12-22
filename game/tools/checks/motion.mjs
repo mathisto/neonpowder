@@ -45,6 +45,7 @@ export default async ({ run, log }) => {
             crash: { v: 16, set: (i, t, ch) => { if (t > 1 && !ch._done) { ch._done = true; ch.crash("tree", 0, -1, RIG); } } },
             ski: { v: 13, ski: true, set: (i, t) => { i.moveX = Math.sin(t * 2.6) > 0 ? 1 : -1; } },
             "ski jump": { v: 14, ski: true, set: jump() },
+            swing: { v: 12, set: (i, t, ch) => { ch.weapon = 3; ch.atkKind = 1; ch.atkSide = 1; ch.atkPhase = Math.min(1, Math.max(0, (t - 1) / 0.65)); ch.atk01 = Math.min(1, ch.atkPhase * 8, (1 - ch.atkPhase) * 5); } },
         };
         ["Indy", "Melon", "Method", "Nose", "Tail", "Stalefish", "Mute", "Japan", "Rocket"].forEach((n, k) => {
             for (const sw of [false, true]) MOVES[n + (sw ? " switch" : "")] = { v: 16, sw, kick: 22, grab: k + 1, set: jump((i, t) => { i.grab = between(1.8, 2.75)(t) ? k + 1 : 0; }) };
@@ -75,7 +76,7 @@ export default async ({ run, log }) => {
             ch.velocity.set(0, 0, M.v); ch.speed = M.v; ch.switch = !!M.sw; ch.ski = !!M.ski; ch.position.y = H(0, 0);
             ch.bodyYaw = M.ski ? 0 : STANCE_YAW + (M.sw ? Math.PI : 0);
             if (style) fig.style = style;
-            const m = { foot: 0, shin: 0, knee: [180, 0], elbow: [180, 0], turn: 0, grab: 0, grabs: 0, bad: 0, grip: 0 }, trace = [], foot = new Float64Array(9);
+            const m = { foot: 0, shin: 0, knee: [180, 0], elbow: [180, 0], turn: 0, grab: 0, grabs: 0, bad: 0, grip: 0, basket: 9 }, trace = [], foot = new Float64Array(9);
             let was = null, down = false;
             for (let t = 0; t < secs - 1e-6; t += 1 / fps) {
                 Object.assign(I, newControls()); M.set(I, t, ch);
@@ -93,6 +94,11 @@ export default async ({ run, log }) => {
                     m.knee = [Math.min(m.knee[0], k), Math.max(m.knee[1], k)];
                     m.elbow = [Math.min(m.elbow[0], e), Math.max(m.elbow[1], e)];
                 }
+                // A pole runs through the fist, 1.05 m down to its basket.
+                if (M.ski && ch.grounded && t > 0.5) for (const b of [8, 11]) {
+                    const p = at(w, b, 0.09), z = [0, 1, 2].map((i) => p[i] - 1.05 * w[b * 16 + 8 + i]);
+                    m.basket = Math.min(m.basket, z[1] - H(z[0], z[2]));
+                }
                 const l = local(w);
                 if (was && t > 0.5) for (let b = 1; b < 18; b++) {
                     let tr = 0;
@@ -102,7 +108,8 @@ export default async ({ run, log }) => {
                 }
                 was = l;
                 if (M.grab && ch.grab && ch.grab01 > 0.995) {
-                    // The palm against the nearest point of the board's outline.
+                    // The middle of the fist against the nearest point of the board's outline.
+                    const fist = (b) => at(w, b, 0.088).map((v, i) => v + w[b * 16 + i] * (b === 11 ? 0.036 : -0.036)), fists = [fist(8), fist(11)];
                     const A = boardAxes(ch), n = ch.boardNormal, o = [ch.position.x + n.x * lift, ch.position.y + n.y * lift, ch.position.z + n.z * lift];
                     let near = [9, 9];
                     for (let k = 0; k < 160; k++) {
@@ -110,7 +117,7 @@ export default async ({ run, log }) => {
                         for (let c = 0; c < (end ? 12 : 1); c++) {
                             const g = c / 12 * Math.PI / 2, x = end ? 0.15 * Math.cos(g) * s : (0.127 + 0.024 * (z / 0.6) ** 2) * s, zz = end ? Math.sign(z) * (0.63 + 0.15 * Math.sin(g)) : z, y = end ? 0.055 : 0.012;
                             const p = carried(ch, [0, 1, 2].map((i) => o[i] + A[i] * x + A[3 + i] * y + A[6 + i] * zz));
-                            near = near.map((v, a) => Math.min(v, dist(p, at(w, a ? 11 : 8, 0.075))));
+                            near = near.map((v, a) => Math.min(v, dist(p, fists[a])));
                         }
                     }
                     m.grabs++;
@@ -153,7 +160,7 @@ export default async ({ run, log }) => {
         return out;
     });
 
-    if (process.env.VERBOSE) for (const n in R.moves) { const m = R.moves[n]; log(n.padEnd(17), `knee ${m.knee.map(Math.round)} elbow ${m.elbow.map(Math.round)} turn ${m.turn.toFixed(1)} (${m.at}) foot ${(m.foot * 1000).toFixed(1)} mm shin ${(m.shin * 1000).toFixed(1)} mm${m.grabs ? ` grab ${(m.grab * 100).toFixed(1)} cm grip ${m.grip.toFixed(2)}` : ""}`); }
+    if (process.env.VERBOSE) for (const n in R.moves) { const m = R.moves[n]; log(n.padEnd(17), `knee ${m.knee.map(Math.round)} elbow ${m.elbow.map(Math.round)} turn ${m.turn.toFixed(1)} (${m.at}) foot ${(m.foot * 1000).toFixed(1)} mm shin ${(m.shin * 1000).toFixed(1)} mm${m.grabs ? ` grab ${(m.grab * 100).toFixed(1)} cm grip ${m.grip.toFixed(2)}` : ""}${m.basket < 9 ? ` basket ${(m.basket * 100).toFixed(0)} cm` : ""}`); }
     const n = (o) => JSON.stringify(o, (k, v) => (typeof v === "number" ? +v.toFixed(3) : v));
     log("motion", n({ ...R, moves: undefined }));
     if (process.env.MEASURE) return;
@@ -163,7 +170,8 @@ export default async ({ run, log }) => {
         ok(m.shin < 0.004, `${name}: a leg is ${(m.shin * 1000).toFixed(1)} mm short of its boot`);
         ok(m.knee[0] > 35 && m.knee[1] < 176, `${name}: knee ${m.knee}`);
         ok(m.elbow[0] > 30 && m.elbow[1] < 176, `${name}: elbow ${m.elbow}`);
-        ok(m.turn < (m.grabs ? 33 : 20), `${name}: ${m.at} turned ${m.turn.toFixed(1)} degrees in one frame`);
+        ok(m.turn < (m.grabs || name === "swing" ? 33 : 20), `${name}: ${m.at} turned ${m.turn.toFixed(1)} degrees in one frame`);
+        ok(m.basket > -0.12, `${name}: a pole is ${(-m.basket * 100).toFixed(0)} cm into the snow`);
         if (m.grabs || /^(Indy|Melon|Method|Nose|Tail|Stale|Mute|Japan|Rocket)/.test(name)) {
             ok(m.grabs > 10, `${name}: no grab was held`);
             ok(m.grab < 0.035, `${name}: the hand is ${(m.grab * 100).toFixed(1)} cm from the edge`);

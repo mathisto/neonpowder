@@ -318,8 +318,8 @@ export class Puppet {
         if (this.height !== 1) this._grow();
         this._wind(s, h);
         if (m.ski) {
-            this._placePole(0, B_HAND_L, -1);
-            this._placePole(1, B_HAND_R, 1);
+            this._placePole(0, B_HAND_L);
+            this._placePole(1, B_HAND_R);
         }
         this.crowd._write(this);
     }
@@ -385,20 +385,12 @@ export class Puppet {
     }
 }
 
-Puppet.prototype._placePole = function (i, hand, side) {
-    // Back and a little out from the body, in the board's frame (which carries
-    // the trick rotation), and down as far as keeps the basket out of the snow;
-    // nearly flat along the skis in a tuck. Hung from the mitt's grip.
-    const b = this.boardMat, w = this.figure.world, o = hand * 16;
-    const high = (w[o + 12] - b[12]) * b[4] + (w[o + 13] - b[13]) * b[5] + (w[o + 14] - b[14]) * b[6];
-    const down = Math.min(0.86, Math.max(0.1, (high - 0.07) / 1.05)) * (1 - 0.65 * this.figure.poleBack), back = Math.sqrt(0.9856 - down * down);
-    let dx = -b[4] * down - b[8] * back + b[0] * side * 0.12;
-    let dy = -b[5] * down - b[9] * back + b[1] * side * 0.12;
-    let dz = -b[6] * down - b[10] * back + b[2] * side * 0.12;
-    const l = Math.hypot(dx, dy, dz) || 1;
-    dx /= l; dy /= l; dz /= l;
-    // Local +Y runs up the shaft, so it is minus the pointing direction.
-    const yx = -dx, yy = -dy, yz = -dz;
+Puppet.prototype._placePole = function (i, hand) {
+    const b = this.boardMat, w = this.figure.world, m = this.poleMat, k = i * 16, o = hand * 16 + 8;
+    // A hand with a weapon in it has no pole.
+    if (hand === B_HAND_R && this.weapon) { m.fill(0, k, k + 16); return; }
+    // Through the fist, out on the thumb's side: the pose points the thumb where the pole should go.
+    const l = Math.hypot(w[o], w[o + 1], w[o + 2]) || 1, yx = w[o] / l, yy = w[o + 1] / l, yz = w[o + 2] / l;
     // X: the board's forward crossed into the shaft's plane.
     let xx = b[8], xy = b[9], xz = b[10];
     const d = xx * yx + xy * yy + xz * yz;
@@ -406,7 +398,6 @@ Puppet.prototype._placePole = function (i, hand, side) {
     const xl = Math.hypot(xx, xy, xz) || 1;
     xx /= xl; xy /= xl; xz /= xl;
     const zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
-    const m = this.poleMat, k = i * 16;
     m[k] = xx; m[k + 1] = xy; m[k + 2] = xz; m[k + 3] = 0;
     m[k + 4] = yx; m[k + 5] = yy; m[k + 6] = yz; m[k + 7] = 0;
     m[k + 8] = zx; m[k + 9] = zy; m[k + 10] = zz; m[k + 11] = 0;
