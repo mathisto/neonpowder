@@ -155,6 +155,21 @@ function planted(P, t0, t1, o) {
     };
 }
 
+/** Ahead of the rider, looking back past them at what is coming. */
+function hunted(P, t0, t1, o) {
+    return {
+        name: "hunted", t0, t1, share: 0.34, lo: 0.6, hi: 0.95, rise: 0.9, height: o.height ?? 1.0, moving: true, ...o,
+        place(t, out) {
+            const x = P.at(P.wx, t), z = P.at(P.wz, t);
+            let dx = x - P.at(P.qx, t), dz = z - P.at(P.qz, t);
+            const l = Math.hypot(dx, dz) || 1;
+            dx /= l; dz /= l;
+            out.x = x + dx * o.dist + dz * o.side * o.off;
+            out.z = z + dz * o.dist - dx * o.side * o.off;
+        },
+    };
+}
+
 /** A slow push toward somebody down in the snow. */
 function pushIn(P, t0, t1, o) {
     const end = t1;
@@ -284,9 +299,32 @@ export class Film {
         this.slow.push({ a: t1 - 0.16, b: t1 + 0.5, rate: 0.28 });
     }
 
+    /** The beast's way through the clip; the time it first comes near. */
+    _beast(P, t1) {
+        const c = this.clip, span = c.beastSpan;
+        const x = new Float64Array(P.n), z = new Float64Array(P.n);
+        let from = -1, lx = 0, lz = 0;
+        for (let k = P.n - 1; k >= 0; k--) {
+            const t = P.t0 + k / 60, i = c.index(t);
+            const out = c.f[i * NF + F.beast] > 0;
+            if (out) { lx = c.nodes[i * span]; lz = c.nodes[i * span + 2]; }
+            x[k] = lx; z[k] = lz;
+            if (out && t < t1 && Math.hypot(lx - P.x[k], lz - P.z[k]) < 24) from = t;
+        }
+        P.qx = blur(x, 12); P.qz = blur(z, 12);
+        return from;
+    }
+
     _kill(P, a, t1, z) {
-        const cut = Math.max(a + 0.4, t1 - 0.7), up = Math.min(z - 0.8, t1 + 1.3);
-        this._best("in", (o) => front(P, a, cut, { ...o, dist: 7.5, share: 0.3 }), [...both({ off: 1.4 }), ...both({ off: 3 })]);
+        const cut = Math.max(a + 0.4, t1 - 0.45), up = Math.min(z - 0.8, t1 + 1.3);
+        const near = this._beast(P, t1);
+        if (near >= 0) {
+            // Nothing to see before the beast is close.
+            a = this.start = clamp(near - 0.3, a, t1 - 1.8);
+            this._best("hunted", (o) => hunted(P, a, cut, { ...o, dist: 5.5 }), [...both({ off: 1.8 }), ...both({ off: 2.6, height: 1.6 }), ...both({ off: 1.2, dist: 7 })]);
+        } else {
+            this._best("in", (o) => front(P, a, cut, { ...o, dist: 7.5, share: 0.3 }), [...both({ off: 1.4 }), ...both({ off: 3 })]);
+        }
         this._best("catch", (o) => side(P, cut, up, { ...o, lead0: 2, lead1: 1, share: 0.3 }), [...both({ dist: 5.5 }), ...both({ dist: 7.5 })]);
         this._best("up", (o) => drone(P, up, z, { ...o, pull: 0.6, share: 0.22 }), [...both({ dist: 5, over: 3 }), ...both({ dist: 6, over: 6 })]);
         this.slow.push({ a: t1 - 0.25, b: t1 + 0.45, rate: 0.3 });

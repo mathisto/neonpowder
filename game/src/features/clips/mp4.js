@@ -48,11 +48,11 @@ function videoEntry(v) {
         // vp09.PP.LL.DD
         const [, profile, level, depth] = v.codec.split(".").map(Number);
         kind = "vp09";
-        config = full("vpcC", 1, 0, u8(profile, level, (depth << 4) | (1 << 1), 1, 1, 1), u16(0));
+        config = full("vpcC", 1, 0, u8(profile, level, (depth << 4) | (1 << 1) | (v.fullRange ? 1 : 0), 1, 1, 1), u16(0));
     }
     return box(kind, zeros(6), u16(1), zeros(16), u16(v.width), u16(v.height), u32(0x480000), u32(0x480000), u32(0),
         u16(1), zeros(32), u16(24), u16(0xffff), config,
-        box("colr", str("nclx"), u16(1), u16(1), u16(1), u8(0)));
+        box("colr", str("nclx"), u16(1), u16(1), u16(1), u8(v.fullRange ? 0x80 : 0)));
 }
 
 function audioEntry(a) {
@@ -67,7 +67,7 @@ function audioEntry(a) {
 }
 
 /**
- * @param {{ codec: string, description?: Uint8Array, width: number, height: number, fps: number,
+ * @param {{ codec: string, description?: Uint8Array, fullRange?: boolean, width: number, height: number, fps: number,
  *   samples: { data: Uint8Array, key: boolean, frame: number }[] }} v
  * @param {{ codec: string, description?: Uint8Array, channels: number, rate: number, bitrate: number,
  *   samples: { data: Uint8Array, duration: number }[] }|null} a

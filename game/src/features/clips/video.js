@@ -134,8 +134,8 @@ export class VideoMaker {
         this.ctx = this.canvas.getContext("2d", { alpha: false });
         this.ctx.imageSmoothingQuality = "high";
         const heard = this.sound.ready().catch(() => false);
-        // About 0.1 bit a pixel at 60 fps: 12 Mbit/s for 1080p60.
-        const bitrate = Math.round(width * height * fps * 0.1);
+        // Spray and falling snow are hard on an encoder: 17 Mbit/s for 1080p60.
+        const bitrate = Math.round(width * height * fps * 0.14);
         const config = this.force === "recorder" ? null : await pickVideo(width, height, fps, bitrate);
         run.heard = await heard;
         if (this._run !== run) return false;
@@ -144,6 +144,7 @@ export class VideoMaker {
             run.encoder = new VideoEncoder({
                 output: (chunk, meta) => {
                     if (meta?.decoderConfig?.description) run.description = bytes(meta.decoderConfig.description);
+                    if (meta?.decoderConfig?.colorSpace) run.fullRange = !!meta.decoderConfig.colorSpace.fullRange;
                     const data = new Uint8Array(chunk.byteLength);
                     chunk.copyTo(data);
                     run.samples.push({ data, key: chunk.type === "key", frame: Math.round((chunk.timestamp * fps) / 1e6) });
@@ -181,8 +182,8 @@ export class VideoMaker {
         this._run.recorder?.start();
     }
 
-    /** The picture on screen, `count` steps of the grid long. */
-    frame(count) {
+    /** The picture on screen, `count` steps of the grid long; `cut` on a new shot. */
+    frame(count, cut) {
         const run = this._run;
         if (!this.recording || !run || run.error) return;
         this.paint(this.ctx, this.canvas.width, this.canvas.height);
@@ -191,7 +192,7 @@ export class VideoMaker {
             // A slow encoder loses frames, not the game: the one before stays up longer.
             if (run.encoder.encodeQueueSize > QUEUE_MAX && run.n > 0) { run.dropped++; continue; }
             const f = new VideoFrame(this.canvas, { timestamp: Math.round((run.n * 1e6) / run.fps), duration: Math.round(1e6 / run.fps) });
-            run.encoder.encode(f, { keyFrame: run.sent++ % run.fps === 0 });
+            run.encoder.encode(f, { keyFrame: run.sent++ % run.fps === 0 || (cut && i === 0) });
             f.close();
         }
     }
@@ -221,7 +222,7 @@ export class VideoMaker {
         if (run.error || !run.samples.length || this._run !== run) return null;
         const audio = pcm ? await this._encodeSound(pcm, this.sound.rate) : null;
         const file = writeMp4({
-            codec: run.config.codec, description: run.description, width, height, fps: run.fps, samples: run.samples,
+            codec: run.config.codec, description: run.description, fullRange: run.fullRange, width, height, fps: run.fps, samples: run.samples,
         }, audio);
         const codec = run.config.codec.split(".")[0] + (audio ? "+" + audio.codec.split(".")[0] : "");
         this._run = null;

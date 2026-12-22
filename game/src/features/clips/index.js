@@ -46,7 +46,7 @@ const FADE = 0.16, BREATH = 0.5;
 /** Seconds the prompt stays up. */
 const PROMPT = 7;
 /** Seconds ridden on after a moment before its clip is cut. */
-const TAIL = { land: 2.3, gap: 2.3, rail: 1.8, bail: 2.7, kill: 3.6, ride: 1.2 };
+const TAIL = { land: 2.3, gap: 2.3, rail: 1.8, bail: 2.7, kill: 2.9, ride: 1.2 };
 /** Film seconds the last frame is held. */
 const HOLD = 0.7;
 
@@ -109,7 +109,8 @@ class Clips {
             if (!this._steps) return;
             const n = this._steps;
             this._steps = 0;
-            this.video.frame(n);
+            this.video.frame(n, this._newShot);
+            this._newShot = false;
         });
         this._build();
     }
@@ -249,7 +250,8 @@ class Clips {
         }
         if (this._new && !r._job) this._filed();
         if (this._promptT > 0) this._promptT -= dt;
-        this.promptEl.classList.toggle("on", this._promptT > 0);
+        // V is a key: on a pad the way in is the results screen.
+        this.promptEl.classList.toggle("on", this._promptT > 0 && !input.pad);
     }
 
     _newRun() {
@@ -273,10 +275,11 @@ class Clips {
         // The pause menu must not open over a replay.
         const skip = want || input.menuPressed || input.shovePressed;
         input.menuPressed = false;
+        input.jumpPressed = false;
         input.lockLost = false;
         this.playback.unswap();
         this._t += dt;
-        this[`_${this.stage}`](dt, skip);
+        this[`_${this.stage}`](dt, skip, want);
         return !!this.stage;
     }
 
@@ -337,7 +340,7 @@ class Clips {
         this.titleEl.dataset.kind = i.kind;
         this.titleEl.classList.remove("on");
         document.body.classList.add("clip-on");
-        this.film = null;
+        this.film = this._reel = null;
         if (this.playback.clip) this.playback.end();
         this.playback.begin(this.clip);
         this._go("load");
@@ -346,9 +349,16 @@ class Clips {
     _load(dt, skip) {
         if (skip) return this._leave();
         // The encoder gets two seconds; without it the replay plays all the same.
-        if (!this.playback.ready() || (this._ready === undefined && this._t < 2)) return;
-        this.film = new Film(this.clip, this.game, LEAD_IN);
-        this.playback.seek(this.film.start);
+        if (!this._reel && (!this.playback.ready() || (this._ready === undefined && this._t < 2))) return;
+        const film = (this._reel ??= new Film(this.clip, this.game, LEAD_IN)), pb = this.playback;
+        if (film.start > Math.max(pb.t, this.clip.start + LEAD_IN) + 0.05) {
+            // The film opens later than the clip: ride there, in the dark, so
+            // the tracks behind the rider are whole.
+            pb.seek(Math.max(pb.t + 0.08, this.clip.start + LEAD_IN));
+            return;
+        }
+        this.film = film;
+        pb.seek(film.start);
         this._held = 0;
         this._acc = 0;
         this._shot = null;
@@ -356,6 +366,7 @@ class Clips {
         this._titled = false;
         this.blackEl.classList.remove("on");
         document.body.classList.add("clip-rolling");
+        this.skipEl.textContent = input.pad ? "B: skip" : "V or Esc: skip";
         if (this._ready) this.video.start();
         this._go("film");
         this._steps = this._ready ? 1 : 0;
@@ -425,10 +436,9 @@ class Clips {
         });
     }
 
-    _panel(dt, skip) {
+    _panel(dt, skip, want) {
         this._armed -= dt;
-        // V saved the moment and V saves the file.
-        if (skip && !input.shovePressed && this.file && !this._saved) this._save();
+        if (want && this.file) this._save();
         this._pads();
     }
 
@@ -560,6 +570,7 @@ class Clips {
         post.focusDist = d * 0.9;
         if (f.shot !== this._shot) {
             this._shot = f.shot;
+            this._newShot = true;
             post.resetHistory();
         }
     }
