@@ -34,6 +34,11 @@ export class PartyHud {
         this.tags = [];
         this.shown = false;
         this._glow = 0;
+        // Told of its size, not asked: asking would lay the page out again every frame.
+        const canvas = game.scene.getEngine().getRenderingCanvas();
+        this.w = canvas.clientWidth;
+        this.h = canvas.clientHeight;
+        new ResizeObserver(([e]) => { this.w = e.contentRect.width; this.h = e.contentRect.height; }).observe(canvas);
         this.calm = matchMedia("(prefers-reduced-motion: reduce)");
     }
 
@@ -106,9 +111,7 @@ export class PartyHud {
     // ---------------------------------------------------- over the picture
 
     _project(x, y, z) {
-        const { scene, rig } = this.g, cam = rig.camera, c = scene.getEngine().getRenderingCanvas();
-        this.w = c.clientWidth;
-        this.h = c.clientHeight;
+        const cam = this.g.rig.camera;
         // The camera's own matrices: the scene's are last frame's until it renders.
         _w.set(x, y, z);
         cam.getViewMatrix().multiplyToRef(cam.getProjectionMatrix(), _m);

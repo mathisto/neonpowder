@@ -108,6 +108,7 @@ export class Bot {
         // A push that grows with how far short of that they are, more when the player is far below.
         const want = c.speed > 0 ? c.speed : b.targetSpeed, short = want - ch.speed;
         const lag = clamp((party.g.character.position.z + 6 - ch.position.z) / 28, 0, 1);
+        ch.ext.cap = party.topSpeed + (mine ? party.faster : 4 * lag);
         if (short > 0.5) ch.ext.thrust = Math.min((mine ? 5 : 3) + 13 * lag, short * 1.5);
         b.chase = c.speed > 0 ? c : null;
         if (this.throwT > 0) {
@@ -263,6 +264,7 @@ export class Bot {
         if (!r || !r.alive) return;
         r.brain.chase = null;
         r.ch.ext.thrust = 0;
+        r.ch.ext.cap = this.party.topSpeed;
         r.fighter = null;
         r.brain.targetSpeed = rand(11, 17);
     }

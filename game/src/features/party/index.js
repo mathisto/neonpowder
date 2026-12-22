@@ -34,6 +34,8 @@ const LOST_RIDER = 7, LOST_HOST = 4;
 const FAR_PACK = 105, FAR_FOR = 2.5;
 /** Pressing the snowball button this soon before the ball arrives is a clean catch, s; a miss-timed press waits. */
 const CATCH = 0.36, CATCH_AGAIN = 0.75;
+/** Whoever is it, or holds the ball, has this much more top speed, m/s. */
+const FASTER = 2.5;
 /** Pose of an arm drawn back to throw (figure.js attack kind 3). */
 const DRAWN = 0.2;
 
@@ -71,6 +73,8 @@ export class Party {
         this._rows = [];
         this._pend = null;
         this._hold = -1;
+        this.topSpeed = game.character.ext.cap;
+        this.faster = FASTER;
         this._reset();
         const { net, combat } = game;
         net.onExtra = (m) => this._receive(m);
@@ -340,9 +344,14 @@ export class Party {
 
     /** Controls and the extra push, before the rider moves. */
     pre(dt) {
-        const g = this.play;
-        if (!g || g.phase !== PHASE.play || !(dt > 0) || this.done > 0) return;
-        const ch = this.g.character, mine = g.held && g.held.id === this.me;
+        const g = this.play, ch = this.g.character;
+        const on = !!g && g.phase === PHASE.play && this.done <= 0, mine = on && !!g.held && g.held.id === this.me;
+        // Top speed goes up a little with it. Another feature may be holding it
+        // higher, or put our value back after we are done, so look every frame.
+        const cap = this.topSpeed + FASTER;
+        if (mine && ch.ext.cap < cap) ch.ext.cap = cap;
+        else if (!mine && ch.ext.cap === cap) ch.ext.cap = this.topSpeed;
+        if (!on || !(dt > 0)) return;
         if (g.kind === "potato" && input.throwPressed) {
             // The snowball button is the big ball's here.
             input.throwPressed = false;
@@ -859,7 +868,7 @@ export class Party {
             if (!g.alive(me)) hud.line(held ? `${held.name} has it` : "Next one soon", `You are out. ${g.active} still in`, false);
             else if (tag) {
                 hud.line(mine ? "You are it" : `${held ? held.name : "Nobody"} is it`,
-                    mine ? `Touch, shove or snowball someone · ${secs(me.time)}`
+                    mine ? `${this.g.combat.mode === "off" ? "Touch someone" : "Touch, shove or snowball someone"} · ${secs(me.time)}`
                         : me.immune > 0 ? `Safe for ${Math.ceil(me.immune)} s · ${place}` : `${d} m away · ${place}, ${secs(me.time)} as it`, mine);
             } else if (b.state === BALL.rest) hud.line("Next one soon", `${lives} · ${place}`, false);
             else if (b.state === BALL.fly && !mine && g.riders[b.to] === me) hud.line("Incoming", `Dodge it, jump it, or catch it with ${input.pad ? "Y" : "L"}`, false, "hot");

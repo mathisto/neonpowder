@@ -11,6 +11,7 @@ export default async ({ run, log }) => {
             need(!party.marks.glow.isVisible && !party.marks.ball.isVisible, `${when}: marks left on the snow`);
             need(!document.querySelector(".pt-top, .pt-list"), `${when}: the readout is still up`);
             need([...document.querySelectorAll(".pt-tag, .pt-arrow")].every((e) => e.style.display !== "block"), `${when}: names or the arrow are still up`);
+            need(g.character.ext.cap === was.cap && g.character.ext.thrust === 0, `${when}: top speed is ${g.character.ext.cap}`);
             need(g.features.by.party.state === null, `${when}: state is still set`);
         };
         const tally = { cpu: 0, frames: 0 };
@@ -18,7 +19,7 @@ export default async ({ run, log }) => {
             const f = party[k].bind(party);
             party[k] = (dt) => { const t = performance.now(); const r = f(dt); if (party.play) { tally.cpu += performance.now() - t; tally.frames += k === "draw" ? 1 : 0; } return r; };
         }
-        const was = { count: g.npcs.count, hound: g.hound.enabled };
+        const was = { cap: g.character.ext.cap, count: g.npcs.count, hound: g.hound.enabled };
         const report = {};
         for (const kind of ["tag", "potato"]) {
             const seen = {};
@@ -44,6 +45,8 @@ export default async ({ run, log }) => {
             last = 0;
             g.runs.start(kind);
             await ride(22);
+            // Between two balls nobody has it, for a few seconds at most.
+            await g.ride(5, { fps: 30, each: () => watch() || !!party.play.held });
             need(party.play.phase === 1 && party.play.held, `${kind}: nobody has it after the count`);
             need(kind === "tag" ? seen.it > 1 : seen.throw > 1, `${kind}: nothing happened in 19 s: ${JSON.stringify(seen)}`);
             need(worst < 140, `${kind}: a rider got ${worst.toFixed(0)} m away`);

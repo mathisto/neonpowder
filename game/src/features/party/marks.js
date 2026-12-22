@@ -190,11 +190,10 @@ export class Marks {
     /** The ball goes off, on the snow at (x, y, z), carried along with the rider it was with. */
     burst(x, y, z, b) {
         const vx = (b ? b.vx : 0) * 0.6, vz = (b ? b.vz : 0) * 0.6;
-        const add = (kind, r0, r1, life, power, c) => this.bursts.push({ kind, x, y: kind === SHOCK ? y : y + 1.1, z, vx, vz, r0, r1, life, power, c, t: 0 });
+        const add = (kind, r0, r1, life, power, c) => this.bursts.push({ kind, x, y, z, vx, vz, r0, r1, life, power, c, t: 0 });
         // With reduced motion the light swells softly instead of flashing.
         add(FLASH, 2.5, 7, 0.26, this.calm.matches ? 0.4 : 1.9, [1, 0.8, 0.5]);
         add(HALO, 1.5, 4.5, 0.4, 0.8, RED);
-        add(SHOCK, 1, 9, 0.5, 1.1, AMBER);
     }
 
     /** A tag or a hit: a small ring of light that goes with the rider. On the player it stays out of the way. */
