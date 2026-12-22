@@ -14,6 +14,8 @@
  *    speed; riding inside one is faster than breaking fresh powder.
  */
 
+import { SEED_MIX } from "../core/worldSeed.js";
+
 const LANE = 12; // metres between lane centers
 const SEG = 260; // metres of run per presence roll
 const PRESENCE = 0.55; // share of lane-segments that hold a track
@@ -32,7 +34,7 @@ const GROOVE_PACK = 2.6;
 const IN_TRACK = 0.42;
 
 function hash(a, b, c) {
-    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1) ^ SEED_MIX;
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
     h ^= h >>> 16;

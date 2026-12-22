@@ -21,6 +21,7 @@
  */
 
 import { CELL_X, CELL_Z, P_LANE, P_LANE_PIPE, P_PIPE, P_RAIL, hash, pipeCell, lineCell, cellFeatures } from "./park.js";
+import { SEED_WGSL } from "../core/worldSeed.js";
 import { P_COURSE } from "../world/slalom.js";
 import { COL as LIFT_COL } from "../world/lifts.js";
 
@@ -202,7 +203,7 @@ function smoothstep(a, b, x) {
  */
 export const GROOM_WGSL = /* wgsl */ `
 fn groomHash(a: i32, b: i32, c: i32) -> f32 {
-    var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u);
+    var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u) ^ ${SEED_WGSL};
     h = (h ^ (h >> 15u)) * 0x85ebca6bu;
     h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
     h = h ^ (h >> 16u);

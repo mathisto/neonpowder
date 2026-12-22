@@ -27,6 +27,7 @@
  */
 
 import { SLOPE_GRADE } from "../core/world.js";
+import { SEED_MIX, SEED_WGSL } from "../core/worldSeed.js";
 
 export const CELL_X = 34;
 export const CELL_Z = 120;
@@ -130,7 +131,7 @@ export function pipeBakeHeight(x, z) {
 }
 
 export function hash(a, b, c) {
-    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1) ^ SEED_MIX;
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
     h ^= h >>> 16;
@@ -397,7 +398,7 @@ function lineSlotCases() {
  */
 export const PARK_WGSL = /* wgsl */ `
 fn parkHash(a: i32, b: i32, c: i32) -> f32 {
-    var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u);
+    var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u) ^ ${SEED_WGSL};
     h = (h ^ (h >> 15u)) * 0x85ebca6bu;
     h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
     h = h ^ (h >> 16u);
