@@ -327,6 +327,9 @@ export class Gondolas {
                 hit.dir = slideDir(cab.rail, vel, vy);
                 return hit;
             }
+            // Over its roof, the roof is what the rider comes down on, not the cable in its slot.
+            const q = cab.body.into(pos.x, pos.y, pos.z, _q);
+            if (Math.abs(q.x) < REACH_CABLE && Math.abs(q.z) < CABIN.hl && q.y > cab.rail.pts[0][1]) return null;
         }
         // The cable, with a wider reach than a chairlift's: its ramps are as wide as the snow's.
         _at.x = pos.x; _at.y = pos.y; _at.z = pos.z;

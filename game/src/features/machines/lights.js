@@ -85,7 +85,6 @@ class Glow {
         this.mesh.updateVerticesData(VertexBuffer.NormalKind, this.nrm);
         this.mesh.updateVerticesData(VertexBuffer.UVKind, this.uv);
         this.n = 0;
-        this._was = 0;
     }
 }
 
