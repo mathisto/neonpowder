@@ -19,7 +19,7 @@
  * so a hanging arm has +Y pointing at the floor. Geometry is authored in
  * bind-pose world space and skinned by `world * inverseBind`.
  *
- * Allocation: none per frame. Everything lives in flat arrays sized at
+ * Allocation: no objects per frame. Everything lives in flat arrays sized at
  * construction.
  */
 
@@ -228,6 +228,25 @@ function clamp(v, lo, hi) {
 function ramp(a, b, x) {
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
+}
+
+/** Left and right, and where each one's hand starts in the stance. */
+const SIDES = [-1, 1], ARMS = [HANDS, HANDS + 3];
+
+/** Aim hand `s` (-1 left, 1 right): out, up and forward of the shoulders. */
+function setHand(s, out, up, fwd) {
+    const o = s < 0 ? HANDS : HANDS + 3;
+    _want[o] = out; _want[o + 1] = up; _want[o + 2] = fwd;
+}
+
+/** `a` for the leading arm (q = 1), `b` for the trailing one (-1). */
+function mix(q, a, b) {
+    return b + (a - b) * (0.5 + 0.5 * q);
+}
+
+/** Aim number `i` of the stance `k` of the way to `v`. */
+function toward(i, v, k) {
+    _want[i] += (v - _want[i]) * k;
 }
 
 /** Everyone who is not told otherwise, the player among them. */
@@ -515,10 +534,6 @@ export class Figure {
         const breath = Math.sin(t * 1.5) * 0.012, sway = Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.37 + 1);
         this.poleBack = tuck;
 
-        // Arm `s` (-1 left, 1 right) and how much it is the leading one.
-        const hand = (s, out, up, fwd) => { const o = s < 0 ? HANDS : HANDS + 3; w[o] = out; w[o + 1] = up; w[o + 2] = fwd; };
-        const mix = (s, a, b) => { const q = 0.5 + 0.5 * s * lead; return b + (a - b) * q; };
-
         if (ch.ski) {
             // Hips over the boots, shins on the tongues, hands ahead where they can be seen.
             w[HH] = 0.68 + 0.05 * idle - 0.16 * tuck - 0.05 * turn - 0.08 * this._brake + breath * idle;
@@ -533,9 +548,9 @@ export class Figure {
             w[CR] = 0.1 * L;
             w[KNEE] = 0.1 + 0.08 * st.wide;
             const plantL = Math.max(0, -this._turnV) * 0.035, plantR = Math.max(0, this._turnV) * 0.035;
-            for (const s of [-1, 1]) {
+            for (const s of SIDES) {
                 const inside = s * L;
-                hand(s,
+                setHand(s,
                     0.33 + 0.03 * st.arms - 0.2 * tuck - 0.02 * s * sway,
                     -0.27 - 0.05 * idle + 0.12 * tuck + 0.07 * inside + 0.012 * sway * s + (s < 0 ? plantL : plantR) * 0.6,
                     0.33 - 0.06 * idle + 0.1 * tuck + (s < 0 ? plantL : plantR) - 0.05 * Math.max(0, -inside) + 0.03 * s * st.loose);
@@ -553,13 +568,13 @@ export class Figure {
             w[CY] = lead * (0.50 + 0.1 * st.open + 0.22 * tuck + 0.22 * heel - 0.34 * toe);
             w[CR] = lead * (0.02 - 0.1 * this._brake);
             w[KNEE] = 0.34 + 0.12 * st.wide + 0.1 * heel;
-            for (const s of [-1, 1]) {
+            for (const s of SIDES) {
                 const beat = 0.012 * (sway * s + st.loose * Math.sin(t * 2.3 + s));
-                hand(s,
-                    mix(s, 0.34, 0.36) + 0.05 * st.arms - 0.08 * tuck - mix(s, 0.05, 0.02) * heel + mix(s, 0, 0.05) * toe,
-                    mix(s, -0.41, -0.38) + 0.03 * st.arms + beat + mix(s, -0.04, 0.17) * toe + mix(s, 0.16, 0.04) * heel
+                setHand(s,
+                    mix(s * lead, 0.34, 0.36) + 0.05 * st.arms - 0.08 * tuck - mix(s * lead, 0.05, 0.02) * heel + mix(s * lead, 0, 0.05) * toe,
+                    mix(s * lead, -0.41, -0.38) + 0.03 * st.arms + beat + mix(s * lead, -0.04, 0.17) * toe + mix(s * lead, 0.16, 0.04) * heel
                         + 0.09 * this._brake + 0.04 * tuck - 0.05 * idle,
-                    mix(s, 0.22, 0.17) + beat + mix(s, 0.07, -0.16) * toe + mix(s, 0.13, 0.19) * heel + mix(s, 0.1, -0.22) * tuck - 0.06 * idle);
+                    mix(s * lead, 0.22, 0.17) + beat + mix(s * lead, 0.07, -0.16) * toe + mix(s * lead, 0.13, 0.19) * heel + mix(s * lead, 0.1, -0.22) * tuck - 0.06 * idle);
             }
         }
 
@@ -568,9 +583,9 @@ export class Figure {
             const c = charge * (1 - 0.6 * (fly ? 1 : 0));
             w[HH] -= 0.20 * c; w[FO] -= 0.05 * c; w[CP] += 0.24 * c; w[PP] += 0.12 * c;
             w[CY] -= 0.55 * lean * c; w[PY] -= 0.15 * lean * c;
-            for (const s of [-1, 1]) {
+            for (const s of SIDES) {
                 const o = s < 0 ? HANDS : HANDS + 3;
-                w[o + 1] -= 0.05 * c; w[o + 2] -= mix(s, 0.12, 0.30) * c;
+                w[o + 1] -= 0.05 * c; w[o + 2] -= mix(s * lead, 0.12, 0.30) * c;
             }
         }
         if (this._rail > 0.01) this._aimRail(ch, this._rail);
@@ -585,7 +600,7 @@ export class Figure {
         if (st.green > 0 && ground > 0.5) {
             const g = st.green;
             w[HH] += 0.08 * g; w[FO] -= 0.05 * g; w[CP] += 0.12 * g; w[KNEE] -= 0.12 * g;
-            for (const o of [HANDS, HANDS + 3]) { w[o] += 0.07 * g; w[o + 1] += 0.15 * g; }
+            for (const o of ARMS) { w[o] += 0.07 * g; w[o + 1] += 0.15 * g; }
         }
         // Sagging legs send the hips back and fold the chest, as squatting does.
         const sag = soft(this._sag);
@@ -603,9 +618,9 @@ export class Figure {
         const ahead = this._tx * Math.sin(ch.bodyYaw) + this._tz * Math.cos(ch.bodyYaw);
         w[CY] += lead * k * (ahead < 0 ? -0.5 * ahead : -0.42 * ahead);
         w[PY] += lead * k * (ahead < 0 ? -0.22 * ahead : -0.2 * ahead);
-        for (const s of [-1, 1]) {
+        for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3, front = s * lead;
-            w[o] += 0.07 * k; w[o + 1] += (0.15 - 0.05 * front + 0.16 * wob * front) * k; w[o + 2] += (-0.02 - 0.14 * wob) * k;
+            w[o] += 0.13 * k; w[o + 1] += (0.2 - 0.05 * front + 0.16 * wob * front) * k; w[o + 2] += (-0.02 - 0.14 * wob) * k;
         }
     }
 
@@ -615,7 +630,7 @@ export class Figure {
         const b = (ch.balance || 0) * (ch.switch ? -1 : 1), end = p > 0 ? 1 : -1;
         w[AL] += 0.2 * p; w[HH] -= 0.03 * k; w[LEAN] += 0.1 * b * k;
         w[CR] -= lead * 0.18 * p; w[CP] += (-0.12 - 0.25 * b) * k;
-        for (const s of [-1, 1]) {
+        for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3, over = s * lead * end;
             w[o] += 0.05 * k; w[o + 1] += (0.12 - 0.12 * over + 0.1 * b * over) * k; w[o + 2] -= 0.05 * k;
         }
@@ -642,14 +657,14 @@ export class Figure {
         // A long air is balanced all the way down: arms and knees never hold still.
         const t = this._t * 3 + this.style.beat, float = ramp(0.35, 0.9, T) * (1 - turning), loose = (0.03 + 0.04 * float) * Math.sin(t);
         w[HH] += 0.025 * float * Math.sin(t * 0.61 + 2); w[CY] += 0.09 * float * Math.sin(t * 0.47); w[AL] += 0.03 * float * Math.sin(t * 0.53 + 1);
-        for (const s of [-1, 1]) {
+        for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3, front = 0.5 + 0.5 * s * lead, into = Math.max(0, -s * spin);
             // Thrown up by the pop, easing down, spread again for the landing; drawn in to turn.
             w[o] = 0.40 + 0.03 * front + 0.05 * soon - 0.16 * turning * (1 - soon);
             w[o + 1] = -0.24 + 0.22 * high + 0.05 * (1 - front) + 0.07 * soon + 0.1 * Math.abs(spin) - 0.08 * ball + loose * s;
             w[o + 2] = 0.16 + 0.08 * front + 0.08 * soon + 0.14 * into - 0.05 * high + 0.1 * ball + 0.05 * float * Math.cos(t * 0.9 + s);
         }
-        if (ch.ski) for (const o of [HANDS, HANDS + 3]) { w[o] -= 0.06; w[o + 2] += 0.08; }
+        if (ch.ski) for (const o of ARMS) { w[o] -= 0.06; w[o + 2] += 0.08; }
     }
 
     /** What the rest of the body does for the hand to reach the board, and the other arm's style. */
@@ -657,11 +672,10 @@ export class Figure {
         const g = GRAB_POSE[this._grab];
         if (!g || k <= 0) return;
         const w = _want, q = ch.switch ? 1 : -1, e = Math.min(1, k * 1.15), tw = (ch.tweak01 || 0) * e;
-        const to = (i, v) => { w[i] += (v - w[i]) * e; };
-        to(HH, g.hh - 0.03 * tw); to(FO, g.fo * (1 + 0.25 * tw)); to(AL, (ch.ski ? 0 : 1) * g.al * (1 + 0.4 * tw)); to(LEAN, 0);
-        to(PP, g.cp * 0.5); to(PY, q * g.cy * 0.4);
-        to(CP, g.cp); to(CY, q * (g.cy + 0.15 * tw) + 0.2 * clamp(this._spinV / 12, -1, 1)); to(CR, q * (g.cr + 0.16 * tw * Math.sign(g.cr || 1)));
-        to(KNEE, 0.5);
+        toward(HH, g.hh - 0.03 * tw, e); toward(FO, g.fo * (1 + 0.25 * tw), e); toward(AL, (ch.ski ? 0 : 1) * g.al * (1 + 0.4 * tw), e); toward(LEAN, 0, e);
+        toward(PP, g.cp * 0.5, e); toward(PY, q * g.cy * 0.4, e);
+        toward(CP, g.cp, e); toward(CY, q * (g.cy + 0.15 * tw) + 0.2 * clamp(this._spinV / 12, -1, 1), e); toward(CR, q * (g.cr + 0.16 * tw * Math.sign(g.cr || 1)), e);
+        toward(KNEE, 0.5, e);
         for (let i = 0; i < HANDS; i++) _rate[i] += 5 * e;
         // Hips and shoulders go first, so the legs fold under them and not around the ankles.
         _rate[FO] += 9 * e; _rate[CY] += 6 * e; _rate[HH] -= 6 * e;
@@ -669,7 +683,7 @@ export class Figure {
         const free = g.hand === "both" ? -1 : (g.hand === "front") === (q < 0) ? 1 : 0;
         if (free >= 0) {
             const o = HANDS + free * 3;
-            to(o, g.free[0] + 0.03 * tw); to(o + 1, g.free[1] + 0.05 * tw); to(o + 2, g.free[2]);
+            toward(o, g.free[0] + 0.03 * tw, e); toward(o + 1, g.free[1] + 0.05 * tw, e); toward(o + 2, g.free[2], e);
         }
     }
 
@@ -680,7 +694,7 @@ export class Figure {
         w[HH] = 0.58 + 0.1 * Math.sin(t * 0.7) * wild; w[FO] = 0.02 + 0.08 * Math.sin(t * 0.9 + 1) * wild; w[AL] = 0.06 * Math.sin(t * 0.6) * wild; w[LEAN] = 0;
         w[PP] = 0.2; w[PY] = 0; w[CP] = 0.35 + 0.4 * Math.sin(t * 0.8 + 2) * wild; w[CY] = 0.45 * Math.sin(t * 0.63) * wild; w[CR] = 0.3 * Math.sin(t * 0.71 + 4) * wild;
         w[KNEE] = 0.35;
-        for (const s of [-1, 1]) {
+        for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3;
             w[o] = 0.36 + 0.1 * Math.sin(t + s) * wild; w[o + 1] = -0.02 + 0.28 * Math.sin(t * 0.86 + 2.4 * s) * wild; w[o + 2] = 0.24 + 0.2 * Math.sin(t * 1.13 + 1.7 * s) * wild;
         }
@@ -693,23 +707,22 @@ export class Figure {
             f = m[1] * Math.sin(y) + m[9] * Math.cos(y); u = m[5];
         }
         const lie = Math.atan2(f, u), sit = Math.max(0, Math.sin(lie)), kneel = Math.max(0, -Math.sin(lie)), rise = ramp(0.9, 0.3, ch.bail) * (1 - sit) * (1 - kneel);
-        const to = (i, v) => { w[i] += (v - w[i]) * d; };
-        to(HH, 0.50 + 0.12 * sit - 0.02 * kneel + 0.1 * rise); to(FO, -0.12 + 0.05 * sit + 0.24 * kneel);
-        to(PP, 0.4 + 0.5 * sit - 0.5 * kneel); to(CP, 0.85 + 0.45 * sit - 1.25 * kneel - 0.2 * rise);
-        to(NP, 0.2);
-        for (const s of [-1, 1]) {
+        toward(HH, 0.50 + 0.12 * sit - 0.02 * kneel + 0.1 * rise, d); toward(FO, -0.12 + 0.05 * sit + 0.24 * kneel, d);
+        toward(PP, 0.4 + 0.5 * sit - 0.5 * kneel, d); toward(CP, 0.85 + 0.45 * sit - 1.25 * kneel - 0.2 * rise, d);
+        toward(NP, 0.2, d);
+        for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3;
             // Sitting, one hand on a knee and one behind in the snow; getting up, both on the knees.
             const prop = s * (this.style.loose < 0 ? -1 : 1) > 0 ? sit : 0;
-            to(o, 0.30 + 0.12 * prop + 0.06 * kneel); to(o + 1, -0.38 - 0.02 * prop + 0.04 * kneel); to(o + 2, 0.26 - 0.42 * prop - 0.02 * sit + 0.08 * kneel);
+            toward(o, 0.30 + 0.12 * prop + 0.06 * kneel, d); toward(o + 1, -0.38 - 0.02 * prop + 0.04 * kneel, d); toward(o + 2, 0.26 - 0.42 * prop - 0.02 * sit + 0.08 * kneel, d);
         }
     }
 
     /** Hung by the hands: long, legs a beat behind the swing. */
     _aimHang(k) {
-        const w = _want, r = clamp(this._flipV, -3.5, 3.5), to = (i, v) => { w[i] += (v - w[i]) * k; };
-        to(HH, 0.66 - 0.03 * Math.abs(r)); to(FO, -0.03); to(AL, 0.035 * r); to(LEAN, 0);
-        to(PP, 0.12); to(PY, 0); to(CP, 0.02); to(CY, 0); to(CR, 0.04 * r); to(KNEE, 0.3);
+        const w = _want, r = clamp(this._flipV, -3.5, 3.5);
+        toward(HH, 0.66 - 0.03 * Math.abs(r), k); toward(FO, -0.03, k); toward(AL, 0.035 * r, k); toward(LEAN, 0, k);
+        toward(PP, 0.12, k); toward(PY, 0, k); toward(CP, 0.02, k); toward(CY, 0, k); toward(CR, 0.04 * r, k); toward(KNEE, 0.3, k);
     }
 
     // --------------------------------------------------------------- settle
@@ -974,7 +987,7 @@ export class Figure {
 
         // Elbows hang, a little back and out; from a rope, or reaching down for
         // the board, they point out.
-        const back = 0.9 * (1 - hold), wide = 0.3 + 0.7 * hold, sunk = 0.35 - 0.15 * hold;
+        const swung = 1 - limp, back = 0.9 * (1 - hold) * (1 - 0.7 * swung), wide = 0.3 + 0.7 * hold, sunk = 0.35 - 0.15 * hold + 0.7 * swung;
         const ex = -G[6] * back + G[0] * s * wide - S[3] * sunk;
         const ey = -G[7] * back + G[1] * s * wide - S[4] * sunk;
         const ez = -G[8] * back + G[2] * s * wide - S[5] * sunk;
@@ -1009,7 +1022,7 @@ export class Figure {
     _leg(f, h) {
         const P = _pelvis, S = _stance, root = this._root, q = this._feet[f], s = f ? 1 : -1, k = this._x[KNEE] * s;
         const hx = root[0] + P[0] * s * 0.1 - P[3] * 0.05, hy = root[1] + P[1] * s * 0.1 - P[4] * 0.05, hz = root[2] + P[2] * s * 0.1 - P[5] * 0.05;
-        const [px, py, pz] = this._swivel(2 + f, P, q[0] - hx, q[1] - hy, q[2] - hz, P[6] * 0.5 + q[3] * 0.6 + S[0] * k + S[3] * 0.12, P[7] * 0.5 + q[4] * 0.6 + S[1] * k + S[4] * 0.12, P[8] * 0.5 + q[5] * 0.6 + S[2] * k + S[5] * 0.12, h);
+        const L = this._swivel(2 + f, P, q[0] - hx, q[1] - hy, q[2] - hz, P[6] * 0.5 + q[3] * 0.6 + S[0] * k + S[3] * 0.12, P[7] * 0.5 + q[4] * 0.6 + S[1] * k + S[4] * 0.12, P[8] * 0.5 + q[5] * 0.6 + S[2] * k + S[5] * 0.12, h), px = L[0], py = L[1], pz = L[2];
         solveTwoBone(hx, hy, hz, q[0], q[1], q[2], px, py, pz, THIGH_LEN, SHIN_LEN, _knee);
         this._hinged(f ? B_THIGH_R : B_THIGH_L, f ? B_SHIN_R : B_SHIN_L, hx, hy, hz, _knee, q[0], q[1], q[2], px, py, pz);
         this._setBone(f ? B_FOOT_R : B_FOOT_L, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8]);
