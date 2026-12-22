@@ -16,6 +16,13 @@ export default async ({ run, look, want, log }) => {
         await put(x + side, z - back);
         await g.ride(1.2, { drive: (i) => { i.brake = 1; } });
     }, { x, z, back, side, night });
+    /** The chase camera's view from `d` meters up the hill, `v` to the side: how far off does it read? */
+    const far = async (name, k, d = 58, v = 1) => {
+        const eye = at(k, -d, v);
+        await run(async ([x, z]) => { studio.on = false; await put(x, z); await SNOWFLOW.ride(0.8, { drive: (i) => { i.brake = 1; } }); }, [eye[0], eye[2]]);
+        const e = await height(at(k, -d - 6, v), 3), t = await height(at(k, 4, 0), 0.6);
+        await look(name, t, [e[0] - t[0], e[1] - t[1], e[2] - t[2]], 1.02);
+    };
     const spots = await run(async () => {
         const g = SNOWFLOW, { cellFeatures } = await import("/src/terrain/park.js"), { courseAt } = await import("/src/world/slalom.js");
         const { pylonAt } = await import("/src/world/night.js");
@@ -45,7 +52,7 @@ export default async ({ run, look, want, log }) => {
         const N = night ? "park-night-" : "park-";
         for (const size of night ? ["large"] : ["small", "medium", "large"]) {
             const k = spots[size], n = `${N}kicker-${size}`;
-            if (!k || !want(n)) continue;
+            if (!k || !(want(n) || want(n + "-far"))) continue;
             await go(k.x, k.z, 16, 8, night);
             const lip = await height(at(k, k.L, 0), 0);
             await look(n, [lip[0], lip[1] - 0.6, lip[2]], off(k, -4, 8.5, 1.6), 0.7);
@@ -53,7 +60,7 @@ export default async ({ run, look, want, log }) => {
             await look(n + "-lip", lip, off(k, -2.6, 0.5, 1.5), 0.8);
             const foot = await height(at(k, -3, 0), 1);
             await look(n + "-chase", foot, off(k, -6, 0.4, 2.2), 1.02);
-            await look(n + "-far", foot, off(k, -57, 1, 14), 1.02);
+            await far(n + "-far", k);
         }
         for (const shape of ["down", "kink", "rainbow", "box"]) {
             const k = spots[shape], n = `${N}rail-${shape}`;
@@ -62,17 +69,17 @@ export default async ({ run, look, want, log }) => {
             await look(n, await height(at(k, k.L + k.railLen * 0.45, 0), 0.3), off(k, -7, 5, 1.8), 0.8);
             await look(n + "-near", await height(at(k, k.L + 1.4, 0), 0.25), off(k, -1.6, 1.9, 0.75), 0.7);
             await look(n + "-chase", await height(at(k, k.L, 0), 0.6), off(k, -7, 0.4, 2.2), 1.02);
-            await look(n + "-far", await height(at(k, 0, 0), 1), off(k, -60, 1, 14), 1.02);
+            await far(n + "-far", k);
         }
         if (spots.course && want(N + "gate")) {
-            const [g0, g1] = spots.course.gates;
+            const [g0] = spots.course.gates;
             await go(g0.x, g0.z, 18, 12, night);
             const c = await height([g0.x + 2.8, 0, g0.z], 0.95);
             await look(N + "gate", c, [-0.7, 0.3, -2.5], 0.7);
             await look(N + "gate-back", c, [1.2, 0.2, 2.2], 0.7);
             await look(N + "gate-foot", await height([g0.x + 2.3, 0, g0.z], 0.12), [0.3, 0.35, -0.9], 0.6);
-            await look(N + "gate-chase", await height([g0.x, 0, g0.z], 0.8), [0.5, 1.8, -8], 1.02);
-            await look(N + "gate-far", await height([g1.x, 0, g1.z], 0.8), [0, 14, -60], 1.02);
+            await look(N + "gate-chase", await height([g0.x, 0, g0.z], 0.8), [2.5, 6.4, -9], 1.02);
+            await far(N + "gate-far", { ...g0, dx: 0, dz: 1 });
         }
         if (spots.pipe && want(N + "pipe")) {
             const k = spots.pipe;
@@ -80,7 +87,7 @@ export default async ({ run, look, want, log }) => {
             const lip = await height([k.x + 9.8, 0, k.z + 32], 0);
             await look(N + "pipe", lip, [-6, 1.4, -8], 0.8);
             await look(N + "pipe-lip", lip, [-1.4, 0.7, -2.6], 0.8);
-            await look(N + "pipe-far", await height([k.x, 0, k.z + 10], 1), [0, 12, -50], 1.02);
+            await far(N + "pipe-far", k, 44);
         }
         if (night && want(N + "tower")) {
             const p = spots.pylon;
@@ -123,30 +130,34 @@ export default async ({ run, look, want, log }) => {
             const c = g.features.by.rivals.race.course;
             return { s: c.start, g: c.gates[0], e: c.gates.at(-1) };
         });
-        await look("park-race-start", await height([c.s.x, 0, c.s.z + 17], 4), [7, 0, -17], 0.9);
+        await look("park-race-start", await height([c.s.x, 0, c.s.z + 17], 4), [5, 3, -16], 0.9);
         await look("park-race-start-near", await height([c.s.x - 9, 0, c.s.z + 17], 2), [4, 0.6, -5], 0.8);
-        await look("park-race-start-chase", await height([c.s.x, 0, c.s.z + 8], 2), [0, 1.4, -14], 1.02);
+        {
+            const t = await height([c.s.x, 0, c.s.z + 8], 2.4), e = await height([c.s.x + 1.5, 0, c.s.z - 7], 3.2);
+            await look("park-race-start-chase", t, [e[0] - t[0], e[1] - t[1], e[2] - t[2]], 1.02);
+        }
         const stand = (x, z, back) => run(async ({ x, z, back }) => { studio.on = false; await put(x, z - back); await SNOWFLOW.ride(1, { drive: (i) => { i.brake = 1; } }); }, { x, z, back });
         await stand(c.g.x, c.g.z, 40);
         const post = c.g.x - c.g.half;
         await look("park-race-post", await height([post, 0, c.g.z], 3.4), [6.5, 0, -9], 0.8);
         await look("park-race-post-near", await height([post, 0, c.g.z], 1.2), [2.4, 0.6, -3.4], 0.8);
-        await look("park-race-post-far", await height([c.g.x, 0, c.g.z], 2), [0, 12, -60], 1.02);
+        await far("park-race-post-far", { ...c.g, dx: 0, dz: 1 });
         await stand(c.e.x, c.e.z, 60);
-        await look("park-race-finish", await height([c.e.x, 0, c.e.z], 4), [6, 0, -18], 0.9);
+        await look("park-race-finish", await height([c.e.x, 0, c.e.z], 3.4), [6, 5, -20], 0.9);
         await run(async () => { SNOWFLOW.runs.quit(); await SNOWFLOW.ride(0.2); });
     }
     if (want("park-jam")) {
         const s = await run(async () => {
             const g = SNOWFLOW;
             studio.on = false;
+            await put(0, 60);
             g.runs.start("jam");
-            await g.ride(0.5);
+            await g.ride(6, { each: () => !!g.features.by.rivals.jamMode.stage.site });
             return g.features.by.rivals.jamMode.stage.site;
         });
-        await look("park-jam", await height([s.x, 0, s.z + 34], 0.6), [5, 6, -26], 0.95);
+        await look("park-jam", await height([s.x, 0, s.z + 34], 0.6), [4, 13, -28], 0.95);
         await look("park-jam-deck", await height([s.x, 0, s.z - 3], 1.6), [8, 2, 8], 0.8);
-        await look("park-jam-rails", await height([s.x, 0, s.z + 36], 0.4), [4, 1.8, -6], 0.9);
+        await look("park-jam-rails", await height([s.x, 0, s.z + 36], 0.4), [4, 4, -7], 0.9);
         await look("park-jam-gap", await height([s.x - 5, 0, s.z + 76], 0.8), [5, 1.6, -8], 0.9);
         await run(async () => { SNOWFLOW.runs.quit(); await SNOWFLOW.ride(0.2); });
     }

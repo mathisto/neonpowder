@@ -1045,56 +1045,13 @@ export class Lifts {
     }
 
     /**
-     * A built kicker: a packed-snow deck on the park's kicker profile, its back
-     * slope included, steel skirts down to the snow, and LED strips along both
-     * edges and the lip: cyan for a ramp to a cable, magenta for one that goes
-     * over something.
+     * A built kicker, on the park's kicker profile and edged with light: cyan for
+     * a ramp to a cable, magenta for one that goes over something. The park's own
+     * mesh draws it with its other ramps (terrain/railMeshes.js) from the list
+     * given to `setBuilt`; here it only learns its color.
      */
-    _rampGeo(g, k, led = SEAT_DOUBLE, NU = 14) {
-        const hf = this.hf;
-        const back = Math.max(0.8, 0.7 * k.H);
-        const hw = k.W * 0.5;
-        const ground = (x, z) => hf.baseAt(x, z);
-        const deck = (u) => (u <= k.L ? k.H * (u / k.L) ** 2 : k.H * (1 - (u - k.L) / back));
-        const us = [];
-        for (let i = 0; i <= NU; i++) us.push((k.L * i) / NU);
-        us.push(k.L + back);
-        // Deck: two columns of vertices, one per edge, plus a center line.
-        const base = g.pos.length / 3;
-        for (const u of us) {
-            const z = k.z + u;
-            const slope = u <= k.L ? (2 * k.H * u) / (k.L * k.L) : -k.H / back;
-            const nl = Math.hypot(1, slope);
-            for (const v of [-hw, 0, hw]) {
-                pushV(g, k.x + v, ground(k.x + v, z) + deck(u) + 0.02, z, 0, 1 / nl, -slope / nl, RAMP_DECK, 0);
-            }
-        }
-        for (let i = 0; i < us.length - 1; i++) {
-            const a = base + i * 3, b = a + 3;
-            g.idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
-        }
-        // Skirts: steel down each side, from the deck edge to the snow.
-        for (const side of [-1, 1]) {
-            const x = k.x + side * hw;
-            for (let i = 0; i < us.length - 1; i++) {
-                const za = k.z + us[i], zb = k.z + us[i + 1];
-                const ya = ground(x, za), yb = ground(x, zb);
-                const b0 = g.pos.length / 3;
-                pushV(g, x, ya - 0.3, za, side, 0, 0, STEEL, 0);
-                pushV(g, x, ya + deck(us[i]) + 0.02, za, side, 0, 0, STEEL, 0);
-                pushV(g, x, yb + deck(us[i + 1]) + 0.02, zb, side, 0, 0, STEEL, 0);
-                pushV(g, x, yb - 0.3, zb, side, 0, 0, STEEL, 0);
-                g.idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
-            }
-            // The LED strip along the top of the skirt, up to the lip.
-            for (let i = 0; i < NU; i++) {
-                const za = k.z + us[i], zb = k.z + us[i + 1];
-                seg(g, x, ground(x, za) + deck(us[i]) + 0.04, za, x, ground(x, zb) + deck(us[i + 1]) + 0.04, zb, 0.05, 0.04, led, led === SEAT_QUAD ? 3 : 1);
-            }
-        }
-        // The lip: a coping bar across the top.
-        const zl = k.z + k.L;
-        seg(g, k.x - hw, ground(k.x - hw, zl) + k.H + 0.04, zl, k.x + hw, ground(k.x + hw, zl) + k.H + 0.04, zl, 0.06, 0.05, led, led === SEAT_QUAD ? 3 : 1);
+    _rampGeo(g, k, led = SEAT_DOUBLE) {
+        k.led = led[0] > 0.5 ? "pink" : "cyan";
     }
 
     /**

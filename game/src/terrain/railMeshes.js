@@ -1,25 +1,20 @@
 /**
- * Draws the park's rails: one merged mesh of steel bars on posts, rebuilt when
- * the set of nearby rails changes (every few seconds at speed). Lit by the
- * board's shader in prop mode, and it casts shadows like the board does.
+ * Draws what stands in the park to be ridden: rails and boxes, the kickers'
+ * edges, and the ramps the lifts and trees put up. One merged mesh, rebuilt
+ * when the set of nearby pieces changes (every few seconds at speed); each
+ * piece is made once and kept while it is near. See render/parkware.
  */
 
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { loadParkware, ParkMesh, Kit, parkware } from "../render/parkware/parkware.js";
+import { railKit } from "../render/parkware/rails.js";
+import { rampKit } from "../render/parkware/ramps.js";
 
-import { S } from "../core/settings.js";
-import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
-import { whenReady } from "../core/gpuUtil.js";
-
-const BAR = 0.045; // half-width of the rail bar, metres
-const POST = 0.03;
-/** A box: half-width and half-thickness of its slide surface, and its legs. */
-const BOX_W = 0.26;
-const BOX_T = 0.06;
-const BOX_LEG = 0.08;
+/** Kickers are drawn this far to the sides, behind and ahead, m. */
+const SIDE = 120, BEHIND = 70, AHEAD = 260;
+/** Nearer than this a piece has all its parts, m. */
+const CLOSE = 60;
+/** Frames between two uploads while more pieces are still to be made. One is made a frame. */
+const BATCH = 20;
 
 export class RailMeshes {
     /**
@@ -30,148 +25,80 @@ export class RailMeshes {
      */
     constructor(scene, sky, shadows, park) {
         this.scene = scene;
-        this.sky = sky;
         this.park = park;
-        this._version = -1;
-
-        this.mesh = new Mesh("rails", scene);
-        this.mesh.renderingGroupId = 1;
-        this.mesh.alwaysSelectAsActiveMesh = true;
-        this.mesh.doNotSyncBoundingInfo = true;
-        this._apply([], [], []);
-
-        this.material = new ShaderMaterial(
-            "rails", scene, { vertex: "board", fragment: "board" },
-            {
-                attributes: ["position", "normal"],
-                uniforms: [
-                    "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
-                    ...SPELL_LIGHT_UNIFORMS,
-                ],
-                shaderLanguage: ShaderLanguage.WGSL,
-            }
-        );
-        this.material.backFaceCulling = true;
-        this.material.setColor3("topColor", new Color3(0.02, 0.80, 0.96)); // powder-coated cyan, matching the dye
-        this.material.setColor3("stripeColor", new Color3(0.02, 0.80, 0.96));
-        this.material.setFloat("propMode", 1);
-        // Warm amber LED, a shade off the yellow paint so it reads as light.
-        this.material.setColor3("glowColor", new Color3(0.10, 0.90, 1.0)); // neon cyan
-        this.mesh.material = this.material;
-
-        shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(
-            "railsDepth" + c, scene, { vertex: "boardDepth", fragment: "terrainDepth" },
-            {
-                attributes: ["position"],
-                uniforms: ["world", "lightViewProjection"],
-                shaderLanguage: ShaderLanguage.WGSL,
-                defines: ["BOARD_CASCADE " + c],
-            }
-        ));
+        this.ware = new ParkMesh("rails", { scene, sky, shadows });
+        this.mesh = this.ware.mesh;
+        this.material = this.ware.material;
+        /** Finished pieces by key: { sig, kit }. */
+        this._made = new Map();
+        this._shown = "";
+        this._wait = 0;
+        this._x = this._z = 1e9;
+        loadParkware(scene);
     }
 
     /** @param {import("../render/depthPass.js").DepthPass} depth */
     registerPrepass(depth) {
-        this.prepassMat = new ShaderMaterial(
-            "railsPrepass", this.scene, { vertex: "boardPrepass", fragment: "prepass" },
-            {
-                attributes: ["position"],
-                uniforms: ["world", "viewProjection"],
-                shaderLanguage: ShaderLanguage.WGSL,
-            }
-        );
-        depth.registerCaster(this.mesh, this.prepassMat);
+        this.ware.registerPrepass(depth);
     }
 
     async warmUp() {
-        await whenReady(this.material, "rails", [this.mesh, false]);
+        await this.ware.warmUp();
     }
 
     update(cameraPos) {
-        if (this.park.version !== this._version) {
-            this._version = this.park.version;
-            this._rebuild();
+        const { park } = this, hf = park.hf;
+        this.ware.push(cameraPos);
+        if (!parkware()) return;
+        const moved = Math.abs(cameraPos.x - this._x) > 12 || Math.abs(cameraPos.z - this._z) > 12;
+        if (!moved && !this._more && park.version === this._version && park.built === this._built && hf?.cpuVersion === this._cpu) return;
+        this._x = cameraPos.x; this._z = cameraPos.z;
+        this._version = park.version; this._built = park.built; this._cpu = hf?.cpuVersion;
+        this._rebuild();
+    }
+
+    /** Every piece near, as [key, what it depends on, how to make it]. */
+    *_near() {
+        const away = (a, b) => (Math.hypot(a - this._x, b - this._z) > CLOSE ? "far" : "");
+        for (const [key, r] of this.park.rails) {
+            const f = away((r.xs[0] + r.xs[r.n]) / 2, (r.zs[0] + r.zs[r.n]) / 2);
+            yield ["r" + key, r.ys.reduce((a, y) => a + y, 0).toFixed(3) + r.xs[0].toFixed(2) + r.zs[0].toFixed(2) + f, () => railKit(r, !!f)];
         }
-        const m = this.material;
-        m.setVector3("cameraPos", cameraPos);
-        m.setVector3("sunDir", this.sky.sunDir);
-        m.setColor3("sunRadiance", this.sky.sunRadiance);
-        m.setArray4("shR", this.sky.sh);
-        m.setFloat("ambientIntensity", S.ambientIntensity);
+        const { park, _x: x, _z: z } = this, hf = park.hf;
+        if (!hf || !park.featuresIn) return;
+        const base = (a, b) => hf.baseAt(a, b);
+        const ok = (k) => hf.covers(k.x, k.z, 8) && hf.covers(k.x + (k.dx || 0) * (k.L + 4), k.z + (k.dz ?? 1) * (k.L + 4), 8);
+        for (const k of park.featuresIn(x - SIDE, z - BEHIND, x + SIDE, z + AHEAD)) {
+            if (k.pipe || k.runout || !ok(k)) continue;
+            if (Math.abs(k.x - x) > SIDE || k.z < z - BEHIND || k.z > z + AHEAD) continue;
+            const f = away(k.x, k.z);
+            yield ["k" + k.id, f, () => rampKit(k, base, { far: !!f })];
+        }
+        for (const k of park.built) {
+            if (Math.abs(k.x - x) > SIDE || k.z < z - BEHIND || k.z > z + AHEAD || !ok(k)) continue;
+            const f = away(k.x, k.z), key = "b" + k.x.toFixed(2) + "," + k.z.toFixed(2);
+            yield [key, base(k.x, k.z).toFixed(2) + base(k.x, k.z + k.L).toFixed(2) + k.led + f, () => rampKit(k, base, { far: !!f, led: k.led || (k.over ? "pink" : "cyan") })];
+        }
     }
 
     _rebuild() {
-        const pos = [], nrm = [], idx = [];
-        for (const r of this.park.rails.values()) {
-            // The bar, one box per segment of a kinked or rainbow rail: its
-            // top is the rail line the rider stands on. A box is a wide slab
-            // on wider legs.
-            const hw = r.box ? BOX_W : BAR, hh = r.box ? BOX_T : BAR;
-            for (let i = 0; i < r.n; i++) {
-                box(pos, nrm, idx, r.xs[i], r.ys[i] - hh, r.zs[i], r.xs[i + 1], r.ys[i + 1] - hh, r.zs[i + 1], hw, hh);
+        const keep = new Set();
+        let left = this._made.size ? 1 : Infinity, shown = "", bare = !this._made.size;
+        this._more = false;
+        for (const [key, sig, make] of this._near()) {
+            keep.add(key);
+            const old = this._made.get(key);
+            if (!old || old.sig !== sig) {
+                if (left-- <= 0) { this._more = true; if (!old) continue; } else this._made.set(key, { sig, kit: make() });
             }
-            const post = r.box ? BOX_LEG : POST;
-            for (const [x, y, z, g] of r.posts) {
-                box(pos, nrm, idx, x, y - hh * 2, z, x, g, z, post, post);
-            }
+            shown += key + sig + ";";
         }
-        this._apply(pos, nrm, idx);
+        for (const key of this._made.keys()) if (!keep.has(key)) this._made.delete(key);
+        if (shown === this._shown || (this._more && !bare && ++this._wait < BATCH)) return;
+        this._wait = 0;
+        this._shown = shown;
+        const all = (this._all ||= new Kit(60000)).clear();
+        for (const { kit } of this._made.values()) all.add(kit);
+        this.ware.fill(all);
     }
-
-    _apply(pos, nrm, idx) {
-        if (!idx.length) {
-            // Babylon wants at least one triangle; a degenerate one draws nothing.
-            pos = [0, -1e4, 0, 0, -1e4, 0, 0, -1e4, 0];
-            nrm = [0, 1, 0, 0, 1, 0, 0, 1, 0];
-            idx = [0, 1, 2];
-        }
-        const vd = new VertexData();
-        vd.positions = pos;
-        vd.normals = nrm;
-        vd.indices = idx;
-        vd.applyToMesh(this.mesh, true);
-    }
-}
-
-/**
- * A box along the segment A-B with half-sizes hw (side) and hh (up), flat
- * shaded: 24 vertices, 12 triangles.
- */
-function box(pos, nrm, idx, ax, ay, az, bx, by, bz, hw, hh) {
-    let dx = bx - ax, dy = by - ay, dz = bz - az;
-    const l = Math.hypot(dx, dy, dz) || 1;
-    dx /= l; dy /= l; dz /= l;
-    // Side axis: horizontal, across the segment (or world X for a vertical one).
-    let sx = dz, sy = 0, sz = -dx;
-    let sl = Math.hypot(sx, sz);
-    if (sl < 1e-4) { sx = 1; sz = 0; sl = 1; }
-    sx /= sl; sz /= sl;
-    // Up axis completes the frame: d x s.
-    const ux = dy * sz - dz * sy, uy = dz * sx - dx * sz, uz = dx * sy - dy * sx;
-
-    const c = (t, a, b) => [
-        (t ? bx : ax) + sx * a * hw + ux * b * hh,
-        (t ? by : ay) + sy * a * hw + uy * b * hh,
-        (t ? bz : az) + sz * a * hw + uz * b * hh,
-    ];
-    const face = (p0, p1, p2, p3, n) => {
-        const base = pos.length / 3;
-        for (const p of [p0, p1, p2, p3]) {
-            pos.push(p[0], p[1], p[2]);
-            nrm.push(n[0], n[1], n[2]);
-        }
-        // Both windings would need checking per face; emit both so culling
-        // can never hide a side.
-        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
-    };
-    const S = [sx, sy, sz], U = [ux, uy, uz], D = [dx, dy, dz];
-    const neg = (v) => [-v[0], -v[1], -v[2]];
-    face(c(0, -1, 1), c(1, -1, 1), c(1, 1, 1), c(0, 1, 1), U);
-    face(c(0, -1, -1), c(0, 1, -1), c(1, 1, -1), c(1, -1, -1), neg(U));
-    face(c(0, 1, -1), c(0, 1, 1), c(1, 1, 1), c(1, 1, -1), S);
-    face(c(0, -1, -1), c(1, -1, -1), c(1, -1, 1), c(0, -1, 1), neg(S));
-    face(c(1, -1, -1), c(1, 1, -1), c(1, 1, 1), c(1, -1, 1), D);
-    face(c(0, -1, -1), c(0, -1, 1), c(0, 1, 1), c(0, 1, -1), neg(D));
 }
