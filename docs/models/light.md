@@ -29,6 +29,7 @@ The pattern never moved, so temporal anti-aliasing could not average it away.
 | `world/night.js` | Exposure 0.195, contrast 1.18, no warm tint |
 | `shaders/lib/shading.wgsl` | `contactShadow` and `moonRim`, described below |
 | `features/hunt/beast.fragment.wgsl` | The hound's ice shows bent sky and snow through it, and thick ice absorbs red |
+| `render/parkware/parkware.fragment.wgsl` | Banner cloth has a deeper dye, the pale dyes most, so white print and size numbers read on lime in sun |
 | `vfx/surfWake.js` | On a straight run the plume starts farther behind the tail at half the opacity. Carves and slashes are unchanged |
 | `index.html` | HUD type has a dark edge (`--hud-edge`), for bright snow |
 
@@ -41,7 +42,7 @@ gear, machines and the seated people call it. The park's painted parts do not ne
 
 `render/people/people.fragment.wgsl` is a short copy of `char.fragment.wgsl`, so a change to one belongs in both. Its
 clothes are now as matte as the riders'. `parkware.fragment.wgsl` repeats the snow's lighting for kicker decks. Both
-read the shared sun, sky and shadow code, so decks follow the hill with no edit there.
+read the shared sun, sky and shadow code, so decks follow the hill without a matching edit.
 
 ## Numbers
 
