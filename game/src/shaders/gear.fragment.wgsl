@@ -151,14 +151,16 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 #endif
 #endif
     // Grain and scuffs, shared by the plastics.
+    // 0 under the moon, 1 in sun: how far the board's own light is drowned.
+    let day = smoothstep(0.8, 5.0, max(uniforms.sunRadiance.r, max(uniforms.sunRadiance.g, uniforms.sunRadiance.b)));
     let grain = noise2(input.vUV * 900.0) * smoothstep(0.004, 0.001, foot);
 
     switch slot {
-        case 4: { s = plain(vec3f(0.020, 0.017, 0.030) * (1.0 + 0.4 * grain), 0.42, 0.0, 0.0); }
-        case 5: { s = plain(vec3f(0.050, 0.042, 0.085), 0.86, 0.0, 0.0); }
+        case 4: { s = plain(vec3f(0.088, 0.076, 0.135) * (1.0 + 0.4 * grain), 0.42, 0.0, 0.0); }
+        case 5: { s = plain(vec3f(0.100, 0.084, 0.165), 0.86, 0.0, 0.0); }
         case 6: { s = plain(vec3f(0.62, 0.63, 0.68), 0.30 + 0.06 * grain, 1.0, 0.0); }
         case 7: { s = plain(accent, 0.34, 0.0, 0.35); }
-        case 8: { s = plain(vec3f(0.095, 0.078, 0.165) * (1.0 + 0.3 * grain), 0.62, 0.0, 0.0); }
+        case 8: { s = plain(vec3f(0.235, 0.200, 0.370) * (1.0 + 0.3 * grain), 0.62, 0.0, 0.0); }
         case 9: { s = plain(vec3f(0.62, 0.60, 0.70), 0.38, 0.0, 0.0); }
         case 10: { s = plain(vec3f(0.80, 0.84, 0.92), 0.75, 0.0, 0.0); }
         case 11: { s = plain(vec3f(0.03, 0.55, 0.66), 0.3, 0.0, 0.3); s.emit = vec3f(0.10, 0.90, 1.0) * (uniforms.glow * 1.2 + 0.25); }
@@ -217,7 +219,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
                 line = smoothstep(0.0030, 0.0040, inset) * smoothstep(0.0105, 0.0085, inset);
             }
             // Neon ink gives off a little of its own light, so it reads at night.
-            s.emit = art * 0.46 * s.coat * mix(1.0, ao, 0.8);
+            s.emit = art * select(0.46, 0.60, slot == 0) * s.coat * mix(1.0, ao, 0.8);
             // Chips along the outline show what is under the print.
             let chip = noise2(p * 210.0) * 0.6 + noise2(p * 640.0) * 0.4 - 0.10 - inset * 150.0;
             let c = smoothstep(0.0, 0.12, chip) * near;
@@ -226,19 +228,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             s.coat *= 1.0 - c;
             // The light set into the sheet along the outline: a bright line and what it spills.
             let spill = exp(-max(inset - 0.007, 0.0) * 105.0);
-            s.emit += tint * (line * (1.0 - c) + 0.16 * spill);
+            s.emit += tint * (line * (1.0 - c) * mix(1.0, 0.55, day) + mix(0.16, 0.05, day) * spill);
         } else if (slot == 2) {
             // Sidewall: a core of light between two skins of glass, and a lip of topsheet.
             let h = p.y;
-            let core = smoothstep(0.20, 0.27, h) * smoothstep(0.80, 0.73, h);
+            // By day a thin line, so the steel under it is what catches the eye.
+            let core = smoothstep(0.0, 0.07, h - mix(0.20, 0.42, day)) * smoothstep(0.0, 0.07, mix(0.80, 0.70, day) - h);
             s = plain(mix(vec3f(0.014, 0.011, 0.024), accent, core), 0.32, 0.0, 0.6);
             let nick = smoothstep(0.52, 0.70, noise2(vec2f(p.x * 60.0, h * 2.0)) * 0.5 + noise2(vec2f(p.x * 210.0, h * 3.0)) * 0.5);
-            s.emit = tint * core * (1.0 - 0.75 * nick) * 1.15;
+            s.emit = tint * core * (1.0 - 0.75 * nick) * mix(1.0, 0.16, day);
         } else {
             // Steel, tuned and a little used.
             let hone = noise2(vec2f(p.y * 420.0, p.x * 30.0)) * 0.5 + 0.5;
-            s = plain(vec3f(0.60, 0.61, 0.64) * (0.80 + 0.2 * hone), 0.20 + 0.16 * hone, 1.0, 0.0);
-            s.emit = tint * 0.05;
+            s = plain(vec3f(0.78, 0.79, 0.82) * (0.84 + 0.16 * hone), 0.24 + 0.16 * hone, 1.0, 0.0);
+            s.emit = tint * mix(0.05, 0.0, day);
         }
     }
     // Snow that rode up with the rider: packed round the bindings, dusted on the
@@ -321,14 +324,24 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let irradiance = (shIrradiance(N, uniforms.shR) + up * 0.40 * clamp(0.5 - 0.5 * N.y, 0.0, 1.0)) * uniforms.ambientIntensity;
     col += diffuse * INV_PI * irradiance * ao;
     let R = reflect(-V, N);
+    // A print seen nearly edge on, as from the chase camera, would mirror the sky and nothing else.
+    let facing = select(NdotV, max(NdotV, 0.42), slot < 2);
     // Below the horizon it mirrors snow, not the sky's dark underside.
     let floor = up * INV_PI * 0.75 * smoothstep(0.05, -0.25, R.y);
     let sky = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(vec3f(R.x, max(R.y, 0.02), R.z)), sqrt(s.rough) * 6.0).rgb;
-    col += (mix(sky, floor, smoothstep(0.05, -0.25, R.y))) * envBRDF(f0, s.rough, NdotV) * uniforms.ambientIntensity * ao;
+    col += (mix(sky, floor, smoothstep(0.05, -0.25, R.y))) * envBRDF(f0, s.rough, facing) * uniforms.ambientIntensity * ao;
     if (s.coat > 0.01) {
         let gloss = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(vec3f(R.x, max(R.y, 0.02), R.z)), 1.2).rgb;
-        col += mix(gloss, floor, smoothstep(0.05, -0.25, R.y)) * envBRDF(vec3f(0.04), 0.12, NdotV) * s.coat * uniforms.ambientIntensity * ao;
+        col += mix(gloss, floor, smoothstep(0.05, -0.25, R.y)) * envBRDF(vec3f(0.04), 0.12, facing) * s.coat * uniforms.ambientIntensity * ao;
     }
+#ifdef GEAR_DECK
+    // The bindings stand in the light of the board's own edge, and their outlines catch the sky.
+    if (slot > 3) {
+        let rim = pow(1.0 - NdotV, 3.0);
+        col += diffuse * uniforms.edgeColor * uniforms.edgeGlow * (0.15 + 0.25 * rim) * mix(0.5, 1.0, ao);
+        col += (0.25 + diffuse) * up * INV_PI * rim * 0.55 * ao * uniforms.ambientIntensity;
+    }
+#endif
     if (uniforms.spellLightCount > 0.5) {
         col += spellLightingSurface(world, N, V, diffuse, f0, s.rough, 0.2,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount) * ao;

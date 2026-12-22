@@ -93,7 +93,7 @@ export class CrowdPuppetKit {
             p = this.crowd.acquire(outfitFor(o.color, o.name), "board");
         }
         if (!p) {
-            this.fallback ||= new PuppetKit(this.scene, this.deps);
+            this.fallback ||= new PuppetKit(this.scene, { ...this.deps, lendBoard: (who) => this.crowd.gear.lend(outfitFor(who.color, who.name)), outfitFor });
             return this.fallback.create(o);
         }
         const r = new CrowdRemote(this, p, o);
