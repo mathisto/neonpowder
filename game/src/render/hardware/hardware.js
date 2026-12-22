@@ -28,6 +28,7 @@ import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesVertex";
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
 import { bindMatrixArray, whenReady } from "../../core/gpuUtil.js";
 import { loadMaps, loadModel } from "../../core/model.js";
+import { KINDS, loadBrands } from "../../brands/brands.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import vert from "./hardware.vertex.wgsl?raw";
 import frag from "./hardware.fragment.wgsl?raw";
@@ -38,21 +39,39 @@ const BEHIND = 45;
 /** How far a shadow is thrown across the snow, m. */
 const THROW = 22;
 
-/** @param {boolean} glass @param {any} [plates] where a number is painted: see `Hardware.numbered` */
-function material(name, scene, sky, shadows, glass, plates) {
+/** Most decals on a model. Matches the shader's array. */
+const DECALS = 8;
+const FACES = ["x", "z", "-z", "post", "deck", "round"];
+const FLEET = ["magenta", "violet"];
+
+/** Decals as `Hardware.marked` takes them, as the shader does. */
+function packDecals(list) {
+    if (list.length > DECALS) throw new Error("too many decals");
+    const out = new Float32Array(DECALS * 12);
+    list.forEach((d, i) => {
+        const h = d.tall || 1, [gw, gh, r = 0.03, up = 0] = d.ground || [0, 0];
+        out.set([...d.at, h, d.out, gw, gh, r, up, FACES.indexOf(d.on) + 1, KINDS.indexOf(d.mark), d.style || 0, d.run || 1], i * 12);
+    });
+    return out;
+}
+
+let _bare = null;
+
+/** @param {boolean} glass @param {any} [marks] numbers and sponsors: see `Hardware.marked` */
+function material(name, scene, sky, shadows, glass, marks) {
     ShaderStore.ShadersStoreWGSL.hardwareVertexShader = vert;
     ShaderStore.ShadersStoreWGSL.hardwarePixelShader = frag;
     const m = new ShaderMaterial(name, scene, { vertex: "hardware", fragment: "hardware" }, {
-        attributes: ["position", "normal", "uv", "mat", ...(plates ? ["tag"] : [])],
+        attributes: ["position", "normal", "uv", "mat", ...(marks ? ["tag"] : [])],
         uniforms: [
             "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR", "ambientIntensity",
             "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
             "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-            "glow", "glowColor", "beaconColor", "plates", ...SPELL_LIGHT_UNIFORMS,
+            "glow", "glowColor", "beaconColor", ...(marks ? ["plates", "decals", "repaint", "branded"] : []), ...SPELL_LIGHT_UNIFORMS,
         ],
-        samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", ...(glass ? [] : ["formMap", "paintMap"]), ...(plates ? ["numerals"] : [])],
+        samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", ...(glass ? [] : ["formMap", "paintMap"]), ...(marks ? ["numerals", "brandTex"] : [])],
         shaderLanguage: ShaderLanguage.WGSL,
-        defines: glass ? ["#define HARD_GLASS"] : plates ? ["#define HARD_NUMBER"] : [],
+        defines: glass ? ["#define HARD_GLASS"] : marks ? ["#define HARD_MARKED"] : [],
         needAlphaBlending: glass,
     });
     // Mirrored instances turn their faces round: draw both sides of everything.
@@ -64,9 +83,19 @@ function material(name, scene, sky, shadows, glass, plates) {
     m.setFloat("glow", 0);
     m.setFloat("shadowSoftness", 1.2);
     m.setFloat("shadowBias", 0.02);
-    if (plates) {
-        m.setArray4("plates", plates.flat());
+    if (marks) {
+        const { numbers = [[0, 0, 0, 0], [0, 0, 0, 0]], decals = [], repaint = {} } = marks;
+        m.setArray4("plates", numbers.flat());
         m.setTexture("numerals", numerals(scene));
+        m.setArray4("decals", packDecals(decals));
+        m.setArray4("repaint", FLEET.flatMap((c) => (repaint[c] === "cloth" ? [0, 0, 0, 2] : repaint[c] ? [...repaint[c], 1] : [0, 0, 0, 0])));
+        // The machines are Neon Powder's own until the sheet is here, and stay so if it never comes.
+        m.setFloat("branded", 0);
+        m.setTexture("brandTex", _bare ||= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene, false, false));
+        loadBrands(scene).then((t) => {
+            m.setTexture("brandTex", t.marks);
+            m.setFloat("branded", 1);
+        }).catch((e) => console.warn("machines without sponsors:", e.message));
     }
     if (glass) {
         m.alphaMode = Constants.ALPHA_PREMULTIPLIED;
@@ -75,6 +104,9 @@ function material(name, scene, sky, shadows, glass, plates) {
     }
     return m;
 }
+
+/** The second half of a marked body's tag. @param {number} brand 0..12, or -1 for none @param {number} [style] whose decals */
+export const nameTag = (brand, style = 0) => (brand < 0 ? -1 : brand + 16 * style);
 
 export class Hardware {
     /**
@@ -114,18 +146,32 @@ export class Hardware {
     }
 
     /**
-     * The body's material, with two figures painted on it that every copy has
-     * its own of. A plate is a place on the model for them: `[along, up,
-     * height, edge]`, seen from outside on the walls that face x, or z in the
-     * second plate, and farther out than `edge`. A plate of height 0 is none.
-     * Call before the sets that use it (`number: true`) are made.
-     * @param {[number[], number[]]} plates
+     * The body's material, with paint that every copy has its own of: two
+     * figures, and a sponsor's name. What each copy gets is in its tag: see
+     * `InstanceSet.mark`. Call before the sets that use it (`marked: true`) are made.
+     *
+     * `numbers`: places on the model for the figures, `[along, up, height,
+     * edge]`, seen from outside on the walls that face x, or z in the second,
+     * and farther out than `edge`. Height 0 is none.
+     *
+     * `decals`: at most eight, the one on top first. Meters on the model:
+     *   `on`    "x" or "z", both walls that way; "-z"; "post", round it, to be read from +z and from -z;
+     *           "deck", up a ramp at each end; "round", all four walls and the corners between
+     *   `at`    [along, up] of the mark's middle; a deck's is [0, z]
+     *   `out`   only what is farther out than this
+     *   `mark`  one of KINDS, or null for bare cloth. `tall`: its height; a pattern's is that of a tile
+     *   `ground` cloth under it: [half width, half height, corner radius, how far up from the mark]. Without it
+     *           the mark is painted straight on the machine, and has to be the last
+     *   `style` copies of this style alone have it. `run`: a post's radius; a deck's length over its shadow's; from one wall to the next, "round"
+     *
+     * `repaint`: what the fleet's `magenta` and `violet` turn into, "cloth" for the sponsor's or a linear color.
+     * @param {{ numbers?: number[][], decals?: any[], repaint?: { magenta?: any, violet?: any } }} marks
      */
-    numbered(plates) {
-        this.number = material(this.name + "Number", this.scene, this._sky, this.shadows, false, plates);
-        this.materials.push(this.number);
-        this._lifts.extraMaterials.push(this.number);
-        this._night?.glowMats.push(this.number);
+    marked(marks) {
+        this.body = material(this.name + "Marked", this.scene, this._sky, this.shadows, false, marks);
+        this.materials.push(this.body);
+        this._lifts.extraMaterials.push(this.body);
+        this._night?.glowMats.push(this.body);
     }
 
     /**
@@ -134,19 +180,19 @@ export class Hardware {
      * @param {{ glass?: boolean, cascades?: number, moving?: boolean, shadow?: boolean, ghost?: boolean }} [o]
      *   `ghost`: only its shadow is seen. `prepass`: false for a skin on something that is in it.
      *   `from`: nearer than this it is something else's turn, m
-     *   `number`: painted with the figures in its tag. `skin`: `{ material, part(name) }`, whose parts these are
+     *   `marked`: painted as its tag says. `skin`: `{ material, part(name) }`, whose parts these are
      *   when they are not the file's (render/people). Both give every copy a `tag` of two numbers: see `mark`.
      */
-    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false, prepass = true, from = 0, number = false, skin = null } = {}) {
+    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false, prepass = true, from = 0, marked = false, skin = null } = {}) {
         if (skin) this._skins.add(skin);
-        const s = new InstanceSet(levels, cap, from, number || !!skin, (part, near, far) => {
+        const s = new InstanceSet(levels, cap, from, marked || !!skin, (part, near, far) => {
             const m = new Mesh(`${this.name}_${part}`, this.scene);
             m.renderingGroupId = 1;
             m.alwaysSelectAsActiveMesh = true;
             m.doNotSyncBoundingInfo = true;
             m.isPickable = false;
             m.isVisible = false;
-            m.material = ghost ? this._ghost() : skin ? skin.material : glass ? this.glass : number ? this.number : this.material;
+            m.material = ghost ? this._ghost() : skin ? skin.material : glass ? this.glass : marked ? this.body : this.material;
             fill(m, null);
             this._meshes.push({ m, part, skin });
             if (!glass) {
@@ -193,7 +239,7 @@ export class Hardware {
         const [model, form, paint] = await Promise.all([loadModel(this.name), loadMaps(this.name, this.scene), loadMaps(this.name + "-paint", this.scene)]);
         this.meta = model.meta;
         this.parts = model.parts;
-        for (const m of this.number ? [this.material, this.number] : [this.material]) {
+        for (const m of this.body ? [this.material, this.body] : [this.material]) {
             m.setTexture("formMap", form);
             m.setTexture("paintMap", paint);
         }
@@ -345,7 +391,10 @@ export class InstanceSet {
         return null;
     }
 
-    /** The tag of the copy placed last, if it was near enough to be placed. */
+    /**
+     * The tag of the copy placed last, if it was near enough to be placed. Of a marked body: its number,
+     * and `nameTag(brand, style)`. Of a skin: its outfit and phase.
+     */
     mark(a, b) {
         const l = this._last;
         if (!l) return;

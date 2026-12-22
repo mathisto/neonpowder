@@ -118,7 +118,7 @@ function place(k, j, park) {
     }
     return {
         key: "g" + k + "," + j, k, j, x, half, sites, upSide, ramps,
-        phase: hash(k, j, 176),
+        phase: hash(k, j, 176), first,
         /** Ground and cable height per site, from the CPU mirror (NaN until known). */
         g: null, H: null, cpu: -1,
     };

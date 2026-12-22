@@ -66,7 +66,8 @@ keep the original pose.
 ## Numbers and black paint
 
 The numbers are drawn in the hardware shader from the point's place on the model, so they need no geometry and follow the
-surface. `Hardware.numbered` takes the places, and each copy's `mark` carries its number.
+surface. `Hardware.marked` takes the places, and each copy's `mark` carries its number. Sponsors are painted the same way
+(see below).
 
 A low sun is orange, and near-black paint shows little except what it mirrors, so trim looked brown. The shader now takes
 most of the color out of the sun on paint that is close to black, and lowers its reflectance.
@@ -78,6 +79,44 @@ What moves:
   blades themselves are drawn only into the shadow maps.
 - Sheave wheels, bull wheels and the snow gun's fan turn. The lift's wheels turn at the speed of the rope.
 - A chair's safety bar is down when it carries people and up when it is empty.
+
+## Sponsors
+
+| What | Whose | Where |
+|---|---|---|
+| Chairlift | One for the whole lift, `sponsorOf("lift", [k, j])` | Wordmark or lockup across the slats of every chair's back; every tower's pads in its cloth, read from uphill and from downhill |
+| Gondola | One for the whole line, `sponsorOf("gondola", [k, j])` | The cabins' waist in its cloth, a wordmark over the number at both ends, lockups beside the doors; the towers' pads |
+| Wrapped gondola | The same; the line beside the first big jump, and 45% of the others | Its pattern all round the cabin, plates of plain cloth under the wordmark and the numbers |
+| Snowcat | Kachunk or Uncle Slick's, by a hash of its run | A lockup up both ramps, for whoever is about to ride over it, and a small wordmark under the doors |
+| Helicopter | Longabout | Its navy and coral in place of our violet and magenta, a wordmark behind the doors |
+| Snow gun | One for each, `sponsorOf("snow-gun", cell)` | A badge on each side of the barrel |
+
+Neon Powder keeps the station signs, the numbers NP-12 and NP-3, the towers, the terminals, the snowcats' paint and the
+seats. The light bars and beacons are as they were.
+
+No model carries a sponsor: the marks are decals in `hardware.fragment.wgsl`, taken from the shared sheet by the point's
+place on the model. The lists are `LIFT_MARKS` in `world/lifts.js`, `GUN_MARKS` in `world/snowGuns.js` and the `_MARKS` in
+`features/machines/meshes.js`; the comment on `Hardware.marked` explains the fields. A copy's tag holds its number and
+`nameTag(brand, style)`, where the style picks which of the model's decals it gets.
+
+- **Paint under things stays under them.** A decal keeps off near-black trim and bare metal, and frost lies over it.
+- **`repaint`** takes our magenta or violet out of the baked paint and puts another color in, so scuffs, frost and white
+  pinstripes stay. The two colors are written down in the shader as well as in `hard.py`; change both together.
+- **Numbers turn dark on a pale cloth.** Each number has a plate of plain cloth under it on a wrapped cabin.
+- **Mirrored copies** (the chairs of one side) turn their lettering back, from the sign of the matrix's determinant.
+- Until the sheet arrives, and if it never does, the machines wear our own colors.
+
+The chevron baked on the back of a chair's cushions is still in the texture. The decal covers it, so nothing was baked
+again and the models are the same size.
+
+It adds no draw calls and one texture to the marked materials, for eight in all. We drew the same moment with the marked and
+the plain material in turn, at 1920 by 1080, and took the median GPU time of 120 frames of each:
+
+| View | Draw calls | Plain | Marked |
+|---|---|---|---|
+| A wrapped cabin from 5 m | 192 | 2.59 ms | 2.57 ms |
+| Under a chairlift | 244 | 2.60 ms | 2.59 ms |
+| Under a gondola line | 178 | 2.22 ms | 2.23 ms |
 
 ## What had to stay
 

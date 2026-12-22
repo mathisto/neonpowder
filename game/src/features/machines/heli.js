@@ -10,6 +10,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { HELI_BOXES, ROTOR, SKID } from "./meshes.js";
 import { reservedAt } from "../../world/reserve.js";
+import { nameTag } from "../../render/hardware/hardware.js";
+import { brandIndex } from "../../brands/brands.js";
 
 /** Riding time before the first visit, and between visits, s. */
 const FIRST = 50;
@@ -38,6 +40,8 @@ const PULL = 42;
 const REACH = 90;
 /** The rotor's turn, rad/s. */
 export const ROTOR_RATE = ROTOR.rate;
+/** It flies for the travel company. */
+const NAME = nameTag(brandIndex("longway"));
 /** Distance kept from a lift or gondola line, m. */
 const LINE_KEEP = 15;
 
@@ -389,6 +393,7 @@ export class Heli {
         if (!this.here) return;
         const m = this.body.m, d = kit.heli.distance(this.p.x, this.p.z);
         kit.heliBody.add(m, d);
+        kit.heliBody.mark(0, NAME);
         kit.heliGlass.add(m, d);
         kit.heliPilot.add(m, d);
         kit.heliPilot.mark(4, 0);
