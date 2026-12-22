@@ -10,6 +10,7 @@
 
 import { ParkMesh } from "../../render/parkware/parkware.js";
 import { archKit, checkpointKit, lampKit, LAMP_GO, LAMP_OFF, LAMP_RED, snowLine } from "../../render/parkware/race.js";
+import { courseBrand } from "../../render/parkware/sponsors.js";
 import { glowOf } from "./neon.js";
 import { ARCH_HALF } from "./courses.js";
 
@@ -88,7 +89,7 @@ export class CourseMeshes {
     }
 
     _arch(x, z, finish) {
-        return archKit(this._ground, { x, z, top: this._archY(x, z), half: ARCH_HALF, finish });
+        return archKit(this._ground, { x, z, top: this._archY(x, z), half: ARCH_HALF, finish, brand: courseBrand(this.course.id) });
     }
 
     /** Which gates to show: those from `next` on. Builds at most one a frame. */
@@ -107,7 +108,7 @@ export class CourseMeshes {
             if (m._gate < 0 && want >= 0) {
                 const g = c.gates[want];
                 if (!hf.covers(g.x - g.half - 4, g.z, 8) || !hf.covers(g.x + g.half + 4, g.z, 8)) continue;
-                this._ware[i].fill(checkpointKit(this._ground, g, POST_H));
+                this._ware[i].fill(checkpointKit(this._ground, g, POST_H, courseBrand(c.id)));
                 m._gate = want;
                 m.setEnabled(true);
                 break;

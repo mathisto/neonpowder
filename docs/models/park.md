@@ -34,7 +34,32 @@ them easy to miss. A tube up the uphill side does that now.
 
 **Race gates** are truss arches dressed in printed cloth, with sandbags on the feet. The start has three lamps in hoods.
 Checkpoints are violet masts with a lantern, and chevrons of tube on a stayed boom. The rail jam gets a tread-plate deck
-and a cloth fence, printed like the banners but with two rows of whole names above 22 cm of plain cloth.
+and a cloth fence, with our name in two rows or once and large, or a sponsor's, above plain cloth for the snow to lie against.
+
+**Sponsors.** `sponsors.js` says whose name is on what, from a hash of the place, so the mountain and its replays are
+unchanged. The art is described in `art/brands/WIRING.md`.
+
+| Thing | Who | Where |
+| --- | --- | --- |
+| Kicker | One sponsor each, one for all of a line. A sixth stay Neon Powder's, a sixth have bars only | The banner behind the size and the chevrons, which keep the dye's color; and a skirt under the lip on kickers over 1.35 m |
+| Built ramp | The same shares | The same places |
+| Rail, box | Four in ten, by the sponsor of their line or cell | A cloth laced between two legs where there is room for it; a box's side plates take the cloth's color |
+| Race course | One title sponsor | A flag on the outside of each checkpoint mast, "presented by" under the start and the finish, the back of both arches |
+| Midnight jam | One sponsor shares the front of the stage, and has the box; the fence mixes them | Of six panels three are names, one a pattern, two ours |
+| The big jump | One sponsor | Under OVERSHOOT, and a skirt |
+
+The name on a banner is as large as the cloth that shows allows, from 13 cm up. Where none fits, as on most kickers of size
+1, the bars stay. Slalom flags carry no sponsor: their two colors and their number are what a racer reads. Light towers
+keep our initials on their pads.
+
+In the shader a sponsor's print is kind 6 (`BRAND`). Brand and mark are packed where `metal` would be, `uv` runs 0 to 1 over
+the mark, and one texture, `brandTex`, joins the seven the material had. `Kit.panel` lays a flat panel and `Kit.brand` sets
+the look for any other shape. Two rules came out of it:
+
+- The skin's snow is drawn 0.6% nearer the eye than it is. Cloth that hangs against it needs `onSnow`, or it is buried
+  from a few meters off.
+- A banner read from both sides has two prints 1 to 3 cm apart, and from 40 m the depth buffer mixes them. The vertex
+  shader moves the one that faces away back by 0.6%, so the front always wins.
 
 **The jam's back rows** are 66 people in twelve standing poses: both arms up, clapping, filming, ringing a cowbell, shouting,
 arms folded, hands in pockets, leaning on the fence. The bodies come from `render/people` (see `machines.md`), and
@@ -52,6 +77,7 @@ and the panel's shader draws seams, stitches, straps and creases.
 | `art/park/build.py`, `steel.py` | The modeled pieces, near and far, and their maps |
 | `game/src/render/parkware/parkware.js` | Loading, the material, `ParkMesh`, and `Kit`, which merges strips and pieces |
 | `rails.js`, `ramps.js`, `towers.js`, `race.js` beside it | One builder for each kind |
+| `sponsors.js` beside it | Who sponsors which kicker, rail, course and panel |
 | `game/src/features/rivals/backRows.js` | The rail jam's back rows |
 | `game/src/terrain/railMeshes.js` | Which rails, kickers and ramps are drawn |
 | `game/src/world/night.js` | Which towers are drawn |
@@ -119,6 +145,20 @@ The banners, the combed decks and the crowd came later and were measured the sam
 
 From the top of the stage the crowd went from 7,600 triangles in 3 draws to 20,600 in 14, not counting shadows. Posing it
 takes about 0.1 s behind the loading screen and 7 MB.
+
+The sponsors were measured the same way on 2026-12-22, three runs of each build in turn with other work on the GPU:
+
+| Scene | Before | After |
+| --- | --- | --- |
+| At a large kicker, day | 9.9, 10.1, 9.6 | 6.2, 9.5, 9.8 |
+| At a rail, day | 9.3, 9.8, 10.0 | 5.3, 9.0, 9.8 |
+| At a large kicker, night | 10.9, 12.2, 12.0 | 8.0, 11.4, 11.3 |
+| On the jam's stage, night | 12.9, 14.3, 13.9 | 7.5, 13.9, 13.5 |
+| At a race's start | 11.2, 11.3, 11.6 | 6.3, 10.6, 10.7 |
+
+They cost less than these runs can tell. The banners of the two nearest big jumps add four draws, two of them in the depth
+prepass; everything else is in meshes that were there. Riding 190 m past rails three times sent 40, 54 and 147 pieces to the
+GPU, as before, and as many kilobytes to within 0.3%.
 
 ## Rebuilding
 

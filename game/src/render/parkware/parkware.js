@@ -10,12 +10,18 @@
  *
  * A vertex carries `mat` (roughness, metal, what it is, occlusion) and `tint`
  * (the color of its paint, and how much of a nearby light tube falls on it).
+ *
+ * A sponsor's print (`BRAND`) is in full color, from the brands' own sheet. Which
+ * brand and which of its marks go where `metal` would, and its uv run 0 to 1 over
+ * that mark, its cloth going on past the edges: see `Kit.brand` and `Kit.panel`.
  */
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Color3, Vector4 } from "@babylonjs/core/Maths/math";
 
@@ -23,12 +29,17 @@ import { S } from "../../core/settings.js";
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
 import { bindMatrixArray, whenReady } from "../../core/gpuUtil.js";
 import { loadMaps, loadModel } from "../../core/model.js";
+import { loadBrands } from "../../brands/brands.js";
 import vert from "./parkware.vertex.wgsl?raw";
 import frag from "./parkware.fragment.wgsl?raw";
 import pre from "./parkwarePrepass.vertex.wgsl?raw";
 
 /** What a vertex is; the shader reads it as `mat.z`. Of printed cloth, `metal` is how pink its ink is. */
-export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, CLOTH = 4, LAMP = 5, SNOW = 7;
+export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, CLOTH = 4, LAMP = 5, BRAND = 6, SNOW = 7;
+/** Which piece of a brand a vertex of kind BRAND shows. DYED: no mark, but the trim's own cloth with its hem and eyelets, in the brand's color. */
+export const WORDMARK = 0, LOCKUP = 1, PATTERN = 2, BADGE = 3, DYED = 4;
+/** How many times as wide as high each mark is. */
+const WIDE = [6, 3, 2, 1];
 /** Added for a trim: its blue channel is how bare it is, not occlusion. */
 const TRIM = 16;
 
@@ -55,6 +66,12 @@ export function snowGrain(texture) {
     grain = texture;
 }
 
+
+let blank = null;
+/** What stands in for the brands' sheet until it is loaded: the shader draws bare cloth from it. */
+function noBrands(scene) {
+    return (blank ||= new RawTexture(new Uint8Array(4), 1, 1, Constants.TEXTUREFORMAT_RGBA, scene, false, false));
+}
 
 /** The model, its maps and its strips; one load however many ask. */
 export function loadParkware(scene) {
@@ -112,12 +129,14 @@ export class ParkMesh {
                 "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength", "sssStrength", "sssRadius",
                 "glow", "glowColor", "beaconColor", ...SPELL_LIGHT_UNIFORMS,
             ],
-            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "formMap", "paintMap", "detailTex"],
+            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "formMap", "paintMap", "detailTex", "brandTex"],
             shaderLanguage: ShaderLanguage.WGSL,
         });
         noCull(m);
         m.setTexture("skyLUT", this.sky.lut);
         m.setTexture("detailTex", grain);
+        m.setTexture("brandTex", noBrands(this.scene));
+        loadBrands(this.scene).then(({ marks }) => m.setTexture("brandTex", marks)).catch((e) => console.warn("[park] no sponsors:", e.message));
         this.shadows.maps.forEach((t, i) => m.setTexture("cascade" + i, t));
         m.setColor3("glowColor", new Color3(0.1, 0.9, 1.0));
         m.setColor3("beaconColor", new Color3(1.0, 0.1, 0.62));
@@ -367,6 +386,13 @@ export class Kit {
         return this;
     }
 
+    /** The next vertices are a sponsor's print: `brand` 0 to 12, `piece` one of WORDMARK, LOCKUP, PATTERN, BADGE, DYED; `onSnow`: it lies on a sheet of SNOW. */
+    brand(brand, piece = WORDMARK, { rough = 0.65, lit = 0, onSnow = false } = {}) {
+        this._tint = [255, 255, 255, byte(lit)];
+        this._mat = [byte(rough), brand + piece * 16 + (onSnow ? 128 : 0), (BRAND + TRIM) * 8, 255];
+        return this;
+    }
+
     v(x, y, z, nx, ny, nz, u, w) {
         const i = this.nv++;
         const p = i * 3, q = i * 4;
@@ -481,6 +507,21 @@ export class Kit {
             q[6] = (mirror ? 1 - i : i) ? U1 : U0; q[7] = j ? v1 : v0;
         });
         return this;
+    }
+
+    /**
+     * A flat panel of a sponsor's cloth from its corner `o` along `a` (its width,
+     * left to right as it is read) and `b` (its height, up), with a mark in its
+     * middle as large as leaves `room` of the panel's height above and below.
+     */
+    panel(brand, piece, o, a, b, { room = 0.1, rough = 0.65, lit = 0, shift = 0 } = {}) {
+        const n = cross(b, a), l = Math.hypot(...n), W = Math.hypot(...a), H = Math.hypot(...b);
+        const h = Math.min(H * (1 - 2 * room), (W - 2 * room * H) / WIDE[piece]), w = h * WIDE[piece];
+        this.brand(brand, piece, { rough, lit });
+        return this.sheet(1, 1, (i, j, q) => {
+            for (let k = 0; k < 3; k++) { q[k] = o[k] + a[k] * i + b[k] * j; q[3 + k] = n[k] / l; }
+            q[6] = ((i - 0.5) * W) / w + 0.5; q[7] = ((j - 0.5) * H - shift) / h + 0.5;
+        });
     }
 
     /**

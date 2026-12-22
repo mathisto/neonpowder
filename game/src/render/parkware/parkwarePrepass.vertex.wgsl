@@ -18,7 +18,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
     vertexOutputs.vViewZ = clip.w;
     vertexOutputs.vMask = 0.0;
     let kind = vertexInputs.mat.z * 31.875;
-    if (kind > 22.5 && kind < 24.5) {
+    // So is a sponsor's cloth that hangs against such snow.
+    if ((kind > 22.5 && kind < 24.5) || (kind > 21.5 && kind < 22.5 && vertexInputs.mat.y > 0.5)) {
         let near = uniforms.viewProjection * vec4f(mix(w.xyz, uniforms.cameraPos, 0.006), 1.0);
         clip.z = near.z / near.w * clip.w;
     }

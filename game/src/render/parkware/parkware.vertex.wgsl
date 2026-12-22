@@ -32,9 +32,15 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // Snow laid over the terrain: far away the terrain's own triangles are large
     // and come through it, so its depth is taken from a little nearer the eye.
     let kind = vertexInputs.mat.z * 31.875;
-    if (kind > 22.5 && kind < 24.5) {
+    // So is a sponsor's cloth that hangs against such snow.
+    if ((kind > 22.5 && kind < 24.5) || (kind > 21.5 && kind < 22.5 && vertexInputs.mat.y > 0.5)) {
         let near = uniforms.viewProjection * vec4f(mix(w.xyz, uniforms.cameraPos, 0.006), 1.0);
         clip.z = near.z / near.w * clip.w;
+    } else if (kind > 21.5 && kind < 22.5 && dot(vertexOutputs.vNormal, uniforms.cameraPos - w.xyz) < 0.0) {
+        // A banner has a print on each side, a finger apart. From 40 m that is less
+        // than depth can tell, so the one that faces away steps back.
+        let back = uniforms.viewProjection * vec4f(mix(w.xyz, uniforms.cameraPos, -0.006), 1.0);
+        clip.z = back.z / back.w * clip.w;
     }
     vertexOutputs.position = clip;
 }

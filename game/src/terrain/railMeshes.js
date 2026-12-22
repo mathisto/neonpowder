@@ -7,6 +7,7 @@
 import { loadParkware, ParkMesh, parkware } from "../render/parkware/parkware.js";
 import { railKit } from "../render/parkware/rails.js";
 import { rampKit } from "../render/parkware/ramps.js";
+import { kickerBrand, railBrand } from "../render/parkware/sponsors.js";
 
 /** Kickers are drawn this far to the sides, behind and ahead, m. */
 const SIDE = 120, BEHIND = 70, AHEAD = 260;
@@ -59,7 +60,7 @@ export class RailMeshes {
         const away = (a, b) => (Math.hypot(a - this._x, b - this._z) > CLOSE ? "far" : "");
         for (const [key, r] of this.park.rails) {
             const f = away((r.xs[0] + r.xs[r.n]) / 2, (r.zs[0] + r.zs[r.n]) / 2);
-            yield ["r" + key, r.ys.reduce((a, y) => a + y, 0).toFixed(3) + r.xs[0].toFixed(2) + r.zs[0].toFixed(2) + f, () => railKit(r, !!f)];
+            yield ["r" + key, r.ys.reduce((a, y) => a + y, 0).toFixed(3) + r.xs[0].toFixed(2) + r.zs[0].toFixed(2) + f, () => railKit(r, !!f, undefined, railBrand(String(key)))];
         }
         const { park, _x: x, _z: z } = this, hf = park.hf;
         if (!hf || !park.featuresIn) return;
@@ -69,12 +70,12 @@ export class RailMeshes {
             if (k.pipe || k.runout || !ok(k)) continue;
             if (Math.abs(k.x - x) > SIDE || k.z < z - BEHIND || k.z > z + AHEAD) continue;
             const f = away(k.x, k.z);
-            yield ["k" + k.id, f, () => rampKit(k, base, { far: !!f })];
+            yield ["k" + k.id, f, () => rampKit(k, base, { far: !!f, brand: kickerBrand(k) })];
         }
         for (const k of park.built) {
             if (Math.abs(k.x - x) > SIDE || k.z < z - BEHIND || k.z > z + AHEAD || !ok(k)) continue;
             const f = away(k.x, k.z), key = "b" + k.x.toFixed(2) + "," + k.z.toFixed(2);
-            yield [key, base(k.x, k.z).toFixed(2) + base(k.x, k.z + k.L).toFixed(2) + k.led + f, () => rampKit(k, base, { far: !!f, led: k.led || (k.over ? "pink" : "cyan") })];
+            yield [key, base(k.x, k.z).toFixed(2) + base(k.x, k.z + k.L).toFixed(2) + k.led + f, () => rampKit(k, base, { far: !!f, led: k.led || (k.over ? "pink" : "cyan"), brand: kickerBrand(k) })];
         }
     }
 
