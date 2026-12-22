@@ -6,19 +6,20 @@
 
 /**
  * Racing speed of the rivals (m/s), and how it bends with the gap to the
- * player: one out in front eases off by up to `ease` (a share, at BAND_AT meters),
- * so the leaders stay within reach, and one behind tries harder by up to
- * `chase`, much less, so a lead that was earned is kept. `push` is the extra
- * push they may use past a tuck (m/s^2), `falls` is falls a minute on open snow.
+ * player, checkpoint penalties counted. Within NEAR metres nobody gives or
+ * gains anything. Further out in front they ease off by up to `ease` (a share,
+ * at BAND_AT metres), so the leaders stay in reach; further behind they try
+ * harder by up to `chase`, much less, so an earned lead is kept. `push` is extra
+ * thrust they may use past a tuck (m/s^2), `falls` is falls a minute on open snow.
+ * Some fields are quicker than others: `form` is the most, as a share either
+ * way, that all three gain or lose together, drawn once a race.
  */
 export const LEVELS = {
-    easy: { name: "Easy", speed: 22, ease: 0.13, chase: 0.05, push: 0, falls: 0.8 },
-    even: { name: "Even", speed: 30.5, ease: 0.12, chase: 0.05, push: 0, falls: 0.35 },
-    hard: { name: "Hard", speed: 35.4, ease: 0.25, chase: 0.05, push: 5, falls: 0.2 },
+    easy: { name: "Easy", speed: 22, ease: 0.13, chase: 0.05, push: 0, falls: 0.8, form: 0.05 },
+    even: { name: "Even", speed: 30.5, ease: 0.12, chase: 0.05, push: 0, falls: 0.35, form: 0.05 },
+    hard: { name: "Hard", speed: 35.8, ease: 0.3, chase: 0.05, push: 5, falls: 0.2, form: 0.06 },
 };
-const BAND_AT = 130;
-/** Some fields are quicker than others: all three rivals share up to this much of their speed either way, drawn once a race. */
-const FORM = 0.05;
+const NEAR = 30, BAND_AT = 130;
 /** Added to the time for a checkpoint ridden past outside its posts. */
 export const MISS = 3;
 
@@ -33,7 +34,7 @@ export class Race {
         this.level = LEVELS[level] ? level : "even";
         this.push = LEVELS[this.level].push;
         this.falls = LEVELS[this.level].falls;
-        this.form = 1 + FORM * (Math.random() * 2 - 1);
+        this.form = 1 + LEVELS[this.level].form * (Math.random() * 2 - 1);
         this.entries = [];
         this.you = null;
         this.clock = 0;
@@ -93,6 +94,11 @@ export class Race {
         return this.at[e.next] + t * (this.at[e.next + 1] - this.at[e.next]);
     }
 
+    /** Where a rider stands: metres down the course, penalties counted as ground lost. */
+    standing(e) {
+        return e.s - e.penalty * 27;
+    }
+
     /** The speed a rival wants now, m/s. */
     pace(e) {
         const L = LEVELS[this.level], st = e.c.style;
@@ -100,8 +106,9 @@ export class Race {
         let k = st.pace + 0.015 * Math.sin(this.clock * 0.35 + e.wave);
         if (st.fade) k += 0.05 - st.fade * f;
         if (st.late) k += f > 0.7 ? st.late - 0.03 : -0.03;
-        const d = Math.max(-1, Math.min(1, (e.s - this.you.s) / BAND_AT));
-        k *= 1 - (d > 0 ? L.ease : L.chase) * d;
+        const d = this.standing(e) - this.standing(this.you);
+        const far = Math.max(0, Math.min(1, (Math.abs(d) - NEAR) / (BAND_AT - NEAR)));
+        k *= d > 0 ? 1 - L.ease * far : 1 + L.chase * far;
         return L.speed * this.form * k;
     }
 
@@ -135,7 +142,7 @@ export class Race {
 
     /** Places: finishers by time, then the rest by where they are, penalties counted as ground lost. */
     rank() {
-        const key = (e) => (e.done !== null ? 1e6 - e.done : e.s - e.penalty * 27);
+        const key = (e) => (e.done !== null ? 1e6 - e.done : this.standing(e));
         for (const e of this.entries) {
             const k = key(e);
             e.place = 1;
