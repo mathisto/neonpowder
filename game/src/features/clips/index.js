@@ -327,7 +327,7 @@ class Clips {
         const big = this._rect.w * (this.view.width / this.view.clientWidth) > 1400;
         this._ready = undefined;
         this.video.open(big ? 1920 : 1280, big ? 1080 : 720, this.fps)
-            .then((ok) => { this._ready = ok; }, () => { this._ready = false; });
+            .then((ok) => { this._ready = ok; this.fps = this.video.fps; }, () => { this._ready = false; });
         this.blackEl.classList.add("on");
         this._go("close");
     }

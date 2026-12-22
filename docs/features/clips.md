@@ -55,7 +55,7 @@ than 1,400 pixels. The bit rate is about 8 Mbit/s and 17 Mbit/s.
 | Browser has | File |
 |---|---|
 | WebCodecs with H.264 and AAC | MP4 |
-| WebCodecs without H.264 or AAC | MP4 with VP9 and Opus in their place |
+| WebCodecs without H.264 or AAC | MP4 with VP9 (1280 × 720 at 30 fps) and Opus in their place |
 | Only MediaRecorder | MP4 or WebM, whichever it can write |
 | Neither | no file; the replay still plays |
 
@@ -90,3 +90,36 @@ field that belongs to the replay.
 
 Shared files changed: `post/postChain.js` and `shaders/post/dof.fragment.wgsl` take the start and end of the far blur
 from `post.lens` during a replay. Their numbers are unchanged the rest of the time.
+
+## Cost
+
+| What | Measured |
+|---|---|
+| Recording while riding | 0.01 to 0.15 ms a frame |
+| Drawing and handing over a video frame during a replay | 0.4 ms median, 0.9 ms at the 95th percentile, at 1920 × 1080 |
+| Memory for the ring and the two clips | 44 MB |
+| Graphics memory for the second snow field | 16 MB |
+
+The times are processor time in the headless probe on the development PC. The frame rate on a display was not measured.
+
+## Tested
+
+- `game/tools/checks/clips.mjs` lands a jump, plays it, and compares the live game before and after: position, velocity,
+  chain, score, run clock, camera, bones, cloth, spray, other riders and lifts are identical. It also checks that the
+  rider is in at least 98% of the frames, that the lens stays 0.3 m off the snow, that the video loads and has the right
+  length, that a marked moment plays from the results screen, and that the check in the menu turns it all off.
+- The same comparison passed for clips recorded at 30, 60 and 144 fps, for a bail, and for a catch by the beast, by day
+  and by night.
+- `ffprobe` and `ffmpeg` read files from the H.264, VP9 and MediaRecorder paths, and decoded the first two whole. An
+  H.264 file at 1920 × 1080 held 438 frames in 7.3 s, which is every frame at 60 fps.
+- With real key presses: V plays, `Esc` skips without opening the pause menu, and V on the last screen downloads the file.
+- Wide (1280 × 400) and tall (390 × 780) windows were looked at.
+
+## Limits
+
+- Not tested: a real pad, the Share button, Firefox, Safari, a multiplayer room, and the `replay` contract with another
+  feature's objects.
+- The other riders' weapons and tracks are left out of a replay. Riders in a multiplayer room are drawn where they are
+  now, not where they were.
+- The world waits for one player only. In a multiplayer room the others ride on.
+- A dense stand of trees can still put a bough at the edge of a shot.

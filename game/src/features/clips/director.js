@@ -361,6 +361,7 @@ export class Film {
                 let c = this._cost(s) + i * 0.012 + extra;
                 // Stay on one side of the rider from shot to shot.
                 if (this._side && s.side !== this._side) c += 0.05;
+                if (s.name === this.shots.at(-1)?.name) c += 0.1;
                 if (c < score) { score = c; best = s; }
             }
         };

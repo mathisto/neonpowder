@@ -86,23 +86,24 @@ class Sound {
     }
 }
 
-async function pickVideo(width, height, fps, bitrate) {
+async function pickVideo(width, height, fps, bitrate, open) {
     if (typeof VideoEncoder === "undefined") return null;
     const rate = { width, height, framerate: fps, bitrate };
     for (const hardwareAcceleration of ["prefer-hardware", "no-preference"]) {
-        for (const codec of ["avc1.64002a", "avc1.640033", "avc1.4d402a", "avc1.42e02a"]) {
+        for (const codec of open ? [] : ["avc1.64002a", "avc1.640033", "avc1.4d402a", "avc1.42e02a"]) {
             const c = { codec, ...rate, hardwareAcceleration, avc: { format: "avc" } };
             try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { /* next */ }
         }
     }
-    const c = { codec: "vp09.00.41.08", ...rate, latencyMode: "realtime" };
+    // VP9 runs on the processor, which keeps up with 720p at 30.
+    const c = { codec: "vp09.00.31.08", width: 1280, height: 720, framerate: 30, bitrate: 4e6, latencyMode: "realtime" };
     try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { /* none */ }
     return null;
 }
 
-async function pickAudio(rate) {
+async function pickAudio(rate, open) {
     if (typeof AudioEncoder === "undefined") return null;
-    for (const codec of ["mp4a.40.2", "opus"]) {
+    for (const codec of open ? ["opus"] : ["mp4a.40.2", "opus"]) {
         const c = { codec, sampleRate: rate, numberOfChannels: 2, bitrate: AUDIO_RATE_KBPS };
         try { if ((await AudioEncoder.isConfigSupported(c)).supported) return c; } catch { /* next */ }
     }
@@ -118,7 +119,7 @@ export class VideoMaker {
         this.paint = paint;
         this.canvas = document.createElement("canvas");
         this.recording = false;
-        /** Tests set this to "recorder" to take the MediaRecorder way. */
+        /** For tests: "recorder" takes the MediaRecorder way, "open" VP9 and Opus. */
         this.force = "";
     }
 
@@ -129,6 +130,8 @@ export class VideoMaker {
     async open(width, height, fps) {
         this.close();
         const run = (this._run = { fps, n: 0, dropped: 0, samples: [], error: null, sent: 0 });
+        /** The grid the film has to run on; an encoder may ask for a slower one. */
+        this.fps = fps;
         this.canvas.width = width;
         this.canvas.height = height;
         this.ctx = this.canvas.getContext("2d", { alpha: false });
@@ -136,11 +139,15 @@ export class VideoMaker {
         const heard = this.sound.ready().catch(() => false);
         // Spray and falling snow are hard on an encoder: 17 Mbit/s for 1080p60.
         const bitrate = Math.round(width * height * fps * 0.14);
-        const config = this.force === "recorder" ? null : await pickVideo(width, height, fps, bitrate);
+        const config = this.force === "recorder" ? null : await pickVideo(width, height, fps, bitrate, this.force === "open");
         run.heard = await heard;
         if (this._run !== run) return false;
         if (config) {
             run.config = config;
+            fps = run.fps = this.fps = config.framerate;
+            this.canvas.width = config.width;
+            this.canvas.height = config.height;
+            this.ctx.imageSmoothingQuality = "high";
             run.encoder = new VideoEncoder({
                 output: (chunk, meta) => {
                     if (meta?.decoderConfig?.description) run.description = bytes(meta.decoderConfig.description);
@@ -233,7 +240,7 @@ export class VideoMaker {
     }
 
     async _encodeSound(pcm, rate) {
-        const config = await pickAudio(rate);
+        const config = await pickAudio(rate, this.force === "open");
         if (!config) return null;
         const samples = [];
         // Opus always counts time at 48 kHz, whatever went in.
