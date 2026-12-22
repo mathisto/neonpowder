@@ -164,6 +164,8 @@ export class Sky {
         this.night = null;
         /** Aurora clock: seconds times the speed setting, so a speed change never jumps. */
         this._auroraTime = 0;
+        /** The aurora hour, 0..1: brighter, faster, and its light on the snow (features/soundtrack). */
+        this.swell = 0;
         this._lastTime = 0;
         this._frame = 0;
     }
@@ -398,10 +400,10 @@ export class Sky {
         // scales the motion from here on rather than rescaling all of time.
         const dt = Math.min(0.1, Math.max(0, time - this._lastTime));
         this._lastTime = time;
-        this._auroraTime += dt * S.auroraSpeed;
+        this._auroraTime += dt * (S.auroraSpeed + 1.6 * this.swell);
         const nightAmt = this.night ? this.night.amount : 0;
         m.setFloat("night", nightAmt);
-        _aurora.set(S.auroraStrength, S.auroraNeon, S.starBrightness, this._auroraTime);
+        _aurora.set(S.auroraStrength + SWELL_SKY * this.swell, S.auroraNeon + (1 - S.auroraNeon) * this.swell, S.starBrightness, this._auroraTime);
         m.setVector4("aurora", _aurora);
         // Golden-ratio steps: each frame's dither fills the gaps of the last,
         // so TAA converges it. A fixed pattern when TAA is off.
@@ -420,6 +422,7 @@ export class Sky {
         const sh = this.sh;
         sh.set(this.shSky);
         const n = this.night ? this.night.amount : 0;
+        if (n * this.swell > 0) this._swellSH(sh, n * this.swell);
         const k = n * S.auroraStrength * AURORA_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * 0.37));
         if (k <= 0) return;
         const neon = S.auroraNeon;
@@ -430,6 +433,27 @@ export class Sky {
             sh[i * 4] += r * w;
             sh[i * 4 + 1] += g * w;
             sh[i * 4 + 2] += b * w;
+        }
+    }
+
+    /**
+     * The aurora hour's light on the snow: green down the fall line, with cyan
+     * and magenta to either side that swing slowly across it, so the two faces
+     * of every ripple and track take different colors.
+     */
+    _swellSH(sh, k) {
+        const a = this._auroraTime * 0.21;
+        for (let i = 0; i < 3; i++) {
+            const c = SWELL_LIGHT[i], dir = a + (i * 2 * Math.PI) / 3;
+            const x = Math.sin(dir), z = Math.cos(dir);
+            const w = k * SWELL_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * (0.5 + 0.17 * i) + i * 2));
+            for (let b = 0; b < 3; b++) {
+                const v = w * c[b];
+                sh[b] += v * 0.8862;
+                sh[4 + b] += v * 0.7;
+                sh[8 + b] += v * 1.25 * z;
+                sh[12 + b] += v * 1.25 * x;
+            }
         }
     }
 
@@ -448,6 +472,10 @@ const _farOrigin = new Vector2(0, 0);
 const _aurora = new Vector4(0, 0, 0, 0);
 /** Mean radiance of the aurora's fill on the snow, at strength 1. */
 const AURORA_FILL = 0.004;
+/** The aurora hour: strength added to the sky's, and the three lights it lays on the snow. */
+const SWELL_SKY = 2.2;
+const SWELL_FILL = 0.03;
+const SWELL_LIGHT = [[0.08, 1.0, 0.35], [0.05, 0.6, 1.0], [0.95, 0.1, 0.75]];
 /** Must match FAR_PARALLAX in ridge.wgsl. */
 const FAR_PARALLAX = 0.2;
 

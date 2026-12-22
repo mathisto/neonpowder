@@ -69,7 +69,11 @@ export class Sfx {
         comp.release.value = 0.2;
         this.master = ctx.createGain();
         this.master.gain.value = this.muted ? 0 : MASTER * this.volume;
-        this.master.connect(comp).connect(ctx.destination);
+        // What still gets past it is rounded off below full scale: never clipped.
+        const round = ctx.createWaveShaper();
+        round.curve = roundCurve();
+        this.master.connect(comp).connect(gain(ctx, 0.5, round));
+        round.connect(ctx.destination);
 
         // Two seconds of white noise feeds every noisy voice.
         const len = ctx.sampleRate * 2;
@@ -766,6 +770,16 @@ function filter(ctx, type, freq, q, dest) {
     f.Q.value = q;
     if (dest) f.connect(dest);
     return f;
+}
+
+/** Straight up to 0.75, then bending to 0.96 at twice full scale (the input is halved). */
+function roundCurve() {
+    const n = 4097, c = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const x = (i / (n - 1)) * 4 - 2, a = Math.abs(x);
+        c[i] = a < 0.75 ? x : Math.sign(x) * (0.75 + 0.21 * Math.tanh((a - 0.75) / 0.21));
+    }
+    return c;
 }
 
 /** A soft-clip curve (tanh) for the crunch's waveshaper. */

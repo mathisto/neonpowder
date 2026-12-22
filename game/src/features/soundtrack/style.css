@@ -1,0 +1,29 @@
+/* The aurora hour's clock, over the airtime. */
+.st-aurora {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: baseline;
+    column-gap: 10px;
+    font-size: 18px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.st-aurora-name { color: var(--neon); }
+.st-aurora-time { color: var(--accent); font-variant-numeric: tabular-nums; }
+.st-aurora.low .st-aurora-time { color: var(--frost); }
+.st-aurora-bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: rgba(14, 6, 30, 0.5);
+    overflow: hidden;
+}
+.st-aurora-bar > i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left center;
+}
+.st-aurora.low .st-aurora-bar > i { background: var(--frost); }
