@@ -14,11 +14,10 @@
 
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { loadMaps, loadModel } from "../../core/model.js";
-import { whenReady } from "../../core/gpuUtil.js";
+import { bindMatrixArray, whenReady } from "../../core/gpuUtil.js";
 import { beastMaterial, beastCaster } from "./flesh.js";
 import { layCoat, packBones } from "./coat.js";
 
@@ -44,8 +43,8 @@ const STANCE = 0.34, REACH = 0.84;
 const LONGEST = 0.93 * TAU;
 /** Levels of detail: from this far, m; locks of hair, how much wider, the most joints in one. */
 const LEVELS = [
-    { from: 0, locks: 6400, wide: 1, seg: 4 },
-    { from: 25, locks: 1900, wide: 1.75, seg: 2 },
+    { from: 0, locks: 9400, wide: 0.9, seg: 4 },
+    { from: 25, locks: 2500, wide: 1.55, seg: 2 },
     { from: 70, locks: 560, wide: 2.9, seg: 1 },
 ];
 /** Bones that hang off another; the rest are placed from the root. */
@@ -130,13 +129,8 @@ export class HoundRig {
             return leg;
         });
         this.wind = node("wind", root, 0, 0, 0);
-        this._count = this.meshes.length - 1;
-        // The model was made with the mouth part open; everything else as the nodes stand now.
-        this._rest = this.jaw.rotationQuaternion;
         this._out = new Float32Array(40 * 16);
         for (let i = 0; i < 40; i++) this._out[i * 16] = this._out[i * 16 + 5] = this._out[i * 16 + 10] = this._out[i * 16 + 15] = 1;
-        this.material._checkUniform?.("bones");
-        this._lag = [];
         /** Springs: tail and ears, tongue, coat. */
         this.soft = { tx: 0, ty: 0, tvx: 0, tvy: 0, ear: 0, earV: 0, tg: 0, tgV: 0, w: new Vector3(), wv: new Vector3(), at: new Vector3(), v: new Vector3(), fresh: true };
         this.levels = [];
@@ -165,34 +159,34 @@ export class HoundRig {
         });
         this.jaw.rotationQuaternion.set(0, 0, 0, 1);
         LEVELS.forEach((L, i) => {
-            const p = parts["l" + i], n = p.position.length / 3;
-            const coat = layCoat(p, L.locks, { wide: L.wide, seg: L.seg });
-            const m = new Mesh("drifthound-l" + i, this.scene);
-            const put = (kind, size, skin, more) => {
-                const a = new Float32Array(n * size + more.length);
+            const p = parts["l" + i], h = parts["h" + i], coat = layCoat(p, L.locks, { wide: L.wide, seg: L.seg });
+            const n = p.position.length / 3, k = h.position.length / 3, m = new Mesh("drifthound-l" + i, this.scene);
+            // Skin, then what is hard, then the coat, end to end in one mesh.
+            const put = (kind, size, skin, hard) => {
+                const a = new Float32Array((n + k) * size + coat[kind].length);
                 a.set(skin);
-                a.set(more, n * size);
+                a.set(hard, n * size);
+                a.set(coat[kind], (n + k) * size);
                 m.setVerticesData(kind, a, false, size);
             };
-            const to01 = (a) => Float32Array.from(a, (v) => v / 255);
+            const each = (count, size, f) => { const a = new Float32Array(count * size); for (let v = 0; v < count; v++) f(a, v * size, v); return a; };
             // Colors are kept as square roots, so that dark hide has its steps.
-            const color = Float32Array.from(p.color, (v, k) => (k % 4 < 3 ? (v / 255) ** 2 : v / 255));
-            const skin = new Float32Array(n * 3);
-            for (let k = 0; k < n; k++) {
-                const o = k * 6;
-                skin[k * 3] = packBones(p.skin[o], p.skin[o + 1], p.skin[o + 2]);
-                skin[k * 3 + 1] = p.skin[o + 3] / 255; skin[k * 3 + 2] = p.skin[o + 4] / 255;
-            }
-            put(VertexBuffer.PositionKind, 3, p.position, coat.position);
-            put(VertexBuffer.NormalKind, 3, p.normal, coat.normal);
-            put(VertexBuffer.UVKind, 2, p.uv, coat.uv);
-            put(VertexBuffer.ColorKind, 4, color, coat.color);
-            put("surf", 4, to01(p.surf), coat.surf);
-            put("tangent", 3, p.sway ?? new Float32Array(n * 3), coat.tangent);
-            put("skin", 3, skin, coat.skin);
-            const idx = new Uint32Array(p.index.length + coat.index.length);
+            const color = (c) => Float32Array.from(c, (v, q) => (q % 4 < 3 ? (v / 255) ** 2 : v / 255));
+            const blank = each(n + k, 2, (a, o) => a.set(meta.blank, o));
+            put("position", 3, p.position, h.position);
+            put("normal", 3, p.normal.map((v) => v / 127), h.normal.map((v) => v / 127));
+            put("uv", 2, p.uv || blank.subarray(0, n * 2), blank.subarray(0, k * 2));
+            put("color", 4, color(p.color), color(h.color));
+            put("surf", 4, each(n, 4, (a, o, v) => { a[o] = p.surf[v * 2] / 255; a[o + 1] = p.surf[v * 2 + 1] / 255; }), h.surf.map((v) => v / 255));
+            put("tangent", 3, new Float32Array(n * 3), new Float32Array(k * 3));
+            put("skin", 3, each(n, 3, (a, o, v) => {
+                const w = p.skin.subarray(v * 6, v * 6 + 6);
+                a[o] = packBones(w[0], w[1], w[2]); a[o + 1] = w[3] / 255; a[o + 2] = w[4] / 255;
+            }), each(k, 3, (a, o, v) => { a[o] = packBones(h.bone[v], h.bone[v], h.bone[v]); a[o + 1] = 1; }));
+            const idx = new Uint32Array(p.index.length + h.index.length + coat.index.length);
             idx.set(p.index);
-            idx.set(coat.index.map((k) => k + n), p.index.length);
+            idx.set(h.index.map((v) => v + n), p.index.length);
+            idx.set(coat.index.map((v) => v + n + k), p.index.length + h.index.length);
             m.setIndices(idx);
             m.material = this.material;
             m.isPickable = false;
@@ -241,7 +235,7 @@ export class HoundRig {
             _m.copyToArray(this._out, i * 16);
         }
         this.cast.bones(this._out, this.wind.position);
-        this.material._matrixArrays.bones = this._out;
+        bindMatrixArray(this.material, "bones", this._out);
         this.material.setVector3("sway", this.wind.position);
     }
 
@@ -277,12 +271,13 @@ export class HoundRig {
         // Nose down onto the forelegs, up as the hind legs drive.
         const pitch = 0.095 * Math.cos(ph - 0.17 * TAU) * run * (1 - air) - 0.10 * leap;
         const y = MID_Y - crouch + bob;
-        const cp = pitch + 0.20 * arch - 0.07 * sag, rp = pitch * 0.5 - 0.34 * arch + 0.13 * sag;
+        const cp = pitch + 0.17 * arch - 0.07 * sag, rp = pitch * 0.6 - 0.25 * arch + 0.10 * sag;
         this.chest.position.set(0, y + 0.05 * arch, 0.075 * ext);
-        this.rump.position.set(0, y + 0.05 * arch, -0.085 * ext);
+        // Its hindquarters ride higher than its chest sinks: it stalks, it does not squat.
+        this.rump.position.set(0, y + 0.05 * arch + 0.05 + 0.55 * crouch, -0.085 * ext);
         const roll = 0.05 * Math.sin(ph + 0.6) * run * (1 - air);
         Quaternion.FromEulerAnglesToRef(lean + cp, yaw * 0.25, twist + roll, this.chest.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(-lean * 0.2 + rp, -yaw * 0.12, -twist * 0.3 - roll, this.rump.rotationQuaternion);
+        Quaternion.FromEulerAnglesToRef(-lean * 0.2 + rp + 0.09 * (1 - run), -yaw * 0.12, -twist * 0.3 - roll, this.rump.rotationQuaternion);
         // The head stays on what it is after while the body pumps behind it, thrust out as it stretches.
         Quaternion.FromEulerAnglesToRef(neck - cp * 0.9 + 0.07 * arch, yaw * 0.6, -roll * 0.5, this.neck.rotationQuaternion);
         Quaternion.FromEulerAnglesToRef(nod - cp * 0.1 - 0.05 * arch, yaw * 0.4, tilt - roll * 0.5, this.head.rotationQuaternion);
@@ -385,7 +380,7 @@ export class HoundRig {
             pitch = 0.18; flex = 0.30; load = 1; fz = f.z - L.z;
         } else {
             const wide = (fore ? 0.36 : 0.3) * s * (1 - 0.32 * run * (1 - 0.6 * air));
-            f.set(wide, ANKLE + fy, L.z + fz);
+            f.set(wide, ANKLE + fy, L.z + fz - (fore ? 0 : 0.19 * (1 - run)));
             f.y += o.ground ? o.ground(f.x, f.z) : 0;
         }
 
@@ -408,7 +403,7 @@ export class HoundRig {
         if (fore) end.copyFrom(f);
         else {
             f.y -= ANKLE - BALL[1];
-            const t = Math.atan2(f.z - _a.z, _a.y - f.y), k = 0.62 + 0.42 * t + 0.35 * pitch * (u < STANCE ? -0.7 : 0.6);
+            const t = Math.atan2(f.z - _a.z, _a.y - f.y), k = 0.62 + 0.28 * (1 - run) + 0.42 * t + 0.35 * pitch * (u < STANCE ? -0.7 : 0.6);
             end.set(f.x - 0.01 * s, f.y + Math.cos(k) * L.C.l, f.z - Math.sin(k) * L.C.l);
         }
         const S0 = L.A.l, S1 = L.B.l, max = S0 + S1 - 0.015;

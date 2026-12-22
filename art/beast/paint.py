@@ -14,7 +14,7 @@ TAIL = [J["tail"] + o for o in ([0, 0, 0.02], [0, 0.0, -0.18], [0, -0.13, -0.50]
 
 
 def _soft(d, tau):
-    m = min(v.min() for v in d.values()) if False else np.minimum.reduce(list(d.values()))
+    m = np.minimum.reduce(list(d.values()))
     return {k: np.exp(-(v - m) / (tau[k] if isinstance(tau, dict) else tau)) for k, v in d.items()}
 
 
@@ -169,7 +169,7 @@ def head_look(Q, N):
     gum = mix(GUM, GUMDARK, np.clip(1.6 * (n - 0.42), 0, 1))
     c = np.where((mouth | web)[:, None], gum, c)
     wet[mouth | web] = 1
-    deep = np.clip(step(0.30, 0.16, z) if False else 1 - step(0.10, 0.30, r), 0, 1)
+    deep = np.clip(1 - step(0.10, 0.30, r), 0, 1)
     c = np.where((mouth | web)[:, None], mix(c, THROAT, deep * 0.95), c)
     ton = dt < 0.004
     c[ton] = mix(TONGUE, GUMDARK, np.clip(1.2 * (n2 - 0.45) + 0.35 * (1 - step(0.1, 0.3, J_[:, 2])), 0, 1))[ton]
@@ -240,7 +240,7 @@ def body_coat(P, N):
     out["shankH"] = (down(0.0, -0.6), 0.052 + 0.05 * back, 0.15 + 0.15 * back, 0.65 - 0.3 * back)
     out["cannonH"] = (down(0.0, 0.3), 0.038 + 0 * x, 0.12 + 0 * x, 0.75 + 0 * x)
     out["toesH"] = (np.stack([0 * x, -0.45 + 0 * x, 0.6 + 0 * x], 1), 0.042 * step(0.03, 0.07, y) + 0.016, 0.12 + 0 * x, 0.75 + 0 * x)
-    out["tail"] = (np.stack([s * 0.12, -0.55 * step(-1.1, -1.3, z) if False else -0.35 + 0 * x, -1.0 + 0 * x], 1), 0.30 + 0 * x, 0.30 + 0 * x, np.clip(0.75 + 0.5 * N[:, 1], 0.1, 1))
+    out["tail"] = (np.stack([s * 0.12, -0.35 + 0 * x, -1.0 + 0 * x], 1), 0.30 + 0 * x, 0.30 + 0 * x, np.clip(0.75 + 0.5 * N[:, 1], 0.1, 1))
     F, len_, lift, dark = 0, 0, 0, 0
     for k, (a, b, c, e) in out.items():
         q = w[k]

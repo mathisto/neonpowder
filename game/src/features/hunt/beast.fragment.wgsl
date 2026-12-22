@@ -72,6 +72,16 @@ fn strand(T: vec3f, H: vec3f, power: f32) -> f32 {
     return pow(max(1e-4, 1.0 - d * d), power * 0.5) * smoothstep(-1.0, 0.0, d);
 }
 
+const EYE_AT: vec3f = vec3f(0.135, 1.655, 1.83);
+
+/// Its own light on its own hide: from the ice along the spine, the horns' feet
+/// and the crusted shoulder, by distance on the body as modeled.
+fn iceLight(p: vec3f) -> f32 {
+    let q = vec3f(abs(p.x), p.yz);
+    let spine = distance(p, vec3f(0.0, 2.13 - 0.35 * smoothstep(0.35, -0.3, p.z), clamp(p.z, -0.4, 1.0)));
+    return exp(-spine * 5.5) + 1.2 * exp(-distance(q, vec3f(0.16, 1.80, 1.56)) * 8.0) + 0.9 * exp(-distance(p, vec3f(0.42, 1.66, 0.44)) * 7.0);
+}
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let world = input.vWorld;
@@ -104,8 +114,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     let n = n01(p * 7.0);
     let n2 = n01(p * vec3f(31.0, 17.0, 31.0) + 5.0);
-    let soak = 0.12 + 0.88 * (n * 0.6 + n2 * 0.4);
-    let blood = input.vColor.a * uniforms.stain * 1.3;
+    let soak = 0.10 + 1.05 * (n * 0.6 + n2 * 0.4);
+    let blood = input.vColor.a * uniforms.stain * 1.15;
+    // A thin film lets what is under it through; where it is thick it is nearly black.
+    let thick = clamp((blood - soak) * 1.5 + 0.15 + (n01(p * vec3f(19.0, 7.0, 19.0) + 11.0) - 0.5) * 0.7, 0.0, 1.0);
 
     if (hair) {
         // Farther off the picture is an average: ask for less of it, so the coat keeps its fullness.
@@ -119,21 +131,22 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let across = normalize(cross(N, T));
         N = normalize(N + across * (lock.b - 0.5) * 0.7);
         if (dot(N, V) < 0.0) { N = normalize(N - V * dot(N, V) * 1.4); }
-        ao = (0.22 + 0.78 * root) * (0.35 + 0.75 * lock.g);
-        albedo *= (0.55 + 0.75 * t) * (0.45 + 0.75 * lock.g);
+        ao = (0.38 + 0.62 * root) * (0.30 + 0.85 * lock.g);
+        albedo *= (0.72 + 0.46 * t) * (0.35 + 0.95 * lock.g);
         // Frost on the tips, ice where it is matted with it.
-        let rime = smoothstep(0.62, 1.0, t) * smoothstep(0.35, 0.8, n) * 0.28 * clamp(input.vNormal.y * 0.5 + 0.7, 0.0, 1.0);
+        let rime = smoothstep(0.62, 1.0, t) * smoothstep(0.30, 0.8, n) * 0.50 * clamp(input.vNormal.y * 0.5 + 0.7, 0.0, 1.0);
         albedo = mix(albedo, vec3f(0.52, 0.58, 0.64), rime);
         let frozen = input.vSurf.x * smoothstep(0.35, 0.7, t);
-        albedo = mix(albedo, vec3f(0.40, 0.56, 0.64), frozen * 0.75);
+        albedo = mix(albedo, vec3f(0.30, 0.42, 0.48), frozen * 0.6 * smoothstep(0.6, 0.9, lock.g));
         rough = mix(0.62, 0.25, frozen);
         wrap = 0.42;
         // Wet through at the tips first.
         wet = smoothstep(soak - 0.16, soak + 0.10, blood * (0.80 + 0.35 * t)) * step(0.001, blood);
-        albedo = mix(albedo, vec3f(0.150, 0.004, 0.006) * (0.35 + 0.8 * lock.g), wet * 0.95);
+        albedo = mix(albedo, mix(albedo * vec3f(0.95, 0.10, 0.09) + vec3f(0.050, 0.001, 0.002), vec3f(0.062, 0.002, 0.004), thick) * (0.4 + 0.8 * lock.g), wet * 0.95);
         rough = mix(rough, 0.32, wet);
         spec = mix(1.0, 2.0, wet) + frozen * 1.5;
     } else {
+        if (ice) { N = normalize(cross(dpx, dpy)); }
         if (dot(N, V) < 0.0) { N = -N; }
         if (!eye && !ice && !claw) {
             // The baked relief, in a frame made from the picture's own slope.
@@ -161,7 +174,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         wrap = mix(mix(0.12, 0.35, gum), 0.30, bone);
         wet = smoothstep(soak - 0.10, soak + 0.06, blood * mix(1.0, 0.75, bone)) * step(0.001, blood) * mix(1.0, 0.8, bone) * f32(!eye);
         if (ice) { wet *= 0.55 * (1.0 - smoothstep(0.05, 0.5, input.vSurf.w)); }
-        albedo = mix(albedo, vec3f(0.170, 0.003, 0.006) * (0.65 + 0.7 * n2), wet * 0.94);
+        albedo = mix(albedo, mix(albedo * vec3f(0.95, 0.09, 0.08) + vec3f(0.055, 0.001, 0.002), vec3f(0.060, 0.002, 0.004), thick), wet * 0.96);
         rough = mix(rough, 0.17, wet);
         f0 = mix(f0, 0.05, wet);
         if (claw) { rough = mix(0.28, 0.2, wet); f0 = 0.05; }
@@ -169,18 +182,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             // Clear inside, white where it is crazed, furred with rime at the foot.
             let R = refract(-V, N, 0.76);
             let q = p + R * 0.035;
-            let crack = pow(1.0 - abs(noise3(q * vec3f(26.0, 9.0, 26.0))), 9.0) + 0.7 * pow(1.0 - abs(noise3((p + R * 0.075) * 19.0 + 3.0)), 12.0);
+            // Hairline fractures at two depths, and cloud drawn out along the shard.
+            let crack = 0.8 * pow(1.0 - abs(noise3(q * vec3f(38.0, 11.0, 38.0))), 34.0) + 0.5 * pow(1.0 - abs(noise3((p + R * 0.08) * vec3f(23.0, 31.0, 17.0) + 3.0)), 40.0)
+                + 0.45 * smoothstep(0.45, 0.95, n01((p + R * 0.05) * vec3f(44.0, 6.0, 44.0)));
             let rime = max(input.vSurf.x, 1.0 - smoothstep(0.0, 0.16, input.vSurf.w + (n2 - 0.5) * 0.12));
-            albedo = mix(vec3f(0.030, 0.135, 0.180), vec3f(0.46, 0.66, 0.74), clamp(crack * 0.55 + 0.10, 0.0, 1.0));
+            albedo = mix(vec3f(0.050, 0.130, 0.170), vec3f(0.46, 0.66, 0.74), clamp(crack * 0.55 + 0.10, 0.0, 1.0));
             albedo = mix(albedo, vec3f(0.62, 0.72, 0.78), rime * 0.6);
-            ao = 0.35 + 0.65 * crack;
+            ao = 0.35 + 0.65 * clamp(crack, 0.0, 1.0);
             rough = mix(0.10, 0.5, rime);
             f0 = 0.045;
             wrap = 0.5;
         }
     }
 
-    let geoN = normalize(input.vNormal);
+    let geoN = select(normalize(input.vNormal), N, ice);
     let NdotL = dot(N, L);
     let NdotV = clamp(dot(N, V), 1e-3, 1.0);
     let rot = ign(input.position.xy) * 6.28318530718;
@@ -218,11 +233,24 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let shine = select(select(0.55, 1.0, ice || eye), 0.10, hair);
     col += sky * fresnelSchlickRough(NdotV, vec3f(f0), rough) * uniforms.ambientIntensity * mix(shine, 0.8, wet) * mix(0.3, 1.0, ao);
 
+    // The sky behind it catches in every edge.
+    let edge = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(normalize(N * 0.6 - V * 0.7 + vec3f(0.0, 0.5, 0.0))), 5.0).rgb;
+    col += edge * uniforms.ambientIntensity * pow(1.0 - NdotV, 2.5) * select(0.10, 0.22, hair) * mix(0.4, 1.0, ao);
+
     if (uniforms.spellLightCount > 0.5) {
         col += spellLightingSurface(
-            world, N, V, albedo * mix(0.5, 1.0, ao), vec3f(f0), rough, wrap,
+            world, N, V, albedo * mix(0.5, 1.0, ao), vec3f(f0), max(rough, 0.26), wrap,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         ) * select(1.0, 0.45 + 0.75 * ao, hair);
+        if (hair) {
+            // Lamps and neon behind it light the edge of the coat through.
+            for (var i = 0; i < min(i32(uniforms.spellLightCount), 8); i++) {
+                let d = uniforms.spellLightPos[i].xyz - world;
+                let l = normalize(d);
+                let back = pow(clamp(dot(-V, l) * 0.5 + 0.5, 0.0, 1.0), 4.0);
+                col += (albedo + 0.03) * spellRadiance(uniforms.spellLightCol[i], l) * spellAttenuation(dot(d, d), uniforms.spellLightPos[i].w) * back * (0.12 + rim) * 0.5 * ao;
+            }
+        }
     }
 
     col = applyAerial(
@@ -230,14 +258,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         uniforms.fogDensity, uniforms.fogHeightFalloff, uniforms.fogStart, uniforms.aerialStrength
     );
 
+    if (!ice && !eye) {
+        col += (albedo + 0.012) * ao * uniforms.glow * (uniforms.glowColor * iceLight(p) * 3.2
+            + uniforms.eyeColor * exp(-distance(vec3f(abs(p.x), p.yz), EYE_AT) * 17.0) * 5.0);
+    }
     if (ice) {
         // Lit from where it roots, up through the cracks, and along its edges.
         let foot = 1.0 - input.vSurf.w;
-        let deep = pow(1.0 - abs(noise3((p - V * 0.05) * vec3f(17.0, 6.0, 17.0))), 6.0);
+        let deep = pow(1.0 - abs(noise3((p - V * 0.05) * vec3f(21.0, 6.0, 21.0))), 14.0);
         col += uniforms.glowColor * uniforms.glow * (0.07 + 0.55 * foot * foot * (0.35 + 0.65 * deep) + 0.30 * deep * (0.3 + foot) + 0.32 * rim) * (1.0 - 0.6 * wet);
     } else if (eye) {
         let c = clamp(NdotV, 0.0, 1.0);
-        col = uniforms.eyeColor * uniforms.glow * (2.0 + 9.0 * pow(c, 1.5)) + vec3f(1.0, 0.75, 0.85) * uniforms.glow * 7.0 * pow(c, 7.0);
+        col = uniforms.eyeColor * uniforms.glow * (2.0 + 6.0 * pow(c, 1.5)) + vec3f(1.0, 0.75, 0.85) * uniforms.glow * 3.5 * pow(c, 7.0);
     }
     fragmentOutputs.color = vec4f(col, 1.0);
 }

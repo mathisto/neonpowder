@@ -132,7 +132,7 @@ def skull(P):
     d = d + 0.0025 * inside * (noise(P, (90, 90, 20), 21) > 0.62) + 0.004 * inside * bump(x, 0.004, 0.0022) * step(0.4, 0.44, z)
     # Ears, laid back, thin, notched.
     for sd, long, notch in ((1, 0.20, 0.45), (-1, 0.155, 0.78)):
-        d = np.minimum(d, 1e3) if False else smin(d, _ear(P, sd, long, notch), 0.012)
+        d = smin(d, _ear(P, sd, long, notch), 0.012)
     # Sockets of the horns: hide split and pushed up round the ice.
     h = sphere(L, (0.105, 0.165, 0.14), 0.082)
     d = smin(d, h, 0.05)

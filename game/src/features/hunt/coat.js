@@ -16,7 +16,7 @@ export const HAIR = 0.25;
 /** Bones in one number: `a + 64 b + 4096 c`. */
 export const packBones = (a, b, c) => a + 64 * b + 4096 * c;
 
-const PALE = [0.40, 0.365, 0.325], MID = [0.135, 0.120, 0.122], DARK = [0.030, 0.027, 0.034];
+const PALE = [0.40, 0.365, 0.325], MID = [0.135, 0.120, 0.122], DARK = [0.062, 0.058, 0.070];
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -32,7 +32,7 @@ const LONG = [0, 5], WISP = [5, 3], MAT = [8, 3], ICED = [11, 2], SHORT = [13, 3
 export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
     const out = { position: [], normal: [], uv: [], color: [], surf: [], tangent: [], skin: [], index: [] };
     const { position: P, normal: N, flow: F, coat: C, color: K, skin: S, index: I } = p, r = rng(seed);
-    const len = (i) => C[i * 4] / 510;
+    const len = (i) => C[i * 3] / 510;
     const cum = new Float64Array(I.length / 3);
     let sum = 0;
     for (let t = 0; t < cum.length; t++) {
@@ -57,19 +57,19 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
         if (a + b > 1) { a = 1 - a; b = 1 - b; }
         w[0] = 1 - a - b; w[1] = a; w[2] = b;
         for (let i = 0; i < 3; i++) v[i] = I[lo * 3 + i];
-        let L = at(C, 4, 0) / 510;
+        let L = at(C, 3, 0) / 510;
         if (L < 0.014) continue;
         const x = at(P, 3, 0), y = at(P, 3, 1), z = at(P, 3, 2);
         let nx = at(N, 3, 0), ny = at(N, 3, 1), nz = at(N, 3, 2);
         let q = Math.hypot(nx, ny, nz) || 1;
         nx /= q; ny /= q; nz /= q;
-        const lift0 = at(C, 4, 1) / 255, mat = at(C, 4, 2) / 255, dark = at(F, 4, 3) / 255;
+        const lift0 = at(C, 3, 1) / 255, mat = at(C, 3, 2) / 255, dark = at(F, 4, 3) / 255;
 
         // Neighbors hang together: what a tuft shares.
         const cell = 0.05 + L * 0.22, hash = tuft(x / cell, y / cell, z / cell);
         const g0 = hash() - 0.5, g1 = hash() - 0.5, g2 = hash() - 0.5, tone = hash();
         const long = clamp01((L - 0.09) / 0.12);
-        const kind = L < 0.075 ? SHORT : r() < 0.10 * long + (dark < 0.3 ? 0.10 : 0) ? ICED : r() < 0.15 ? WISP : r() < mat * 0.7 ? MAT : LONG;
+        const kind = L < 0.075 ? SHORT : r() < 0.05 * long * (1 - dark) + 0.03 * long * mat ? ICED : r() < 0.15 ? WISP : r() < mat * 0.7 ? MAT : LONG;
         L *= (0.72 + 0.5 * r()) * (1 + 0.30 * g2) * (kind === WISP ? 1.2 : 1);
         const W = Math.min(0.085, 0.021 + L * 0.21) * (0.8 + 0.4 * r()) * wide * (kind === SHORT ? 1.25 : 1);
         const lift = lift0 * (0.45 + 0.9 * r()) + (kind === WISP ? 0.12 : 0) + 0.05;
@@ -92,8 +92,8 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
         const skin = [packBones(top[0][0], (top[1] || top[0])[0], (top[2] || top[0])[0]), top[0][1] / all, (top[1]?.[1] || 0) / all];
 
         // Color: near black over the spine, dirty white below, each lock its own.
-        const s = clamp01(1 - dark + (tone - 0.5) * 0.24 + (r() - 0.5) * 0.12), u = s * 2;
-        const shade = 0.85 + 0.3 * r(), c = [0, 1, 2].map((i) => (u < 1 ? mix(DARK[i], MID[i], u) : mix(MID[i], PALE[i], u - 1)) * shade);
+        const s = clamp01(1 - dark + (tone - 0.5) * 0.20 + (r() - 0.5) * 0.08), u = s * 2;
+        const shade = 0.92 + 0.16 * r(), c = [0, 1, 2].map((i) => (u < 1 ? mix(DARK[i], MID[i], u) : mix(MID[i], PALE[i], u - 1)) * shade);
         const stain = at(K, 4, 3) / 255;
 
         const joints = Math.max(1, Math.min(seg, Math.round(L * 15 + 0.6))), h = L / joints, base = out.position.length / 3;
@@ -116,7 +116,7 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
             const give = 1e-3 + L * e * e;
             for (const m of [-1, 1]) {
                 out.position.push(px + ax * wd * m, py + ay * wd * m, pz + az * wd * m);
-                let bx = nx + ax * m * 0.45, by = ny + ay * m * 0.45, bz = nz + az * m * 0.45;
+                let bx = nx + ax * m * 0.16, by = ny + ay * m * 0.16, bz = nz + az * m * 0.16;
                 q = Math.hypot(bx, by, bz);
                 bx /= q; by /= q; bz /= q;
                 out.normal.push(bx, by, bz);

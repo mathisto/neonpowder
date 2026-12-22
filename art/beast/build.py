@@ -29,7 +29,7 @@ import tools  # noqa: E402
 OUT = os.path.join(SCRATCH, "beast")
 os.makedirs(OUT, exist_ok=True)
 #: Triangles of the body and of the head, near, past 25 m, past 70 m.
-LEVELS = [(13000, 11500), (3600, 2600), (1000, 600)]
+LEVELS = [(6500, 6300), (2500, 2100), (1000, 900)]
 MAP = 1024
 T0 = time.time()
 
@@ -72,6 +72,18 @@ def u8(a):
     return np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)
 
 
+def i8(n):
+    return np.round(np.clip(n, -1, 1) * 127).astype(np.int8)
+
+
+def lead(index, p, n):
+    """Each triangle starting at the corner whose normal agrees with it best, for the model test."""
+    t = index.reshape(-1, 3)
+    d = np.einsum("ij,ikj->ik", np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), n[t])
+    first = np.argmax(d * np.sign(d.sum(1, keepdims=True)), 1)
+    return np.take_along_axis(t, (first[:, None] + np.arange(3)) % 3, 1).ravel().astype(np.uint32)
+
+
 def color8(c):
     """Square roots, so that dark hide keeps its steps."""
     return u8(np.sqrt(np.clip(c, 0, 1)))
@@ -81,7 +93,7 @@ src = inspect.getsource(shape)
 hsrc = inspect.getsource(H)
 reset()
 if not args() or "fur" in args():
-    save_image(np.dstack([fur.atlas(), np.ones((1024, 1024))]), "beast-fur", 84)
+    save_image(np.dstack([fur.atlas(), np.ones((1024, 1024))]), "beast-fur", 60)
     say("fur drawn")
     if args() == ["fur"]:
         sys.exit()
@@ -104,7 +116,7 @@ def finish(low, is_head):
         Q = P - off
         W = paintwork.head_weights(Q)
         # Where the neck takes over.
-        k = shape.step(-0.10, -0.34, Q[:, 2] - 0.25 * Q[:, 1])[:, None] if False else (1 - shape.step(-0.34, -0.10, Q[:, 2]))[:, None]
+        k = (1 - shape.step(-0.34, -0.10, Q[:, 2]))[:, None]
         neck = np.zeros_like(W); neck[:, paintwork.B["neck"]] = 1
         W = W * (1 - 0.5 * k) + neck * 0.5 * k
         W = paintwork.smooth_weights(W, E, 1)
@@ -117,8 +129,8 @@ def finish(low, is_head):
         # Nothing grows on the end that goes into the skull.
         l = l * (1 - shape.step(1.36, 1.46, P[:, 2]))
     return {
-        "color": np.column_stack([color8(c), u8(st)]), "surf": u8(surf), "skin": paintwork.pack_weights(W),
-        "flow": np.column_stack([u8(F * 0.5 + 0.5), u8(dark)]), "coat": np.column_stack([u8(l / 0.5), u8(lift), u8(mat), u8(shape.noise(P, 40, 7))]),
+        "color": np.column_stack([color8(c), u8(st)]), "surf": u8(surf[:, :2]), "skin": paintwork.pack_weights(W),
+        "flow": np.column_stack([u8(F * 0.5 + 0.5), u8(dark)]), "coat": np.column_stack([u8(l / 0.5), u8(lift), u8(mat)]),
     }
 
 
@@ -129,7 +141,7 @@ for level, (tb, th) in enumerate(LEVELS):
     say("reduced", [len(o.data.polygons) for o in lows])
     if level == 0:
         for o, half in zip(lows, (1, 0)):
-            unwrap(o, 60, 0.006)
+            unwrap(o, 82, 0.005)
             uv = o.data.uv_layers.active.uv
             a = np.empty(len(o.data.loops) * 2, np.float32)
             uv.foreach_get("vector", a)
@@ -161,20 +173,22 @@ for level, (tb, th) in enumerate(LEVELS):
         y, x = np.unravel_index(np.argmin(full), full.shape)
         n[y:y + S, x:x + S] = [0.5, 0.5, 1]
         a[y:y + S, x:x + S] = 1
-        blank = [(x + S / 2) / (2 * MAP), (y + S / 2) / MAP]
-        save_image(np.dstack([n[..., 0], n[..., 1], a, np.ones_like(a)]), "beast", 82)
+        blank = [float(v) for v in ((x + S / 2) / (2 * MAP), (y + S / 2) / MAP)]
+        save_image(np.dstack([n[..., 0], n[..., 1], a, np.ones_like(a)]), "beast", 56)
     streams = []
     for o, is_head in zip(lows, (False, True)):
         s = arrays(o, finish(o, is_head))
         for k in RAW8:
             s[k] = np.round(s[k]).astype(np.uint8)
+        s["index"] = lead(s["index"], s["position"], s["normal"])
+        s["normal"] = i8(s["normal"])
         if level:
-            s["uv"][:] = blank
+            del s["uv"]
         streams.append(s)
     h = hard.build(level)
     f = h["f"]
     fn = np.cross(h["p"][f[:, 1]] - h["p"][f[:, 0]], h["p"][f[:, 2]] - h["p"][f[:, 0]])
-    ref = np.sum(fn * h["n"][f[:, 0]], 1)
+    ref = np.sum(fn * h["n"][f].sum(1), 1)
     # Match the winding the skin has after export (its faces' sense in the game's frame).
     s0 = streams[0]
     t = s0["index"].reshape(-1, 3)
@@ -182,21 +196,18 @@ for level, (tb, th) in enumerate(LEVELS):
     sense = np.sign(np.sum(g * s0["normal"][t[:, 0]], 1)).sum() > 0
     flip = (ref > 0) != sense
     f[flip] = f[flip][:, ::-1]
-    k = len(h["p"])
-    streams.append({
-        "position": h["p"].astype(np.float32), "normal": h["n"].astype(np.float32), "uv": np.tile(np.float32(blank), (k, 1)),
-        "index": f.ravel().astype(np.uint32), "color": np.column_stack([color8(h["c"][:, :3]), u8(h["c"][:, 3])]), "surf": u8(h["s"]),
-        "skin": np.column_stack([h["b"], h["b"], h["b"], np.full(k, 255), np.zeros(k), np.zeros(k)]).astype(np.uint8),
-        "flow": np.zeros((k, 4), np.uint8), "coat": np.zeros((k, 4), np.uint8),
-    })
-    out, base = {}, 0
+    # Teeth, claws, eyes and ice: one bone each, nothing baked, no hair.
+    parts[f"h{level}"] = {
+        "position": h["p"].astype(np.float32), "normal": i8(h["n"]), "index": lead(f, h["p"], h["n"]),
+        "color": np.column_stack([color8(h["c"][:, :3]), u8(h["c"][:, 3])]), "surf": u8(h["s"]), "bone": h["b"].astype(np.uint8),
+    }
+    out = {}
     for key in streams[0]:
-        if key == "index":
-            continue
-        out[key] = np.concatenate([s[key] for s in streams])
-    out["index"] = np.concatenate([s["index"] + b for s, b in zip(streams, np.cumsum([0] + [len(s["position"]) for s in streams[:-1]]))])
+        if key != "index":
+            out[key] = np.concatenate([s[key] for s in streams])
+    out["index"] = np.concatenate([s["index"] + b for s, b in zip(streams, (0, len(streams[0]["position"])))])
     parts[f"l{level}"] = out
     for o in lows:
         o.hide_render = True
-export("beast", parts, {"bones": paintwork.BONES, "joints": shape.JOINTS, "gape": H.GAPE, "tail": [list(map(float, p)) for p in paintwork.TAIL]})
+export("beast", parts, {"bones": paintwork.BONES, "gape": H.GAPE, "blank": blank})
 say("done")

@@ -2,6 +2,7 @@
 import numpy as np
 from shape import HEAD, J, claws, noise
 import head as H
+import shape as S
 from paint import B
 
 ICE, EYE = 1.0, 0.5
@@ -65,7 +66,7 @@ def curved(k, a, m, b, r, sides, rings, colors, surf, stain, bone, oval=1.0):
     k.add(P, N, colors(tt), s, stain, bone, F)
 
 
-def crystal(k, rng, pts, rs, bone, sides=6, pale=0.0):
+def crystal(k, rng, pts, rs, bone, sides=6, pale=0.0, steps=0.35):
     """
     Ice: a rough prism through `pts`, stepped where it stopped and grew again,
     flat on every face, broken to a slant at the end. The light in it is by
@@ -86,32 +87,30 @@ def crystal(k, rng, pts, rs, bone, sides=6, pale=0.0):
             u = u0 - d * (u0 @ d); u /= np.linalg.norm(u); v = np.cross(d, u)
         u0 = u
         o = (np.cos(an) * wob)[:, None] * u + (np.sin(an) * wob)[:, None] * v
-        wob = wob * rng.uniform(0.90, 1.10, sides)
-        rings.append(pts[i] + o * rs[i] + d * rs[i] * rng.uniform(-0.25, 0.25, sides)[:, None])
+        wob = wob * rng.uniform(0.96, 1.04, sides)
+        rings.append(pts[i] + o * rs[i] + d * rs[i] * rng.uniform(-0.35, 0.35, sides)[:, None])
         ts.append(along[i])
-        if 0 < i < len(pts) - 1 and rng.random() < 0.7:
+        if 0 < i < len(pts) - 1 and rng.random() < steps:
             rings.append(pts[i] + d * rs[i] * 0.16 + o * rs[i] * rng.uniform(0.76, 0.88)); ts.append(along[i] + 0.01)
     tip = pts[-1] + (pts[-1] - pts[-2]) * 0.02 + u0 * rs[-1] * rng.uniform(-0.6, 0.6)
-    P, N, T, F = [], [], [], []
-
-    def face(vs, t):
-        n = np.cross(vs[1] - vs[0], vs[2] - vs[0])
-        l = np.linalg.norm(n)
-        if l < 1e-12:
-            return
-        b = len(P)
-        P.extend(vs); N.extend([n / l] * len(vs)); T.extend(t)
-        F.extend([[b, b + j, b + j + 1] for j in range(1, len(vs) - 1)])
+    # Corners are shared: the shader finds each face's own flat normal.
+    P = np.concatenate([*rings, tip[None]])
+    T = np.append(np.repeat(ts, sides), 1.0)
+    F = []
     for i in range(len(rings) - 1):
         for j in range(sides):
-            q = (j + 1) % sides
-            face([rings[i][j], rings[i][q], rings[i + 1][q], rings[i + 1][j]], [ts[i], ts[i], ts[i + 1], ts[i + 1]])
-    for j in range(sides):
-        face([rings[-1][j], rings[-1][(j + 1) % sides], tip], [1, 1, 1])
-    P, N, T, F = np.array(P), np.array(N), np.array(T), np.array(F)
+            p, q = i * sides + j, i * sides + (j + 1) % sides
+            F += [[p, q, q + sides], [p, q + sides, p + sides]]
+    last = (len(rings) - 1) * sides
+    F += [[last + j, last + (j + 1) % sides, len(P) - 1] for j in range(sides)]
+    F = np.array(F)
+    N = np.zeros_like(P)
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    for c in range(3):
+        np.add.at(N, F[:, c], fn)
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
     # Which way round is out.
-    c = np.mean(rings[0], axis=0)
-    if np.sum((P[: 4] .mean(0) - c) * N[0]) < 0:
+    if np.sum((P[:sides] - P[:sides].mean(0)) * N[:sides]) < 0:
         N, F = -N, F[:, ::-1]
     s = np.zeros((len(P), 4)); s[:, 0] = pale; s[:, 2] = ICE; s[:, 3] = T
     k.add(P, N, (0.55, 0.86, 0.97), s, 0.5 * (1 - T), bone, F)
@@ -197,6 +196,17 @@ def spit(k, rng):
         k.add(P, N, (0.62, 0.60, 0.58), (1, 0, 0, 0), 0.8, "drool", F)
 
 
+def on_skin(p):
+    """The nearest place on the hide."""
+    p = np.array(p, float)
+    f = lambda q: float(np.asarray(S.body(np.asarray(q, float)[None])).ravel()[0])
+    for _ in range(6):
+        h = 0.004
+        g = np.array([f(p + d) - f(p - d) for d in np.eye(3) * h]) / (2 * h)
+        p = p - g / max(np.linalg.norm(g), 1e-6) * f(p)
+    return p
+
+
 def ice(k, rng, level):
     few = level > 0
     for s in (1, -1):
@@ -206,13 +216,9 @@ def ice(k, rng, level):
                 # The right one broke off once and grew on.
                 p[-1] = p[-2] + (p[-1] - p[-2]) * 0.35
                 p[3:, 1] -= 0.03
-            q = [p[0] - (p[1] - p[0]) * 0.3]
-            for i in range(len(p) - 1):
-                q += [p[i], (p[i] + p[i + 1]) / 2 + rng.normal(0, 0.006, 3)]
-            q.append(p[-1])
-            r = np.interp(np.linspace(0, len(rs) - 1, len(q) - 1), range(len(rs)), rs)
-            r = np.r_[rs[0] * 1.05, r]
-            crystal(k, rng, np.array(q)[:: (1, 2, 3)[level]] + HEAD, r[:: (1, 2, 3)[level]], "head", (7, 5, 4)[level])
+            q = [p[0] - (p[1] - p[0]) * 0.3, *p]
+            r = np.r_[rs[0] * 1.05, rs]
+            crystal(k, rng, np.array(q)[:: (1, 2, 3)[level]] + HEAD, r[:: (1, 2, 3)[level]], "head", (7, 5, 4)[level], steps=0)
             if few:
                 continue
             for i, (l, o) in enumerate(((0.17, 0.3), (0.13, 0.55), (0.10, 0.8), (0.08, 1.0))):
@@ -254,6 +260,7 @@ def ice(k, rng, level):
             c = np.array([0.335 + 0.05 * (1 - abs(v)) - 0.07 * v, 1.62 + 0.25 * v, 0.50 + 0.15 * u + 0.05 * v])
             e = np.array([0.75, 0.55, -0.55]) + rng.normal(0, 0.16, 3)
             e /= np.linalg.norm(e)
+            c = on_skin(c)
             l = rng.uniform(0.12, 0.27) * (1 - 0.3 * abs(u))
             w = l * rng.uniform(0.17, 0.24)
-            crystal(k, rng, [c - e * 0.02, c + e * l * 0.6, c + e * l], [w, w * 0.85, w * 0.12], "bladeL", 5, 0.2)
+            crystal(k, rng, [c - e * 0.035, c + e * l * 0.6, c + e * l], [w, w * 0.85, w * 0.12], "bladeL", 5, 0.2)
