@@ -14,7 +14,11 @@ from the chase camera.
   slanted zip pocket, two hip pockets, strapped cuffs, a hem band, drawcords and the hood down behind the neck. Three
   chevrons mark the back, which is the side the camera sees most.
 - **Legs.** Loose pants with cargo pockets and a reflective band, stacked over laced boots with thick soles.
-- **Hands.** Gloves with a thumb and four fingers, curled enough to close around a board's edge.
+- **Hands.** Gloves with a thumb and four fingers. They hang loose, and close into a fist around what they hold.
+
+Jackets, pants and hoods are matte. A third of the usual highlight is left on them, roughness never drops below 0.8,
+and folds show by shade alone. Close up there is a ripstop grid; the thread fades out first as the camera moves off,
+then the grid, then the creases and the mottle of the dye. Zips, clips, helmet, lens and tape keep a sharp highlight.
 
 The goggle lens is a mirror. It reflects the sky, a line of peaks with trees under it, and lit snow, and its color runs
 from magenta to cyan as it curves away. At night it goes dark and picks up the lamps as small glints. The reflective
@@ -42,8 +46,7 @@ Rebuild with:
     sh art/rider/run.sh build.py
 
 The first run bakes everything and takes a few minutes. To keep runs short, bake a few pieces at a time first with
-`build.py -- light jacket pants`. Later runs take under a minute. `game/.gitignore` ignores every `.webp`, so a rebuilt
-map needs `git add -f`.
+`build.py -- light jacket pants`. Later runs take about a minute.
 
 ## In the game
 
@@ -56,17 +59,31 @@ map needs `git add -f`.
   keeps a bent knee or elbow as thick as a straight one.
 - `shaders/char.fragment.wgsl` shades everyone.
 
+`charSkin.wgsl` also does two things a bone cannot:
+
+- `closeHand` bends the fingers at their three joints and brings the thumb round. It reads `figure.grip`, two numbers
+  for the left and right hand, 0 loose to 1 closed. A figure without `grip` counts as 0. Skiers in the crowd always
+  hold their poles. The fist closes on a line across the palm, and `gripPoint` in `npc/crowd.js` puts poles and weapons
+  there. The clip recorder keeps both numbers.
+- `underArm` draws in the slack cloth under an arm raised above the shoulder, which used to stand out like a wing.
+
 The bindings in `art/gear/binding.py` are built around this boot, so a change to the boot means a gear rebuild.
 
 ## The crowd
 
 `npc/wardrobe.js` puts a look together from pieces and packs it at 36 bytes a vertex. A look has:
 
-- a hat: helmet, beanie, hood up, or bare hair in a ponytail;
+- a hat: helmet, beanie, hood up, or bare hair in a ponytail. The hood has three panels, a stiff bill, an edge in the
+  trim color, a strap that draws it in behind and folds at the neck;
 - a top: shell, puffer, or vest over a sweater;
 - baggy or slim pants, and a backpack on about one in five;
 - a slight, medium or broad build, and a height from 0.93 to 1.06;
 - one of ten patterns: yoke, plain, halves, sleeves, band, diagonal, stripes, camo, plaid, blocks.
+
+Board, bindings and skis scale with their rider's height, so every boot sits in its binding.
+
+The mountain fills 20 slots. Seven more are kept for friends in a room, for when a race or a lineup holds all 20. Those
+are always drawn at the far level.
 
 Skiers wear ski boots. `npc/outfits.js` draws the look from the same seed as the colors, after them, so an old seed
 keeps its colors. `npc/crowd.js` shows the near model within 14 m and the far one past 17 m, and draws only the riders
@@ -85,7 +102,7 @@ present.
 
 | Model | Near | Far |
 | --- | --- | --- |
-| Player | 26,816 triangles | |
+| Player | 27,430 triangles | |
 | Another rider in a shell, helmet and baggy pants | about 4,840 | about 920 |
 | Twenty other riders on a hill, without gear | 49,087 | |
 
@@ -93,10 +110,10 @@ The old player had 20,374 triangles and twenty old riders with their gear had 96
 
 | File | Size |
 | --- | --- |
-| `rider.npm` and `rider.webp` (2048) | 720 KB and 221 KB |
-| `crowd.npm` and `crowd.webp` (1024) | 490 KB and 134 KB |
+| `rider.npm` and `rider.webp` (2048) | 735 KB and 222 KB |
+| `crowd.npm` and `crowd.webp` (1024) | 558 KB and 139 KB |
 
-Frame cost at 1600x900 with the player and twenty riders in view, three close and the rest out to 60 m. Each run shows
+Frame cost of the first version, at 1600x900 with the player and twenty riders in view, three close and the rest out to 60 m. Each run shows
 and hides the people in turns, and the old and new builds ran alternately, three times each. Milliseconds a frame with
 the GPU's work finished, medians:
 
@@ -111,17 +128,17 @@ crowd's boards, skis and poles, which used to be part of the crowd's one mesh.
 ## Tested
 
 - `npx eslint .`, `npm test` and `tools/smoke.mjs`.
-- The hunt, hunt-replay, goals, daily, rivals, party, clips and machines checks.
+- The hunt, hunt-replay, goals, daily, rivals, party, clips, together and machines checks.
+- Pictures of arms held low, forward and overhead, of closed hands on ski poles and a weapon, of the boots of a rider at
+  1.06 and one at 0.93, of the ghost by day and at night, and of friends in the kept slots.
 - Pictures from the game of a stand, tuck, carve, crouch, four grabs, both hangs and a bail, by day and at night, of all
   six rivals and twelve random riders from both sides, and of the hunt's kill, which cuts up this body.
 
 ## Not done
 
-- The arms hold a stiff wide pose when the rider stands still. That comes from `figure.js`, and the clothes were shaped
-  for bent arms, so cloth still pulls into a wing under a raised arm.
-- Hands have one shape. They do not close on a grab or open in a fall.
-- Boards and skis keep one size, so the boots of the tallest and shortest riders sit up to two centimeters off in their
-  bindings.
+- The arms hold a stiff wide pose when the rider stands still. That comes from `figure.js`.
+- Until `figure.js` writes `grip`, the player's hands and those of other snowboarders stay loose, on weapons too.
+- A hand closes on a bar three centimeters thick, so a rope or a board's edge leaves a gap or cuts in a little.
+- A weapon points along the arm more than across the palm, so its handle leaves the fist at a slant.
 - Other riders have no drawcords, laces or bandana ends, and their loose cloth moves as one.
-- The ghost of the daily run wears this body and passes its check, but nobody has looked at it up close.
 - Under the gaiter and goggles there is no face, so nobody can take them off.

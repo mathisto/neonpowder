@@ -109,6 +109,9 @@ def piece(n, lod, g=None, crowd=False):
     if n == "pants":
         # Where the jacket hangs over them they draw in, so they never show through it.
         P = P - N * (.034 * K.step(.70, .80, P[:, 1]) + .030 * K.step(.80, .90, P[:, 1]))[:, None]
+    if n == "bits" and crowd:
+        # A helmet of few triangles is not where the strap was laid: lift it clear.
+        P = P + N * .0045 * (np.abs(a["slot"] - STRAP) < .5)[:, None]
     if n == "gaiter" and crowd:
         # Coarser cloth over it: keep the hem inside the collar.
         P = P - N * (.016 * K.step(1.52, 1.47, P[:, 1]))[:, None]

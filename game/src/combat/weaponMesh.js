@@ -155,11 +155,11 @@ export class WeaponMeshes {
     /**
      * @param {Float32Array|null} playerWorld the player figure's bone matrices
      * @param {number} playerWeapon
-     * @param {number} playerGrip how far the right hand is closed, 0 to 1
      * @param {import("../npc/crowd.js").Crowd} crowd
      * @param {import("./combat.js").Combat} combat
+     * @param {number} [playerGrip] how far the right hand is closed, 0 to 1
      */
-    update(playerWorld, playerWeapon, playerGrip, crowd, combat) {
+    update(playerWorld, playerWeapon, crowd, combat, playerGrip = 0) {
         for (const id in this.kinds) this.kinds[id].n = 0;
         const pl = combat.player;
         if (playerWorld && playerWeapon && S.showCharacter) this._hand(playerWorld, playerWeapon, playerGrip, pl.atkKind === 1 ? pl.atk01 || 0 : 0);

@@ -515,7 +515,7 @@ async function boot() {
         // cascade matrices rather than last frame's.
         figure.sync(rig.camera.position);
         npcs.sync(rig.camera.position);
-        weapons.update(figure.figure.world, character.weapon | 0, figure._grip[1], npcs.crowd, combat);
+        weapons.update(figure.figure.world, character.weapon | 0, npcs.crowd, combat, figure.grip[1]);
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);

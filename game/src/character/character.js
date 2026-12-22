@@ -57,9 +57,9 @@ export class Character {
         this.maps = rider.maps;
         this.drape = new Drape(rider.meta.tails);
         /** Loose cloth, under the name the clip recorder and player look for. */
-        this.panels = [this.drape.nodes, { count: 1, pos: new Float32Array(3) }];
+        this.panels = [this.drape.nodes, { count: 1, pos: new Float32Array(3), prev: new Float32Array(3) }];
         /** How far each hand is closed, left and right, with the panels so a clip has it too. */
-        this._grip = this.panels[1].pos;
+        this.grip = this.panels[1].pos;
 
         // ---- transform texture -------------------------------------------
         this._texData = new Float32Array(TEX_W * TEX_H * 4);
@@ -188,7 +188,7 @@ export class Character {
         }
         this.drape.update(dt, this.figure.skin, ch);
         const grip = this.figure.grip;
-        for (let i = 0; i < 2; i++) this._grip[i] = grip ? grip[i] : 0;
+        for (let i = 0; i < 2; i++) this.grip[i] = grip ? grip[i] : 0;
         this._uploadTransforms();
     }
 
@@ -234,8 +234,8 @@ export class Character {
         }
         d[row + WIND_TEXEL * 4] = this.drape.phase;
         d[row + WIND_TEXEL * 4 + 1] = this.drape.depth;
-        d[row + WIND_TEXEL * 4 + 2] = this._grip[0];
-        d[row + WIND_TEXEL * 4 + 3] = this._grip[1];
+        d[row + WIND_TEXEL * 4 + 2] = this.grip[0];
+        d[row + WIND_TEXEL * 4 + 3] = this.grip[1];
 
         this.charTex.update(d);
     }
