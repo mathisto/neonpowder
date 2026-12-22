@@ -185,6 +185,16 @@ export function stateFromController(ch, out) {
 }
 
 /**
+ * Where a hand holds things, written to `out[at..at+2]`: 7 cm down the hand from the wrist, and as it
+ * closes, the middle of the ring its fingers make (closeHand in charSkin.wgsl).
+ * @param {Float32Array} w bone matrices @param {number} hand its bone @param {number} grip 0 to 1
+ */
+export function gripPoint(w, hand, grip, out, at) {
+    const o = hand * 16, x = (hand === B_HAND_L ? -0.0445 : 0.0445) * grip, y = 0.07 + 0.02 * grip;
+    for (let i = 0; i < 3; i++) out[at + i] = w[o + 12 + i] + w[o + i] * x + w[o + 4 + i] * y;
+}
+
+/**
  * The motion state the Figure reads, rebuilt from a PuppetState. It has the
  * field names of a CharacterController, so the player's pose solver runs on
  * it unchanged.
@@ -375,16 +385,6 @@ export class Puppet {
         b[8] = _z.x; b[9] = _z.y; b[10] = _z.z; b[11] = 0;
         b[12] = bx; b[13] = by; b[14] = bz; b[15] = 1;
     }
-}
-
-/**
- * Where a hand holds things, written to `out[at..at+2]`: 7 cm down the hand from the wrist, and as it
- * closes, the middle of the ring its fingers make (closeHand in charSkin.wgsl).
- * @param {Float32Array} w bone matrices @param {number} hand its bone @param {number} grip 0 to 1
- */
-export function gripPoint(w, hand, grip, out, at) {
-    const o = hand * 16, x = (hand === B_HAND_L ? -0.0445 : 0.0445) * grip, y = 0.07 + 0.02 * grip;
-    for (let i = 0; i < 3; i++) out[at + i] = w[o + 12 + i] + w[o + i] * x + w[o + 4 + i] * y;
 }
 
 Puppet.prototype._placePole = function (i, hand, side) {

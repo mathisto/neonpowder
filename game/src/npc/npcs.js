@@ -19,12 +19,13 @@
  */
 
 import { CharacterController } from "../character/controller.js";
-import { Crowd, MAX_RIDERS, newPuppetState, stateFromController } from "./crowd.js";
+import { Crowd, newPuppetState, stateFromController } from "./crowd.js";
 import { randomOutfit } from "./outfits.js";
 import { Brain, KINDS, newControls, rand } from "./brain.js";
 import { mark } from "../core/perf.js";
 import { CELL_X, CELL_Z, cellFeatures } from "../terrain/park.js";
 import { courseAt } from "../world/slalom.js";
+import { MAX_RIDERS } from "./crowd.js";
 
 /** Half the spacing of a skier's two lines, metres. */
 const SKI_GAP = 0.13;
