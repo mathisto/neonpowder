@@ -20,6 +20,7 @@
 
 import { CharacterController } from "../character/controller.js";
 import { Crowd, newPuppetState, stateFromController } from "./crowd.js";
+import { riderStyle } from "../character/figure.js";
 import { randomOutfit } from "./outfits.js";
 import { Brain, KINDS, newControls, rand } from "./brain.js";
 import { mark } from "../core/perf.js";
@@ -284,6 +285,7 @@ export class NpcSystem {
         const puppet = this.crowd.acquire(randomOutfit(seed), gear);
         if (!puppet) return null;
         const r = new NpcRider(this, kind, gear, seed, puppet);
+        puppet.figure.style = riderStyle(seed, r.poise);
         const ch = r.ch;
         ch.position.set(x, this.terrain.heightAt(x, z), z);
         ch.facing = facing ?? r.brain.startFacing();

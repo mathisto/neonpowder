@@ -52,7 +52,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
-import { Figure, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
+import { Figure, riderStyle, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
 import { SLOT, SURFACE } from "../character/palette.js";
 import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, STRIDE } from "./wardrobe.js";
 import { STANCE_YAW } from "../character/controller.js";
@@ -285,6 +285,7 @@ export class Puppet {
             m.trickPivot.set(s.x + n.x * ph, s.y + RIDE_LIFT + n.y * ph, s.z + n.z * ph);
         }
 
+        if (this._fresh) this.figure.reset();
         this.figure.update(this._fresh ? 1 / 30 : dt, m);
         if (this._fresh) {
             // Settle the eased pose state straight onto its targets.
@@ -362,12 +363,15 @@ export class Puppet {
 }
 
 Puppet.prototype._placePole = function (i, hand, side) {
-    // Down, back and a little out from the body, in the board's frame (which
-    // carries the trick rotation); hung from the mitt's grip.
+    // Back and a little out from the body, in the board's frame (which carries
+    // the trick rotation), and down as far as keeps the basket out of the snow;
+    // nearly flat along the skis in a tuck. Hung from the mitt's grip.
     const b = this.boardMat, w = this.figure.world, o = hand * 16;
-    let dx = -b[4] * 0.86 - b[8] * 0.42 + b[0] * side * 0.12;
-    let dy = -b[5] * 0.86 - b[9] * 0.42 + b[1] * side * 0.12;
-    let dz = -b[6] * 0.86 - b[10] * 0.42 + b[2] * side * 0.12;
+    const high = (w[o + 12] - b[12]) * b[4] + (w[o + 13] - b[13]) * b[5] + (w[o + 14] - b[14]) * b[6];
+    const down = Math.min(0.86, Math.max(0.1, (high - 0.07) / 1.05)) * (1 - 0.65 * this.figure.poleBack), back = Math.sqrt(0.9856 - down * down);
+    let dx = -b[4] * down - b[8] * back + b[0] * side * 0.12;
+    let dy = -b[5] * down - b[9] * back + b[1] * side * 0.12;
+    let dz = -b[6] * down - b[10] * back + b[2] * side * 0.12;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
     // Local +Y runs up the shaft, so it is minus the pointing direction.
@@ -553,6 +557,8 @@ export class Crowd {
         p.height = look.height || 1;
         p.pattern = Math.max(0, PATTERNS.indexOf(look.pattern));
         p.code = lookCode(look, p.gear);
+        // They stand their own way too, and the same way every time they wear this.
+        p.figure.style = riderStyle(p.code * 7919 + Math.round(rows[0][0] * 997 + rows[1][1] * 4999 + rows[2][2] * 9973 + p.height * 1009));
     }
 
     /** Triangles in the draw, for the statistics that count riders. */

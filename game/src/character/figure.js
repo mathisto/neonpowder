@@ -230,13 +230,14 @@ function ramp(a, b, x) {
 }
 
 /** Everyone who is not told otherwise, the player among them. */
-const PLAIN = { low: 0, loose: 0, open: 0, wide: 0, arms: 0, beat: 0 };
+const PLAIN = { low: 0, loose: 0, open: 0, wide: 0, arms: 0, green: 0, beat: 0 };
 
 /**
- * How one rider stands, out of a seed: each number -1 to 1, but for `beat`,
- * where in their own small movements they are.
+ * How one rider stands, out of a seed: each number -1 to 1, but for `green`,
+ * 1 for someone on their first day (straight legs, bent waist, arms out wide),
+ * and `beat`, where in their own small movements they are.
  */
-export function riderStyle(seed) {
+export function riderStyle(seed, skill = 1) {
     let s = (seed >>> 0) || 1;
     const next = () => {
         s = Math.imul(s ^ (s >>> 15), 2246822519) >>> 0;
@@ -244,7 +245,7 @@ export function riderStyle(seed) {
         s = (s ^ (s >>> 16)) >>> 0;
         return s / 2147483648 - 1;
     };
-    return { low: next(), loose: next(), open: next(), wide: next(), arms: next(), beat: next() * 20 };
+    return { low: next(), loose: next(), open: next(), wide: next(), arms: next(), green: ramp(0.45, 0.15, skill), beat: next() * 20 };
 }
 
 export class Figure {
@@ -321,7 +322,6 @@ export class Figure {
         this._lean = 0;
         this._rail = 0;
         this._down = 0;
-        this._tuck = 0;
         this._jolt = 0;
         this._first = true;
         /** The travel direction in the frame the pose is solved in. */
@@ -333,6 +333,11 @@ export class Figure {
         this._mark = new Float64Array(6);
         this._way = new Float64Array(6);
         this._palm = new Float64Array(6);
+    }
+
+    /** Forget the last pose: this body is someone else now, or somewhere else. */
+    reset() {
+        this._fresh = true;
     }
 
     /**
@@ -494,7 +499,7 @@ export class Figure {
         const toe = Math.max(0, L), heel = Math.max(0, -L), turn = Math.abs(L);
         const tuck = ground * ramp(17, 26, speed) * (1 - Math.min(1, turn * 1.6)) * (1 - this._brake) * (1 - charge);
         const breath = Math.sin(t * 1.5) * 0.012, sway = Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.37 + 1);
-        this._tuck = tuck;
+        this.poleBack = tuck;
 
         // Arm `s` (-1 left, 1 right) and how much it is the leading one.
         const hand = (s, out, up, fwd) => { const o = s < 0 ? HANDS : HANDS + 3; w[o] = out; w[o + 1] = up; w[o + 2] = fwd; };
@@ -502,7 +507,7 @@ export class Figure {
 
         if (ch.ski) {
             // Hips over the boots, shins on the tongues, hands ahead where they can be seen.
-            w[HH] = 0.68 + 0.05 * idle - 0.16 * tuck - 0.05 * turn + breath * idle;
+            w[HH] = 0.68 + 0.05 * idle - 0.16 * tuck - 0.05 * turn - 0.08 * this._brake + breath * idle;
             w[FO] = -0.10 - 0.07 * tuck - 0.05 * this._brake;
             w[AL] = -0.05 * L;
             w[LEAN] = 0.46 * L;
@@ -523,8 +528,8 @@ export class Figure {
             }
         } else {
             // Hips back over the heels, chest folded over the thighs, shoulders open to the nose.
-            w[HH] = 0.65 + 0.07 * idle - 0.03 * toe - 0.10 * heel - 0.13 * tuck + breath * idle;
-            w[FO] = -0.13 + 0.05 * idle + 0.15 * toe - 0.05 * heel - 0.04 * tuck;
+            w[HH] = 0.65 + 0.07 * idle - 0.03 * toe - 0.10 * heel - 0.13 * tuck - 0.09 * this._brake + breath * idle;
+            w[FO] = -0.13 + 0.05 * idle + 0.15 * toe - 0.05 * heel - 0.04 * tuck - 0.04 * this._brake;
             w[AL] = 0.02 + 0.05 * tuck - 0.13 * this._brake;
             w[LEAN] = 0.48 * L;
             w[PP] = 0.32 - 0.18 * toe + 0.12 * heel + 0.2 * tuck - 0.1 * idle;
@@ -563,6 +568,11 @@ export class Figure {
         if (hang > 0.001) this._aimHang(hang);
 
         w[HH] -= 0.035 * st.low * (1 - idle);
+        if (st.green > 0 && ground > 0.5) {
+            const g = st.green;
+            w[HH] += 0.08 * g; w[FO] -= 0.05 * g; w[CP] += 0.12 * g; w[KNEE] -= 0.12 * g;
+            for (const o of [HANDS, HANDS + 3]) { w[o] += 0.07 * g; w[o + 1] += 0.15 * g; }
+        }
         // Sagging legs send the hips back and fold the chest, as squatting does.
         const sag = soft(this._sag);
         if (sag < 0) { w[FO] += 0.22 * sag; w[CP] -= 1.1 * sag; w[PP] -= 0.5 * sag; }
@@ -574,6 +584,11 @@ export class Figure {
         const wob = b + 0.12 * Math.sin(t) + 0.08 * Math.sin(t * 1.7 + 1);
         w[HH] -= 0.07 * k; w[LEAN] += 0.12 * b * k; w[FO] -= 0.05 * b * k;
         w[CP] += (0.02 - 0.3 * b) * k; w[KNEE] += 0.12 * k;
+        // Across the rail the shoulders come square to it, or wind round as far
+        // as they go to see where it leads.
+        const ahead = this._tx * Math.sin(ch.bodyYaw) + this._tz * Math.cos(ch.bodyYaw);
+        w[CY] += lead * k * (ahead < 0 ? -0.5 * ahead : -0.42 * ahead);
+        w[PY] += lead * k * (ahead < 0 ? -0.22 * ahead : -0.2 * ahead);
         for (const s of [-1, 1]) {
             const o = s < 0 ? HANDS : HANDS + 3, front = s * lead;
             w[o] += 0.07 * k; w[o + 1] += (0.15 - 0.05 * front + 0.16 * wob * front) * k; w[o + 2] += (-0.02 - 0.14 * wob) * k;
@@ -610,13 +625,15 @@ export class Figure {
         w[PY] = (ch.ski ? 0 : lead * 0.12) + 0.12 * spin;
         w[CR] = 0.12 * spin;
         w[KNEE] += 0.12 * small;
-        const loose = 0.03 * Math.sin(this._t * 3 + this.style.beat);
+        // A long air is balanced all the way down: arms and knees never hold still.
+        const t = this._t * 3 + this.style.beat, float = ramp(0.35, 0.9, T) * (1 - turning), loose = (0.03 + 0.04 * float) * Math.sin(t);
+        w[HH] += 0.025 * float * Math.sin(t * 0.61 + 2); w[CY] += 0.09 * float * Math.sin(t * 0.47); w[AL] += 0.03 * float * Math.sin(t * 0.53 + 1);
         for (const s of [-1, 1]) {
             const o = s < 0 ? HANDS : HANDS + 3, front = 0.5 + 0.5 * s * lead, into = Math.max(0, -s * spin);
             // Thrown up by the pop, easing down, spread again for the landing; drawn in to turn.
             w[o] = 0.40 + 0.03 * front + 0.05 * soon - 0.16 * turning * (1 - soon);
             w[o + 1] = -0.24 + 0.22 * high + 0.05 * (1 - front) + 0.07 * soon + 0.1 * Math.abs(spin) - 0.08 * ball + loose * s;
-            w[o + 2] = 0.16 + 0.08 * front + 0.08 * soon + 0.14 * into - 0.05 * high + 0.1 * ball;
+            w[o + 2] = 0.16 + 0.08 * front + 0.08 * soon + 0.14 * into - 0.05 * high + 0.1 * ball + 0.05 * float * Math.cos(t * 0.9 + s);
         }
         if (ch.ski) for (const o of [HANDS, HANDS + 3]) { w[o] -= 0.06; w[o + 2] += 0.08; }
     }
@@ -675,7 +692,7 @@ export class Figure {
     /** Hung by the hands: long, legs a beat behind the swing. */
     _aimHang(k) {
         const w = _want, r = clamp(this._flipV, -3.5, 3.5), to = (i, v) => { w[i] += (v - w[i]) * k; };
-        to(HH, 0.72 - 0.03 * Math.abs(r)); to(FO, -0.03); to(AL, 0.035 * r); to(LEAN, 0);
+        to(HH, 0.66 - 0.03 * Math.abs(r)); to(FO, -0.03); to(AL, 0.035 * r); to(LEAN, 0);
         to(PP, 0.12); to(PY, 0); to(CP, 0.02); to(CY, 0); to(CR, 0.04 * r); to(KNEE, 0.3);
     }
 
@@ -737,7 +754,8 @@ export class Figure {
         // ---- chest --------------------------------------------------------
         // A swing turns the shoulders with it (see swingTwist).
         const ak = clamp(ch.atk01 || 0, 0, 1), tw = swingTwist(ch);
-        const cy = x[CY] * (1 - (ch.atkKind === 1 ? ak : 0)) + tw;
+        // A throw draws the right shoulder back, then follows the ball.
+        const cy = x[CY] * (1 - (ch.atkKind === 1 ? ak : 0)) + tw + (ch.atkKind === 3 ? ak * (0.35 - 0.7 * ramp(0.2, 0.55, ch.atkPhase || 0)) : 0);
         turned(C, S, cy, x[CP] + (ch.ski ? 0 : 0.3 * lean), x[CR] + (ch.ski ? 0.35 * lean : 0));
         this._fit(ch);
 
@@ -800,8 +818,8 @@ export class Figure {
         const P = _pelvis, C = _chest, root = this._root, hang = ch.hang01 || 0;
         this._holds(ch);
         for (let n = 0; n < 4; n++) {
-            this._seat();
             for (let a = 0; a < 2; a++) {
+                this._seat();
                 const k = Math.max(this._hold[a], hang);
                 if (k < 0.01) continue;
                 const s = a ? 1 : -1, t = this._mark, o = a * 3;
