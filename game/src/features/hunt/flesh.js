@@ -127,6 +127,7 @@ export function beastCaster(name, scene, shadows, depth) {
         shadows.registerCaster(mesh, (c) => cascades[c], 2);
         depth.registerCaster(mesh, all[2]);
     };
+    add.materials = all;
     add.fur = (t) => { for (const m of all) m.setTexture("furTex", t); };
     add.bones = (data, sway) => {
         for (const m of all) {

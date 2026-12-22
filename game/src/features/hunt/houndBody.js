@@ -136,6 +136,7 @@ export class HoundRig {
         this.levels = [];
         this.level = -1;
         this.triangles = 0;
+        this._warm = 0;
         this.root.setEnabled(false);
         scene.onBeforeRenderObservable.add(() => this._draw());
     }
@@ -207,9 +208,17 @@ export class HoundRig {
         for (const m of this.levels) {
             m.setEnabled(true);
             await whenReady(this.material, "drifthound", [m, false]);
+            for (const c of this.cast.materials) await whenReady(c, c.name, [m, false]);
             m.setEnabled(false);
         }
-        this.root.setEnabled(false);
+        // It stays for the three frames drawn behind the loading screen, a level in each, so that
+        // no pipeline is left to build when it first comes up out of the snow.
+        this._warm = LEVELS.length;
+        const drawn = this.scene.onAfterRenderObservable.add(() => {
+            if (--this._warm > 0) return;
+            this.scene.onAfterRenderObservable.remove(drawn);
+            this.root.setEnabled(false);
+        });
     }
 
     /** Before each frame: the skin to where the bones are, at the level the distance asks for. */
@@ -219,7 +228,7 @@ export class HoundRig {
         if (on && this.levels.length) {
             const c = cam.globalPosition, p = this.root.position;
             const d = Math.hypot(c.x - p.x, c.y - p.y - 1, c.z - p.z) * Math.min(1, cam.fov / 0.8);
-            want = d < LEVELS[1].from ? 0 : d < LEVELS[2].from ? 1 : 2;
+            want = this._warm > 0 ? this._warm - 1 : d < LEVELS[1].from ? 0 : d < LEVELS[2].from ? 1 : 2;
         }
         if (want !== this.level) {
             this.levels[this.level]?.setEnabled(false);
