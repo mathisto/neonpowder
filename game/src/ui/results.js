@@ -53,9 +53,9 @@ export class RunResults {
         this.histTitle = el("h2", "", hist);
         this.histList = el("ol", "pr-list", hist);
 
-        /** Features put their own block here (a card to copy): cleared by them, shown above the buttons. */
+        /** Features put their own block here (a card to copy): cleared by them, shown last in the scrolling part. */
         this.extra = el("div", "pr-extra", body);
-        const actions = (this.actions = el("div", "pm-actions pr-actions", body));
+        const actions = (this.actions = el("div", "pm-actions pr-actions", d));
         this.againBtn = el("button", "pm-primary", actions, "Ride again");
         this.againBtn.type = "button";
         this.freeBtn = el("button", "", actions, "Free ride");

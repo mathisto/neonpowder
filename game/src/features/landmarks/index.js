@@ -489,7 +489,7 @@ class Landmarks {
         const slot = this.game.hud.region("top");
         const css = document.createElement("style");
         css.textContent = `
-            .lm-point { display: none; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--frost); }
+            .lm-point { display: none; align-items: center; justify-content: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--frost); }
             .lm-point.on { display: flex; }
             .lm-point svg { width: 18px; height: 18px; fill: var(--neon); }
             .lm-point b { color: var(--neon); font-weight: 800; }
@@ -511,7 +511,9 @@ class Landmarks {
 
     _point() {
         const n = this.nearest.jump, ch = this.game.character;
-        const on = !!n && !this.jump.flight && n.dist > 12 && n.dist < POINT && n.z > ch.position.z;
+        // Modes with a goal of their own use this corner themselves.
+        const { runs } = this.game, open = runs.state === "free" || ["score", "daily", "challenge"].includes(runs.mode.id);
+        const on = open && !!n && !this.jump.flight && n.dist > 12 && n.dist < POINT && n.z > ch.position.z;
         if (on !== this._pointing) {
             this._pointing = on;
             this.pointer.classList.toggle("on", on);

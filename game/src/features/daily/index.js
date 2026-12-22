@@ -404,7 +404,7 @@ class Daily {
         const d = f ? score - f.score : 0;
         const card = cardText({
             where: id === "daily" ? `daily run, ${dateName(this._runDay)}`
-                : id === "challenge" ? `against ${f.name}'s ghost` : `${LENGTH(ev.run.seconds)} run`,
+                : id === "challenge" ? `against ${f.name}'s ghost` : `${LENGTH(ev.run.seconds).replace(" minutes", "-minute").replace(" minute", "-minute").replace(" seconds", "-second")} run`,
             score, picture: String(this.recorder.picture), best: ev.run.best, bestPts: ev.run.bestPts,
             note: [id === "daily" && this._practice ? "practice" : "",
                 f ? (d > 0 ? `${NUM(d)} ahead of ${f.name}` : d < 0 ? `${NUM(-d)} behind ${f.name}` : `level with ${f.name}`) : ""]
