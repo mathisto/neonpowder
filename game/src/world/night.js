@@ -125,6 +125,8 @@ export class Night {
         this.park = terrain.heightfield.park;
         this.spray = spray;
         this.lights = new SpellLights();
+        /** Set by a feature: declares its own lights, ahead of the lamps. */
+        this.extra = null;
         /** Materials that read the light pool. */
         this.consumers = [];
         /** Materials that glow like LED strips at night (the rails). */
@@ -242,6 +244,7 @@ export class Night {
         this.poles.isVisible = on;
         this.fx.isVisible = on;
         if (on) {
+            this.extra?.(this.lights, this._daySun * this.amount);
             this._place(rider);
             this._light(dt, camera, rider);
         }

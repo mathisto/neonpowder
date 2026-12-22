@@ -6,6 +6,8 @@
  * same at 30 and at 144 frames a second.
  */
 
+/** The fastest a piece goes up, m/s. */
+const RISE = 8;
 const SUB = 1 / 300;
 export const GRAVITY = 13;
 
@@ -39,7 +41,7 @@ export class Body {
         /** Points that touch the snow, in its own frame. */
         this.pts = [];
         for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) this.pts.push([sx * half[0] * 0.72, sy * half[1] * 0.86, sz * half[2] * 0.72]);
-        this.friction = 0.55;
+        this.friction = 0.85;
         this.on = false;
         /** Hardest landing since it was last read, m/s, and whether it touches now. */
         this.hit = 0;
@@ -166,7 +168,9 @@ export class Ragdoll {
                 const g = b._g, over = b.v[0] * g[0] + b.v[1] * g[1] + b.v[2] * g[2] - Math.max(b.up, 0.5);
                 if (over > 0) for (let k = 0; k < 3; k++) b.v[k] -= over * g[k];
             }
-            const d = Math.exp(-(b.touch ? 5 : 0.35) * h), dv = Math.exp(-(b.touch ? 1.2 : 0.05) * h);
+            // A piece torn loose goes a couple of meters up, however hard the tear pulled.
+            b.v[1] = Math.min(b.v[1], RISE);
+            const d = Math.exp(-(b.touch ? 8 : 0.35) * h), dv = Math.exp(-(b.touch ? 1.2 : 0.05) * h);
             for (let k = 0; k < 3; k++) { b.w[k] = Math.max(-40, Math.min(40, b.w[k] * d)); b.v[k] *= dv; }
             const still = b.touch && Math.hypot(...b.v) < 0.12 && Math.hypot(...b.w) < 0.4;
             b.asleep = still ? b.asleep + h : 0;

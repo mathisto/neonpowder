@@ -47,7 +47,7 @@ fn bloodTint(albedo: vec3f, b: Blood) -> vec3f {
     // Dried blood browns: it takes some red, and lets a little green go.
     let take = mix(vec3f(0.42, 7.4, 6.0), vec3f(1.0, 6.6, 6.8), b.dry * 0.8);
     // Soaked snow scatters less, so the same blood looks deeper.
-    let k = take * b.load * (1.0 + 1.5 * b.wet);
+    let k = take * b.load * (1.0 + 0.7 * b.wet);
     let r = 1.0 + k - sqrt(k * k + 2.0 * k);
     return albedo * r;
 }

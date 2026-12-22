@@ -16,7 +16,7 @@ import { geo, tube, loft, blob, spike, coat, rng, ICE, EYE, MEAT, BONE, RAW, IVO
 import { fleshMaterial, caster } from "./flesh.js";
 
 const FUR = [0.5, 0.52, 0.6], ROOT = [0.11, 0.11, 0.16], SOOT = [0.035, 0.034, 0.055], TIP = [0.84, 0.86, 0.92];
-const GREY = [0.2, 0.2, 0.28], SKIN = [0.035, 0.022, 0.045], CLAW = [0.03, 0.028, 0.035];
+const HIDE = [0.24, 0.245, 0.3], GREY = [0.2, 0.2, 0.28], SKIN = [0.035, 0.022, 0.045], CLAW = [0.03, 0.028, 0.035];
 const FROST = [0.55, 0.9, 1.0], EYES = [1.0, 0.1, 0.4];
 
 const MID_Y = 1.34;
@@ -53,7 +53,7 @@ function chestGeo() {
     loft(g, [
         [0, -0.04, -0.34, 0.3, 0.32], [0, 0, 0, 0.4, 0.46], [0, 0.08, 0.34, 0.5, 0.6], [0, 0.12, 0.62, 0.52, 0.64],
         [0, 0.12, 0.86, 0.42, 0.52], [0, 0.14, 1.04, 0.26, 0.32],
-    ], 16, (t, nx, ny) => [...mix(ROOT, SOOT, 0.5 + 0.5 * ny), 0.2 + 0.4 * t]);
+    ], 16, (t, nx, ny) => [...mix(HIDE, SOOT, 0.5 + 0.5 * ny), 0.2 + 0.4 * t]);
     coat(g, 0, g.idx.length, 2700, r, lie(0.27, 0.05, red));
     // Ice through the hide along the spine: shards leaning back, tallest over the hump.
     for (let i = 0; i < 9; i++) {
@@ -69,7 +69,7 @@ function rumpGeo() {
     const g = geo(), r = rng(12);
     loft(g, [
         [0, -0.02, 0.2, 0.32, 0.36], [0, -0.01, -0.15, 0.3, 0.32], [0, -0.03, -0.5, 0.34, 0.38], [0, -0.08, -0.82, 0.31, 0.36], [0, -0.1, -1.02, 0.17, 0.2],
-    ], 14, (t, nx, ny) => [...mix(ROOT, SOOT, 0.5 + 0.5 * ny), 0.15]);
+    ], 14, (t, nx, ny) => [...mix(HIDE, SOOT, 0.5 + 0.5 * ny), 0.15]);
     coat(g, 0, g.idx.length, 1700, r, lie(0.24, 0.046, 0.15));
     for (let i = 0; i < 4; i++) {
         const z = -0.2 - i * 0.18, h = 0.16 - i * 0.025, s = (i % 2 ? -1 : 1) * 0.04;
@@ -174,10 +174,14 @@ function tailGeo() {
 /** An upper leg: from the joint down to the elbow or the knee. */
 function thighGeo(L, R, seed) {
     const g = geo(), r = rng(seed);
-    loft(g, [[0, 0.12, 0, R * 0.75, R * 0.9], [0, 0, 0, R, R * 1.25], [0, -L * 0.45, 0, R * 0.82, R * 0.95], [0, -L - 0.03, 0, R * 0.5, R * 0.56]], 10,
-        [...ROOT, 0.3]);
+    loft(g, [[0, 0.04, 0, R * 0.2, R * 0.3], [0, -0.06, 0, R * 0.6, R * 0.8], [0, -L * 0.4, 0, R * 0.84, R], [0, -L - 0.03, 0, R * 0.5, R * 0.56]], 10,
+        [...HIDE, 0.3]);
+    // The shoulder's own fur, long enough to run into the flank's.
+    coat(g, 0, 180, 420, r, () => ({
+        len: 0.17 + 0.14 * r(), w: 0.034, lift: 0.35, dx: 0, dy: -0.7, dz: -0.8, root: ROOT, tip: mix(FUR, TIP, r()), a: 0.2,
+    }));
     coat(g, 0, g.idx.length, 700, r, (x, y, z, nx, ny, nz) => ({
-        len: 0.13 + 0.12 * r(), w: 0.026, lift: 0.35, dx: 0, dy: -1, dz: -0.35, root: ROOT, tip: mix(FUR, TIP, r()), a: Math.min(0.8, 0.15 - y),
+        len: 0.13 + 0.12 * r(), w: 0.026, lift: 0.5, dx: 0, dy: -1, dz: -0.6, root: ROOT, tip: mix(FUR, TIP, r()), a: Math.min(0.8, 0.15 - y),
     }));
     return g;
 }
@@ -192,7 +196,7 @@ function shinGeo(L, R, paw, seed) {
     }));
     const i0 = g.idx.length;
     blob(g, 0, -L - 0.05, 0.08, paw, 0.085, paw * 1.25, mix(ROOT, FUR, 0.4), 0.95, 10);
-    coat(g, i0, g.idx.length, 90, r, (x, y, z, nx, ny) => (ny < -0.3 ? null : { len: 0.09, w: 0.03, lift: 0.3, dx: 0, dy: -0.4, dz: 0.5, root: ROOT, tip: FUR, a: 0.95 }));
+    coat(g, i0, g.idx.length, 150, r, (x, y, z, nx, ny) => (ny < -0.3 ? null : { len: 0.05, w: 0.016, lift: 0.15, dx: 0, dy: -0.2, dz: 0.6, root: ROOT, tip: FUR, a: 0.95 }));
     for (let i = 0; i < 4; i++) {
         const x = (i - 1.5) * paw * 0.52, z = 0.08 + paw * (1.12 - 0.1 * Math.abs(i - 1.5));
         blob(g, x, -L - 0.07, z - 0.02, paw * 0.3, 0.05, 0.07, mix(ROOT, FUR, 0.3), 0.95, 6);

@@ -19,7 +19,11 @@ import { DROP, MIST } from "./droplets.js";
 /** Scene time of each beat, s. */
 const SKID = 0.85, SHAKE = [0.85, 2.0], PIN = 2.0, RIP = 2.5, FLING = 3.12, BEHEAD = 3.38, FEED = 3.85, LIFT = 4.75, HOWL = 4.95, DONE = 6.0;
 /** How fast the scene runs, from each time on. */
-const PACE = [[0, 0.3], [0.13, 1], [1.22, 0.4], [1.32, 1], [1.6, 0.4], [1.7, 1], [2.38, 0.24], [2.74, 0.5], [2.95, 1], [3.36, 0.3], [3.5, 0.85], [3.9, 1]];
+const PACE = [[0, 0.3], [0.1, 0.5], [0.3, 1], [1.22, 0.4], [1.32, 1], [1.6, 0.4], [1.7, 1], [2.38, 0.24], [2.74, 0.5], [2.95, 1], [3.36, 0.3], [3.5, 0.85], [3.9, 1]];
+/** The night lights, against the day's sun. */
+const KEY = 24, EDGE = 9;
+/** From the shot of the hit to the shot of the rest. */
+const CUT = 0.3;
 /** The swings of the shake, rad/s, and how far the head goes, rad. */
 const SWING = 2 * Math.PI * 2.5, SWEEP = 0.95;
 
@@ -73,7 +77,7 @@ export class Kill {
         this.slide = (this.v0 * SKID) / 2;
         // Where it ends up, and the middle of the stain.
         this.ex = this.px + dx * (this.slide - 1.9); this.ez = this.pz + dz * (this.slide - 1.9);
-        this.fx = this.ex + dx * 2; this.fz = this.ez + dz * 2;
+        this.fx = this.ex + dx * 1.6; this.fz = this.ez + dz * 1.6;
 
         // The rider: out of whatever they were doing, held, down.
         if (ch.pressDir) ch._endPress?.(false);
@@ -156,7 +160,7 @@ export class Kill {
         // ---- where the beast is
         const s = t < SKID ? this.v0 * t - (this.v0 * t * t) / (2 * SKID) : this.slide;
         const k = ease(t / 0.2);
-        const back = t > PIN ? 0.45 * ease((t - PIN - 0.3) / 0.35) - 0.45 * ease((t - FEED) / 0.4) : 0;
+        const back = t > PIN ? 0.12 * ease((t - PIN - 0.3) / 0.35) - 0.12 * ease((t - FEED) / 0.4) : 0;
         h.x = lerp(this.x0 + dx * s, this.px + dx * (s - 1.9), k) - dx * back;
         h.z = lerp(this.z0 + dz * s, this.pz + dz * (s - 1.9), k) - dz * back;
         h.y = terrain.heightAt(h.x, h.z);
@@ -193,7 +197,7 @@ export class Kill {
             if (Math.sign(w) !== this._swing) { this._swing = Math.sign(w); this.sounds.shake(Math.random()); this._whip(); }
         } else if (t >= PIN && t < FEED) {
             const pull = ease((t - PIN - 0.32) / 0.34);
-            Object.assign(goal, { neck: lerp(0.86, -0.32, pull), nod: lerp(0.12, 0.3, pull), jaw: 0.3, lean: lerp(0.2, -0.24, pull), crouch: lerp(0.42, 0.12, pull) });
+            Object.assign(goal, { neck: lerp(0.86, -0.32, pull), nod: lerp(0.12, 0.3, pull), jaw: 0.3, lean: lerp(0.2, -0.13, pull), crouch: lerp(0.42, 0.24, pull) });
             goal.yaw = 0.12 * Math.sin(t * 34) * pull * (t < RIP ? 1 : 0);
             if (t > FLING - 0.12) {
                 // One last sweep, and the head comes off at the end of it.
@@ -263,11 +267,11 @@ export class Kill {
             if (this._at(HOWL)) sounds.howl();
             return;
         }
-        if (this._at(1.25)) this._limb(side > 0 ? "shoulderR" : "shoulderL", [cx * 4 + dx * 3.2, 5.2, cz * 4 + dz * 3.2]);
-        if (this._at(1.62)) this._limb(side > 0 ? "kneeL" : "kneeR", [-cx * 2.2 + dx * 5.5, 5, -cz * 2.2 + dz * 5.5]);
+        if (this._at(1.25)) this._limb(side > 0 ? "shoulderR" : "shoulderL", [cx * 2.4 + dx * 1.6, 4.6, cz * 2.4 + dz * 1.6]);
+        if (this._at(1.62)) this._limb(side > 0 ? "kneeL" : "kneeR", [cx * 0.8 + dx * 2.6, 4.6, cz * 0.8 + dz * 2.6]);
         if (this._at(PIN)) {
             // Down on its back, a paw on each hip.
-            const p = R.parts.pelvis.x, x = this.ex + dx * 1.62, z = this.ez + dz * 1.62;
+            const p = R.parts.pelvis.x, x = this.ex + dx * 1.12, z = this.ez + dz * 1.12;
             this.pin = R.hold("pelvis", [0, 0.98, 0], 0.5);
             this.pin.to = [x, game.terrain.heightAt(x, z) + 0.15, z];
             this.pin.from = [...p];
@@ -296,7 +300,7 @@ export class Kill {
             R.where("neck", _w);
             R.tear("neck");
             const c = R.parts.chest;
-            for (const b of R._beyond(c, null)) if (b !== R.parts.head) { b.v[0] += cx * 2.2 + dx * 3.6; b.v[1] += 3.2; b.v[2] += cz * 2.2 + dz * 3.6; }
+            for (const b of R._beyond(c, null)) if (b !== R.parts.head) { b.v[0] = cx * 1.3 + dx * 1.9; b.v[1] = 2.2; b.v[2] = cz * 1.3 + dz * 1.9; }
             drops.burst(_w[0], _w[1], _w[2], cx * 0.7 + dx * 0.6, 0.7, cz * 0.7 + dz * 0.6, 240, 7.5, 0.5, 6);
             R.scatter(3, _w[0], _w[1], _w[2], cx * 2 + dx, 2.5, cz * 2 + dz, 1.5);
             sounds.limb();
@@ -307,8 +311,8 @@ export class Kill {
             R.release(this.bite);
             this.bite = null;
             const b = R.parts.head;
-            b.v.set([dx * 3.0 + cx * 1.5, 2.6, dz * 3.0 + cz * 1.5]);
-            b.w.set([dz * 11, rnd(5), -dx * 11]);
+            b.v.set([dx * 1.5 + cx * 1.7, 2.4, dz * 1.5 + cz * 1.7]);
+            b.w.set([dz * 8, rnd(5), -dx * 8]);
             sounds.chew(1);
         }
         if (this._at(LIFT + 0.25) && this.pin) { R.release(this.pin); this.pin = null; }
@@ -404,7 +408,7 @@ export class Kill {
                 this._drag -= 0.16;
                 const q = (this._stamp++ % 3) * 0.12 - 0.12;
                 F.splat(p[0] + this.dz * q + rnd(0.06), p[2] - this.dx * q + rnd(0.06), 0.13 + 0.1 * Math.random(), 0.3 + 0.35 * this.t, yaw, 2.8, 1, 0.03);
-                if (this._stamp % 2) terrain.deform?.brush(p[0], p[2], 0.4, 0.1, 0.015, 0.5, 0, yaw, 1.6);
+                if (this._stamp % 2) terrain.deform?.brush(p[0], p[2], 0.38, 0.03, 0.008, 0.25, 0, yaw, 1.6);
             }
         }
         // Under the body, where most of it goes.
@@ -473,18 +477,34 @@ export class Kill {
         }
     }
 
+    _close() {
+        const { rig, terrain } = this.game, cam = rig.camera, { dx, dz, side } = this, u = this.t / CUT;
+        const p = this.gore ? this.remains.parts.chest.x : [_m.x, _m.y, _m.z];
+        const cx = dz * side, cz = -dx * side, r = lerp(2.7, 2.2, u), f = lerp(1.5, 1.0, u);
+        const x = p[0] + cx * r + dx * f, z = p[2] + cz * r + dz * f, y = Math.max(terrain.heightAt(x, z) + 0.5, p[1] - 0.25);
+        const tx = p[0] - dx * 0.35 - x, ty = p[1] + 0.12 - y, tz = p[2] - dz * 0.35 - z, flat = Math.hypot(tx, tz);
+        const tr = (rig.trauma || 0) ** 2 * (this._calm ? 0 : 0.035), T = this.real * 40;
+        cam.position.set(x + tr * Math.sin(T), y + tr * Math.sin(T * 1.3), z + tr * Math.cos(T * 0.9));
+        cam.rotation.set(-Math.atan2(ty, flat), Math.atan2(tx, tz), side * 0.1);
+        cam.fov = 0.95;
+        rig.distance = flat;
+    }
+
     /** The `camera` phase. @param {number} dt real seconds @param {boolean} card the results are up */
     camera(dt, card) {
         if (!this.on) return;
         const { rig, terrain, hound: h } = this.game, t = this.t, C = this.cam;
         this.real += dt;
         if (!C.cut) {
-            // The hit is seen from where the player was; then it cuts.
-            if (t < 0.13) return;
+            // The hit itself: right beside it, going down the hill with it.
+            if (t < CUT) {
+                this._close();
+                return;
+            }
             C.cut = true;
             C.x = 0;
         }
-        const late = ease((t - LIFT) / 0.9), yaw0 = Math.atan2(this.dx, this.dz);
+        const late = ease((t - LIFT) / 0.9), early = 1 - ease((t - CUT) / 0.6), yaw0 = Math.atan2(this.dx, this.dz);
         const yaw = yaw0 + this.side * (this.angle + 0.26 * ease((t - 0.8) / 3) - 0.3 * late);
         const r = lerp(lerp(5.0, 3.9, ease((t - 0.7) / 1.4)), 5.2, late) - 0.5 * ease((t - PIN) / 0.6) * (1 - late) + (card ? 1.6 : 0) * ease((t - DONE) / 1.2);
         const X = this.fx + Math.sin(yaw) * r, Z = this.fz + Math.cos(yaw) * r;
@@ -492,7 +512,7 @@ export class Kill {
         let Y = Math.max(terrain.heightAt(X, Z) + up, terrain.heightAt((X + this.fx) / 2, (Z + this.fz) / 2) + 0.55);
         // What to look at: between the head and the body, on the head at the end.
         const g = terrain.heightAt(this.fx, this.fz), hx = this.gore ? _m.x : h.x + this.dx * 1.6, hz = this.gore ? _m.z : h.z + this.dz * 1.6;
-        const w = 0.35 + 0.25 * late;
+        const w = 0.35 + 0.25 * late + 0.5 * early;
         const tx = lerp(this.fx, hx, w) - this.dx * 0.35, tz = lerp(this.fz, hz, w) - this.dz * 0.35, ty = lerp(g + 0.75, Math.max(g + 0.5, _m.y), 0.35 + 0.25 * late);
         if (!C.x) { C.x = X; C.y = Y; C.z = Z; C.tx = tx; C.ty = ty; C.tz = tz; }
         const k = 1 - Math.exp(-7 * dt), q = 1 - Math.exp(-9 * dt);
@@ -504,8 +524,19 @@ export class Kill {
         // Beside the results card, not behind it.
         const slide = card ? 0.5 * ease((t - DONE) / 1.0) : 0;
         cam.rotation.set(-Math.atan2(vy, flat) + 0.02 * tr * Math.sin(T * 1.7), Math.atan2(vx, vz) + slide, 0.05 * tr * Math.sin(T * 1.1) + this.side * 0.03 * (1 - late));
-        cam.fov = lerp(0.86, 0.8, ease((t - PIN) / 0.5)) * (1 - 0.06 * late);
+        cam.fov = lerp(0.86, 0.8, ease((t - PIN) / 0.5)) * (1 - 0.06 * late) * (1 - 0.42 * early);
         rig.distance = Math.hypot(flat, vy);
+    }
+
+    /** By night the scene has its own light: a key from the camera's side, and a cyan edge from behind. */
+    light(lights, sun) {
+        if (!this.on) return;
+        const k = sun * ease(this.real / 0.4), g = this.game.terrain.heightAt(this.fx, this.fz);
+        const cx = this.dz * this.side, cz = -this.dx * this.side, { dx, dz } = this;
+        // It follows the skid down, then stays over the place.
+        const u = ease(this.t / SKID), bx = lerp(_m.x, this.fx, u), bz = lerp(_m.z, this.fz, u);
+        lights.add(bx + cx * 5 + dx * 3.5, g + 6.5, bz + cz * 5 + dz * 3.5, 26, 1, 0.9, 0.8, KEY * k);
+        lights.add(bx - cx * 4.5 - dx * 3, g + 3.2, bz - cz * 4.5 - dz * 3, 16, 0.08, 0.7, 1, EDGE * k);
     }
 
     // ------------------------------------------------------------------ end

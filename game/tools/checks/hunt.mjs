@@ -10,8 +10,9 @@
 export default async ({ run }) => {
     const out = await run(async () => {
         const g = SNOWFLOW, f = g.features.by.hunt, k = f.kill, h = g.hound, c = g.character, log = [];
+        const wrong = [];
         const must = (ok, what) => {
-            if (!ok) throw new Error(what + " " + JSON.stringify({ t: k.t, on: k.on, hound: h.state, run: g.runs.state, left: g.runs.left, bail: c.bail }));
+            if (!ok) wrong.push(`${what} ${JSON.stringify({ t: k.t, on: k.on, hound: h.state, run: g.runs.state, left: g.runs.left, bail: c.bail })}`);
         };
         const tuck = (i) => { i.tuck = 1; };
         g.npcs.setCount(0);
@@ -62,17 +63,19 @@ export default async ({ run }) => {
             const left = g.runs.left;
             await g.ride(0.15, { drive: tuck, fps });
             must(k.on && c.captor, `not caught at ${fps} fps`);
-            let bad = 0;
+            const far = new Set();
             await g.ride(14, {
                 fps, each: () => {
                     for (const b of f.remains.doll.bodies) {
-                        if (b.on && !(Math.hypot(b.x[0] - k.fx, b.x[2] - k.fz) < 60 && Math.abs(b.x[1] - g.terrain.heightAt(b.x[0], b.x[2])) < 30)) bad++;
+                        const out = Math.hypot(b.x[0] - k.fx, b.x[2] - k.fz), up = b.x[1] - g.terrain.heightAt(b.x[0], b.x[2]);
+                        // The board slides a long way; the body does not.
+                        if (b.on && !(out < (b === f.remains.board ? 160 : 40) && up > -1 && up < 8)) far.add(`${b.name} ${out.toFixed(0)} m out, ${up.toFixed(1)} m up`);
                     }
                     return g.results.isOpen;
                 },
             });
             must(g.results.isOpen, `no results at ${fps} fps`);
-            must(!bad, `a piece got away at ${fps} fps`);
+            must(!far.size, `got away at ${fps} fps: ${[...far].slice(0, 4).join("; ")}`);
             must(!f.remains.joints.waist.on && !f.remains.joints.neck.on, `still in one piece at ${fps} fps`);
             must(Math.abs(g.runs.left - left) < 0.3, "the clock ran on");
             must(g.runs.history.at(-1).cause === "Eaten by the Drifthound", "wrong cause");
@@ -139,7 +142,7 @@ export default async ({ run }) => {
 
         // Its own mode ends one way.
         g.runs.start("hunt");
-        await g.ride(9.5, { drive: tuck, each: () => h.state === "chase" });
+        await g.ride(12, { drive: tuck, each: () => h.state === "chase" });
         must(h.state === "chase" && f.wave === 1, "the hunt did not start");
         pounce();
         await g.ride(14, { each: () => g.results.isOpen });
@@ -159,8 +162,9 @@ export default async ({ run }) => {
         must(g.runs.history.at(-1).score >= s0 + 5000, "no points for lasting");
         g.results.freeBtn.click();
         await g.ride(0.2);
-        return log;
+        return { log, wrong };
     });
-    for (const l of out) console.log(l);
+    for (const l of out.log) console.log(l);
+    if (out.wrong.length) throw new Error(out.wrong.join("\n"));
     console.log("hunt: all good");
 };

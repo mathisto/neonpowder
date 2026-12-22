@@ -94,7 +94,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         rough = 0.15;
         f0 = 0.05;
     }
-    rough = mix(rough, 0.2, wet);
+    rough = mix(rough, mix(0.2, 0.42, uniforms.fuzz), wet);
     f0 = mix(f0, 0.05, wet);
 
     let NdotL = dot(N, L);

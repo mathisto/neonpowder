@@ -140,7 +140,7 @@ export class HuntSounds {
             v.connect(vg).connect(o.frequency);
             f.type = "bandpass"; f.Q.value = 1.7;
             f.frequency.setValueAtTime(420, at); f.frequency.linearRampToValueAtTime(980, at + 0.6); f.frequency.linearRampToValueAtTime(520, at + 2.4);
-            const L = [0.34, 0.2, 0.22][i];
+            const L = [0.55, 0.32, 0.36][i];
             g.gain.setValueAtTime(0.0005, at); g.gain.linearRampToValueAtTime(L, at + 0.28); g.gain.setValueAtTime(L, at + 1.5); g.gain.exponentialRampToValueAtTime(0.0005, at + 2.55);
             o.connect(f).connect(g); g.connect(master); g.connect(send);
             o.start(at); v.start(at); o.stop(at + 2.7); v.stop(at + 2.7);

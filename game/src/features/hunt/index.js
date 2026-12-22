@@ -24,12 +24,12 @@ import { Kill } from "./kill.js";
 const LAST = 30, LAST_SHARE = 0.35;
 const SURVIVE_POINTS = 5000;
 /** Its pace at the start and at the end of that stretch, as a share of a straight tuck's top speed. */
-const PACE0 = 0.86, PACE1 = 1.0;
+const PACE0 = 0.86, PACE1 = 0.985;
 /** How far back it lets itself fall, m, start and end; further than that it runs harder. */
-const GAP0 = 42, GAP1 = 1;
+const GAP0 = 42, GAP1 = 3;
 /** The hunt mode: first wait, then each one shorter; each hunt faster. */
 const FIRST = 7, WAIT = 13, WAIT_LESS = 1.6, WAIT_MIN = 3;
-const HUNT_PACE = 0.88, HUNT_FASTER = 0.035, HUNT_T = 24;
+const HUNT_PACE = 0.9, HUNT_FASTER = 0.05, HUNT_T = 24;
 /** Remains and stain are cleared once the rider is this far off, m. */
 const FAR = 80;
 
@@ -69,6 +69,7 @@ export function create(game) {
         closing = false;
         stats = runs.stats;
     };
+    game.night.extra = (lights, sun) => kill.light(lights, sun);
     hound.onStep = (i, p) => {
         if (kill.gore && kill.stain > 0.15 && field.covers(p.x, p.z)) field.splat(p.x, p.z, i < 2 ? 0.13 : 0.1, 0.22 * kill.stain, 0, 1.2, 0.8);
     };
@@ -164,7 +165,8 @@ export function create(game) {
         pre(dt) {
             if (kill.on) {
                 const card = game.results.isOpen;
-                const lost = ch.captor !== kill.captor || (runs.stats !== stats && !closing);
+                // Taken by something else, started over, or left through the menu.
+                const lost = ch.captor !== kill.captor || (!closing && (runs.stats !== stats || (kill.ran && runs.state === "free")));
                 if (lost || (closing && kill.ran && !card)) {
                     over(kill.ran ? -14 : 45);
                     closing = false;
