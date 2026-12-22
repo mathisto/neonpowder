@@ -50,35 +50,34 @@ about 5 m that light grows and the worn steel fades, so a rail keeps its color f
 
 ## Against the ridden surface
 
-Rays straight down onto the drawn triangles, compared with `heightAt` and the rail's own line, on every piece within
-50 m of six places:
+Rays straight down onto the drawn triangles, compared with `heightAt` and with the rail's own line, around six places
+in the park. Each skin was measured by itself, so a rail that starts over its feed ramp does not count as snow.
 
-| Surface | Drawn minus ridden |
-| --- | --- |
-| Rails and boxes, coping included | 0.00 cm |
-| Kicker and ramp, last 60 cm to the lip | 0.2 to 1.0 cm |
-| Kicker and ramp, dyed side band | -1.0 to 1.2 cm |
-| Built ramp, deck | 0.4 to 1.2 cm |
+| Surface | Drawn minus ridden, near | Beyond 60 m |
+| --- | --- | --- |
+| Rails and boxes, coping included | 0.00 cm | not measured |
+| Kicker and ramp, last 60 cm to the lip | 0.2 to 1.0 cm | -0.6 to 1.0 cm |
+| Kicker and ramp, dyed side band | -1.0 to 1.2 cm | -1.0 to 1.2 cm |
+| Built ramp, deck | 0.4 to 1.2 cm | 0.4 to 1.2 cm |
 
-The skin lies 6 mm proud on purpose. The rays also hit the start of a rail where it hangs over its feed ramp, up to 12 cm
-above the lip; those hits are left out of the table. Beyond 60 m a kicker has fewer columns and its rolled side is up to 2 cm low.
+The skin lies 6 mm proud on purpose. The side band and the ramp deck pass the 1 cm we aimed for by 2 mm at worst.
 
 ## Numbers
 
 | Piece | Triangles near | Farther off |
 | --- | --- | --- |
-| Rail with its legs | 2,600 to 3,600 | 760 to 1,570 |
-| Box | about 5,400 | |
-| Feed ramp | 670 | 330 |
-| Kicker | about 1,900 | 540 to 790 |
-| Built ramp | 2,560 | 1,190 to 1,330 |
+| Rail with its legs | 2,600 to 5,400 | 760 to 1,570 |
+| Box | about 3,160 | about 1,130 |
+| Feed ramp | 670 | 510 |
+| Kicker | about 1,900 | 880 to 1,270 |
+| Built ramp | 2,560 | 1,630 to 1,730 |
 | Spot tower | 2,490 | 620, then 190 |
-| Pylon | over 4,200 | 820, then 340 |
+| Pylon | 4,820 | 820, then 340 |
 
 Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 221 KB, `park.webp` 243 KB and
 `park-paint.webp` 147 KB.
 
-Rails, kickers and ramps are one mesh, as the rails were before: 40,000 to 57,000 triangles where the old mesh had
+Rails, kickers and ramps are one mesh, as the rails were before: 45,000 to 67,000 triangles where the old mesh had
 2,000. The towers went from about 2,500 to 26,000, still one draw, and they now cast shadows and lie in the depth
 prepass. Each of the two draws once more in every shadow cascade it reaches.
 
@@ -87,13 +86,13 @@ milliseconds:
 
 | Scene | Before | After |
 | --- | --- | --- |
-| At a large kicker, day | 9.9, 8.8 | 10.2, 9.3 |
-| At a rail, day | 8.9, 8.3 | 9.4, 9.3 |
-| At a large kicker, night | 10.9, 11.2 | 11.7, 11.4 |
-| At a rail, night | 11.6, 12.1 | 11.4, 10.5 |
+| At a large kicker, day | 8.2, 9.1 | 8.5, 8.9 |
+| At a rail, day | 8.4, 8.7 | 8.8, 8.4 |
+| At a large kicker, night | 10.6, 10.5 | 11.0, 10.6 |
+| At a rail, night | 10.2, 11.3 | 11.0, 11.3 |
 
-Other programs shared the GPU, so runs of one build differ by up to 1.6 ms. By day the new build costs about half a
-millisecond.
+Other programs shared the GPU, so runs of one build differ by up to 1 ms. The new build averages 0.0 to 0.4 ms more in
+each scene, which these runs cannot tell from noise.
 
 ## Rebuilding
 
@@ -111,11 +110,14 @@ chase camera about 60 m up the hill.
 - `npx eslint .`, `npm test` and `tools/smoke.mjs`.
 - The goals, boost, rivals, landmarks, daily and modes checks.
 - Pictures from close up, from the chase camera and from 60 m, by day and at night, next to the same pictures of the
-  old build. Lips read better than before from 60 m. Rails read about as well.
+  old build. Lips read better than before from 60 m. Rails are
+  as bright as before, a little thinner and bluer. This was judged by eye.
 
 ## Not done
 
 - The halfpipe has no coping or trim.
 - The jam's back rows of spectators are still plain tubes.
 - A flank banner's lower edge follows the terrain's coarse triangles, so it looks ragged on small kickers.
-- Rebuilding the merged mesh takes about 5 ms on the frame it happens.
+- When the set of pieces near the rider changes, that frame spends about 4 to 7 ms on the merged mesh. The old rails
+  spent under 1 ms by day and up to 3 ms at night.
+- The packed snow round a rail's foot sticks out as a pale chip where the feed ramp beside it is steep.
