@@ -115,6 +115,9 @@ export class Drape {
         const s = this._point(skin, CHEST, [-0.17, 1.33, -0.04]), sx = s[0], sy = s[1], sz = s[2];
         const b = this._point(skin, CHEST, [0.17, 1.33, -0.04]);
         const lx = b[0] - sx, ly = b[1] - sy, lz = b[2] - sz, ll = lx * lx + ly * ly + lz * lz, R = 0.195;
+        // Cloth resists a sharp bend: each link is drawn toward the way the one before it goes.
+        const bend = 1 - Math.exp(-24 * h);
+        let gx = 0, gy = 0, gz = 0;
         for (let i = 0; i < LINKS; i++) {
             const o = base + i * 3;
             const q = this._point(skin, HEAD, bind[i + 1]);
@@ -125,18 +128,24 @@ export class Drape {
             // Drag toward the air's speed; a ripple travels down the cloth across the wind.
             const ax = wx - u[o], ay = -u[o + 1], az = wz - u[o + 2], sp = Math.hypot(ax, ay, az);
             const k = Math.min(0.9, (0.53 * sp + 1.2) * h);
-            const lift = Math.sin(this.phase * 0.55 - i * 1.25 + t * 1.9) * sp * 1.5 + sp * 0.32;
-            const side = Math.cos(this.phase * 0.43 - i * 1.1 + t * 2.3) * sp * 0.8;
+            const lift = Math.sin(this.phase * 0.55 - i * 0.85 + t * 1.9) * sp * 0.9 + sp * 0.32;
+            const side = Math.cos(this.phase * 0.43 - i * 0.8 + t * 2.3) * sp * 0.6;
             const il = 1 / Math.max(sp, 1);
             u[o] += ax * k + az * il * side * h;
             u[o + 1] += ay * k + (lift - 9.8) * h;
             u[o + 2] += az * k - ax * il * side * h;
             let x = x0 + u[o] * h, y = y0 + u[o + 1] * h, z = z0 + u[o + 2] * h;
+            if (i) {
+                const l = this._len[t][i];
+                x += (px + gx * l - x) * bend; y += (py + gy * l - y) * bend; z += (pz + gz * l - z) * bend;
+            }
             const m = Math.max(0, Math.min(1, ((x - sx) * lx + (y - sy) * ly + (z - sz) * lz) / ll));
             const bx = sx + lx * m, by = sy + ly * m, bz = sz + lz * m;
             const ex = x - bx, ey = y - by, ez = z - bz, e = Math.hypot(ex, ey, ez);
             if (e < R && e > 1e-4) { x = bx + (ex * R) / e; y = by + (ey * R) / e; z = bz + (ez * R) / e; }
             const dx = x - px, dy = y - py, dz = z - pz, d = this._len[t][i] / Math.max(Math.hypot(dx, dy, dz), 1e-4);
+            const l = this._len[t][i];
+            gx = (dx * d) / l; gy = (dy * d) / l; gz = (dz * d) / l;
             x = px + dx * d; y = py + dy * d; z = pz + dz * d;
             u[o] = (x - x0) / h; u[o + 1] = (y - y0) / h; u[o + 2] = (z - z0) / h;
             c[o] = px = x; c[o + 1] = py = y; c[o + 2] = pz = z;

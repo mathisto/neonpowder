@@ -131,7 +131,7 @@ def piece(n, lod, g=None, crowd=False):
     fw, fs = WEIGHT[n]
     w = K.top4(fw(P))
     p, c, R = K.unpose(P, w)
-    return finish(a, p, np.einsum("nji,nj->ni", R, N), w, c, fs(P), 1)
+    return finish(a, p, np.einsum("nji,nj->ni", R, N), w, c, fs(P), 1, (P, N))
 
 
 def sound(n, p, idx):
@@ -150,7 +150,8 @@ def sound(n, p, idx):
     return n / np.linalg.norm(n, axis=1)[:, None]
 
 
-def finish(a, p, n, w, c, sway, s):
+def finish(a, p, n, w, c, sway, s, seen=None):
+    """`seen` is (position, normal) in the modeled pose, where that is another one."""
     i = np.argsort(-w, axis=1)[:, :4]
     q = np.take_along_axis(w, i, axis=1)
     i = np.where(q > 0, i, i[:, :1])
@@ -159,8 +160,11 @@ def finish(a, p, n, w, c, sway, s):
     if s < 0:
         idx = idx[:, ::-1]
     # Thinning folds a few faces against their own normals. Those take the face's, on corners of their own.
+    # Folds that only the bind pose has, in the armpits, stay smooth: nobody rides with their arms down.
+    q3, n3 = seen or (p, n)
+    fold = (np.einsum("nk,nik->ni", -np.cross(q3[idx[:, 1]] - q3[idx[:, 0]], q3[idx[:, 2]] - q3[idx[:, 0]]), n3[idx]) <= 0).any(axis=1)
     f = -np.cross(p[idx[:, 1]] - p[idx[:, 0]], p[idx[:, 2]] - p[idx[:, 0]])
-    bad = np.flatnonzero((np.einsum("nk,nik->ni", f, n[idx]) <= 0).any(axis=1) & (np.linalg.norm(f, axis=1) > 1e-12))
+    bad = np.flatnonzero(fold & (np.linalg.norm(f, axis=1) > 1e-12))
     take = np.concatenate([np.arange(len(p)), idx[bad].ravel()])
     k = len(p)
     p, w, c, sway, i, q, n = p[take], w[take], c[take], sway[take], i[take], q[take], n[take].copy()

@@ -195,16 +195,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let V = normalize(uniforms.cameraPos - world);
     let L = uniforms.sunDir;
 
-    // Hems, tails and the hood show both sides: the normal turns to the viewer.
+    // Hems, tails and the hood show both sides. Mirrored toward the viewer, the normal stays
+    // smooth where cloth turns away, as in an armpit folded in on itself.
     var N = normalize(input.vNormal);
+    N -= V * 2.0 * min(dot(N, V), 0.0);
     let dp1 = dpdx(world);
     let dp2 = dpdy(world);
-    let face = cross(dp1, dp2);
-    if (dot(N, V) < 0.0 && dot(face, N) * dot(face, V) < 0.0) { N = -N; }
-    // The shadow maps hold the flat faces, so the lookup is biased along the face:
-    // along the smooth normal, the light's edge on an arm breaks up in dots.
-    let flat = face * inverseSqrt(max(dot(face, face), 1e-20));
-    let geoN = select(-flat, flat, dot(flat, N) > 0.0);
+    let geoN = N;
 
     let slotAll = i32(input.vAux.x + 0.5);
     let slot = slotAll % 16;
@@ -259,7 +256,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     var shadow = 1.0;
     if (NdotL > -0.4) {
-        shadow = sunShadow(world, geoN, input.vViewDist, noiseRot);
+        // The shadow maps hold flat faces under this smooth shading, and where the light
+        // grazes them a face would shade itself: look from a little off the cloth there.
+#ifdef NPC
+        let off = 0.016;
+#else
+        let off = 0.008;
+#endif
+        shadow = sunShadow(world + geoN * off * (1.0 - clamp(dot(geoN, L), 0.0, 1.0)), geoN, input.vViewDist, noiseRot);
     }
 
     var color = vec3f(0.0);
@@ -286,6 +290,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
                 world, N, V, vec3f(0.0), mix(tint, vec3f(1.0), 0.35) * 0.7, 0.13, 0.0,
                 uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
             );
+            // A mirror shows a lamp however far off it is: a point and the glow around it.
+            for (var i = 0; i < i32(uniforms.spellLightCount); i++) {
+                let to = normalize(uniforms.spellLightPos[i].xyz - world);
+                let c = uniforms.spellLightCol[i].rgb;
+                let near = max(dot(R, to), 0.0);
+                let glint = 1.6 * pow(near, 1800.0) + 0.10 * pow(near, 90.0);
+                color += c / max(max(c.r, max(c.g, c.b)), 1e-3) * min(max(c.r, max(c.g, c.b)), 1.0) * mix(tint, vec3f(1.0), 0.5) * glint;
+            }
         }
     } else {
         // Fabric is not opaque at the scale of a fiber, so its shadow edge is soft.

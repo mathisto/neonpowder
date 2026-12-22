@@ -65,17 +65,18 @@ def f_hoodup(P):
     """The hood up over a cap of padding: a peak at the crown and a deep edge round the face."""
     q = P - T.H
     x, y, z = q.T
-    e = e_hoodup(P)
-    d = shell(e, .010)
+    # Gathers fan back from the opening and stack where the neck turns.
+    a = np.arctan2(x, y + .02)
+    e = e_hoodup(P) - .0045 * np.sin(a * 11 + 2 * np.sin(a * 3)) * K.step(.10, .02, z) * K.step(-.17, -.05, z + .02) - .004 * np.sin(P[:, 1] * 62 + 60 * np.abs(x)) * K.step(1.62, 1.52, P[:, 1])
+    d = shell(e, .012)
     # Opening: a tall oval in front, chin to brow, tilted a little back.
     face = (np.hypot(x / .124, (y + .026) / .112) - 1) * .1
     d = scut(d, np.maximum(face, .035 - z), .010)
     d = smax(d, 1.462 - P[:, 1] + .10 * np.maximum(z, 0), .006)
-    # A rolled edge, and gathers fanning back from it.
+    # A rolled edge.
     roll = np.hypot(face, e + .004) - .0085
     d = smin(d, np.maximum(roll, .035 - z), .006)
-    a = np.arctan2(x, y + .02)
-    return d - .0045 * np.sin(a * 11 + 2 * np.sin(a * 3)) * K.step(.10, .02, z) * K.step(-.17, -.05, z + .02) - .004 * np.sin(P[:, 1] * 62 + 6 * np.abs(x) * 10) * K.step(1.62, 1.52, P[:, 1])
+    return d
 
 
 def tubes(P, along, pitch, high):
@@ -160,7 +161,7 @@ def f_pack(P):
 
 
 # The wall nobody sees, for what is a shell round the head.
-INSIDE = {"beanie": lambda c: e_beanie(c) < -.004, "hoodup": lambda c: (e_hoodup(c) < .006) & (c[:, 2] < .085),
+INSIDE = {"beanie": lambda c: e_beanie(c) < -.004, "hoodup": lambda c: (e_hoodup(c) < .008) & (c[:, 2] < .085),
           "hair": lambda c: ellipsoid(c, T.H + [0, .014, -.014], (.110, .134, .134)) < -.005}
 
 
