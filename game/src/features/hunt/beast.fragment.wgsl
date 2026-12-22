@@ -259,7 +259,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     );
 
     if (!ice && !eye) {
-        col += (albedo + 0.012) * ao * uniforms.glow * (uniforms.glowColor * iceLight(p) * 3.2
+        // By night: a cold edge from above and behind, and enough fill to tell a shape from a hole.
+        let night = 1.0 - smoothstep(0.6, 6.0, max(sun.r, sun.g));
+        let above = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+        col += night * uniforms.glow * ao * vec3f(0.34, 0.56, 0.86) * (albedo * 0.55 * (0.35 + above) + pow(1.0 - NdotV, 2.2) * above * above * select(0.10, 0.17, hair));
+        col += (albedo + 0.012) * ao * uniforms.glow * (uniforms.glowColor * iceLight(p) * mix(3.2, 9.0, night)
             + uniforms.eyeColor * exp(-distance(vec3f(abs(p.x), p.yz), EYE_AT) * 17.0) * 5.0);
     }
     if (ice) {
