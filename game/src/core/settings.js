@@ -26,7 +26,7 @@ export const S = {
     ambientBlue: 1.0, // strength of the cool shadow shift
 
     // ------------------------------------------------------------- atmosphere
-    fogDensity: 0.0072,
+    fogDensity: 0.0055,
     fogHeightFalloff: 0.045,
     fogStart: 24,
     aerialStrength: 1.0,
@@ -125,12 +125,12 @@ export const S = {
     grain: true,
     sharpen: true,
     tonemap: "agx", // "agx" | "aces" | "none"
-    // Measured, not guessed: sunlit snow here sits around 12 in linear, and at
-    // this exposure it lands near AgX normalised 0.79, where the curve's slope
-    // is 0.09 per stop. Higher exposures push it into the shoulder, where the
-    // slope collapses and every lit slope resolves to the same flat white.
-    exposure: 0.105,
-    contrast: 1.14,
+    // Measured with tools/light.mjs: the sun rakes this hill, so sunlit snow is
+    // 1.5 to 2 in linear and shaded snow about 0.9. This puts the first at 0.6,
+    // a stop and three quarters over middle gray, and tonemap.fragment.wgsl
+    // prints that just under white. By 0.45 the texture of lit snow is going.
+    exposure: 0.33,
+    contrast: 1.25,
     bloomStrength: 0.22,
     grainStrength: 0.022,
     sharpenStrength: 0.55,

@@ -71,6 +71,7 @@
         --accent:   #22f3ff;
         --neon:     #ff2bd1;
         --acid:     #d7ff3a;
+        --hud-edge: 0 0 2px rgba(20, 8, 44, 0.95), 0 0 3px rgba(20, 8, 44, 0.85), 0 1px 5px rgba(20, 8, 44, 0.6);
         --hazard:   #ff4d6d;
         --amber:    #ffb347;
         --display:  "Sedgwick Ave Display", "Arial Black", "Segoe UI Black", Impact, sans-serif;
@@ -222,8 +223,8 @@
         line-height: 1.7;
         font-size: 14px;
         letter-spacing: 0.01em;
-        color: rgba(219, 230, 242, 0.6);
-        text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+        color: rgba(230, 238, 248, 0.92);
+        text-shadow: var(--hud-edge);
         pointer-events: none;
         opacity: 0;
         transition: opacity 700ms ease;
@@ -232,12 +233,12 @@
     #hint.show { opacity: 1; }
 
     /* -------------------------------------------------------------- hud */
-    /* HUD: heavy type with a tight dark drop shadow, so it reads on bright snow. */
+    /* HUD: heavy type inside a tight dark edge (--hud-edge), so it reads on bright snow. */
     /* Riding through a snow gun's plume (src/world/snowGuns.js sets the opacity). */
     .whiteout { position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0;
         background: radial-gradient(ellipse at 50% 55%, rgba(236, 242, 250, 0.82), rgba(226, 234, 246, 0.97)); }
     .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none;
-        font-variant-numeric: tabular-nums; text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6), 0 1px 12px rgba(10, 4, 22, 0.35); }
+        font-variant-numeric: tabular-nums; text-shadow: var(--hud-edge); }
     /* Three columns, each in flow, so nothing in one can cover the rest. */
     .hud-left { position: absolute; left: 28px; top: 22px; width: 300px; display: flex; flex-direction: column; gap: 12px;
         max-height: calc(100vh - 232px); } /* clear of the fight panel; the log gives way */
@@ -254,7 +255,7 @@
     .hud-rank { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
     .hud-rank-name { font-size: 20px; font-weight: 800; color: var(--neon); }
     .hud-rank-mult { font-size: 16px; font-weight: 700; color: var(--accent); }
-    .hud-rank[data-rank="0"] .hud-rank-name { color: rgba(242, 238, 254, 0.7); }
+    .hud-rank[data-rank="0"] .hud-rank-name { color: #cdc6e0; }
     .hud-rank[data-rank="4"] .hud-rank-name, .hud-rank[data-rank="5"] .hud-rank-name { color: var(--acid); }
     .hud-bar { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(14, 6, 30, 0.45); overflow: hidden; }
     .hud-bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); }
@@ -346,7 +347,7 @@
 
     .hud-track { position: fixed; left: 28px; bottom: 26px; z-index: 40; pointer-events: none;
         font-size: 16px; font-weight: 700; color: #e8e2fb; opacity: 0; transition: opacity 400ms ease;
-        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
+        text-shadow: var(--hud-edge); }
     .hud-track.on { opacity: 1; }
     .hud-pad { position: absolute; right: 28px; bottom: 26px; font-size: 16px; font-weight: 700;
         color: #e8e2fb; opacity: 0; transition: opacity 400ms ease; }
@@ -357,7 +358,7 @@
     /* Fights: the player's stamina and weapon, and the rider opposite (bottom left). */
     .hud-fight { position: absolute; left: 28px; bottom: 104px; width: 240px; opacity: 0;
         transition: opacity 250ms ease; font-size: 16px; font-weight: 700; color: #e8e2fb;
-        text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6); }
+        text-shadow: var(--hud-edge); }
     .hud-fight.on { opacity: 1; }
     .hud-fight-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
     .hud-fight-name { color: var(--frost); font-weight: 800; }
@@ -375,11 +376,11 @@
     .hud-speed { margin-top: 8px; font-size: 18px; font-weight: 800; color: var(--accent); }
     .hud-hound { display: none;
         font-size: 18px; font-weight: 800; color: var(--amber); white-space: nowrap;
-        font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(5, 2, 12, 0.7); }
+        font-variant-numeric: tabular-nums; text-shadow: var(--hud-edge); }
     .hud-hound.on { display: block; }
     .hud-hound.near { color: var(--hazard); font-size: 22px; }
 
-    .hud-records { font-size: 16px; font-weight: 600; color: rgba(242, 238, 254, 0.85); }
+    .hud-records { font-size: 16px; font-weight: 600; color: #e1dbf5; }
     .hud-records-title { margin-bottom: 6px; font-size: 16px; font-weight: 800; color: var(--frost); }
     .hud-rec { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0;
         transition: color 300ms ease; }

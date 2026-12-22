@@ -381,18 +381,22 @@ export class SurfWake {
             );
         }
 
+        // Running straight there is no edge to throw from, and the chase camera
+        // looks through all of it at the board: thinner, and from behind the tail.
+        const run = 1 - Math.max(edge01, slash);
+
         // ---- plume: puffs that rise off the edge and fall back -----------
         n = Math.min(30, owed[1] | 0);
         owed[1] -= n;
         for (let i = 0; i < n; i++) {
-            const [x, y, z] = at(-0.7 + Math.random() * 1.0, 0.1 + Math.random() * 0.2);
+            const [x, y, z] = at(-0.7 - 0.45 * run + Math.random() * (1 - 0.4 * run), 0.1 + Math.random() * 0.2);
             const s = 1.6 + Math.random() * 3.0;
             sp.emit(
                 x, y + Math.random() * 0.15, z,
                 ox * s * 0.55 + vx * 0.4 + (Math.random() - 0.5) * 0.8,
                 s * 0.8,
                 oz * s * 0.55 + vz * 0.4 + (Math.random() - 0.5) * 0.8,
-                0.12 + Math.random() * 0.16, 0.8 + Math.random() * 0.7, 0, 2.0, 1.0
+                0.12 + Math.random() * 0.16, 0.8 + Math.random() * 0.7, 0, 2.0, 1 - 0.5 * run
             );
         }
 
@@ -406,7 +410,7 @@ export class SurfWake {
                 vx * 0.25 + (Math.random() - 0.5) * 0.6,
                 0.3 + Math.random() * 0.8,
                 vz * 0.25 + (Math.random() - 0.5) * 0.6,
-                0.22 + Math.random() * 0.3, 1.5 + Math.random() * 1.5, 0, 4.0, 0.32
+                0.22 + Math.random() * 0.3, 1.5 + Math.random() * 1.5, 0, 4.0, 0.32 - 0.12 * run
             );
         }
     }

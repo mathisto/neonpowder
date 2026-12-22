@@ -64,6 +64,10 @@ const NIGHT = {
     sunIntensity: 0.32,
     sunElevation: 34,
     sunTempWarm: 0,
+    // Between the day's and the eye's: moonlit snow stays well under middle gray.
+    exposure: 0.195,
+    // The day's contrast would sink everything but the snow into black.
+    contrast: 1.18,
     showLightShafts: false,
 };
 const STORE = "corduroy.night.v1";

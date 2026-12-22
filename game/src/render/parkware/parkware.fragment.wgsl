@@ -138,7 +138,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (cloth) {
         // Printed: the map has tones, from ink over the cloth's own dye to white.
         let ink = mix(vec3f(0.030, 0.016, 0.060), vec3f(0.92, 0.030, 0.40), input.vMat.y);
-        albedo = mix(mix(ink, input.vTint.rgb, clamp(paint.r * 2.0, 0.0, 1.0)), vec3f(0.80, 0.80, 0.84), clamp(paint.r * 2.0 - 1.0, 0.0, 1.0));
+        // Dyed cloth is deeper than a tube of its color, the pale dyes most: white has to read on it.
+        let dye = input.vTint.rgb * (0.62 - 0.35 * dot(input.vTint.rgb, vec3f(0.2126, 0.7152, 0.0722)));
+        albedo = mix(mix(ink, dye, clamp(paint.r * 2.0, 0.0, 1.0)), vec3f(0.80, 0.80, 0.84), clamp(paint.r * 2.0 - 1.0, 0.0, 1.0));
         metal = 0.0;
         rough = input.vMat.x;
     }

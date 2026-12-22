@@ -111,6 +111,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var wrap = 0.12;
     var T = vec3f(0.0);
     var spec = 1.0;
+    // How much of a shard is cloud, and stops what is behind it.
+    var milk = 1.0;
 
     let n = n01(p * 7.0);
     let n2 = n01(p * vec3f(31.0, 17.0, 31.0) + 5.0);
@@ -180,16 +182,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (claw) { rough = mix(0.28, 0.2, wet); f0 = 0.05; }
         if (ice) {
             // Clear inside, white where it is crazed, furred with rime at the foot.
+            // A break in ice is a shallow shell, not a plane: it carries a curved glint.
+            N = normalize(N + (vec3f(noise3(p * 27.0), noise3(p.zxy * 27.0 + 9.0), noise3(p.yzx * 27.0 + 4.0))) * 0.16);
             let R = refract(-V, N, 0.76);
             let q = p + R * 0.035;
             // Hairline fractures at two depths, and cloud drawn out along the shard.
             let crack = 0.8 * pow(1.0 - abs(noise3(q * vec3f(38.0, 11.0, 38.0))), 34.0) + 0.5 * pow(1.0 - abs(noise3((p + R * 0.08) * vec3f(23.0, 31.0, 17.0) + 3.0)), 40.0)
                 + 0.45 * smoothstep(0.45, 0.95, n01((p + R * 0.05) * vec3f(44.0, 6.0, 44.0)));
             let rime = max(input.vSurf.x, 1.0 - smoothstep(0.0, 0.16, input.vSurf.w + (n2 - 0.5) * 0.12));
-            albedo = mix(vec3f(0.050, 0.130, 0.170), vec3f(0.46, 0.66, 0.74), clamp(crack * 0.55 + 0.10, 0.0, 1.0));
-            albedo = mix(albedo, vec3f(0.62, 0.72, 0.78), rime * 0.6);
-            ao = 0.35 + 0.65 * clamp(crack, 0.0, 1.0);
-            rough = mix(0.10, 0.5, rime);
+            milk = clamp(crack * 0.55 + 0.75 * rime + 0.04, 0.0, 1.0);
+            albedo = mix(albedo, vec3f(0.72, 0.82, 0.88) * milk, 1.0 - wet * 0.96);
+            ao = 1.0;
+            rough = mix(0.08, 0.5, rime);
             f0 = 0.045;
             wrap = 0.5;
         }
@@ -222,7 +226,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let Vis = visSmithGGXCorrelated(NdotV, NdotL, rough);
         col += sun * D * Vis * fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), vec3f(f0)) * NdotL * shadow * mix(0.4, 1.0, ao);
     }
-    if (ice) { col += vec3f(0.35, 0.80, 0.95) * sun * INV_PI * pow(through, 3.0) * 0.45 * mix(0.35, 1.0, shadow); }
+    if (ice) {
+        col += vec3f(0.35, 0.80, 0.95) * sun * INV_PI * pow(through, 3.0) * 0.45 * mix(0.35, 1.0, shadow);
+        // Ice has next to no color of its own: it shows the sky and the snow behind it,
+        // bent, less the red its thickness takes. Painted teal instead it was plastic.
+        let bent = normalize(refract(-V, N, 0.76) * 1.7 + V * 0.7);
+        let deep = (0.35 + 1.25 * (1.0 - input.vSurf.w)) * (0.45 + 0.75 * NdotV);
+        let behind = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(bent), 2.5).rgb * uniforms.ambientIntensity;
+        col += behind * exp(-deep * vec3f(2.3, 0.72, 0.38)) * (1.0 - milk) * (1.0 - rim) * (1.0 - wet * 0.9);
+    }
 
     var irr = shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity;
     // Snow all round throws light up at it.

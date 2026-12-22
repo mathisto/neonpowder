@@ -182,6 +182,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let up = clamp(-N.y * 0.5 + 0.5, 0.0, 1.0);
     let irr = shIrradiance(N, uniforms.shR) + shIrradiance(vec3f(0.0, 1.0, 0.0), uniforms.shR) * 0.35 * up;
     col += base * INV_PI * irr * uniforms.ambientIntensity * ao;
+    col += moonRim(N, NdV, sun, uniforms.shR) * uniforms.ambientIntensity * ao * 0.6;
     let R = reflect(-V, N);
     let sky = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), rough * 6.0).rgb;
     // Split-sum by Karis' fit, so rough paint does not turn silver at the edges.

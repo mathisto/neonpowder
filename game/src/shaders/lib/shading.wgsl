@@ -211,6 +211,48 @@ const POISSON: array<vec2f, 12> = array<vec2f, 12>(
     vec2f( 0.896,  0.412), vec2f(-0.322, -0.933), vec2f(-0.792, -0.598)
 );
 
+/// The shadow edge at its sharpest: a cubic B-spline over the four by four texels
+/// around the point, each compared before it is weighed.
+///
+/// The spun disc below is for wide penumbras. At a texel's radius it only grains
+/// the edge, and its blocker search, eight taps over tens of texels, steps past an
+/// arm or a pocket more often than it finds it: one pixel came out shadowed and
+/// the next one lit, in a pattern that holds still on screen, so no history could
+/// average it away. That was the stipple on jackets.
+fn contactShadow(tex: texture_2d<f32>, samp: sampler, uv: vec2f, cmp: f32, texel: f32, plane: vec2f) -> f32 {
+    let st = uv / texel - 0.5;
+    let b = floor(st);
+    let f = st - b;
+    let g = 1.0 - f;
+    // Weights of the texels at -1, 0, 1 and 2.
+    let w0 = g * g * g / 6.0;
+    let w1 = 2.0 / 3.0 - f * f * (1.0 - 0.5 * f);
+    let w2 = 2.0 / 3.0 - g * g * (1.0 - 0.5 * g);
+    let w3 = f * f * f / 6.0;
+    // Open snow, most of any frame: the four texels round the point are lit, and one
+    // look settles it. The ones beyond them weigh a sixth at most, which the last
+    // line takes off, so stopping here leaves no step.
+    let here = cmp + dot((b + 0.5 - st) * texel, plane);
+    // A gather returns (0,1), (1,1), (1,0), (0,0).
+    let quad = vec4f(-plane.x + plane.y, plane.x + plane.y, plane.x - plane.y, -plane.x - plane.y) * 0.5 * texel;
+    if (all(textureGather(0, tex, samp, (b + 1.0) * texel) >= here + quad)) { return 1.0; }
+    let near = cmp + dot((b - 0.5 - st) * texel, plane);
+    let dx = plane.x * texel;
+    let dy = plane.y * texel;
+    let step4 = near + quad;
+    let one = vec4f(1.0);
+    let zero = vec4f(0.0);
+    let a = select(one, zero, textureGather(0, tex, samp, b * texel) < step4);
+    let c = select(one, zero, textureGather(0, tex, samp, (b + vec2f(2.0, 0.0)) * texel) < step4 + 2.0 * dx);
+    let d = select(one, zero, textureGather(0, tex, samp, (b + vec2f(0.0, 2.0)) * texel) < step4 + 2.0 * dy);
+    let e = select(one, zero, textureGather(0, tex, samp, (b + 2.0) * texel) < step4 + 2.0 * (dx + dy));
+    let lit = dot(a, vec4f(w0.x * w1.y, w1.x * w1.y, w1.x * w0.y, w0.x * w0.y))
+        + dot(c, vec4f(w2.x * w1.y, w3.x * w1.y, w3.x * w0.y, w2.x * w0.y))
+        + dot(d, vec4f(w0.x * w3.y, w1.x * w3.y, w1.x * w2.y, w0.x * w2.y))
+        + dot(e, vec4f(w2.x * w3.y, w3.x * w3.y, w3.x * w2.y, w2.x * w2.y));
+    return min(lit * 1.2, 1.0);
+}
+
 /// Percentage-closer *soft* shadows.
 ///
 /// Two stages: search a small neighbourhood for occluders and estimate how far
@@ -290,8 +332,8 @@ fn pcssShadow(
         }
     }
 
-    // Nothing in front of the receiver: fully lit, and we skip the filter.
-    if (blockerCount < 0.5) { return 1.0; }
+    // Nothing found in front of the receiver but what touches it.
+    if (blockerCount < 0.5) { return contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt); }
 
     // ---- penumbra estimate ------------------------------------------------
     // Similar triangles, in metres. The sun subtends about half a degree, so a
@@ -301,6 +343,10 @@ fn pcssShadow(
     let blockerDist = (blockerDepthSum / blockerCount) * depthRange;
     let penumbraWorld = blockerDist * 0.0093 * softness;
     let filterR = clamp(penumbraWorld / orthoWidth, texelSize, maxPenumbraUV);
+    let wide = smoothstep(1.0, 2.2, filterR / texelSize);
+    var sharp = 0.0;
+    if (wide < 1.0) { sharp = contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt); }
+    if (wide <= 0.0) { return sharp; }
 
     // ---- filter -----------------------------------------------------------
     var lit = 0.0;
@@ -312,7 +358,7 @@ fn pcssShadow(
         lit += select(1.0, 0.0, d < cmp);
     }
 
-    return lit / 12.0;
+    return mix(sharp, lit / 12.0, wide);
 }
 
 // ---------------------------------------------------------------- SH ambient
@@ -337,6 +383,18 @@ fn shIrradiance(n: vec3f, sh: array<vec4f, 9>) -> vec3f {
         + sh[6].rgb * (c3 * n.z * n.z - c5)
         + sh[7].rgb * 2.0 * c1 * n.x * n.z
         + sh[8].rgb * c1 * (n.x * n.x - n.y * n.y);
+}
+
+/// The cool edge a figure has under a night sky, against snow that is brighter
+/// than it is. Black trousers and gloves give back a hundredth of what lands on
+/// them, and the moon stands behind most of what the camera follows, so without
+/// it a rider away from the lamps is a hole. Nothing by day: `sun` is the beam,
+/// and the moon's is an eighth of the lowest sun's worth riding in.
+fn moonRim(N: vec3f, NdotV: f32, sun: vec3f, sh: array<vec4f, 9>) -> vec3f {
+    let night = 1.0 - smoothstep(1.6, 3.2, sun.g);
+    if (night <= 0.0) { return vec3f(0.0); }
+    let above = 0.35 + 0.65 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+    return night * shIrradiance(vec3f(0.0, 1.0, 0.0), sh) * (0.40 + 4.5 * pow(1.0 - NdotV, 2.0)) * above * 0.3183;
 }
 
 // ------------------------------------------------------------------- helpers
