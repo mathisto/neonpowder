@@ -1,0 +1,44 @@
+/* The replay: letterbox, title, the prompt while riding, and the panel at the
+   end. Sizes inside the film frame follow --fh, one hundredth of its height. */
+.clip-on .hud, .clip-on .hud-track, .clip-on .whiteout, .clip-on .hud-tip, .clip-on #hint { visibility: hidden; }
+
+.clip-black { position: fixed; inset: 0; z-index: 60; background: #050309; opacity: 0; pointer-events: none;
+    transition: opacity 140ms linear; }
+.clip-black.on { opacity: 1; }
+
+.clip-frame { position: fixed; z-index: 44; display: none; pointer-events: none; box-shadow: 0 0 0 100vmax #050309; }
+.clip-on .clip-frame { display: block; }
+.clip-title { position: absolute; left: 4.5%; bottom: 7%; max-width: 72%; opacity: 0; font-variant-numeric: tabular-nums;
+    text-shadow: 0 0.06em 0.09em rgba(10, 4, 22, 0.75), 0 0 0.5em rgba(10, 4, 22, 0.35); }
+.clip-title.on { opacity: 1; animation: clip-title 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes clip-title { from { opacity: 0; transform: translateX(-2.5%); } }
+.clip-name { font-family: var(--display); font-weight: 400; font-synthesis: none; line-height: 1.12; letter-spacing: 0.01em;
+    color: var(--neon); text-wrap: balance; }
+.clip-title[data-kind="bail"] .clip-name, .clip-title[data-kind="kill"] .clip-name { color: var(--hazard); }
+.clip-title[data-kind="gap"] .clip-name { color: var(--accent); }
+.clip-points { margin-top: 0.12em; font-size: calc(var(--fh) * 8); font-weight: 800; line-height: 1.05; color: var(--accent); }
+.clip-title[data-kind="bail"] .clip-points, .clip-title[data-kind="kill"] .clip-points { color: #ffc2cf; }
+.clip-stats { margin-top: 0.3em; font-size: max(16px, calc(var(--fh) * 4.2)); font-weight: 700; color: #e8e2fb; }
+
+.clip-skip { position: fixed; right: 28px; bottom: 12px; z-index: 45; display: none; font-size: 16px; font-weight: 700;
+    color: var(--frost-dim); pointer-events: none; }
+.clip-on.clip-rolling .clip-skip { display: block; }
+
+.clip-prompt { position: absolute; right: 28px; bottom: 58px; display: flex; align-items: center; gap: 8px; font-size: 16px;
+    font-weight: 700; color: #e8e2fb; opacity: 0; transition: opacity 250ms ease; }
+.clip-prompt.on { opacity: 1; }
+.clip-key { min-width: 26px; padding: 1px 7px; border: 2px solid var(--accent); border-radius: 5px; text-align: center;
+    font-weight: 800; color: var(--accent); background: rgba(10, 6, 20, 0.55); }
+/* The list of keys is up for the first seconds of a session. */
+body:has(#hint.show) .clip-prompt { bottom: 124px; }
+body.yt-on .clip-prompt { right: 392px; }
+@media (max-width: 760px) { .clip-prompt { right: 16px; bottom: 76px; } }
+
+.clip-panel { width: min(560px, 94vw); margin: auto auto 5vh; }
+.clip-panel::backdrop { background: transparent; }
+.clip-panel .pm-head h1 { font-size: 28px; line-height: 1.15; text-wrap: balance; }
+.clip-panel [hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .clip-title.on { animation: none; }
+}
