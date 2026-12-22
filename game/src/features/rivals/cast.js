@@ -15,27 +15,39 @@
  * the start line more often, makes them ride at you, and at 2 they bring a pole.
  */
 
+import { BRANDS, brandIndex } from "../../brands/assign.js";
+import { deckOf, dye, wear } from "../../npc/sponsored.js";
+
 const KEY = "corduroy.rivals.v1";
 
-const BLACK = [0.02, 0.02, 0.024], CHARCOAL = [0.05, 0.05, 0.06], CREAM = [0.5, 0.46, 0.36];
 /**
- * Eight rows in the figure's palette order (npc/outfits.js), and what they wear (npc/wardrobe.js).
- * `more` sets later rows: 8 lens, 9 goggle strap, 12 helmet or beanie brim, 14 hair, 15 backpack.
+ * A rival in their sponsor's clothes, on their sponsor's board. Each has one sponsor for both:
+ *
+ *   Quill     Obergrat        measures everything, and so do they
+ *   Bracken   Kachunk         makes loud, heavy contact and rides away from it
+ *   Paloma    Sunday Racket   wants to be watched from the lift
+ *   Fenn      Uncle Slick's   points it straight, trees or not, and tells it well afterward
+ *   Ottoline  Halflight       is gone before anyone else is up
+ *   Sorrel    Whom            is noticed at the bottom
+ *
+ * `sponsor` is the brand's id, not a name to show. `fit` is the outfit's name in brands/data.js, `look` is npc/wardrobe.js, `skin` is linear.
+ * `more` sets rows of the palette after that: 5 trim, 8 lens, 14 hair, 15 backpack.
  */
-function outfit(jacket, yoke, trim, pants, gear, skin, look, more = {}) {
-    const rows = [
-        [...jacket, 0.62], [...yoke, 0.66], [0.23, 0.225, 0.205, 0.82], [...BLACK, 0.55],
-        [...skin, 0.85], [...trim, 0.68], [...gear, 0.72], [...pants, 0.76],
-    ];
+function team(sponsor, gear, fit, skin, look, more = {}) {
+    const brand = brandIndex(sponsor), n = BRANDS[brand].outfits.findIndex((o) => o.name === fit);
+    const rows = Object.assign([[], [], [0.23, 0.225, 0.205, 0.82], [], [...skin, 0.85], [], [0.02, 0.02, 0.024, 0.72], []], { look });
+    wear(rows, brand, n);
     for (const [i, row] of Object.entries(more)) rows[i] = row;
-    return Object.assign(rows, { look });
+    // Skis wear the base art, a name from tip to tail, where there is one: it takes the squeeze best.
+    rows.deck = gear === "ski" && BRANDS[brand].base >= 0 ? BRANDS[brand].base : deckOf(brand);
+    return { sponsor, gear, outfit: rows };
 }
 
 export const CAST = [
     {
-        id: "quill", name: "Quill", does: "Tucks and stays on the corduroy.", color: "#7fd0ff", gear: "ski",
-        outfit: outfit([0.05, 0.24, 0.52], CREAM, CREAM, BLACK, [0.05, 0.24, 0.52], [0.3, 0.2, 0.15],
-            { hat: "helmet", top: "shell", legs: "slim", build: -1, height: 1.05, pattern: "diagonal" }, { 8: [0.12, 0.35, 0.95, 0.1], 12: [...CREAM, 0.28] }),
+        id: "quill", name: "Quill", does: "Tucks and stays on the corduroy.", color: "#ff8a73",
+        ...team("obergrat", "ski", "Works Team", [0.3, 0.2, 0.15],
+            { hat: "helmet", top: "shell", legs: "slim", build: -1, height: 1.05, pattern: "diagonal" }, { 8: [0.55, 0.56, 0.6, 0.1] }),
         style: { pace: 1.02, groom: 1, trees: 1.2, ramps: -0.6, start: 0.7, shove: 0 },
         lines: {
             before: ["Stay off my lane.", "I measured this one."],
@@ -46,9 +58,9 @@ export const CAST = [
         },
     },
     {
-        id: "bracken", name: "Bracken", does: "Rides close and swings first.", color: "#ff8f5a", gear: "board",
-        outfit: outfit([0.42, 0.09, 0.015], [0.09, 0.05, 0.02], [0.09, 0.05, 0.02], [0.08, 0.07, 0.04], BLACK, [0.22, 0.14, 0.09],
-            { hat: "beanie", top: "vest", legs: "baggy", build: 1, height: 1.05, pattern: "plain" }, { 8: [0.95, 0.36, 0.05, 0.1], 12: [0.42, 0.09, 0.015, 0.7] }),
+        id: "bracken", name: "Bracken", does: "Rides close and swings first.", color: "#ffcf4a",
+        ...team("clacker", "board", "Second Shift", [0.22, 0.14, 0.09],
+            { hat: "beanie", top: "vest", legs: "baggy", build: 1, height: 1.05, pattern: "plain" }, { 5: [0.03, 0.03, 0.034, 0.68], 8: [0.95, 0.36, 0.05, 0.1] }),
         style: { pace: 0.98, groom: 0.5, trees: 0.8, ramps: 0, start: 0.45, shove: 1 },
         lines: {
             before: ["Plenty of room. For me.", "Bring a helmet."],
@@ -59,9 +71,9 @@ export const CAST = [
         },
     },
     {
-        id: "paloma", name: "Paloma", does: "Takes every ramp and lands faster.", color: "#ff9ae0", gear: "board",
-        outfit: outfit([0.46, 0.06, 0.24], [0.44, 0.3, 0.02], [0.44, 0.3, 0.02], [0.03, 0.03, 0.09], [0.44, 0.3, 0.02], [0.135, 0.095, 0.072],
-            { hat: "hair", top: "shell", legs: "baggy", build: -1, height: 0.97, pattern: "blocks" }, { 8: [0.95, 0.13, 0.62, 0.1], 14: [0.05, 0.018, 0.012, 0.5] }),
+        id: "paloma", name: "Paloma", does: "Takes every ramp and lands faster.", color: "#6fdcd6",
+        ...team("sundayriot", "board", "The Defendant", [0.135, 0.095, 0.072],
+            { hat: "hair", top: "shell", legs: "baggy", build: -1, height: 0.97, pattern: "sleeves" }, { 8: [0.95, 0.13, 0.62, 0.1], 14: [0.05, 0.018, 0.012, 0.5] }),
         style: { pace: 1.02, groom: 0.3, trees: 0.7, ramps: 1.6, start: 0.6, shove: 0 },
         lines: {
             before: ["I counted the ramps.", "Look up now and then."],
@@ -72,9 +84,9 @@ export const CAST = [
         },
     },
     {
-        id: "fenn", name: "Fenn", does: "Cuts through the trees.", color: "#7be08a", gear: "board",
-        outfit: outfit([0.03, 0.2, 0.07], [0.012, 0.045, 0.024], [0.16, 0.17, 0.05], [0.07, 0.08, 0.04], [0.03, 0.2, 0.07], [0.36, 0.25, 0.19],
-            { hat: "hood", top: "shell", legs: "slim", build: 0, height: 0.99, pattern: "camo", pack: 1 }, { 8: [0.1, 0.75, 0.55, 0.1], 15: [0.05, 0.045, 0.02, 0.65] }),
+        id: "fenn", name: "Fenn", does: "Cuts through the trees.", color: "#8fd97a",
+        ...team("slicks", "board", "The Tin", [0.36, 0.25, 0.19],
+            { hat: "hood", top: "shell", legs: "slim", build: 0, height: 0.99, pattern: "yoke" }, { 8: [0.1, 0.75, 0.55, 0.1] }),
         style: { pace: 0.97, groom: 0, trees: 0.12, ramps: 0, start: 0.55, shove: 0.2 },
         lines: {
             before: ["There's a shorter way.", "See you at the bottom. Not before."],
@@ -85,9 +97,9 @@ export const CAST = [
         },
     },
     {
-        id: "ottoline", name: "Ottoline", does: "First off the line, slower by the end.", color: "#ffe07a", gear: "ski",
-        outfit: outfit([0.5, 0.36, 0.03], BLACK, BLACK, [0.42, 0.43, 0.45], [0.5, 0.05, 0.03], [0.07, 0.045, 0.03],
-            { hat: "helmet", top: "puffer", legs: "slim", build: 0, height: 0.94, pattern: "band" }, { 8: [0.8, 0.62, 0.1, 0.1], 12: [0.025, 0.025, 0.028, 0.25] }),
+        id: "ottoline", name: "Ottoline", does: "First off the line, slower by the end.", color: "#ffc6a6",
+        ...team("halflight", "ski", "One", [0.07, 0.045, 0.03],
+            { hat: "helmet", top: "puffer", legs: "slim", build: 0, height: 0.94, pattern: "band" }, { 8: [0.12, 0.35, 0.95, 0.1] }),
         style: { pace: 1, groom: 0.7, trees: 1, ramps: -0.3, start: 1, shove: 0.1, fade: 0.09 },
         lines: {
             before: ["You'll see my back first.", "I like the first half."],
@@ -98,9 +110,9 @@ export const CAST = [
         },
     },
     {
-        id: "sorrel", name: "Sorrel", does: "Sits behind you, passes late.", color: "#d2a6ff", gear: "board",
-        outfit: outfit([0.16, 0.05, 0.34], CHARCOAL, [0.5, 0.05, 0.03], CHARCOAL, [0.5, 0.05, 0.03], [0.3, 0.2, 0.15],
-            { hat: "beanie", top: "puffer", legs: "baggy", build: 1, height: 1.0, pattern: "sleeves", pack: 1 }, { 8: [0.55, 0.56, 0.6, 0.1], 12: [0.05, 0.05, 0.06, 0.7], 15: [0.5, 0.05, 0.03, 0.6] }),
+        id: "sorrel", name: "Sorrel", does: "Sits behind you, passes late.", color: "#d2a6ff",
+        ...team("murk", "board", "Third Chair Along", [0.3, 0.2, 0.15],
+            { hat: "beanie", top: "puffer", legs: "baggy", build: 1, height: 1.0, pattern: "plain", pack: 1 }, { 8: [0.55, 0.56, 0.6, 0.1], 15: [...dye([0.1022, 0.0284, 0.4564]), 0.6] }),
         style: { pace: 1, groom: 0.6, trees: 0.6, ramps: 0, start: 0.35, shove: 0.3, late: 0.09 },
         lines: {
             before: ["I'll be right behind you.", "Go on. After you."],

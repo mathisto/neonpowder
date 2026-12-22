@@ -30,7 +30,7 @@ export function gearMaterial(name, scene, sky, shadows, defines) {
         ],
         samplers: [
             "skyLUT", "cascade0", "cascade1", "cascade2",
-            ...(has("GEAR_DECK") ? ["graphicTex"] : []), ...(has("GEAR_CROWD") ? ["designTex"] : []), ...(has("GEAR_MAP") ? ["gearTex"] : []),
+            ...(has("GEAR_DECK") ? ["graphicTex"] : []), ...(has("GEAR_CROWD") ? ["designTex", "decksTex"] : []), ...(has("GEAR_MAP") ? ["gearTex"] : []),
         ],
         defines, shaderLanguage: ShaderLanguage.WGSL,
     });

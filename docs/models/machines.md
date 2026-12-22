@@ -57,6 +57,8 @@ to 60 m. The rail jam's back rows are made the same way (see `park.md`). The cod
 - `people.js` builds each load at three levels when the game loads. It takes about half a second and 16 MB.
 - `people.fragment.wgsl` is our own shorter copy of `char.fragment.wgsl`. It leaves out the weave seen under a meter away
   and adds designs on boards and skis and the lamp inside a cab. A change to the crowd's shading has to be made here too.
+  Sponsored jackets carry the same marks as the crowd's (`character/worn.wgsl`). Sponsored boards and skis show the
+  brand's pattern and name from the marks sheet, since a second sheet for the deck art would cost another texture.
 
 One person is about 5,000 triangles near by, 1,000 from 14 m on a chair, and 300 with their skis past 50 m. The far level is
 the middle one with its vertices gathered on a 16 cm grid. Twenty outfits go round, picked by a hash of the chair or cabin,

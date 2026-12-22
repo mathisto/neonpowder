@@ -34,6 +34,7 @@ are lost. The shader also caps how much sky the print mirrors at that angle. Ids
 `game/src/npc/gear.js` draws boards, skis and poles as thin instances, a near and a far mesh of each, switching at
 15 m. Positions come from the crowd's transform texture, so clip replays move them too. A hash of the rider's palette
 picks one of eight mask designs, and the palette's gear, trim and jacket colors fill it. A rider keeps the same board.
+About half of them ride a brand's art from the deck sheet in place of a design (see Sponsors in `rider.md`).
 
 ## Friends in multiplayer
 

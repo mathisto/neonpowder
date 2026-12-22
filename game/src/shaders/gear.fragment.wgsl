@@ -2,7 +2,7 @@
 // and packed snow, in the light everything else on the hill stands in.
 //
 //   GEAR_DECK    the player's board: its two pictures, neon edge, snow and wear
-//   GEAR_CROWD   everyone else's: two colors each, a design from the atlas
+//   GEAR_CROWD   everyone else's: a sponsor's art, or two colors and a design from the atlas
 //   GEAR_MAP     a baked normal (red, green) and occlusion (blue)
 //
 // `slot` is the material (art/gear/planks.py): 0 top, 1 base, 2 sidewall,
@@ -42,6 +42,9 @@ var graphicTexSampler: sampler;
 /// How much of the second color, a light one and a dark one each design has.
 var designTex: texture_2d<f32>;
 var designTexSampler: sampler;
+/// The brands' top sheets (brands/brands.js), or one clear texel.
+var decksTex: texture_2d<f32>;
+var decksTexSampler: sampler;
 #endif
 #ifdef GEAR_MAP
 var gearTex: texture_2d<f32>;
@@ -83,6 +86,26 @@ fn envBRDF(f0: vec3f, roughness: f32, NdotV: f32) -> vec3f {
     let a = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
     return f0 * (-1.04 * a + r.z) + (1.04 * a + r.w);
 }
+
+#ifdef GEAR_CROWD
+/// The deck sheet (brands/layout.js): eleven cells across, a picture 128 x 656 with 8 texels to spare round it.
+const DECKS_SIZE = vec2f(1584.0, 1344.0);
+const DECKS_CELL = vec2f(144.0, 672.0);
+const DECKS_ART = vec2f(128.0, 656.0);
+const DECKS_ACROSS: i32 = 11;
+
+/// A sponsor's art at `q`, 0..1 across and down from the nose, with its screen derivatives.
+fn deckArt(cell: i32, q: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
+    let gx = dx * DECKS_ART;
+    let gy = dy * DECKS_ART;
+    // Texels to a pixel; past the spare ones, the next board's colors would come in at the sides.
+    let k = min(1.0, 8.0 / max(max(length(gx), length(gy)) * 0.5, 1e-3));
+    let p = vec2f(f32(cell % DECKS_ACROSS), f32(cell / DECKS_ACROSS)) * DECKS_CELL + 8.0 + clamp(q, vec2f(0.004), vec2f(0.996)) * DECKS_ART;
+    // The sheet is stored bottom row first.
+    return textureSampleGrad(decksTex, decksTexSampler, vec2f(p.x, DECKS_SIZE.y - p.y) / DECKS_SIZE,
+        vec2f(gx.x, -gx.y) * k / DECKS_SIZE, vec2f(gy.x, -gy.y) * k / DECKS_SIZE).rgb;
+}
+#endif
 
 struct Look { albedo: vec3f, rough: f32, metal: f32, coat: f32, emit: vec3f }
 
@@ -272,17 +295,25 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let b = input.vB.rgb;
         let light = max(max(a.r, a.g), a.b) > 0.30;
         let third = select(vec3f(0.62, 0.63, 0.68), vec3f(0.018, 0.015, 0.03), light);
-        let kind = input.vB.a;
+        let kind = floor(input.vB.a + 0.1);
         let ski = kind > 0.5;
         let span = select(vec2f(DECK_W, DECK_L), vec2f(0.128, 1.72), ski);
         let q = vec2f(input.vUV.x / span.x + 0.5, 0.5 - input.vUV.y / span.y);
-        let u = (clamp(q.x, 0.02, 0.98) + input.vA.a) / 8.0;
+        let code = i32(input.vA.a + 0.5);
+        let u = (clamp(q.x, 0.02, 0.98) + f32(code % 8)) / 8.0;
         let d = textureSampleGrad(designTex, designTexSampler, vec2f(u, q.y),
             vec2f(duv1.x / span.x / 8.0, -duv1.y / span.y), vec2f(duv2.x / span.x / 8.0, -duv2.y / span.y)).rgb;
         var c = a;
         c = mix(c, b, d.r);
         c = mix(c, third, d.g);
         c = mix(c, vec3f(0.012, 0.010, 0.02), d.b);
+        if (code > 7 && textureDimensions(decksTex).x > 1u) {
+            // The left ski is mirrored and a base is seen from below: either turns the picture round.
+            let s = select(1.0, -1.0, (slot == 1) != (fract(input.vB.a + 0.1) > 0.2));
+            let r = s / span.x;
+            c = deckArt(select((code - 8) % 64, (code - 8) / 64, slot == 1), vec2f(input.vUV.x * r + 0.5, q.y),
+                vec2f(duv1.x * r, -duv1.y / span.y), vec2f(duv2.x * r, -duv2.y / span.y)) * 0.80;
+        }
         if (slot == 2) {
             c = b * 0.8;
             if (kind > 1.5) { c = mix(vec3f(0.30, 0.31, 0.34), a, step(fract(input.vUV.y * 3.0), 0.55)); }

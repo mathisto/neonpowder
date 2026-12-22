@@ -4,9 +4,10 @@
  * One thin-instanced mesh per kind, near and far (art/gear/), on the gear
  * material. Each frame the crowd's transform texture says where every rider's
  * board and poles are, so a replay that writes that texture moves these too.
- * Colors come from the rider's palette (gear, trim, jacket) and a hash of it
- * picks one of eight designs, drawn here as masks: the same rider always rides
- * the same board.
+ * A sponsor's board or skis wear a top sheet from the brands' deck sheet. On
+ * anyone else's the colors come from the rider's palette (gear, trim, jacket)
+ * and a hash of it picks one of eight designs, drawn here as masks: the same
+ * rider always rides the same board.
  */
 
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -18,6 +19,8 @@ import { whenReady } from "../core/gpuUtil.js";
 import { loadModel, modelMesh } from "../core/model.js";
 import { gearMaterial, lightGear, fillMips } from "../character/gearMaterial.js";
 import { SKI_HALF, SKI_LEAD } from "../character/stance.js";
+import { bindSheet } from "../character/worn.js";
+import { DECKS } from "./sponsored.js";
 
 /** Past this the light meshes are drawn, m. */
 const FAR = 15;
@@ -79,6 +82,7 @@ export class CrowdGear {
         t.anisotropicFilteringLevel = 4;
         fillMips(t);
         this.material.setTexture("designTex", t);
+        bindSheet(this.material, "decksTex", "decks");
         /** kind, "board" or "boardFar" and so on -> { mesh, m, a, b, n } */
         this.kinds = {};
         /** Triangles drawn this frame. */
@@ -135,7 +139,8 @@ export class CrowdGear {
             if (flip) m[o + i] = -m[o + i];
         }
         k.a.set(color[0], q); k.b.set(color[1], q);
-        k.b[q + 3] = KINDS.indexOf(kind);
+        // The left ski is the right one mirrored, which its lettering has to know.
+        k.b[q + 3] = KINDS.indexOf(kind) + (flip ? 0.25 : 0);
     }
 
     /** This frame's boards, skis and poles, from the crowd's texture. */
@@ -166,7 +171,10 @@ export class CrowdGear {
         lightGear(this.material, cameraPos, this.crowd.sky, this.crowd.shadows);
     }
 
-    /** Slot `s`: [first color and design, second color], from its palette rows. */
+    /**
+     * Slot `s`: [first color and design, second color], from its palette rows. A sponsor's
+     * board has 8 + its deck's cell + 64 times its base's for a design.
+     */
     _colors(s) {
         const p = this.crowd._albedo, o = s * 32, at = (r) => [p[o + r * 4], p[o + r * 4 + 1], p[o + r * 4 + 2]];
         const a = at(6);
@@ -176,6 +184,12 @@ export class CrowdGear {
         const h = Math.abs(Math.sin(a[0] * 127.1 + a[2] * 311.7 + j[0] * 74.7 + j[1] * 269.5 + t[2] * 183.3 + at(7)[1] * 97.3) * 43758.5453);
         _pair[0][0] = a[0]; _pair[0][1] = a[1]; _pair[0][2] = a[2]; _pair[0][3] = Math.floor((h % 1) * DESIGNS);
         _pair[1][0] = b[0]; _pair[1][1] = b[1]; _pair[1][2] = b[2];
+        // From the texture, as everything else here, so a replay has the right boards too.
+        const { width, flags } = this.at, deck = DECKS[(Math.round(this.crowd._tex[((s * 4 + 1) * width + flags) * 4 + 3]) >> 4) - 1];
+        if (deck) {
+            for (let i = 0; i < 3; i++) _pair[1][i] = deck.color[i];
+            _pair[0][3] = deck.code;
+        }
         return _pair;
     }
 }

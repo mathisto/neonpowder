@@ -19,6 +19,7 @@ import { Figure, BONE_COUNT } from "./figure.js";
 import { Drape, NODES, WIND_TEXEL } from "./drape.js";
 import { buildBody, POSE_STREAMS } from "./build.js";
 import { PALETTE, SURFACE } from "./palette.js";
+import { bindSheet, registerWorn } from "./worn.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -100,7 +101,17 @@ export class Character {
     get clothMesh() { return this.bodyMesh; }
     get clothMat() { return this.bodyMat; }
 
+    /**
+     * Whose name the jacket carries (brands/brands.js, 0 to 12), -1 for nobody's. Its colors are
+     * the palette's as ever. The marks show once their sheet has arrived (character/worn.js).
+     * @param {number} [brand]
+     */
+    setBrand(brand = -1) {
+        this.bodyMat.setFloat("jacketBrand", brand);
+    }
+
     _makeSurfaceMaterial() {
+        registerWorn();
         const mat = new ShaderMaterial(
             "charBody", this.scene, { vertex: "char", fragment: "char" },
             {
@@ -110,13 +121,13 @@ export class Character {
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
-                    "matAlbedo", "matParams",
+                    "matAlbedo", "matParams", "jacketBrand",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "ambientIntensity", "sssStrength",
                     "screenSize",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
-                samplers: ["charTex", "skyLUT", "detailTex", "cascade0", "cascade1", "cascade2"],
+                samplers: ["charTex", "skyLUT", "detailTex", "cascade0", "cascade1", "cascade2", "brandTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
@@ -128,6 +139,8 @@ export class Character {
         for (let i = 0; i < CASCADE_COUNT; i++) {
             mat.setTexture("cascade" + i, this.shadows.maps[i]);
         }
+        mat.setFloat("jacketBrand", -1);
+        bindSheet(mat, "brandTex", "marks");
         return mat;
     }
 

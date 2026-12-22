@@ -8,7 +8,7 @@
 // poles' frames. Column 19 is the rider's own:
 //
 //   row 0  gear (0 board, 1 skis), shown, pattern on the jacket, look code
-//   row 1  where the wind has the loose cloth, meters, and nothing
+//   row 1  where the wind has the loose cloth, meters, and whose jacket and board (markCode, npc/sponsored.js)
 //   row 2  the flutter's phase and depth, how far the left and right hands are closed
 //
 // Vertices come packed (npc/wardrobe.js): positions at 1/2.2, bones and tags
