@@ -1,0 +1,115 @@
+/* Races and the rail jam. Magenta names things, cyan counts things, acid lime
+   is exceptional, red is a bail. Colors and type from index.html. */
+
+.rv-race { width: 100%; font-size: 16px; font-weight: 700; color: #e8e2fb; }
+.rv-race[hidden], .rv-over[hidden], .rv-over [hidden] { display: none; }
+.rv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 16px; }
+.rv-place { white-space: nowrap; }
+.rv-place b { display: inline-block; font-size: 40px; font-weight: 800; line-height: 1; color: var(--frost); }
+.rv-place span { margin-left: 8px; font-size: 18px; }
+.rv-place b.pop { animation: rv-pop 380ms ease-out; }
+.rv-place b.up { color: var(--accent); }
+.rv-place b.down { color: var(--amber); }
+@keyframes rv-pop { 0% { transform: scale(1.25) translateX(-10%); } 100% { transform: none; } }
+.rv-gap { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-gap-ahead { text-align: right; }
+.rv-gap-behind { text-align: left; }
+.rv-bar { position: relative; height: 5px; margin: 12px 8px 0; border-radius: 3px;
+    background: rgba(242, 238, 254, 0.28); box-shadow: 0 0 0 1px rgba(10, 4, 22, 0.35); }
+.rv-tick { position: absolute; top: -2px; width: 2px; height: 9px; margin-left: -1px; background: rgba(242, 238, 254, 0.75); }
+.rv-dot { position: absolute; top: -3px; left: 0; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%;
+    border: 2px solid var(--ink); }
+.rv-you { top: -5px; width: 15px; height: 15px; margin-left: -7px; background: var(--accent); z-index: 1; }
+.rv-split { margin-top: 10px; min-height: 24px; font-size: 18px; font-weight: 800; color: var(--accent); }
+.rv-split[data-tone="bad"] { color: var(--hazard); }
+.rv-split[data-tone="slow"] { color: var(--amber); }
+.rv-split[data-tone="best"] { color: var(--acid); }
+
+.rv-over { position: fixed; inset: 0; z-index: 41; pointer-events: none; font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 1px 12px rgba(10, 4, 22, 0.4); }
+.rv-count { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); opacity: 0;
+    font-size: clamp(96px, 18vh, 168px); font-weight: 800; line-height: 1; color: var(--neon); }
+.rv-count.on { animation: rv-count 960ms ease-out both; }
+.rv-count.go { color: var(--accent); }
+@keyframes rv-count {
+    0% { opacity: 0; transform: translateX(-50%) scale(1.5); }
+    14% { opacity: 1; transform: translateX(-50%); }
+    70% { opacity: 1; transform: translateX(-50%); }
+    100% { opacity: 0; transform: translateX(-50%); }
+}
+.rv-card { position: absolute; left: 28px; bottom: 112px; width: min(330px, calc(100vw - 56px)); padding: 12px 16px 14px;
+    border-radius: 8px; background: rgba(18, 9, 34, 0.86); font-size: 16px; font-weight: 600; color: #e8e2fb; text-shadow: none; }
+.rv-card-name { font-family: var(--display); font-size: 28px; line-height: 1.1; color: var(--neon); }
+.rv-card-sub { margin-top: 4px; font-weight: 700; color: var(--accent); }
+.rv-card ul { margin: 10px 0 0; list-style: none; display: grid; gap: 4px; }
+.rv-talk { margin-top: 10px; color: var(--frost); }
+.rv-hint { position: absolute; left: 50%; top: calc(24% + clamp(104px, 19vh, 180px)); transform: translateX(-50%);
+    font-size: 18px; font-weight: 800; color: var(--frost); white-space: nowrap; }
+
+.rv-mark { position: absolute; left: 0; top: 0; font-size: 18px; font-weight: 800; color: var(--accent); transition: opacity 200ms; }
+.rv-mark > i { position: absolute; left: 0; top: 0; width: 0; height: 0; margin-left: -9px; border: 9px solid transparent;
+    border-top: 13px solid var(--accent); border-bottom: 0; }
+.rv-mark > span { position: absolute; left: 0; bottom: 6px; transform: translateX(-50%); white-space: nowrap; }
+.rv-mark[data-side="left"] > i { transform: rotate(90deg); }
+.rv-mark[data-side="right"] > i { transform: rotate(-90deg); }
+
+.rv-back { --c: var(--frost); position: absolute; bottom: 14px; transform: translateX(-50%); padding: 4px 14px 5px;
+    border-radius: 6px; border-bottom: 4px solid var(--c); background: rgba(18, 9, 34, 0.72); font-size: 16px; font-weight: 800;
+    color: var(--frost); white-space: nowrap; }
+.rv-back.close { font-size: 20px; border-bottom-width: 7px; }
+
+.rv-tags { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.rv-tag { position: absolute; left: 0; top: 0; white-space: nowrap; text-align: center; font-size: 16px; font-weight: 700;
+    color: var(--frost); text-shadow: 0 1px 3px rgba(10, 6, 20, 0.9); will-change: transform; }
+.rv-tag-name { padding: 1px 8px 2px; border-bottom: 3px solid; border-radius: 4px; background: rgba(10, 6, 20, 0.6); }
+.rv-tag-name.rv-grudge { color: #ffb3c0; }
+.rv-tag-far { margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+/* The Races page of the pause menu, and the block on the results screen. */
+.rv-page h2 { margin: 16px 0 8px; font-size: 18px; font-weight: 800; color: var(--frost); }
+.rv-page h2:first-of-type { margin-top: 8px; }
+.rv-courses { display: grid; gap: 8px; }
+.rv-roster { display: grid; gap: 10px; list-style: none; }
+.rv-roster li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; }
+.rv-roster b { font-weight: 800; }
+.rv-roster span { color: var(--frost-dim); }
+.rv-roster .rv-rec { font-variant-numeric: tabular-nums; color: var(--accent); }
+.rv-roster .rv-why { grid-column: 1 / -1; color: #ff9db0; }
+.rv-quotes { padding: 12px 0; border-top: 1px solid rgba(242, 238, 254, 0.14); display: grid; gap: 6px; }
+
+@media (max-width: 760px) {
+    .rv-place b { font-size: 30px; }
+    .rv-head { gap: 8px; }
+    .rv-card { left: 16px; bottom: 60px; width: calc(100vw - 32px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .rv-place b.pop { animation: none; }
+    .rv-count.on { animation: rv-fade 960ms linear both; }
+    @keyframes rv-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+/* ---- the rail jam */
+.rv-jam { width: 100%; font-size: 16px; font-weight: 700; color: #e8e2fb; }
+.rv-jam[hidden] { display: none; }
+.rv-hype-head { display: flex; justify-content: center; align-items: baseline; gap: 14px; }
+.rv-hype-head b { font-family: var(--display); font-size: 32px; font-weight: 400; line-height: 1; color: var(--neon); }
+.rv-hype-head span { min-width: 2.4em; text-align: left; font-size: 28px; font-weight: 800; line-height: 1; color: var(--accent);
+    font-variant-numeric: tabular-nums; }
+.rv-hype { position: relative; height: 10px; margin: 10px 8px 0; border-radius: 5px; overflow: hidden;
+    background: rgba(242, 238, 254, 0.24); }
+.rv-hype > i { position: absolute; inset: 0; border-radius: 5px; background: var(--accent); transform-origin: left; transform: scaleX(0);
+    transition: transform 220ms ease-out; }
+.rv-hype > u { position: absolute; top: 0; width: 2px; height: 100%; background: var(--ink); }
+.rv-jam[data-tier="3"] .rv-hype-head b, .rv-jam[data-tier="3"] .rv-hype-head span { color: var(--acid); }
+.rv-jam[data-tier="3"] .rv-hype > i { background: var(--acid); }
+.rv-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 10px; }
+.rv-chips span { color: rgba(242, 238, 254, 0.72); border-bottom: 3px solid rgba(242, 238, 254, 0.25); }
+.rv-chips span.on { color: var(--accent); border-bottom-color: var(--accent); }
+.rv-wipe { position: fixed; inset: 0; z-index: 39; pointer-events: none; opacity: 0;
+    background: linear-gradient(100deg, var(--ink) 0 42%, var(--neon) 42% 46%, var(--accent) 46% 48%, transparent 48%); background-size: 260% 100%; }
+.rv-wipe.on { animation: rv-wipe 420ms cubic-bezier(0.3, 0, 0.2, 1); }
+@keyframes rv-wipe { 0% { opacity: 1; background-position: 0 0; } 99% { opacity: 1; background-position: 100% 0; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .rv-wipe.on { animation: rv-wipe-fade 300ms linear; }
+    @keyframes rv-wipe-fade { 0% { opacity: 0.8; background-position: 0 0; } 100% { opacity: 0; background-position: 0 0; } }
+}

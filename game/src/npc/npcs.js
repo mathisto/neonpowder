@@ -131,7 +131,10 @@ export class NpcSystem {
     /** Set how many riders share the mountain (0 to MAX_RIDERS). */
     setCount(n) {
         this.count = Math.max(0, Math.min(this.crowd.puppets.length, n | 0));
-        while (this.riders.length > this.count) this._remove(this.riders[this.riders.length - 1]);
+        // A feature's own riders (`guest`) stay until the feature removes them.
+        for (let i = this.riders.length - 1; i >= 0 && this.riders.length > this.count; i--) {
+            if (!this.riders[i].guest) this._remove(this.riders[i]);
+        }
     }
 
     setEnabled(on) {
@@ -306,6 +309,7 @@ export class NpcSystem {
         const f = this._frame();
         for (let i = this.riders.length - 1; i >= 0; i--) {
             const r = this.riders[i];
+            if (r.guest) continue;
             const q = r.ch.position;
             const ex = q.x - p.x, ez = q.z - p.z;
             const along = ex * f.dx + ez * f.dz;
