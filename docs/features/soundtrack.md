@@ -14,7 +14,7 @@ tracks then play untouched, except for the bail muffle.
 | A clean landing, or onto a rail | Everything is back at once, with a sub hit in the track's key and a splash. The track itself jumps to its nearest bar line, so the downbeat lands with the board. Extra hats run for two bars. |
 | A sketchy landing | The low end comes back with no hit. |
 | Style rank and speed | Dusting is filtered and laid back; Avalanche is open, with hats added on top. |
-| A grind | A slow flanger, and the sound leans the way the balance needle does. |
+| A grind | A slow metallic sweep, and the sound leans to the side the balance needle is on. |
 | A manual | The same lean, with a little echo. |
 | Boost | The filter opens and the highs lift while it burns. |
 | The Drifthound | The highs close as it gains, and a heartbeat comes in on the beat: every other beat, then every beat inside 28 m. |
@@ -57,7 +57,19 @@ this stops being true. Pass `--wav DIR` to keep the renders and listen to them.
 
 Levels in dB for each band, on a 2.4 s air at a cruise:
 
-@@AIR@@
+| Track | | 25-120 Hz | 120-500 Hz | 0.5-2 kHz | 2-7 kHz | 7-18 kHz |
+|---|---|---|---|---|---|---|
+| Final Hour | before | -22.7 | -29.3 | -37.9 | -43.3 | -50.4 |
+| | in the air | -77.7 | -39.6 | -34.8 | -39.6 | -36.4 |
+| | first 0.33 s down | -13.5 | -29.0 | -41.1 | -36.0 | -31.2 |
+| | after | -22.3 | -28.7 | -37.5 | -43.1 | -41.1 |
+| Empacotatron | before | -23.4 | -30.7 | -33.6 | -40.5 | -50.4 |
+| | in the air | -69.6 | -35.4 | -30.6 | -37.5 | -41.9 |
+| | first 0.33 s down | -16.7 | -35.1 | -33.7 | -34.7 | -31.6 |
+| | after | -24.7 | -31.6 | -33.6 | -40.1 | -42.9 |
+
+The other two behave alike: the low end falls 52 and 54 dB in the air, and the top band rises 9 and 11 dB. Between
+Dusting and Avalanche the top band differs by 23 dB and 2 to 7 kHz by 4 dB.
 
 - The bar line lands 7.6 to 8 ms after the landing call in all four tracks, and 25 to 120 Hz is back at its old level
   within 26 ms.
@@ -80,7 +92,20 @@ later. **Aurora hour** on the Game page turns it off (default on).
 - The light on the snow is in the ambient light every material reads: green, cyan and magenta from three sides that turn
   slowly, so each side of a track takes a different color.
 
-@@FLIGHTS@@
+### Flights in eased gravity
+
+Ridden in the real game at 0.6 gravity with no steering, one flight for each speed at each place. The flights at
+18 m/s (and at 36 m/s off the tower ramps) were repeated at 30 and 144 steps a second: same results, within 0.1 s of air.
+
+| Launch | Places and speeds | Result |
+|---|---|---|
+| Ramps before lift towers | 3 places, 9 to 36 m/s | 14 of 14 cleared the tower and landed clean, 2.7 to 5.1 s of air. The fast ones carry on over a second, third or fourth tower. |
+| Ramps before trees | 2 places, 9 to 36 m/s | 9 of 10 cleared all three trees. One place at 9 m/s hits a tree before the lip, and does the same in normal gravity. |
+| Cable kickers | 3 places, 9 to 36 m/s | 15 of 16 caught the rope. The miss, at 9 m/s, misses in normal gravity too. |
+| Halfpipes | 2 pipes, 12 to 26 m/s | Every air came down 0.4 m inside the lip, clean, with no bails. An air lasts about 1.6 times as long. |
+
+The halfpipe's drift back over the wall and the sideways hop off a rail were worked out from the normal gravity. Both
+now read the eased one.
 
 ## Code
 
@@ -100,4 +125,10 @@ To add a track, put it in `public/music`, credit it, run `python tools/beats.py 
 
 ## Not done
 
-@@NOT@@
+- No listening test, on speakers or headphones. The first things to judge by ear: whether the jump to the bar line reads
+  as a drop or as a skip, the level of the drum roll in long airs, and how dull Dusting sounds.
+- A sustained pad in the track's key for the aurora hour was left out, as its fit with the chords cannot be measured.
+- YouTube's volume was not tried with a live player.
+- A track is held in memory while it plays, 52 MB for the longest, and starts once it has all arrived instead of while it
+  loads. The next track is fetched ahead.
+- AI riders keep normal gravity in the aurora hour.
