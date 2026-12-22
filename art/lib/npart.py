@@ -273,7 +273,7 @@ def save_image(p, name, quality=90):
 # ------------------------------------------------------------------- export
 
 # Streams that fit a byte a number, and the steps in 1 (one for all, or one per item).
-BYTES = {"boneIdx": 1, "boneWt": 255, "slot": 1, "sway": (1, 255)}
+BYTES = {"boneIdx": 1, "boneWt": 255, "slot": 1, "sway": (16, 255)}
 _KIND = {"f32": np.float32, "i16": np.int16, "u16": np.uint16, "u8": np.uint8, "u32": np.uint32}
 
 

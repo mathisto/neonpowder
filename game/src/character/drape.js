@@ -112,9 +112,12 @@ export class Drape {
         const r = this._point(skin, HEAD, bind[0]);
         let px = r[0], py = r[1], pz = r[2];
         // The shoulders, as a bar the tails lie on: the head turns, so the nape can be over any of it.
-        const s = this._point(skin, CHEST, [-0.17, 1.33, -0.04]), sx = s[0], sy = s[1], sz = s[2];
-        const b = this._point(skin, CHEST, [0.17, 1.33, -0.04]);
-        const lx = b[0] - sx, ly = b[1] - sy, lz = b[2] - sz, ll = lx * lx + ly * ly + lz * lz, R = 0.195;
+        // Its middle is set forward, which sends them down the back.
+        const s = this._point(skin, CHEST, [-0.17, 1.3, 0.035]), sx = s[0], sy = s[1], sz = s[2];
+        const b = this._point(skin, CHEST, [0.17, 1.3, 0.035]);
+        const lx = b[0] - sx, ly = b[1] - sy, lz = b[2] - sz, ll = lx * lx + ly * ly + lz * lz, R = 0.23;
+        // And the neck, which they go around.
+        const n = this._point(skin, HEAD, [0, 1.52, 0]), nx = n[0], ny = n[1], nz = n[2], NECK = 0.135;
         // Cloth resists a sharp bend: each link is drawn toward the way the one before it goes.
         const bend = 1 - Math.exp(-24 * h);
         let gx = 0, gy = 0, gz = 0;
@@ -135,18 +138,21 @@ export class Drape {
             u[o + 1] += ay * k + (lift - 9.8) * h;
             u[o + 2] += az * k - ax * il * side * h;
             let x = x0 + u[o] * h, y = y0 + u[o + 1] * h, z = z0 + u[o + 2] * h;
+            const l = this._len[t][i];
             if (i) {
-                const l = this._len[t][i];
                 x += (px + gx * l - x) * bend; y += (py + gy * l - y) * bend; z += (pz + gz * l - z) * bend;
             }
-            const m = Math.max(0, Math.min(1, ((x - sx) * lx + (y - sy) * ly + (z - sz) * lz) / ll));
-            const bx = sx + lx * m, by = sy + ly * m, bz = sz + lz * m;
-            const ex = x - bx, ey = y - by, ez = z - bz, e = Math.hypot(ex, ey, ez);
-            if (e < R && e > 1e-4) { x = bx + (ex * R) / e; y = by + (ey * R) / e; z = bz + (ez * R) / e; }
-            const dx = x - px, dy = y - py, dz = z - pz, d = this._len[t][i] / Math.max(Math.hypot(dx, dy, dz), 1e-4);
-            const l = this._len[t][i];
-            gx = (dx * d) / l; gy = (dy * d) / l; gz = (dz * d) / l;
-            x = px + dx * d; y = py + dy * d; z = pz + dz * d;
+            for (let turn = 0; turn < 3; turn++) {
+                const m = Math.max(0, Math.min(1, ((x - sx) * lx + (y - sy) * ly + (z - sz) * lz) / ll));
+                const bx = sx + lx * m, by = sy + ly * m, bz = sz + lz * m;
+                const ex = x - bx, ey = y - by, ez = z - bz, e = Math.hypot(ex, ey, ez);
+                if (e < R && e > 1e-4) { x = bx + (ex * R) / e; y = by + (ey * R) / e; z = bz + (ez * R) / e; }
+                const vx = x - nx, vy = y - ny, vz = z - nz, v = Math.hypot(vx, vy, vz);
+                if (v < NECK && v > 1e-4) { x = nx + (vx * NECK) / v; y = ny + (vy * NECK) / v; z = nz + (vz * NECK) / v; }
+                const dx = x - px, dy = y - py, dz = z - pz, d = 1 / Math.max(Math.hypot(dx, dy, dz), 1e-4);
+                gx = dx * d; gy = dy * d; gz = dz * d;
+                x = px + gx * l; y = py + gy * l; z = pz + gz * l;
+            }
             u[o] = (x - x0) / h; u[o + 1] = (y - y0) / h; u[o + 2] = (z - z0) / h;
             c[o] = px = x; c[o + 1] = py = y; c[o + 2] = pz = z;
             // The offset is from where the head alone would carry this link.
