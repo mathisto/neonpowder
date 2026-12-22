@@ -59,6 +59,20 @@ export default async ({ run }) => {
         out.switched = { on: f.hunt.kill.on, mode: runs.mode.id, scale: g.timeScale, hound: hound.mode };
         runs.quit();
         await g.ride(1);
+        // A friend who joins when the crowd has no slot left still rides one of its boards.
+        const { crowd } = g.npcs, kit = g.net._makeKit(g.scene, g.net._kitDeps), held = [], ch0 = g.character.position;
+        g.npcs.setCount(0);
+        for (let s; (s = crowd.acquire(Array.from({ length: 8 }, () => [0.5, 0.5, 0.5, 0.5]), "board")); ) held.push(s);
+        const boards = () => crowd.gear.kinds.board.n + crowd.gear.kinds.boardFar.n;
+        await g.ride(0.1);
+        const none = boards(), pal = kit.create({ name: "Pal", color: [0.1, 0.8, 0.9] });
+        pal.setState({ position: { x: ch0.x + 2, y: ch0.y, z: ch0.z }, facing: 0, normal: { x: 0, y: 1, z: 0 } });
+        await g.ride(0.1);
+        out.friend = { with: boards() - none };
+        pal.dispose();
+        await g.ride(0.1);
+        out.friend.after = boards() - none;
+        for (const s of held) crowd.release(s);
         out.errors = g.features.list.filter((e) => e.errors).map((e) => e.name);
         return out;
     });
@@ -71,6 +85,7 @@ export default async ({ run }) => {
     check("it ends the run", r.over.open, r.over);
     check("the rider is whole after", !r.after.on && !r.after.captor && r.after.scale === 1, r.after);
     check("a race started from the scene is a race", !r.switched.on && r.switched.mode === "race" && r.switched.scale === 1, r.switched);
+    check("a friend on a full hill has a board", r.friend.with === 1 && r.friend.after === 0, r.friend);
     check("no feature threw", !r.errors.length, r.errors);
     if (bad.length) throw new Error(bad.join("\n"));
     return r;

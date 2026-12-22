@@ -43,29 +43,34 @@ function jacketPicture(g) {
     return c;
 }
 
-/** The deck lying on its side, nose to the right. */
+/** Both sides of the deck, lying with the nose to the right: topsheet over base. */
 function boardPicture(id) {
-    const len = 240, h = len * (0.27 / 1.56);
+    const k = 2, len = 240, h = len * (W / H), gap = 6; // drawn at twice the size, for sharp screens
     const c = document.createElement("canvas");
-    c.width = len + 4;
-    c.height = Math.ceil(h) + 4;
+    c.width = (len + 4) * k;
+    c.height = (Math.ceil(h) * 2 + gap + 4) * k;
     const x = c.getContext("2d");
-    x.translate(2, 2);
-    deckPath(x, len);
-    x.save();
-    x.clip();
-    x.translate(len, 0);
-    x.rotate(Math.PI / 2);
-    x.drawImage(drawBoard(id), 0, 0, W, H, 0, 0, h, len);
-    x.restore();
-    x.lineWidth = 2;
-    x.strokeStyle = "#ff2bd1";
-    x.stroke();
+    x.scale(k, k);
+    ["top", "base"].forEach((side, i) => {
+        x.save();
+        x.translate(2, 2 + i * (h + gap));
+        deckPath(x, len);
+        x.save();
+        x.clip();
+        x.translate(len, 0);
+        x.rotate(Math.PI / 2);
+        x.drawImage(drawBoard(id, side, Math.round(h * k)), 0, 0, h, len);
+        x.restore();
+        x.lineWidth = 1.5;
+        x.strokeStyle = "#ff2bd1";
+        x.stroke();
+        x.restore();
+    });
     return c;
 }
 
 function glowPicture(g) {
-    const len = 240, h = len * (0.27 / 1.56);
+    const len = 240, h = len * (W / H);
     const c = document.createElement("canvas");
     c.width = len + 4;
     c.height = Math.ceil(h) + 4;

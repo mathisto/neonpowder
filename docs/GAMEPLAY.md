@@ -483,13 +483,9 @@ and back now and then), and spill colored light onto the needles round each tier
 trunk still marks each gate's side. About 2% of the trees in view are decorated, the same gate trees that
 carried the old painted string lights.
 
-The trees are code-built spruces at three levels of detail, about 13,000 in view for roughly 0.6 ms of GPU time.
-The decorations are one extra mesh for each of the two near levels of detail (out to 200 m), thin-instanced
-over the decorated trees only, so an undecorated tree costs nothing more: 4,060 triangles a tree within 72 m
-and 1,540 out to 200 m, about 30,000 triangles in a view down a tree run, 3% of the scene. At one tree-run view, measured while other GPU work shared the card, the lowest one-second
-GPU average of twelve was 11.1 ms with the decorations and 11.9 ms on the previous build, so their cost sits
-inside the noise. Marking every tree within 200 m as decorated (about 700 trees, 1.2 million more triangles)
-and toggling the decorations on and off also stayed inside the noise.
+The trees are six kinds of conifer built from boughs modeled in Blender; `docs/models/trees.md` has the design, the
+cost and how to rebuild them. The decorations are one extra mesh for each of the two near levels of detail (out to
+200 m), thin-instanced over the decorated trees only, so an undecorated tree costs nothing more.
 A tree the camera swings into fades out: each tree checks the camera against its own crown and dithers away
 within 2.5 m of it, so a chase camera in a tree run sees the rider instead of a screen of needles. The
 decorations fade with their tree.

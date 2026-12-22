@@ -60,8 +60,15 @@ export function loadMaps(name, scene) {
     return new Promise((ok, fail) => {
         const t = new Texture(`${import.meta.env.BASE_URL}models/${name}.webp`, scene, {
             samplingMode: Texture.TRILINEAR_SAMPLINGMODE, gammaSpace: false,
-            // Babylon only queues the mip levels, and the queue is dropped before the first frame: send it now.
-            onLoad: () => { scene.getEngine().flushFramebuffer(); ok(t); }, onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
+            // Babylon 9.40 leaves the smaller mips of a file loaded behind the loading
+            // screen black, so the map would vanish with distance: make them again.
+            onLoad: () => {
+                const e = scene.getEngine();
+                e.generateMipmaps(t.getInternalTexture());
+                e.flushFramebuffer();
+                ok(t);
+            },
+            onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
         });
         t.anisotropicFilteringLevel = 8;
     });

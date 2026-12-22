@@ -24,7 +24,8 @@
  *     rail, switch
  *   }
  *
- * The temporary figure: a board and a jointed block figure (legs, torso, arms,
+ * The temporary figure: a board (lent by the crowd's gear, npc/gear.js, or a
+ * plain plank without it) and a jointed block figure (legs, torso, arms,
  * helmet) in the rider's outfit color, lit by the board shader in prop mode so
  * it takes the sun, the sky and the night lamps like the gates do. It is drawn
  * into the depth prepass, so depth of field and reflections treat it as solid.
@@ -82,13 +83,15 @@ function unitSegment(mesh, hw, hh) {
 export class PuppetKit {
     /**
      * @param {import("@babylonjs/core/scene").Scene} scene
-     * @param {{ sky: any, night?: any, depthPass?: any }} deps
+     * @param {{ sky: any, night?: any, depthPass?: any, lendBoard?: (o: { name: string, color: number[] }) => any, outfitFor?: Function }} deps
      */
     constructor(scene, deps) {
         this.scene = scene;
         this.sky = deps.sky;
         this.night = deps.night;
         this.depthPass = deps.depthPass;
+        this.lendBoard = deps.lendBoard;
+        this.outfitFor = deps.outfitFor;
         /** Outfit materials by "r,g,b", made on first use and kept. */
         this._mats = new Map();
         this.dark = this._material("puppetDark", DARK);
@@ -206,7 +209,8 @@ export class RemotePuppet {
             return m;
         };
         const outfit = kit.outfit(o.color);
-        this.board = part("board", PARTS.board, outfit);
+        this.lent = kit.lendBoard?.(o) ?? null;
+        this.board = this.lent ? null : part("board", PARTS.board, outfit);
         this.thighs = [part("thighL", PARTS.thigh, kit.dark), part("thighR", PARTS.thigh, kit.dark)];
         this.shins = [part("shinL", PARTS.shin, kit.dark), part("shinR", PARTS.shin, kit.dark)];
         this.torso = part("torso", PARTS.torso, outfit);
@@ -223,7 +227,8 @@ export class RemotePuppet {
         if (o.color) {
             this.color = o.color;
             const m = this.kit.outfit(o.color);
-            this.board.material = m;
+            if (this.board) this.board.material = m;
+            this.lent?.dress(this.kit.outfitFor(this.color, this.name));
             this.torso.material = m;
             for (const a of this.arms) a.material = m;
         }
@@ -233,6 +238,7 @@ export class RemotePuppet {
         if (v === this.visible) return;
         this.visible = v;
         for (const m of this._parts) m.setEnabled(v);
+        if (this.lent) this.lent.visible = v;
     }
 
     /** Lay a unit segment mesh from local point a to local point b. */
@@ -296,6 +302,10 @@ export class RemotePuppet {
         Quaternion.FromRotationMatrixToRef(_m, this.root.rotationQuaternion);
         this.root.position.set(bx, by, bz);
 
+        if (this.lent) {
+            this.root.computeWorldMatrix(true).copyToArray(this.lent.m);
+            this.lent.visible = this.visible;
+        }
         this._pose(pose);
 
         // Name tag: above the helmet, in world space.
@@ -316,7 +326,7 @@ export class RemotePuppet {
         const front = pose.switch ? -1 : 1;
         const [foot, hip, knee, chest, neck, top, sh, hand, aim] = _j;
 
-        this._segment(this.board, foot.set(0, 0.016, -0.78), hip.set(0, 0.016, 0.78));
+        if (this.board) this._segment(this.board, foot.set(0, 0.016, -0.78), hip.set(0, 0.016, 0.78));
 
         // Hips drop with the crouch; knees go forward over the toes. A bail
         // tips the whole body over onto the snow beside the board.
@@ -371,6 +381,7 @@ export class RemotePuppet {
             this.kit._uncast(m);
             m.dispose();
         }
+        this.lent?.dispose();
         this.root.dispose();
         this.kit.puppets.delete(this);
     }

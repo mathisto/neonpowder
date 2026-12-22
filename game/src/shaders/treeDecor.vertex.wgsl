@@ -7,7 +7,7 @@
 
 attribute position: vec3f;
 attribute normal: vec3f;
-attribute anchor: vec4f;
+attribute anchor: vec3f;
 attribute aux: vec4f;
 attribute treeA: vec4f;
 attribute treeB: vec4f;
@@ -19,9 +19,11 @@ uniform worldOrigin: vec2f;
 uniform worldSize: f32;
 uniform heightRes: f32;
 uniform treeWind: vec4f;
+uniform treeBrush: array<vec4f, 4>;
 
 var heightTex: texture_2d<f32>;
 var heightTexSampler: sampler;
+var treeData: texture_2d<f32>;
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
@@ -36,7 +38,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let i0 = vertexInputs.treeA;
     let i1 = vertexInputs.treeB;
     let aux = vertexInputs.aux;
-    let tp = decorPlace(vertexInputs.position, vertexInputs.normal, vertexInputs.anchor, aux, i0, i1, uniforms.cameraPos);
+    let tp = decorPlace(vertexInputs.position, vertexInputs.normal, vertexInputs.anchor, aux, i0, i1, vertexInputs.treeC, uniforms.cameraPos);
     vertexOutputs.vWorld = tp.world;
     vertexOutputs.vNormal = tp.normal;
     vertexOutputs.vAux = aux;

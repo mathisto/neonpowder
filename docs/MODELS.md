@@ -30,7 +30,7 @@ seams, folds and straps where a hand would put them. Nothing photographic, nothi
   hurt. Big areas are dark and saturated, because the tone curve washes out pale ones.
 - **Silhouette first.** A model must read at 15 m from behind at 90 km/h, then reward a close look in a replay.
 - **Snow belongs on things**: packed into boots and tracks, resting on boughs and roofs, blown against the windward side.
-- Every shape is ours. No brands, no logos, nothing from another game.
+- Every shape is ours, and nothing carries a brand or comes from another game.
 
 ## How a model is made
 

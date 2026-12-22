@@ -10,8 +10,8 @@
  *
  * Rendering is a merged mesh: MAX_RIDERS copies of one rider (the player's
  * skinned body, a rigid shell jacket made from the garment panels' bind
- * shape, a snowboard, two skis and two poles), each vertex tagged with its
- * slot. The vertex shader skins it from the crowd texture; the player's fabric
+ * shape), each vertex tagged with its slot. Boards, skis and poles are drawn
+ * from the same texture by gear.js. The vertex shader skins it from the crowd texture; the player's fabric
  * fragment shader (`char` with NPC defined) shades it, with eight palette
  * entries per slot so everyone dresses differently. No garment simulation and
  * no fur: at 10 to 60 m neither reads, and both cost per rider.
@@ -52,7 +52,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { Figure, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
-import { buildBody, M_LEATHER, M_FUR } from "../character/build.js";
+import { buildBody } from "../character/build.js";
 import { makePanels } from "../character/cloth.js";
 import { STANCE_YAW } from "../character/controller.js";
 import { S } from "../core/settings.js";
@@ -60,6 +60,7 @@ import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 
+import { CrowdGear } from "./gear.js";
 import npcSkinLib from "./npcSkin.wgsl?raw";
 import npcVert from "./npc.vertex.wgsl?raw";
 import npcDepthVert from "./npcDepth.vertex.wgsl?raw";
@@ -74,10 +75,6 @@ const COL_FLAGS = 19;
 const COL_POLE_L = 20;
 const COL_POLE_R = 21;
 const PART_RIDER = 0;
-const PART_BOARD = 1;
-const PART_SKI = 2;
-/** Palette slot the board and skis use (the fur slot, which the crowd has no fur for). */
-const M_GEAR = M_FUR;
 const PIVOT_H = 0.85;
 /**
  * The drawn snow sits a few centimeters over the physics height (wind ridges
@@ -85,7 +82,6 @@ const PIVOT_H = 0.85;
  * so a crowd rider stands this much higher to keep the board out of it.
  */
 const RIDE_LIFT = 0.05;
-const POLE_LEN = 1.1;
 
 /**
  * Shared shading parameters per slot: (sheen, anisotropy, transmission, weave
@@ -201,117 +197,11 @@ function addJacket(out) {
     }
 }
 
-/**
- * A plank along +Z centered on (cx, 0, 0), base on y = 0: the snowboard, or
- * one ski. Rounded ends, both ends kicked up, a thin side wall.
- */
-function addPlank(out, cx, length, width, waist, thick, kickH, kickL, part, bone) {
-    const SU = 16;
-    const half = (u) => {
-        const a = Math.abs(u);
-        const side = waist + (width - waist) * a * a;
-        if (a <= 0.92) return side / 2;
-        const t = (a - 0.92) / 0.08;
-        return (side / 2) * Math.sqrt(Math.max(0.02, 1 - t * t));
-    };
-    const rise = (u) => {
-        const z = Math.abs(u) * (length / 2);
-        const s = length / 2 - kickL;
-        if (z <= s) return 0;
-        const t = (z - s) / kickL;
-        return kickH * t * t;
-    };
-    const pos = [], idx = [];
-    for (const top of [true, false]) {
-        const b = pos.length / 3;
-        for (let i = 0; i <= SU; i++) {
-            const u = (i / SU) * 2 - 1;
-            const hw = half(u), y = rise(u) + (top ? thick : 0), z = u * length / 2;
-            pos.push(cx - hw, y, z, cx, y, z, cx + hw, y, z);
-        }
-        for (let i = 0; i < SU; i++) {
-            for (let j = 0; j < 2; j++) {
-                const a = b + i * 3 + j, c = a + 3;
-                if (top) idx.push(a, a + 1, c, c, a + 1, c + 1);
-                else idx.push(a, c, a + 1, c, c + 1, a + 1);
-            }
-        }
-    }
-    const w = pos.length / 3;
-    for (let i = 0; i <= SU; i++) {
-        const u = (i / SU) * 2 - 1;
-        const hw = half(u), y = rise(u), z = u * length / 2;
-        pos.push(cx - hw, y, z, cx - hw, y + thick, z, cx + hw, y, z, cx + hw, y + thick, z);
-    }
-    for (let i = 0; i < SU; i++) {
-        const a = w + i * 4, b = a + 4;
-        idx.push(a, b, a + 1, a + 1, b, b + 1);
-        idx.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
-    }
-    addRigid(out, pos, idx, M_GEAR, 0.9, bone, part);
-}
-
-/** A ski pole: a thin square tube from the grip along `dir`, with a basket near the tip. */
-function addPole(out, gx, gy, gz, dx, dy, dz, len, bone) {
-    const r = 0.012;
-    const pos = [], idx = [];
-    // Two axes across the pole.
-    let ax = 1, ay = 0, az = 0;
-    const d = ax * dx + ay * dy + az * dz;
-    ax -= dx * d; ay -= dy * d; az -= dz * d;
-    const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
-    const bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
-    for (let e = 0; e < 2; e++) {
-        const t = e * len;
-        for (let k = 0; k < 4; k++) {
-            const a = (k / 4) * Math.PI * 2;
-            const c = Math.cos(a) * r, s = Math.sin(a) * r;
-            pos.push(gx + dx * t + ax * c + bx * s, gy + dy * t + ay * c + by * s, gz + dz * t + az * c + bz * s);
-        }
-    }
-    for (let k = 0; k < 4; k++) {
-        const a = k, b = (k + 1) % 4;
-        idx.push(a, b, b + 4, a, b + 4, a + 4);
-    }
-    // Basket: a flat square 9 cm from the tip.
-    const bb = pos.length / 3, t = len - 0.09, R = 0.045;
-    for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-        const c = Math.cos(a) * R, s = Math.sin(a) * R;
-        pos.push(gx + dx * t + ax * c + bx * s, gy + dy * t + ay * c + by * s, gz + dz * t + az * c + bz * s);
-    }
-    idx.push(bb, bb + 1, bb + 2, bb, bb + 2, bb + 3);
-    addRigid(out, pos, idx, M_LEATHER, 0.7, bone, PART_SKI);
-}
-
-/**
- * Rigid parts get real UVs (meters): the fabric shader builds its tangent
- * frame from them, and its anisotropic lobe blows up to a glare on a zero frame.
- */
-function addRigid(out, pos, idx, mat, ao, bone, part) {
-    const nrm = [];
-    VertexData.ComputeNormals(pos, idx, nrm);
-    const base = out.count;
-    for (let i = 0; i < pos.length / 3; i++) {
-        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-        out.vert(x, y, z, nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2],
-            x + 0.7 * y, z + 0.7 * y, mat, ao, bone, 1, 0, 0, part);
-    }
-    for (let i = 0; i < idx.length; i++) out.idx.push(base + idx[i]);
-}
-
 /** One rider's streams. */
 function buildRider(scene) {
     const s = new Streams();
     addBody(scene, s);
     addJacket(s);
-    // Snowboard in the board frame: origin on the base, +Z to the nose.
-    addPlank(s, 0, 1.56, 0.27, 0.245, 0.018, 0.06, 0.17, PART_BOARD, COL_BOARD);
-    // Skis in the same frame, one under each boot (see the figure's `ch.ski`).
-    for (const cx of [-0.13, 0.13]) addPlank(s, cx, 1.66, 0.09, 0.075, 0.016, 0.07, 0.2, PART_SKI, COL_BOARD);
-    // Poles in their own frames: grip at the origin, shaft down -Y.
-    addPole(s, 0, 0.05, 0, 0, -1, 0, POLE_LEN, COL_POLE_L);
-    addPole(s, 0, 0.05, 0, 0, -1, 0, POLE_LEN, COL_POLE_R);
     return s;
 }
 
@@ -519,6 +409,7 @@ export class Puppet {
         const c = Math.cos(m.edge), s = Math.sin(m.edge);
         _y.set(n.x * c + _x.x * s, n.y * c + _x.y * s, n.z * c + _x.z * s);
         Vector3.CrossToRef(_y, _z, _x).normalize();
+        if (m.switch) { _x.scaleInPlace(-1); _z.scaleInPlace(-1); } // turned round, as the player's
         const p = m.position;
         let bx = p.x + n.x * lift, by = p.y + n.y * lift, bz = p.z + n.z * lift;
         if (m.trickActive) {
@@ -639,6 +530,9 @@ export class Crowd {
             return mat;
         }, 2);
 
+        /** Boards, skis and poles, drawn from the same texture. */
+        this.gear = new CrowdGear(this, { max: MAX_RIDERS, width: TEX_W, board: COL_BOARD, flags: COL_FLAGS, pole: COL_POLE_L });
+
         /** @type {Puppet[]} */
         this.puppets = [];
         for (let i = 0; i < MAX_RIDERS; i++) this.puppets.push(new Puppet(this, i, terrain));
@@ -662,6 +556,7 @@ export class Crowd {
         this.prepassMat.backFaceCulling = false;
         this.prepassMat.setTexture("npcTex", this.tex);
         depth.registerCaster(this.mesh, this.prepassMat);
+        this.gear.registerPrepass(depth);
     }
 
     /**
@@ -772,9 +667,11 @@ export class Crowd {
         this._screen.set(eng.getRenderWidth(), eng.getRenderHeight());
         m.setVector2("screenSize", this._screen);
         m.setFloat("weaveDensity", 210);
+        this.gear.update(cameraPos);
     }
 
     async warmUp() {
+        await this.gear.warmUp();
         await whenReady(this.material, "npc crowd material", [this.mesh, false]);
         for (const m of this._depthMats) await whenReady(m, m.name, [this.mesh, false]);
         if (this.prepassMat) await whenReady(this.prepassMat, "npc prepass", [this.mesh, false]);

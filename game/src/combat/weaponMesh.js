@@ -1,8 +1,9 @@
 /**
  * Weapons in riders' hands, and snowballs in flight: one thin-instanced mesh
- * per kind on the chairlifts' material, so they are lit, fogged and shadowed
- * like the lift steel, and their neon strips glow cyan at night with the
- * cable LEDs (vertex alpha 1 is that glow mask; see lift.fragment.wgsl).
+ * per kind. The weapons are models (art/gear/weapons.py) on the gear material,
+ * and their neon strips glow cyan at night with the lifts' cable LEDs. The
+ * snowball and the glint are drawn here, on the chairlifts' material (vertex
+ * alpha is its glow mask; see lift.fragment.wgsl).
  *
  * Each weapon hangs from the right hand: the grip 7 cm down the hand, the
  * shaft along the hand's direction tipped up a little, as if held like a bat.
@@ -24,50 +25,16 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { B_HAND_R, B_CHEST } from "../character/figure.js";
-import { geo, aabb, tube, apply } from "../world/lifts.js";
+import { geo, apply } from "../world/lifts.js";
+import { loadModel, loadMaps } from "../core/model.js";
+import { gearMaterial, lightGear } from "../character/gearMaterial.js";
 
 /** Instances per kind. */
 const CAP = 48;
 /** Weapons in the snow are drawn this far from the camera, their glints further, m. */
 const GROUND_FAR = 110;
 const GLINT_FAR = 170;
-const STEEL = [0.55, 0.58, 0.62];
-const DARK = [0.06, 0.06, 0.08];
-const CYAN = [0.1, 0.9, 1.0];
-const ORANGE = [1.0, 0.36, 0.08];
-const MAGENTA = [1.0, 0.1, 0.62];
 const SNOW = [0.92, 0.94, 0.98];
-
-/** Geometry by weapon id (1 pole, 2 chain, 3 shovel), local +Y up the shaft from the grip. */
-const SHAPES = {
-    1: () => {
-        const g = geo();
-        tube(g, 0, -0.1, 0, 0, 0.13, 0, 0.022, 0.022, 6, DARK, 0, true);
-        tube(g, 0, 0.13, 0, 0, 1.12, 0, 0.013, 0.01, 6, STEEL, 0, true);
-        aabb(g, 0.0125, 0.6, 0, 0.004, 0.42, 0.006, CYAN, 1);
-        aabb(g, 0, 1.02, 0, 0.055, 0.006, 0.055, MAGENTA);
-        return g;
-    },
-    2: () => {
-        const g = geo();
-        tube(g, 0, -0.08, 0, 0, 0.1, 0, 0.024, 0.024, 6, DARK, 0, true);
-        for (let i = 0; i < 11; i++) {
-            const y = 0.14 + i * 0.075, x = 0.025 * Math.sin(i * 0.55);
-            if (i % 2) aabb(g, x, y, 0, 0.007, 0.04, 0.028, CYAN, 1);
-            else aabb(g, x, y, 0, 0.028, 0.04, 0.007, STEEL);
-        }
-        aabb(g, 0.025 * Math.sin(6.05), 0.98, 0, 0.03, 0.03, 0.03, STEEL);
-        return g;
-    },
-    3: () => {
-        const g = geo();
-        aabb(g, 0, -0.07, 0, 0.07, 0.016, 0.016, DARK);
-        tube(g, 0, -0.06, 0, 0, 0.64, 0, 0.016, 0.016, 6, DARK, 0, true);
-        aabb(g, 0, 0.79, 0.012, 0.12, 0.16, 0.008, ORANGE);
-        aabb(g, 0, 0.952, 0.012, 0.12, 0.006, 0.011, CYAN, 1);
-        return g;
-    },
-};
 
 /** The glint: an octahedron, flat-shaded, magenta, the beacon mask (2). */
 function glintGeo() {
@@ -124,6 +91,12 @@ export class WeaponMeshes {
      */
     constructor(scene, lifts, shadows, depth) {
         this.material = lifts.chairMaterial;
+        this.sky = lifts.sky;
+        this.shadows = shadows;
+        this.gear = gearMaterial("weapons", scene, lifts.sky, shadows, ["GEAR_MAP"]);
+        this.gear.backFaceCulling = false;
+        this._model = Promise.all([loadModel("gear"), loadMaps("gear", scene)]);
+        this._model.catch(() => {}); // reported by warmUp, which waits for it
         const depthMat = (c) => {
             const m = new ShaderMaterial(
                 "weaponDepth" + c, scene, { vertex: "liftDepth", fragment: "terrainDepth" },
@@ -142,14 +115,14 @@ export class WeaponMeshes {
         pre.backFaceCulling = false;
         /** Kind (weapon id, 4 the snowball) -> { mesh, buf, n }. */
         this.kinds = {};
-        for (const [id, make] of [[1, SHAPES[1]], [2, SHAPES[2]], [3, SHAPES[3]], [4, snowballGeo], [5, glintGeo]]) {
+        for (const [id, make] of [[1, null], [2, null], [3, null], [4, snowballGeo], [5, glintGeo]]) {
             const m = new Mesh("weapon" + id, scene);
             m.renderingGroupId = 1;
             m.alwaysSelectAsActiveMesh = true;
             m.doNotSyncBoundingInfo = true;
             m.isPickable = false;
-            m.material = this.material;
-            apply(m, make());
+            m.material = make ? this.material : this.gear;
+            if (make) apply(m, make());
             const buf = new Float32Array(16 * CAP);
             buf[0] = buf[5] = buf[10] = buf[15] = 1;
             buf[13] = -1e4;
@@ -163,10 +136,19 @@ export class WeaponMeshes {
     }
 
     async warmUp() {
-        const m = this.kinds[1].mesh;
-        m.isVisible = true;
-        await whenReady(this.material, "weapons", [m, true]);
-        m.isVisible = false;
+        const [{ parts }, map] = await this._model;
+        this.gear.setTexture("gearTex", map);
+        for (const id of [1, 2, 3]) {
+            const p = parts["weapon" + id], m = this.kinds[id].mesh;
+            for (const k of ["position", "normal", "uv", "slot"]) m.setVerticesData(k, p[k], false, p[k].length / (p.position.length / 3));
+            m.setIndices(p.index);
+        }
+        for (const [id, mat] of [[1, this.gear], [4, this.material]]) {
+            const m = this.kinds[id].mesh;
+            m.isVisible = true;
+            await whenReady(mat, "weapons", [m, true]);
+            m.isVisible = false;
+        }
     }
 
     /**
@@ -185,6 +167,7 @@ export class WeaponMeshes {
             }
         }
         this._ground(combat.pickups, combat.rig.camera.position);
+        lightGear(this.gear, combat.rig.camera.position, this.sky, this.shadows);
         const sb = this.kinds[4];
         for (const s of combat.shots) {
             if (sb.n >= CAP) break;

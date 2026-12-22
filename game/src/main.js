@@ -245,7 +245,7 @@ async function boot() {
     character.wakes = wakes;
     npcs.obstacles.push(lifts, trees);
     npcs.registerPrepass(depthPass);
-    night.addConsumers(npcs.material);
+    night.addConsumers(npcs.material, npcs.crowd.gear.material);
 
     /**
      * Put the rider somewhere else, standing on the snow and moving: a start
@@ -314,6 +314,8 @@ async function boot() {
     const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts, hound });
     hud.combat = combat;
     const weapons = new WeaponMeshes(scene, lifts, shadows, depthPass);
+    night.addConsumers(weapons.gear);
+    night.glowMats.push(weapons.gear);
     // Everything built on top of the riding (src/features/). Made before the
     // menu, which lists the options and pages the features register.
     const game = {
@@ -503,6 +505,7 @@ async function boot() {
         board.update(rig.camera.position);
         net.draw(rig.camera);
         features.run("draw", dt);
+        board.fit(figure.figure.world, dt);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
         const tTerrain = performance.now();
@@ -535,7 +538,7 @@ async function boot() {
         stats.triangles =
             (terrain.mesh.metadata ? terrain.mesh.metadata.triangles : 0) +
             (S.showCharacter ? figure.triangles : 0) +
-            npcs.riders.length * npcs.crowd.trianglesPerRider +
+            npcs.riders.length * npcs.crowd.trianglesPerRider + npcs.crowd.gear.triangles +
             (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
             spray.liveCount * 2 + trees.triangles;
 
