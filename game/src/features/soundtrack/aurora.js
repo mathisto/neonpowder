@@ -80,7 +80,7 @@ export class Aurora {
     }
 
     /** Before the rider moves. */
-    pre(dt) {
+    score(dt) {
         const { character: ch, tricks, hound } = this.game;
         if (!(dt > 0)) return;
         this._t += dt;

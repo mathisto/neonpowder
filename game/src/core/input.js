@@ -101,6 +101,16 @@ export const input = {
      */
     resetViewPressed: false,
 
+    /**
+     * Boost (features/boost): Shift held, and one frame when L3 is clicked.
+     * The signature trick's buttons, held and the frame they go down: Shift,
+     * both bumpers in Classic, L3 and R3 together in Advanced.
+     */
+    boostHeld: false,
+    boostClick: false,
+    signatureHeld: false,
+    signaturePressed: false,
+
     /** A gamepad was read this frame (for on-screen hints). */
     pad: false,
 
@@ -140,6 +150,7 @@ export function suppressInput() {
     input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false; input.resetViewPressed = false;
     input.mouseSteer = 0;
     input.attackPressed = false; input.shovePressed = false; input.throwPressed = false;
+    input.boostHeld = false; input.boostClick = false; input.signatureHeld = false; input.signaturePressed = false;
 }
 
 /** Grab ids, in the order the HUD and the trick namer use them. */
@@ -162,6 +173,8 @@ let prevPadR3 = false;
 let prevPadRight = false;
 let prevPadMenu = false;
 let prevPadLeft = false;
+let prevPadL3 = false;
+let prevSig = false;
 /** Face buttons (X/J, B/K, Y/L as bits 1, 2, 4) held last poll, for press edges. */
 let prevFace = 0;
 /** Advanced trigger lean, with hysteresis: +1 nose, -1 tail, 0 none. */
@@ -337,6 +350,7 @@ export function pollInput() {
     // once it has shown life: a button press, or an axis moved well away from
     // where it sat when first seen, so a device with a stuck axis cannot steer.
     input.pad = false;
+    let pl3 = false, pSig = false;
     let pa = false, pr3 = false, pRight = false, pMenu = false, pLeft = false, lookMag = 0;
     const adv = input.scheme === "advanced";
     let spinAxis = 0, flipAxis = 0, powerCarve = 0;
@@ -389,6 +403,8 @@ export function pollInput() {
         }
         pa = pa || b(0);
         pr3 = pr3 || b(11);
+        pl3 = pl3 || b(10);
+        pSig = pSig || (adv ? b(10) && b(11) : b(4) && b(5));
         pRight = pRight || b(15);
 
         pMenu = pMenu || b(9);
@@ -429,6 +445,12 @@ export function pollInput() {
     prevPadR3 = pr3;
     if (pLeft && !prevPadLeft) input.runPressed = true;
     prevPadLeft = pLeft;
+    input.boostHeld = !!(keys.ShiftLeft || keys.ShiftRight);
+    input.boostClick = pl3 && !prevPadL3;
+    prevPadL3 = pl3;
+    input.signatureHeld = input.boostHeld || pSig;
+    input.signaturePressed = input.signatureHeld && !prevSig;
+    prevSig = input.signatureHeld;
     // A trigger lean latches until its trigger is let go; with no live pad
     // (unplugged mid-squeeze) nothing would ever let it go.
     if (!input.pad) trigLean = 0;

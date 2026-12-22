@@ -62,7 +62,6 @@ class Landmarks {
         };
         this._bore = { from: "", over: 0, was: false };
         this._overRun = new Set();
-        this._ext = {};
         this._exts = [];
         this.sites = [];
         this._seen = new Set();
@@ -73,6 +72,8 @@ class Landmarks {
         this._makePointer();
         this._record();
         game.npcs.obstacles.push(this);
+        this._inside = [];
+        game.night.extraLights.push((lights) => { for (const l of this._inside) lights.add(...l); });
     }
 
     async warmUp() {
@@ -86,8 +87,6 @@ class Landmarks {
     pre(dt) {
         this.events.length = 0;
         const { character: ch, npcs } = this.game;
-        // Everything pushed on the rider here is taken back in `step`.
-        this._ext = { ...ch.ext };
         this.jump.pre(dt);
         if (this.floors.inside.get(ch)) ch.snowDrag = 0.85;
         for (const p of this.floors.ponds) {
@@ -103,7 +102,6 @@ class Landmarks {
 
     step(dt) {
         const { character: ch, rig } = this.game;
-        Object.assign(ch.ext, this._ext);
         for (const [ext, was] of this._exts) Object.assign(ext, was);
         this._exts.length = 0;
         this._find(dt);
@@ -148,7 +146,7 @@ class Landmarks {
         this.pondView.draw(dt);
         this.tunnelView.draw(this._clock, night._daySun, night.amount);
         const ch = this.game.character;
-        night.extraLights = this.tunnelView.lights(ch, this.floors.inside.has(ch), night._daySun, night.amount);
+        this._inside = this.tunnelView.lights(ch, this.floors.inside.has(ch), night._daySun, night.amount);
     }
 
     // ----------------------------------------------------------------- jump

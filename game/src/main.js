@@ -53,6 +53,7 @@ import { Trees } from "./world/trees.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
 import { Features } from "./features/index.js";
+import { sweep } from "./character/sweep.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -64,6 +65,8 @@ import * as loading from "./core/loading.js";
 
 // ------------------------------------------------------- module-scope scratch
 const _vel = new Vector3();
+const _from = new Vector3();
+const _ext = {};
 
 async function boot() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
@@ -317,6 +320,8 @@ async function boot() {
         engine, scene, rig, character, figure, placeRider, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
         overlay, terrain, sky, shadows, post, depthPass, youtube, coach, net, npcs, combat, weapons, hound, guns, overs, park, rails,
         S, input,
+        /** Slow motion: a feature may lower it for a moment, and puts it back. */
+        timeScale: 1,
     };
     runs.game = game;
     const features = new Features(game);
@@ -389,6 +394,7 @@ async function boot() {
             hitStop -= dt;
             dt *= 0.22;
         }
+        dt *= game.timeScale;
         time += dt;
 
         pollInput();
@@ -412,12 +418,19 @@ async function boot() {
         // of it — the overlay labels them `cpu` for that reason.
         const tFrame = performance.now();
 
+        // What a feature pushes on the rider in `pre` holds for this one step.
+        Object.assign(_ext, character.ext);
         features.run("pre", dt);
+        _from.copyFrom(character.position);
         character.update(dt, rig);
+        Object.assign(character.ext, _ext);
         if (!character.captor) {
-            night.collide(character, rig);
-            lifts.collide(character, rig);
-            trees.collide(character, rig);
+            // In short steps along the path: a fast board covers 1.5 m a frame.
+            sweep(character, _from, () => {
+                night.collide(character, rig);
+                lifts.collide(character, rig);
+                trees.collide(character, rig);
+            });
         }
         npcs.update(dt, rig);
         wakes.update(dt);

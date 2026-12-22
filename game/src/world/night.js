@@ -127,6 +127,8 @@ export class Night {
         this.park = terrain.heightfield.park;
         this.spray = spray;
         this.lights = new SpellLights();
+        /** Lights features add, day and night, before the lamps: fn(lights) each frame. */
+        this.extraLights = [];
         /** Materials that read the light pool. */
         this.consumers = [];
         /** Materials that glow like LED strips at night (the rails). */
@@ -138,8 +140,6 @@ export class Night {
         this.pylons = new Map();
         /** Light towers from elsewhere (features/landmarks): { key, x, z, h }. */
         this.extra = [];
-        /** Lights from elsewhere for the pool, day and night: arguments of `lights.add`. */
-        this.extraLights = [];
         this._dirty = true;
         /** A set of lamps (as in `spotFor`) to stand instead of the mountain's, or null: a lit stage. */
         this.only = null;
@@ -246,7 +246,7 @@ export class Night {
         this.amount += Math.sign(target - this.amount) * Math.min(Math.abs(target - this.amount), dt * 1.5);
 
         this.lights.begin();
-        for (const l of this.extraLights) this.lights.add(...l);
+        for (const add of this.extraLights) add(this.lights);
         const on = this.amount > 0.001;
         this.poles.isVisible = on;
         this.fx.isVisible = on;
@@ -418,7 +418,7 @@ export class Night {
             if (d < 140) near.push([d, p]);
         }
         near.sort((a, b) => a[0] - b[0]);
-        const n = Math.min(MAX_SPELL_LIGHTS, near.length);
+        const n = Math.min(MAX_SPELL_LIGHTS - this.lights.count, near.length);
         // Fade toward the first lamp left out, so a swap is never a pop.
         const cut = near.length > n ? near[n][0] : 140;
         const I = this._daySun * 95;

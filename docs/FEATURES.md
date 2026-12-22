@@ -17,7 +17,10 @@ publishes as `SNOWFLOW` (see the end of `main.js`). `features/index.js` lists th
 | Score something as a trick in the chain | `tricks.addTrick(name, points, { stats, fresh, tone })` |
 | Score something outside the chain | `tricks.award(text, points)` |
 | Multiply points for a while | `tricks.gain.all`, `tricks.gain.over` |
-| Push the rider, or change top speed, gravity or jump | `character.ext` |
+| Push the rider, or change top speed, gravity or jump, for this step | `character.ext`, in `pre` |
+| The same until you change it back | `character.ext`, in any later phase |
+| Light the snow and everything on it | a function in `night.extraLights` |
+| Slow the world down | `game.timeScale`, and put it back to 1 |
 | Hold the rider and move them yourself | `character.captor`, then `character.launchFrom(...)` |
 | Move the rider somewhere else | `await game.placeRider(x, z, { facing, speed })` |
 | Knock the rider down | `character.crash(what, nx, nz, rig)` |

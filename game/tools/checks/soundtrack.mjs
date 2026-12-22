@@ -85,9 +85,10 @@ export default async ({ run, log }) => {
         // Run the clock out in the middle of a flight.
         A.left = 0.6;
         await g.ride(3, { drive: tuck, each: () => { watch(); return ch.grounded; } });
-        ch.launchFrom("jump", 0, 16, 16);
         A.left = 0.6;
         A.phase = "on";
+        await g.ride(0.02); // it takes hold on the snow
+        ch.launchFrom("jump", 0, 16, 16);
         await g.ride(1.2, { each: watch });
         out.held = { phase: A.phase, gravity: ch.ext.gravity, clears: T.gain.over, says: g.hud.region("top").textContent };
         await g.ride(6, { each: () => { watch(); return ch.grounded; } });

@@ -1,0 +1,55 @@
+/* The boost meter, under the score. Cyan counts, magenta burns, lime is full. */
+.boost { width: 100%; }
+.boost-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.boost-name { font-size: 16px; font-weight: 800; color: var(--frost); }
+.boost-state { font-size: 20px; line-height: 1; font-weight: 800; color: var(--acid); visibility: hidden; }
+.boost-bar { position: relative; margin-top: 5px; height: 12px; border-radius: 3px; overflow: hidden;
+    background: rgba(14, 6, 30, 0.6); box-shadow: 0 0 0 1px rgba(242, 238, 254, 0.28); }
+.boost-bar > i { display: block; height: 100%; width: 100%; background: var(--accent);
+    transform: scaleX(0); transform-origin: left center; }
+.boost-key { margin-top: 5px; min-height: 1.25em; font-size: 16px; line-height: 1.25; font-weight: 700; color: #e8e2fb; }
+.boost-key b { color: var(--frost); font-weight: 800; }
+
+.boost[data-state="burning"] .boost-bar > i { background: var(--neon); }
+.boost[data-state="full"] .boost-bar { height: 16px; box-shadow: 0 0 0 2px var(--acid), 0 0 14px rgba(215, 255, 58, 0.55); }
+.boost[data-state="full"] .boost-bar > i { background: var(--acid); }
+.boost[data-state="full"] .boost-state { visibility: visible; }
+.boost[data-state="full"] .boost-key { color: var(--acid); }
+.boost[data-state="full"] .boost-bar { animation: boost-full 900ms ease-in-out infinite alternate; }
+@keyframes boost-full { to { box-shadow: 0 0 0 2px var(--acid), 0 0 26px rgba(215, 255, 58, 0.95); } }
+.boost.gain .boost-bar > i { animation: boost-gain 260ms ease-out; }
+@keyframes boost-gain { from { background: var(--frost); } }
+
+/* A near miss: over the jump bar, close to where the eyes are. */
+.boost-near { font-size: 24px; line-height: 1; font-weight: 800; color: var(--accent); white-space: nowrap;
+    opacity: 0; }
+.boost-near.on { animation: boost-near 850ms ease-out; }
+@keyframes boost-near {
+    0% { opacity: 0; transform: scale(1.5); }
+    12% { opacity: 1; transform: none; }
+    65% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* A landed signature trick: the biggest card there is. */
+.hud-card[data-grade="signature"] .hud-card-name { color: var(--acid); font-size: clamp(38px, 5.6vw, 68px); line-height: 1;
+    text-shadow: 0 3px 4px rgba(10, 4, 22, 0.8), 0 0 26px rgba(215, 255, 58, 0.5); }
+.hud-card[data-grade="signature"] .hud-card-points { font-size: 26px; }
+.hud-card[data-grade="signature"].on { animation: boost-card 380ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes boost-card { from { transform: scale(1.7) rotate(-3deg); } }
+
+/* On a phone the trick log runs under the middle: sit above it. */
+@media (max-width: 760px) {
+    .boost-state { font-size: 16px; }
+    .boost-near { font-size: 20px; }
+    .boost-near, .boost-call { position: relative; bottom: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .boost[data-state="full"] .boost-bar, .boost.gain .boost-bar > i,
+    .hud-card[data-grade="signature"].on { animation: none; }
+    .boost-near.on { animation: boost-near-still 850ms linear; }
+    @keyframes boost-near-still { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+/* The signature trick's button while there is air for it, then its name. */
+.boost-call { font-size: 26px; line-height: 1; font-weight: 800; color: var(--acid); white-space: nowrap; }

@@ -579,6 +579,9 @@ export class TrickSystem {
         if (r.perfect && r.grade !== "bail") {
             moves.push({ name: "Perfect Pop", points: 150 * this._freshness("Perfect Pop") });
         }
+        // A signature trick (features/boost), worth its own points.
+        const sig = r.signature;
+        if (sig) moves.push({ name: sig.name, points: sig.points * this._freshness(sig.name) });
         if (!moves.length && r.airTime > 0.6) moves.push({ name: "Straight Air", points: 0 });
 
         if (r.grade === "bail") {
@@ -587,6 +590,7 @@ export class TrickSystem {
             this.events.push({
                 kind: "bail", name: moves.map((m) => m.name).join(" + "),
                 lost: loss.lost, count: loss.count, injury: loss.injury, bill: loss.bill, hit,
+                unfinished: sig?.name || "",
             });
             return;
         }
@@ -636,6 +640,7 @@ export class TrickSystem {
         this.events.push({
             kind: "land", name: moves.map((m) => m.name).join(" + "), grade: r.grade,
             points: airTotal, stats, records: newRecords, count: moves.length, ontoRail: !!r.ontoRail,
+            tone: sig ? "signature" : "", signature: sig?.name || "",
         });
     }
 }

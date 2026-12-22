@@ -30,8 +30,12 @@ export function create(game) {
         music,
         /** `{ active, left }`, and `start()` to begin one. */
         aurora,
-        pre: (dt) => aurora.pre(dt),
-        score: (dt) => music.update(dt, aurora.swell),
+        // After the scoring: a flight is paid at the rate it was flown, and what
+        // is set on `character.ext` in `pre` would hold for one step only.
+        score: (dt) => {
+            aurora.score(dt);
+            music.update(dt, aurora.swell);
+        },
         draw: () => aurora.draw(),
     };
 }
