@@ -6,6 +6,7 @@ export default async ({ run, log }) => {
     const out = await run(async () => {
         const g = SNOWFLOW, M = g.features.by.machines, ch = g.character, { lifts, terrain } = g;
         const fail = [];
+        const { gondolaAt } = await import("/src/features/machines/place.js");
         const need = (ok, what) => { if (!ok) fail.push(what); };
         const steady = () => { ch.railBal = 0; ch._railBalV = 0; };
         const idle = (i) => { i.moveX = 0; i.moveZ = 0; };
@@ -52,7 +53,9 @@ export default async ({ run, log }) => {
         if (cat) report.cat = await board("snowcat", cat.body, 3.2, 4);
         await restart("snowcat");
 
-        await put(0, 640, { facing: 0, speed: 4 });
+        const G = [2, -2, 3, -3].map((k) => gondolaAt(k, 0, g.park)).find(Boolean);
+        need(!!G, "no gondola beside the first run");
+        await put(G.x, 640, { facing: 0, speed: 4 });
         await g.ride(0.5, { drive: (i) => { i.brake = 1; } });
         const cab = M.gondolas.cabins.filter((c) => !c.turning).sort((a, b) => Math.abs(a.body.m[14] - 650) - Math.abs(b.body.m[14] - 650))[0];
         need(!!cab, "no gondola cabin near z 640");
