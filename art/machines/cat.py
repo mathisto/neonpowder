@@ -267,39 +267,17 @@ add(rbox("trim", (0, 1.09, 0.45), (0.90, 0.03, 1.15), 0.01, 1), far=1)
 add(rbox("trim", (0, 1.30, -0.60), (0.86, 0.22, 0.13), 0.03, 1), far=1)
 
 
-def seat(x, driver):
-    add(rbox("seat", (x, 1.33, 0.18), (0.21, 0.055, 0.21), 0.035, 2), far=1)
-    add(rbox("seat", (x, 1.60, -0.07), (0.20, 0.25, 0.045), 0.035, 2, turn(ax=0.14)), far=1)
-    add(rbox("seat", (x, 1.90, -0.115), (0.12, 0.065, 0.035), 0.03, 2), far=1)
-    add(rbox("ink", (x, 1.20, 0.18), (0.14, 0.09, 0.16), 0.01, 1), far=1)
+# Low enough for someone the size of everyone else (game/src/render/people/loads.js sits them down).
+def seat(x):
+    add(rbox("seat", (x, 1.145, 0.18), (0.21, 0.040, 0.21), 0.035, 2), far=1)
+    add(rbox("seat", (x, 1.42, -0.07), (0.20, 0.25, 0.045), 0.035, 2, turn(ax=0.14)), far=1)
+    add(rbox("seat", (x, 1.73, -0.115), (0.12, 0.065, 0.035), 0.03, 2), far=1)
 
 
-seat(0.34, True)
-seat(-0.38, False)
+seat(0.34)
+seat(-0.38)
 
 
-def driver(P):
-    q = P - [0.34, 0, 0]
-    x = np.abs(q[:, 0])
-    m = np.column_stack([x, q[:, 1:]])
-    d = capsule(q, (0, 1.44, 0.06), (0, 1.66, 0.04), 0.135, 0.150)
-    d = smin(d, capsule(m, (0.17, 1.70, 0.03), (0.23, 1.50, 0.20), 0.062, 0.055), 0.05)
-    d = smin(d, capsule(m, (0.23, 1.50, 0.20), (0.15, 1.52, 0.47), 0.052, 0.042), 0.03)
-    d = smin(d, capsule(m, (0.09, 1.42, 0.12), (0.12, 1.42, 0.52), 0.085, 0.07), 0.05)
-    return smin(d, capsule(q, (0, 1.74, 0.05), (0, 1.80, 0.06), 0.06), 0.04)
-
-
-add(soft("jacket", driver, (-0.05, 1.2, -0.25), (0.75, 1.9, 0.75), 0.012, 520, "d2"), far=1)
-
-
-def head(P):
-    d = ellipsoid(P, (0.34, 1.905, 0.075), (0.105, 0.125, 0.125))
-    return d
-
-
-hd = soft("helmet", head, (0.1, 1.7, -0.15), (0.6, 2.1, 0.3), 0.012, 220, "h1")
-reslot(hd, "visor", lambda c, n: (c[:, 2] > 0.12) & (c[:, 1] > 1.845) & (c[:, 1] < 1.955))
-add(hd, far=1)
 # Dash, wheel, screens.
 add(plate("trim", [(1.86, 1.10), (1.84, 1.40), (1.55, 1.44), (1.18, 1.36), (1.22, 1.10)], -0.86, 0.86, r=0.03, seg=1), far=1)
 add(tube("ink", [(0.34 + 0.15 * np.cos(t), 1.52 + 0.13 * np.sin(t), 0.62 - 0.06 * np.sin(t)) for t in np.arange(10) / 10 * 2 * np.pi], 0.013, 5, closed=True), far=0)
@@ -373,9 +351,7 @@ def hood_paint(c):
     c.col[:] = ink(c.col, np.where(s, rrect2(z, y, -1.27, 1.42, 0.31, 0.22, 0.05), 1), dark)
     c.col[:] = ink(c.col, np.where(top, rrect2(x, z, 0, -1.62, 0.42, 0.24, 0.05), 1), dark)
     c.col[:] = ink(c.col, np.where(c.N[:, 2] < -0.5, rrect2(x, y, 0, 1.20, 0.60, 0.10, 0.03), 1), dark)
-    u_ = np.where(x > 0, z, -z)
-    cz = np.where(x > 0, -2.10, 2.10)
-    c.col[:] = ink(c.col, np.where(s, text(u_ - cz, y - 1.255, "07", 0.235, 0.17), 1), (0.62, 0.64, 0.72))
+    # Behind the grille the game paints each cat's own number (features/machines/meshes.js).
 
 
 add(plate("violet", hood_pts, [-hw_(y) for _, y in hood_pts], [hw_(y) for _, y in hood_pts], r=0.045, seg=3), atlas=True, detail=hood_detail, paint=hood_paint, far=2, frost=0.8)
@@ -592,7 +568,7 @@ if MODE == "draft":
 
 M.paint(ao_samples=20 if MODE == "full" else 6)
 parts = M.save({
-    "body0": ("body", 0, 0.72), "body1": ("body", 1, 0.22), "body2": ("body", 2, 0.10), "glass": ("glass", 0, 1),
+    "body0": ("body", 0, 0.62), "body1": ("body", 1, 0.22), "body2": ("body", 2, 0.10), "glass": ("glass", 0, 1),
     "wheel0": ("wheel", 0, 1), "wheel1": ("wheel", 1, 0.5), "idler": ("idler", 0, 1), "sprocket": ("sprocket", 0, 1),
     "cleat": ("cleat", 0, 1), "cleatSnow": ("cleatSnow", 0, 1),
 }, {

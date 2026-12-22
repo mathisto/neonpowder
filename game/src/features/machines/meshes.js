@@ -43,6 +43,9 @@ export const CABIN_BOXES = [{ x0: -1.25, x1: 1.25, z0: -2.4, z1: 2.4, y0: CABIN.
 /** Half the skids' spacing, their half-length, and the main rotor: height over the skids, radius. */
 export const SKID = { x: 1.42, z: 2.35 };
 export const ROTOR = { y: 3.35, z: 0.1, r: 4.7, rate: 31 };
+/** Where each snowcat's and each cabin's own number is painted: on its sides, on its ends (render/hardware, `numbered`). */
+const CAT_NUMBER = [[-2.10, 1.255, 0.235, 0.4], [0, 0, 0, 0]];
+const CABIN_NUMBER = [[0, -0.60, 0.17, 0.9], [0, -2.12, 0.30, 2.2]];
 export const HELI_BOXES = [
     { x0: -0.72, x1: 0.72, z0: -2.0, z1: 2.5, y0: 0.72, y1: 2.6 },
     { x0: -0.2, x1: 0.2, z0: -6.6, z1: -2.0, y0: 1.4, y1: 2.3 },
@@ -73,9 +76,10 @@ export class Kit {
         /** The gondola line's towers and stations. */
         this.towers = new Hardware("line", game);
         this.models = [this.cat, this.heli, this.cabin, this.towers];
-        this.materials = [this.lineMaterial, ...this.models.flatMap((m) => m.materials)];
-        const cat = this.cat;
-        this.catBody = cat.set([["body0", 17], ["body1", 60], ["body2", 700]], 8);
+        const cat = this.cat, people = lifts.people;
+        cat.numbered(CAT_NUMBER);
+        this.catBody = cat.set([["body0", 17], ["body1", 60], ["body2", 700]], 8, { number: true });
+        this.catDriver = people.on(cat, "driver", [8, 60], 8);
         this.catGlass = cat.set([["glass", 60]], 8, { glass: true });
         this.catWheels = cat.set([["wheel0", 17], ["wheel1", 60]], 96);
         this.catIdlers = cat.set([["idler", 60]], 16);
@@ -85,13 +89,16 @@ export class Kit {
         const heli = this.heli;
         this.heliBody = heli.set([["body0", 45], ["body1", 1500]], 1);
         this.heliGlass = heli.set([["glass", 45]], 1, { glass: true });
+        this.heliPilot = people.on(heli, "pilot", [10, 45, 140], 1);
         this.heliHub = heli.set([["hub", 300]], 1);
         this.heliBlades = heli.set([["blades", 300]], 1, { ghost: true });
         const cabin = this.cabin;
-        this.cabinBody = cabin.set([["body0", 16], ["body1", 60], ["body2", 700]], 96);
+        cabin.numbered(CABIN_NUMBER);
+        this.materials = [this.lineMaterial, ...this.models.flatMap((m) => m.materials)];
+        this.cabinBody = cabin.set([["body0", 16], ["body1", 60], ["body2", 700]], 96, { number: true });
         this.cabinGlass = cabin.set([["glass", 60]], 24, { glass: true });
         /** Two loads of passengers. */
-        this.cabinRiders = ["ridersA", "ridersB"].map((r) => cabin.set([[r + "0", 22], [r + "1", 60]], 24));
+        this.cabinRiders = ["cabin0", "cabin1"].map((r) => people.on(cabin, r, [9, 30, 90], 24));
         const line = this.towers, still = { moving: false, cascades: 3 };
         this.towerBase = line.set([["base0", NEAR]], 16, still);
         this.towerPole = line.set([["pole0", NEAR]], 16, still);
@@ -100,6 +107,7 @@ export class Kit {
         this.tower = line.set([["tower2", 900]], 64, { ...still, from: MID });
         this.station = line.set([["station0", 30], ["station1", MID], ["station2", 900]], 16, still);
         this.stationGlass = line.set([["sglass", MID]], 8, { glass: true });
+        this.stationCrew = people.on(line, "station", [9, 50], 8, still);
         this.bullWheel = line.set([["bull0", 34], ["bull1", MID]], 8, { cascades: 3 });
         const f = 1 / 60;
         this.rotor = new RotorBlur(game, { name: "rotor", r: ROTOR.r, root: 1.2, chord: 0.26, blades: 4, cone: 0.045, smear: ROTOR.rate * f });

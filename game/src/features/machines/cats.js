@@ -6,6 +6,7 @@
 
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CELL_X, hash } from "../../terrain/park.js";
+import { OUTFITS } from "../../render/people/people.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { CAT_BLOCK, PASS, catLine, catRuns } from "./place.js";
 import { CAT_BOXES, CAT_LINE, CAT_RAMP, CAT_RAMP_TOP } from "./meshes.js";
@@ -96,6 +97,7 @@ export class Cats {
         const len = run.z1 - run.z0, arc = Math.PI * PASS;
         const c = {
             key: run.key, run, body, len, arc,
+            number: 1 + Math.floor(hash(run.ci, Math.round(run.z0), 192) * 40),
             period: (2 * len) / SPEED + (2 * arc) / SPEED_TURN,
             start: hash(run.ci, Math.round(run.z0), 191),
             x: catLine(run.ci, run.z0), z: run.z0, y: 0, yaw: 0, dist: 0, till: 0, ready: false,
@@ -217,6 +219,9 @@ const _w = new Float32Array(16);
 /** One cat and its running gear, turned by the ground it has covered (`c.dist`), so a replay turns them too. */
 function drawCat(kit, c, m, d) {
     kit.catBody.add(m, d);
+    kit.catBody.mark(c.number, 0);
+    kit.catDriver.add(m, d);
+    kit.catDriver.mark(c.number % OUTFITS, c.number);
     kit.catGlass.add(m, d);
     if (d > 60) return;
     const { loop, track, trackX, wheels, wheelX, idler, sprocket } = kit.cat.meta;

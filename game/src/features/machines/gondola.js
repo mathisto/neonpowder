@@ -10,6 +10,7 @@
 
 import { hash } from "../../terrain/park.js";
 import { BLOCK, COL, OVER_L, CableRail, Lifts, geo, tube, apply } from "../../world/lifts.js";
+import { OUTFITS } from "../../render/people/people.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { RAMP_THROW, gondolaAt } from "./place.js";
 import { CABIN, CABIN_BOXES, STATION } from "./meshes.js";
@@ -286,7 +287,7 @@ export class Gondolas {
 
     _cabin(G, c) {
         const body = new Body();
-        const cab = { key: G.key + ":" + c, G, c, body, pitch: 0, side: 1, turning: false, ridden: false, alt: hash(G.k * 31 + G.j, c, 177) < 0.5, rail: null };
+        const cab = { key: G.key + ":" + c, G, c, body, pitch: 0, side: 1, turning: false, ridden: false, alt: hash(G.k * 31 + G.j, c, 177) < 0.5, number: 1 + (Math.floor(hash(G.k, G.j, 178) * 99) + c) % 99, rail: null };
         cab.rail = new BodyRail(body, [[0, CABIN.deck, -CABIN.hl], [0, CABIN.deck, CABIN.hl]], {
             styleTag: "Gondola", entry: 1, minSpeed: 0.9, friction: 9, brakes: 12, worth: 2, bonus: 400,
             reach: CABIN.hw + 0.15, above: 0.9, below: 0.6,
@@ -374,14 +375,19 @@ export class Gondolas {
         for (const cab of cabins) {
             const m = cab.body.m, d = kit.cabin.distance(m[12], m[14]);
             kit.cabinBody.add(m, d);
+            kit.cabinBody.mark(cab.number, 0);
             kit.cabinGlass.add(m, d);
-            kit.cabinRiders[cab.alt ? 0 : 1].add(m, d);
+            const riders = kit.cabinRiders[cab.alt ? 0 : 1];
+            riders.add(m, d);
+            riders.mark((cab.number * 7) % OUTFITS, cab.number * 1.7);
         }
         for (const s of this.stands) {
             const d = kit.towers.distance(s.x, s.z, 30);
             if (s.end) {
                 kit.station.stand(d, s.x, s.gy, s.z);
                 kit.stationGlass.stand(d, s.x, s.gy, s.z);
+                kit.stationCrew.stand(d, s.x, s.gy, s.z);
+                kit.stationCrew.mark(Math.floor(hash(s.G.k, s.G.j, 179) * OUTFITS), s.z);
                 const a = (-s.G.upSide * CABIN_V * (s.G.clock ?? 0)) / s.G.half;
                 kit.bullWheel.stand(d, s.x, s.yr - CABLE_R, s.z, 1, 1, 1, Math.cos(a), Math.sin(a));
             } else {

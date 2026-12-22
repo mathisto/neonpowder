@@ -350,11 +350,18 @@ for i in range(4):
         a = (i + k / 4) * np.pi / 2
         cx, cz = [(1, 1), (-1, 1), (-1, -1), (1, -1)][i]
         rim.append((cx * (CH - 1.15) + np.cos(a) * 1.155, CY + 0.075, cz * (CH - 1.15) + np.sin(a) * 1.155))
-add(sweep("ink", rim, rrect(0.030, 0.045, 0.010, 1), closed=True, up=(0, 1, 0)), group="canopy", far=1)
+# The roof's edge hangs down as a deep fascia with a drip lip, and the soffit behind it is ribbed.
+add(sweep("violet", [(x * 0.986, y - 0.135, z * 0.986) for x, y, z in rim], rrect(0.050, 0.165, 0.022, 2), closed=True, up=(0, 1, 0)), group="canopy", far=2, keep=3)
+add(sweep("ink", [(x * 0.992, y - 0.305, z * 0.992) for x, y, z in rim], rrect(0.062, 0.022, 0.010, 1), closed=True, up=(0, 1, 0)), group="canopy", far=1, keep=2)
+add(sweep("magenta", [(x * 1.004, y - 0.185, z * 1.004) for x, y, z in rim], rrect(0.012, 0.045, 0.005, 1), closed=True, up=(0, 1, 0)), group="canopy", far=1, keep=2)
+for x in (-0.95, 0.95):
+    add(rbox("violet", (x, CY - 0.045, 0), (0.045, 0.085, CH - 0.12), 0.012, 1), group="canopy", far=1)
+for z in (-CH * 0.62, 0.0, CH * 0.62):
+    add(rbox("violet", (0, CY - 0.030, z), (CH - 0.12, 0.060, 0.035), 0.010, 1), group="canopy", far=1)
 add(sweep("pink", [(x * 1.009, y, z * 1.009) for x, y, z in rim], rrect(0.016, 0.018, 0.007, 1), closed=True, up=(0, 1, 0)), group="canopy", far=2, keep=3)
 for sx in (-1, 1):
     for sz in (-1, 1):
-        add(sweep("violet", [(sx * 0.24, WYT + 0.36, sz * 0.24), (sx * 1.0, WYT + 0.62, sz * 1.0), (sx * CH * 0.8, CY + 0.05, sz * CH * 0.8)], rrect(0.045, 0.085, 0.015, 1), up=(0, 1, 0), scale=[1.2, 1, 0.6]), group="canopy", far=1, keep=2)
+        add(sweep("violet", [(sx * 0.24, WYT + 0.36, sz * 0.24), (sx * 1.0, WYT + 0.62, sz * 1.0), (sx * CH * 0.8, CY + 0.02, sz * CH * 0.8)], rrect(0.045, 0.085, 0.015, 1), up=(0, 1, 0), scale=[1.2, 1, 0.6]), group="canopy", far=1, keep=2)
     add(rbox("ink", (sx * 1.7, CY - 0.005, 0), (0.10, 0.035, 1.1), 0.015, 1), group="canopy", far=0)
     add(rbox("lamp", (sx * 1.7, CY - 0.044, 0), (0.07, 0.010, 1.05), 0.005, 1), group="canopy", far=2, keep=3)
 
@@ -445,10 +452,6 @@ h_(rbox("beacon", (-1.56, 2.36, 1.25), (0.04, 0.06, 0.10), 0.02, 1), far=1)
 # A shovel by the door, as at every lift.
 h_(tube("white", [(1.55, -0.1, 0.95), (1.60, 1.15, 0.92)], 0.016, 6), far=0)
 h_(rbox("gear", (1.555, -0.05, 0.95), (0.015, 0.20, 0.15), 0.01, 1), far=1)
-who = soft("jacket", lambda P: smin(smin(capsule(P, (-0.45, 0.65, -0.35), (-0.45, 1.62, -0.35), 0.20, 0.20), capsule(P, (-0.48, 1.68, -0.15), (-0.86, 1.30, -0.05), 0.08, 0.055), 0.05),
-    capsule(P, (-0.48, 1.68, -0.55), (-0.86, 1.30, -0.50), 0.08, 0.055), 0.05), (-1.1, 0.4, -0.8), (-0.1, 2.0, 0.2), 0.022, 320, "op2")
-h_(who, far=1)
-h_(soft("helmet", lambda P: ellipsoid(P, (-0.45, 1.98, -0.35), (0.12, 0.15, 0.13)), (-0.7, 1.7, -0.6), (-0.2, 2.2, -0.1), 0.02, 90, "oh2"), far=1)
 
 log("parts", len(M.parts), sum(sum(len(f.vertices) - 2 for f in p["o"].data.polygons) * (2 if p["mirror"] else 1) for p in M.parts), "tris")
 

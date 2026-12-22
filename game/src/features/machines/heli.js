@@ -390,6 +390,8 @@ export class Heli {
         const m = this.body.m, d = kit.heli.distance(this.p.x, this.p.z);
         kit.heliBody.add(m, d);
         kit.heliGlass.add(m, d);
+        kit.heliPilot.add(m, d);
+        kit.heliPilot.mark(4, 0);
         for (const s of [kit.heliHub, kit.heliBlades]) spin(s, m, 0, ROTOR.y, ROTOR.z, this.rotor, d);
         kit.rotor.put(m, 0, ROTOR.y, ROTOR.z, this.rotor, false);
         kit.tail.put(m, -0.2, 2.15, -6.5, this.rotor * 3, true);

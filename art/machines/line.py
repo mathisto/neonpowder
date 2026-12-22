@@ -219,16 +219,13 @@ sadd(plate("ink", [(-CORE - 0.14, -COREZ - 0.14), (CORE + 0.14, -COREZ - 0.14), 
 for s in (-1, 1):
     M.light([(CORE + 0.16, 4.06, -COREZ - 0.1), (CORE + 0.16, 4.06, COREZ + 0.1)], 1, far=2, glow="pink", w=1.6, group=S) if s > 0 else None
     M.light([(-CORE - 0.1, 4.06, s * (COREZ + 0.16)), (CORE + 0.1, 4.06, s * (COREZ + 0.16))], (0, 0, s), mirror=False, far=2, glow="pink", w=1.6, group=S)
-# Inside: floor, a desk with screens, the operator, lamps.
+# Inside: floor, a desk with screens, lamps.
 sadd(rbox("trim", (0, 1.05, 0), (1.38, 0.04, 3.45), 0.01, 1), far=1)
 sadd(rbox("lamp", (0.6, 3.82, 0), (0.05, 0.02, 2.9), 0.008, 1), mirror=True, far=1)
 sadd(rbox("trim", (0.95, 1.95, 0.4), (0.34, 0.05, 1.5), 0.02, 1), mirror=True, far=1)
 for z in (-0.5, 0.35, 1.2):
     sadd(rbox("ink", (1.02, 2.28, z), (0.025, 0.21, 0.34), 0.01, 1), mirror=True, far=0)
     sadd(rbox("screen", (0.99, 2.28, z), (0.008, 0.18, 0.31), 0.004, 1), mirror=True, far=1)
-for x, z, j in ((0.45, 0.4, "jacket"), (-0.4, -1.6, "jackpink")):
-    sadd(soft(j, lambda P, x=x, z=z: smin(capsule(P, (x, 1.1, z), (x, 2.36, z), 0.20, 0.21), capsule(P, (x - 0.02, 2.4, z), (x + 0.24, 2.12, z + 0.30), 0.09, 0.06), 0.05), (x - 0.4, 1.0, z - 0.4), (x + 0.5, 2.7, z + 0.6), 0.025, 260, f"op{x}{z}"), far=1)
-    sadd(soft("helmet", lambda P, x=x, z=z: ellipsoid(P, (x, 2.72, z), (0.12, 0.15, 0.14)), (x - 0.2, 2.5, z - 0.2), (x + 0.2, 2.95, z + 0.2), 0.02, 90, f"oh{x}{z}"), far=1)
 # The drive on top, the shaft up to the wheel.
 sadd(lathe("violet", [(0.95, 4.10), (0.95, 4.35), (0.70, 4.62), (0.48, 4.75), (0.44, 5.30), (0.40, 5.70), (0, 5.72)], (0, 0, 0), "y", 24), far=2)
 for s in (-1, 1):
@@ -318,7 +315,7 @@ M.save({
     # Farther off, what stands together is one piece.
     "mast1": [("base", 1, 0.35, O, 1), ("pole", 1, 0.6, O, 1)],
     "tower2": [("base", 2, 0.2, O, 1), ("pole", 2, 0.3, O, 1), ("head", 2, 0.08, (0, POLE, 0), 1)],
-    "station0": ("station", 0, 1), "station1": ("station", 1, 0.45), "sglass": ("sglass", 0, 1),
+    "station0": ("station", 0, 0.84), "station1": ("station", 1, 0.45), "sglass": ("sglass", 0, 1),
     "station2": [("station", 2, 0.16, O, 1), ("bull", 2, 0.12, (0, CABLE - 0.075, 0), 1)],
     "bull0": ("bull", 0, 1), "bull1": ("bull", 1, 0.4),
 }, {"pole": POLE})

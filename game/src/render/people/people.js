@@ -1,0 +1,205 @@
+/**
+ * People aboard the machines: on the chairs, in the cabins, at the controls.
+ *
+ * Each load (loads.js) is posed once behind the loading screen, from the same
+ * clothes as the crowd (crowd.npm) and the same boards and skis (gear.npm),
+ * and is then a plain model for a `Hardware` set: thin instances at three
+ * levels. The third is the second with its vertices gathered on a coarse grid.
+ *
+ * The instances' `tag` is (whose outfit the first person wears, a phase).
+ * Twenty outfits go round, so one load is dressed in twenty ways. In the main
+ * pass heads turn and legs swing a little; shadows and the depth prepass keep
+ * the pose as it was made.
+ */
+
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+
+import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
+import { loadMaps, loadModel } from "../../core/model.js";
+import { addCenters } from "../../character/build.js";
+import { SLOT, SURFACE } from "../../character/palette.js";
+import { B_HEAD, B_HOOD, B_THIGH_L, B_THIGH_R } from "../../character/figure.js";
+import { assemble, fullOutfit, lookCode, PATTERNS } from "../../npc/wardrobe.js";
+import { randomOutfit } from "../../npc/outfits.js";
+import { basis, bend, solve } from "./poses.js";
+import { LOADS } from "./loads.js";
+import vert from "./people.vertex.wgsl?raw";
+import frag from "./people.fragment.wgsl?raw";
+
+/** Outfits going round; the shader has the same number. */
+export const OUTFITS = 20;
+/** Grid of the far level, m. */
+const CELL = 0.16;
+
+/** What a board or a ski is made of (gear.npm's slots), in the clothes' slots. */
+const GEAR_SLOT = [SLOT.GEAR, SLOT.GEAR, SLOT.LEATHER, SLOT.METAL, SLOT.LEATHER, SLOT.LEATHER, SLOT.METAL, SLOT.TRIM, SLOT.LEATHER, SLOT.LEATHER, SLOT.LINING];
+/** A texel of the clothes' maps with no relief and full light. */
+const FLAT = 0.984;
+/** `who.z` of a vertex of a board or ski: its bind position is a place on the board. */
+const IS_GEAR = 2;
+
+export class People {
+    /** @param {{ scene: any, sky: any, shadows: any }} game */
+    constructor({ scene, sky, shadows }) {
+        ShaderStore.ShadersStoreWGSL.peopleVertexShader = vert;
+        ShaderStore.ShadersStoreWGSL.peoplePixelShader = frag;
+        this.scene = scene;
+        const m = this.material = new ShaderMaterial("people", scene, { vertex: "people", fragment: "people" }, {
+            attributes: ["position", "normal", "uv", "who", "bind", "idle", "tag"],
+            uniforms: [
+                "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR", "ambientIntensity",
+                "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
+                "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
+                "glow", "time", "pattern", "matAlbedo", "matParams", ...SPELL_LIGHT_UNIFORMS,
+            ],
+            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "detailTex"],
+            shaderLanguage: ShaderLanguage.WGSL,
+        });
+        m.backFaceCulling = false;
+        m.setTexture("skyLUT", sky.lut);
+        shadows.maps.forEach((t, i) => m.setTexture("cascade" + i, t));
+        m.setFloat("glow", 0);
+        m.setFloat("time", 0);
+        m.setFloat("shadowSoftness", 1.4);
+        m.setFloat("shadowBias", 0.012);
+        const albedo = new Float32Array(OUTFITS * 16 * 4), pattern = new Float32Array(OUTFITS * 4);
+        for (let i = 0; i < OUTFITS; i++) {
+            const o = randomOutfit(7001 + i * 37);
+            // As the crowd's: everyone's first eight rows, then everyone's other eight.
+            fullOutfit(o).forEach((c, k) => albedo.set(c.slice(0, 4), ((k < 8 ? i * 8 + k : (OUTFITS + i) * 8 + k - 8)) * 4));
+            pattern[i * 4] = Math.max(0, PATTERNS.indexOf(o.look.pattern));
+        }
+        m.setArray4("matAlbedo", albedo);
+        m.setArray4("pattern", pattern);
+        m.setArray4("matParams", new Float32Array(SURFACE.flat()));
+    }
+
+    async load() {
+        const [crowd, gear, maps] = await Promise.all([loadModel("crowd"), loadModel("gear"), loadMaps("crowd", this.scene)]);
+        for (const p of Object.values(crowd.parts)) if (!p.center) addCenters(p);
+        this.material.setTexture("detailTex", maps);
+        this._models = { crowd, gear };
+    }
+
+    /** A load at one level, as streams for a mesh: `q0a.1`. */
+    async part(name) {
+        await (this._ready ||= this.load());
+        const [load, level] = name.split(".");
+        return build(this._models, LOADS[load], Number(level));
+    }
+
+    /**
+     * A set of a load on some machine's `Hardware`, drawn at each level to these distances.
+     * @param {import("../hardware/hardware.js").Hardware} hardware @param {string} load @param {number[]} far @param {number} cap
+     */
+    on(hardware, load, far, cap, o = {}) {
+        return hardware.set(far.map((d, i) => [`${load}.${i}`, d]), cap, { ...o, skin: this });
+    }
+}
+
+/** Streams of everyone in a load. */
+export function build({ crowd, gear }, people, level) {
+    const out = { position: [], normal: [], uv: [], who: [], bind: [], idle: [], index: [] };
+    people.forEach((p, i) => {
+        const k = solve(p.pose), st = assemble(crowd, lookCode(p.look, p.gear === "ski" ? "ski" : "board"), level ? 1 : 0);
+        const { pos, nrm } = bend(st, k.skin), base = out.position.length / 3, n = st.count;
+        for (let v = 0; v < n; v++) {
+            let head = 0, leg = 0, arm = 0;
+            for (let b = 0; b < 4; b++) {
+                const j = st.bi[v * 4 + b], w = st.bw[v * 4 + b];
+                if (j === B_HEAD || j === B_HOOD) head += w;
+                if (j === B_THIGH_L + 1 || j === B_THIGH_L + 2 || j === B_THIGH_R + 1 || j === B_THIGH_R + 2) leg += w;
+                if (j >= 6 && j <= 11) arm += w;
+            }
+            out.uv.push(st.uv[v * 2], st.uv[v * 2 + 1]);
+            out.who.push(st.slot[v], i, Math.min(1, arm), p.indoors ? 1 : 0);
+            const lens = st.slot[v] === SLOT.LENS ? st.center : st.pos;
+            out.bind.push(lens[v * 3], lens[v * 3 + 1], lens[v * 3 + 2]);
+            idle(out.idle, pos, v, k, head, p.gear === "none" ? 0 : leg);
+        }
+        for (const v of pos) out.position.push(v);
+        for (const v of nrm) out.normal.push(v);
+        for (const v of st.idx) out.index.push(base + v);
+        if (level === 2) gather(out, base);
+        for (const g of k.gear) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, k);
+        place(out, base, p, k);
+    });
+    return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, k === "index" ? new Uint32Array(v) : new Float32Array(v)]));
+}
+
+/** How a vertex moves as the head turns about the neck, or as the legs swing about the knees. */
+function idle(out, pos, v, k, head, leg) {
+    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+    if (leg > head) out.push(0, -(z - k.knee[2]) * leg, (y - k.knee[1]) * leg, 1);
+    else out.push((z - k.neck[2]) * head, 0, -(x - k.neck[0]) * head, 0);
+}
+
+function addGear(out, part, m, i, k) {
+    const base = out.position.length / 3, { position: p, normal: n, slot, index } = part;
+    for (let v = 0; v < p.length / 3; v++) {
+        const at = [0, 1, 2].map((r) => m[r] * p[v * 3] + m[4 + r] * p[v * 3 + 1] + m[8 + r] * p[v * 3 + 2] + m[12 + r]);
+        out.position.push(...at);
+        for (let r = 0; r < 3; r++) out.normal.push(m[r] * n[v * 3] + m[4 + r] * n[v * 3 + 1] + m[8 + r] * n[v * 3 + 2]);
+        out.uv.push(FLAT, FLAT);
+        out.who.push(GEAR_SLOT[slot[v]] ?? SLOT.LEATHER, i, IS_GEAR, 0);
+        // Along and across for the design; the base is told from the top by its height.
+        out.bind.push(p[v * 3], slot[v] === 1 ? 1 : 0, p[v * 3 + 2]);
+        idle(out.idle, at, 0, k, 0, 1);
+    }
+    for (const v of index) out.index.push(base + v);
+}
+
+/** Gather the vertices from `base` on to a coarse grid: one place a cell, one vertex a cell and slot. */
+function gather(out, base) {
+    const n = out.position.length / 3, cells = new Map(), made = new Map(), of = new Int32Array(n - base), got = [];
+    for (let v = base; v < n; v++) {
+        const key = [0, 1, 2].map((r) => Math.round(out.position[v * 3 + r] / CELL)).join();
+        if (!cells.has(key)) cells.set(key, { p: [0, 0, 0], n: 0 });
+        const c = cells.get(key);
+        for (let r = 0; r < 3; r++) c.p[r] += out.position[v * 3 + r];
+        c.n++;
+        const id = key + ":" + out.who[v * 4];
+        if (!made.has(id)) { made.set(id, got.length); got.push({ c, v, nrm: [0, 0, 0] }); }
+        const g = (of[v - base] = made.get(id));
+        for (let r = 0; r < 3; r++) got[g].nrm[r] += out.normal[v * 3 + r];
+    }
+    const keep = {};
+    for (const [k, size] of [["uv", 2], ["who", 4], ["bind", 3], ["idle", 4]]) {
+        keep[k] = got.flatMap(({ v }) => out[k].slice(v * size, v * size + size));
+        out[k].length = base * size;
+    }
+    out.position.length = out.normal.length = base * 3;
+    for (const { c, nrm } of got) {
+        const l = Math.hypot(...nrm) || 1;
+        out.position.push(...c.p.map((q) => q / c.n));
+        out.normal.push(...nrm.map((q) => q / l));
+    }
+    for (const k in keep) for (const q of keep[k]) out[k].push(q);
+    const from = out.index.findIndex((q) => q >= base), tri = out.index.splice(from), seen = new Set();
+    for (let t = 0; t < tri.length; t += 3) {
+        const g = [0, 1, 2].map((r) => of[tri[t + r] - base]);
+        const c = g.map((q) => got[q].c);
+        if (c[0] === c[1] || c[1] === c[2] || c[0] === c[2]) continue;
+        const id = [...g].sort((a, b) => a - b).join();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        out.index.push(...g.map((q) => q + base));
+    }
+}
+
+/** From the person's own frame to the machine's, at their size. */
+function place(out, base, p, k) {
+    const [X, , Z] = basis([p.yaw || 0]), s = p.look.height || 1;
+    // Sized about the seat, or the soles of someone standing.
+    const o = p.yaw === undefined ? [k.world[12], k.world[13], k.world[14]] : [0, 0, 0];
+    for (let v = base; v < out.position.length / 3; v++) {
+        const q = [0, 1, 2].map((r) => o[r] + (out.position[v * 3 + r] - o[r]) * s), e = v * 4;
+        for (let r = 0; r < 3; r++) out.position[v * 3 + r] = X[r] * q[0] + (r === 1 ? q[1] : 0) + Z[r] * q[2] + p.at[r];
+        for (const [a, at] of [[out.normal, v * 3], [out.idle, e]]) {
+            const [x, y, z] = [a[at], a[at + 1], a[at + 2]];
+            for (let r = 0; r < 3; r++) a[at + r] = X[r] * x + (r === 1 ? y : 0) + Z[r] * z;
+        }
+    }
+}

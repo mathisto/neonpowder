@@ -17,12 +17,13 @@ slot (SLOTS below: what it is made of), and is one of two kinds:
 `mirror=True` parts are built on the +x side; the copy shares their texels.
 
 What the game reads (game/src/render/hardware.js): position, normal, uv and
-`mat` = roughness, metal, emission code, occlusion; `<name>.webp` = normal x, y
+`kind` = which of the file's `mats` (roughness, metal, emission code) and occlusion; `<name>.webp` = normal x, y
 and occlusion; `<name>-paint.webp` = color.
 """
 
 import hashlib
 import inspect
+import json
 import os
 import sys
 import time
@@ -1039,7 +1040,7 @@ class Model:
                     modify(made, "TRIANGULATE")
                     modify(made, "DECIMATE", ratio=max(k, 8 / n))
                     made.data.shade_smooth()
-                    made.data.set_sharp_from_angle(angle=np.radians(42))
+                    made.data.set_sharp_from_angle(angle=np.radians(52 if lod else 42))
                     o = made
             v, n, u, s = self._corners(p, o)
             n = np.where(np.linalg.norm(n, axis=1)[:, None] > 0.5, n, [0.0, 1.0, 0.0])
@@ -1074,8 +1075,8 @@ class Model:
             N = np.where(np.linalg.norm(N, axis=1)[:, None] > 0.5, N, [0.0, 1.0, 0.0])
         T = np.array([[SLOTS[k][1], SLOTS[k][2], SLOTS[k][3]] for k in NAMES])
         mat = np.column_stack([T[np.repeat(S, 3)], np.clip(AO, 0, 1)])
-        # Told apart no finer than the file stores them.
-        key = np.column_stack([np.round(P * 5000), np.round(N * 60), np.round(U * 6000), np.round(mat * 24)]).astype(np.int64)
+        # Told apart no finer than can be seen: near by, two degrees between normals; farther off, six.
+        key = np.column_stack([np.round(P * 5000), np.round(N * (10 if lod else 30)), np.round(U * 6000), np.round(mat * 24)]).astype(np.int64)
         _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
         tri = back.ravel().reshape(-1, 3)
         tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
@@ -1093,13 +1094,20 @@ class Model:
         return {"position": P[first].astype(np.float32), "normal": N[first].astype(np.float32), "uv": U[first].astype(np.float32),
                 "mat": mat[first].astype(np.float32), "index": tri.ravel().astype(np.uint32)}
 
-    def save(self, levels, meta=None, quality=66):
+    def save(self, levels, meta=None, quality=58):
         """`levels`: {part name: (group, lod, ratio)}, or a list of (group, lod, ratio, (x, y, z), side) to put together in one piece."""
         parts = {}
         for name, what in levels.items():
             parts[name] = self.level(*what) if isinstance(what, tuple) else _join([(self.level(*w[:3]), *w[3:]) for w in what])
         log("levels", {k: len(v["index"]) // 3 for k, v in parts.items()})
-        export(self.name, parts, meta, small=("normal", "mat"))
+        # Roughness, metal and emission come from the slot: one byte says which of the few there are, one is the occlusion.
+        T = np.unique(np.array([v[1:] for v in SLOTS.values()], np.float32), axis=0)
+        out = {}
+        for k, v in parts.items():
+            m = v["mat"]
+            out[k] = {a: b for a, b in v.items() if a != "mat"}
+            out[k]["kind"] = np.column_stack([((m[:, None, :3] - T[None]) ** 2).sum(2).argmin(1), np.round(m[:, 3] * 255)]).astype(np.uint8)
+        slim(export(self.name, out, {**(meta or {}), "mats": np.round(T.astype(float), 4).tolist()}, small=("normal",)))
         M, C = self.maps
         save_image(np.dstack([M, np.ones(M.shape[:2], np.float32)]), self.name, quality)
         if self.paint_size != self.size:
@@ -1167,6 +1175,17 @@ class Model:
         h = n.new("ShaderNodeMath"); h.operation = "MULTIPLY"; h.inputs[1].default_value = 0.8
         l.new(g.outputs[0], h.inputs[0]); l.new(h.outputs[0], b.inputs["Emission Strength"])
         return k
+
+
+def slim(path):
+    """Six figures are enough for the header's numbers; json writes seventeen."""
+    b = open(path, "rb").read()
+    n = int.from_bytes(b[4:8], "little")
+    j = json.loads(b[8:8 + n], parse_float=lambda s: float(f"{float(s):.6g}"))
+    j = json.dumps(j, separators=(",", ":")).encode()
+    j += b" " * (-len(j) % 4)
+    with open(path, "wb") as f:
+        f.write(b[:4] + len(j).to_bytes(4, "little") + j + b[8 + n:])
 
 
 def _cache_order(first, tri):
