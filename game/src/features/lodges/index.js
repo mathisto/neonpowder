@@ -129,6 +129,7 @@ export function create(game) {
             }
             if (!s.away) solids.sites.push(s);
         }
+        game.rails?.clearSigns(solids.sites);
     }
 
     /**

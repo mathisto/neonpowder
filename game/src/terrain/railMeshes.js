@@ -28,6 +28,12 @@ const FLAG_SIDE = 110, FLAG_BEHIND = 30, FLAG_AHEAD = 230;
 /** Grid of the light towers (world/night.js). */
 const PYLON_X = 56, PYLON_Z = 70;
 
+/** Is (x, z) in a lodge or a billboard, or in the way of someone reading it from uphill? */
+export function beforeSign(s, x, z) {
+    const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), n = Math.sin(s.yaw), u = Math.abs(dx * c - dz * n), v = dx * n + dz * c;
+    return s.kind === "lodge" ? u < 7.6 && v > -14 && v < 6.6 : u < 3.1 * (s.size || 1) + 1.2 && v > -26 && v < 1.6;
+}
+
 export class RailMeshes {
     /**
      * @param {import("@babylonjs/core/scene").Scene} scene
@@ -46,6 +52,8 @@ export class RailMeshes {
         this._made = new Map();
         /** Gates of a race that is on, [{ x, z, half }]: no flag stands before or in them. */
         this.gates = [];
+        /** Lodges and billboards: no flag stands in one, or before what it has to say. */
+        this.signs = [];
         this._free = (x, z, own) => freeSnow(x, z, own) && !this._stands(x, z);
         this._x = this._z = 1e9;
         loadParkware(scene);
@@ -97,10 +105,22 @@ export class RailMeshes {
         this._x = this._z = 1e9;
     }
 
-    /** Does a flag at (x, z) have to give way to a ramp put up since, or to a race's gate? */
+    /**
+     * Take the flags away from lodges and billboards. Theirs is the later choice: who
+     * stands where is asked of the flags' places by nobody.
+     * @param {{ key: string, kind: string, x: number, z: number, yaw: number, size?: number }[]} signs
+     */
+    clearSigns(signs) {
+        if (signs.length === this.signs.length && signs.every((s, i) => s.key === this.signs[i].key)) return;
+        this.signs = signs.slice();
+        this._x = this._z = 1e9;
+    }
+
+    /** Does a flag at (x, z) have to give way to a ramp put up since, to a race's gate, or to a lodge or a billboard? */
     _inWay(x, z) {
         for (const k of this.park.built) if (Math.abs(x - k.x) < k.W * 0.5 + 1.6 && z > k.z - 40 && z < k.z + k.L + 45) return true;
         for (const g of this.gates) if (Math.abs(x - g.x) < g.half + 1.5 && z > g.z - 36 && z < g.z + 14) return true;
+        for (const s of this.signs) if (beforeSign(s, x, z)) return true;
         return false;
     }
 
