@@ -80,3 +80,23 @@ score: whoever makes one can write any number in it.
 - `character/oldTracks.js`: the seed, and `addLine` and `removeLine` for ridden lines.
 
 `game.features.by.daily` has `seed`, `date`, `recorder` (`recorder.last` is the last finished run) and `ghost`.
+
+## Tests
+
+| Command, from `game/` | Covers |
+|---|---|
+| `node --test` | The codec against damaged, random and oversized links, names, playback, the card, dates, and the recorder at 30, 60 and 144 fps |
+| `node tools/checks/seeds.mjs 60` | Seed 0 against a frozen copy of the old hash at 300,000 cells; the next 60 daily mountains |
+| `node tools/probe.mjs tools/checks/daily.mjs --url "?go=daily" --size 640x360` | A daily run, a practice run, a challenge link and a damaged one, in the real game |
+
+All of them pass, and so does `tools/smoke.mjs`. While a ghost is raced with two lines carved, the feature costs 0.3 ms
+of CPU a frame on average. The first frame of a daily run or challenge takes about 19 ms once, to set out the other riders.
+
+## Limits, and what was not tested
+
+- Going to another mountain loads the whole page again. That took 9.5 s in the headless test, on a dev server with the
+  graphics card shared; the built game was not timed.
+- Riders in one multiplayer room each see their own page's mountain, so they should open the same address.
+- Not tested: a real gamepad, Firefox or Safari, a person riding a full run against a ghost, and the change of day at
+  midnight UTC with the page open. A pad's A button cannot copy in most browsers, so the text is shown selected instead.
+- GPU time was not measured.

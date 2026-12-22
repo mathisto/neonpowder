@@ -7,7 +7,12 @@ export default async ({ run, page, log }) => {
         if (!ok) throw new Error(`${what}${seen === undefined ? "" : ": " + JSON.stringify(seen)}`);
         log("ok  " + what);
     };
-    const base = page.url().split("?")[0];
+    // Pasting a link into a tab that is already on its mountain only changes
+    // the part after "#": the game has to notice and load again by itself.
+    const follow = async (link) => {
+        await run((l) => { globalThis.before = true; location.hash = "run=" + l; }, link);
+        await page.waitForFunction(() => !globalThis.before && globalThis.SNOWFLOW, null, { timeout: 60000 });
+    };
 
     // ---- the daily run, twice: the first counts, the second is practice
     const day = await run(async () => {
@@ -79,9 +84,7 @@ export default async ({ run, page, log }) => {
     must(!day.errors, "no errors in the feature");
 
     // ---- the link, opened fresh
-    await page.goto(`${base}${day.url}#run=${day.link}`);
-    await page.reload();
-    await page.waitForFunction(() => globalThis.SNOWFLOW, null, { timeout: 60000 });
+    await follow(day.link);
     const c = await run(async () => {
         const g = SNOWFLOW, d = g.features.by.daily, out = {};
         g.stop();
@@ -142,9 +145,7 @@ export default async ({ run, page, log }) => {
     must(!c.errors, "no errors in the feature");
 
     // ---- a damaged link
-    await page.goto(`${base}${day.url}#run=${day.link.slice(0, 200)}`);
-    await page.reload();
-    await page.waitForFunction(() => globalThis.SNOWFLOW, null, { timeout: 60000 });
+    await follow(day.link.slice(0, 200));
     const bad = await run(async () => {
         SNOWFLOW.stop();
         await SNOWFLOW.ride(0.05);
