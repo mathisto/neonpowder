@@ -46,7 +46,10 @@ boards, the boots and the hand all read that one function. The trick detector do
 
 - `figure.grip` is a `Float32Array(2)`, left and right: 0 open, 1 closed. Poles, weapons, a held board edge, a rope and a
   snowball in the hand all close it. A loose hand sits at 0.3.
-- `figure.poleBack` is 0 to 1, how flat a skier's poles lie. `npc/crowd.js` also keeps the baskets out of the snow.
+- What a hand holds runs along the hand bone's z axis, out on the thumb's side. `_along` picks the direction and the
+  wrist turns up to 49 degrees to give it: poles down and back with the baskets above the snow, a weapon forward and up,
+  and out from the chest in a swing. `npc/crowd.js` and `combat/weaponMesh.js` read that axis. A skier who picks up a
+  weapon carries it in place of the right pole.
 - `figure.style` is one rider's own habits: how low, loose, open and wide, how the arms hang, and `green` for someone on
   their first day. `riderStyle(seed, skill)` makes one. The crowd takes it from the outfit and NPCs from their seed and
   poise. The player's is plain.
@@ -54,17 +57,19 @@ boards, the boots and the hand all read that one function. The trick detector do
 
 ## Numbers
 
-From `tools/checks/motion.mjs`: the real controller and figure at 60 frames a second on a synthetic slope, 35 rides.
+From `tools/checks/motion.mjs`: the real controller and figure at 60 frames a second on a synthetic slope, 36 rides.
 
 | | Before | After |
 |---|---|---|
 | Cruising, lowest hand clearance under its shoulder | 6 cm | 33 cm |
 | Share of a bump field's jolt that reaches the head | 100% | 59% |
 | Leg short of its boot, worst | 79 mm | 0 mm |
-| Palm to the board's edge in a held grab, worst | 25 cm | 2.3 cm |
+| Middle of the fist to the board's edge in a held grab, worst | 26 cm | 2.0 cm |
 | Knee angle, tightest | 21° | 40° |
 | Largest turn of one bone in one frame, outside grabs | 148° | 15° |
-| The same, going into or out of a grab | 177° | 29° |
+| The same, going into or out of a grab | 177° | 32° |
+| The same, swinging a weapon | 160° | 30° |
+| Lowest pole basket in hard ski turns, above the snow | 96 cm | 1 cm |
 | Hands at 30 against 144 frames a second | 6.3 cm | 2.3 cm |
 
 One figure takes 9 to 13 microseconds a frame in Node, up from about 7. With 18 riders that is under 0.1 ms. It makes
@@ -77,14 +82,18 @@ node tools/probe.mjs tools/checks/motion.mjs    # from game/; VERBOSE=1 prints e
 ```
 
 The check fails on a boot off its binding, a hand off the edge, an open hand on the board, a knee or elbow outside human
-range, a snapping joint, a stiff landing, arms back at shoulder height, or riders in lockstep. The stance itself was
+range, a pole in the snow, a snapping joint, a stiff landing, arms back at shoulder height, or riders in lockstep. The stance itself was
 judged by eye, from strips of 10 to 14 frames per move seen from behind and from the side.
 
-@@TESTS@@
+On the merged branch, 2026-12-22: ESLint is clean, the 55 unit tests pass, and so do the smoke test and the motion, goals,
+boost, hunt, hunt-replay, clips, rivals, party, together, daily, machines, machines-replay and avalanche checks. The daily
+check needs `--url "?go=daily"`. Closed hands were looked at up close in the game on ski poles, two weapons, a swing, all
+nine grabs and a chairlift seat.
 
 ## Not done
 
-- Clips record the skin and not `grip`, so a replayed hand will not close until `features/clips` stores two more numbers.
+- In a hard toe-side turn the knees pass close to the snow.
+- In a method the jacket's hem stretches to a point beside the hip.
 - Only the arm swinging or throwing reacts in a fight. The legs do not step into it.
 - The brake keeps the board pointing downhill, because the physics does. A real stop turns it across the hill.
 - Riders do not look at each other or at the thing that hit them.
