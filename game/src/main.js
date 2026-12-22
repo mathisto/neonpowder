@@ -389,6 +389,8 @@ async function boot() {
             hitStop -= dt;
             dt *= 0.22;
         }
+        // Slow motion, set by a feature (the Drifthound's kill).
+        dt *= game.timeScale ?? 1;
         time += dt;
 
         pollInput();

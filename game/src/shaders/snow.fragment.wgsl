@@ -22,6 +22,7 @@
 #include<snowShading>
 #include<snowSpellLights>
 #include<snowAtmosphere>
+#include<snowBlood>
 
 PARK_WGSL_SOURCE
 GROOM_WGSL_SOURCE
@@ -47,6 +48,10 @@ var cascade2: texture_2d<f32>;
 var cascade2Sampler: sampler;
 var deformTex: texture_2d<f32>;
 var deformTexSampler: sampler;
+// Blood in the snow (features/hunt). bloodWin.z is 0 when there is none.
+var bloodTex: texture_2d<f32>;
+var bloodTexSampler: sampler;
+uniform bloodWin: vec4f;
 
 // ------------------------------------------------------------------ uniforms
 uniform cameraPos: vec3f;
@@ -276,6 +281,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         grad += vec2f(sx, sz) / (2.0 * step) * uniforms.deformDepthScale * dWeight;
     }
 
+    var blood: Blood;
+    if (uniforms.bloodWin.z > 0.0) {
+        blood = bloodAt(bloodTex, bloodTexSampler, uniforms.bloodWin, world.xz, footprintMin);
+        grad += blood.grad;
+    }
+
     // -------------------------------------------------------------- corduroy
     // The finisher's comb leaves fine ridges along the run, rounded on top with a
     // sharp groove between, and each cat pass leaves a low seam where it overlaps
@@ -443,6 +454,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         }
     }
 
+    if (blood.load > 0.0) {
+        albedo = bloodTint(albedo, blood);
+        roughness = mix(roughness, 0.16, blood.wet);
+        f0 = mix(f0, vec3f(0.04), blood.wet);
+        thickness *= 1.0 - 0.9 * smoothstep(0.02, 0.6, blood.load);
+        // Liquid levels the grain under it.
+        N = normalize(mix(N, geoN, blood.wet * 0.8));
+    }
+
     // Micro-occlusion in the grain crevices, and stronger in carved edges. See
     // the note where this is applied, at the bottom: it scales the whole
     // radiance, not the ambient, and it carries a blue shift with it.
@@ -550,7 +570,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             world.xz, N, V, L, footprint,
             uniforms.glintIntensity, uniforms.glintGrazing
         );
-        color += sunRadiance * g * shadow * (1.0 - iceAmount * 0.6) * 0.55;
+        color += sunRadiance * g * shadow * (1.0 - iceAmount * 0.6) * 0.55 * exp(-blood.load * 6.0);
     }
 
     // ---- occlusion, applied last and to everything -------------------------
