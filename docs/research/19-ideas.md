@@ -1,5 +1,8 @@
 # What players love and hate, and ideas for Neon Powder
 
+> **Superseded in part, 2026-12-22.** This note advises against story and currency. The owner has since asked for a
+> career with in-game money; see `docs/CAREER.md`. The rule against real-money sales stands.
+
 Date: 2026-12-21. Builds on `04-beloved-game.md` (critics, sales and the SSX pillars). Tags: [V] page opened and read,
 [S] search result only, [U] our judgment. Three agents swept sources and we ran six more searches.
 
