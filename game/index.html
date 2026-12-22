@@ -391,7 +391,7 @@
         .hud-score { width: 150px; }
         .hud-left { left: 16px; top: 16px; width: 150px; }
         .hud-ext-left { width: 150px; font-size: 14px; }
-        .hud-right { right: 16px; top: 96px; width: 150px; }
+        .hud-right { right: 16px; top: 136px; width: 150px; }
         .hud-ext-right { font-size: 14px; }
         .hud-center { width: 92vw; }
         .hud-top { min-height: 20px; }
@@ -434,7 +434,7 @@
     .pm-mode-name { font-size: 18px; font-weight: 800; color: var(--frost); }
     .pm-mode-blurb { font-size: 16px; font-weight: 600; color: var(--frost-dim); }
     .pr-extra:empty { display: none; }
-    @media (max-width: 440px) { .pm .pm-tab { padding: 8px 5px; } }
+
     .pm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px;
         min-height: 40px; }
     .pm-row > label { color: #e1dbf5; }
@@ -446,6 +446,13 @@
         background: rgba(5, 2, 12, 0.6); border: 1px solid rgba(242, 238, 254, 0.25); border-radius: 6px; }
     .pm-range { display: flex; align-items: center; gap: 10px; }
     .pm input[type="range"] { width: min(180px, 40vw); accent-color: var(--accent); }
+    @media (max-width: 440px) {
+        .pm .pm-tab { padding: 8px 5px; }
+        /* The label keeps its width and the control gives way. */
+        .pm-row { grid-template-columns: auto minmax(0, 1fr); }
+        .pm-row > :last-child { justify-self: end; }
+        .pm-wide > :last-child { justify-self: stretch; }
+    }
     .pm-out { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--frost-dim); }
     .pm input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--neon); }
     .pm-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; }

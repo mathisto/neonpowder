@@ -280,6 +280,12 @@ class Clips {
         input.jumpPressed = false;
         input.lockLost = false;
         this.playback.unswap();
+        // A run began meanwhile (a friend in the room started one): the ride has the screen.
+        if (g.runs.stats !== this._run) {
+            this._run = g.runs.stats;
+            this._fromResults = false;
+            if (!["back", "home", "open"].includes(this.stage)) this._leave();
+        }
         this._t += dt;
         this[`_${this.stage}`](dt, skip, want);
         return !!this.stage;
@@ -307,6 +313,7 @@ class Clips {
         this._promptT = 0;
         this.promptEl.classList.remove("on");
         this._fromResults = g.results.isOpen;
+        this._run = g.runs.stats;
         if (this._fromResults) g.results.close();
         this.backBtn.textContent = this._fromResults ? "Back to results" : "Back to riding";
         this.playback.hold();
@@ -326,8 +333,14 @@ class Clips {
         this._fit();
         const big = this._rect.w * (this.view.width / this.view.clientWidth) > 1400;
         this._ready = undefined;
-        this.video.open(big ? 1920 : 1280, big ? 1080 : 720, this.fps)
-            .then((ok) => { this._ready = ok; this.fps = this.video.fps; }, () => { this._ready = false; });
+        // An answer that comes after this film has begun, or for an earlier one, is too late.
+        const roll = (this._rolls = (this._rolls || 0) + 1);
+        const on = (ok) => {
+            if (roll !== this._rolls || this._ready !== undefined) return;
+            this._ready = ok;
+            if (ok) this.fps = this.video.fps;
+        };
+        this.video.open(big ? 1920 : 1280, big ? 1080 : 720, this.fps).then(on, () => on(false));
         this.blackEl.classList.add("on");
         this._go("close");
     }
@@ -369,6 +382,7 @@ class Clips {
         this.blackEl.classList.remove("on");
         document.body.classList.add("clip-rolling");
         this.skipEl.textContent = input.pad ? "B: skip" : "V or Esc: skip";
+        this._ready ??= false;
         if (this._ready) this.video.start();
         this._go("film");
         this._steps = this._ready ? 1 : 0;

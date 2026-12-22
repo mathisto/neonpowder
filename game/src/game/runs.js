@@ -99,6 +99,17 @@ export class Runs {
         this.mode.start?.(this);
     }
 
+    /**
+     * Choose the mode the run button starts next. A run of another mode ends
+     * here, by its own `end`: nothing may set `mode` past it.
+     * @param {string} id
+     */
+    pick(id) {
+        const m = MODES.get(id) || MODES.get("score");
+        if (m !== this.mode) this.quit();
+        this.mode = m;
+    }
+
     /** Leave the run without a result, back to free riding. */
     quit() {
         if (this.state === "free") return;

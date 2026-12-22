@@ -196,7 +196,8 @@ export class RaceHud {
         const y = t.heightfield.covers(g.x, g.z) ? t.heightAt(g.x, g.z) : p.y - 0.27 * d;
         const front = project(this.game, g.x, y + 6.5, g.z, o);
         const x = front ? o.x : g.x > p.x ? o.w : 0;
-        const cx = Math.max(70, Math.min(o.w - 70, x)), cy = Math.max(150, Math.min(o.h * 0.6, front ? o.y : o.h * 0.4));
+        // Clear of the HUD's side columns, where there is room for them.
+        const wide = o.w > 1000, cx = Math.max(wide ? 350 : 70, Math.min(o.w - (wide ? 300 : 70), x)), cy = Math.max(150, Math.min(o.h * 0.6, front ? o.y : o.h * 0.4));
         this.mark.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
         this.mark.dataset.side = cx !== x ? (x < cx ? "left" : "right") : "";
         say(this.markText, Math.max(0, Math.round(d / 10) * 10) + " m");

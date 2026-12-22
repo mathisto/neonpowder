@@ -44,6 +44,10 @@ In `game/src/audio/sfx.js` there is now a low-pass between the master volume and
 
 `ch.ext` is set in `pre`, which lasts for one step (`FEATURES.md`), so other features that set it are left alone.
 
+## In a replay
+
+The replay keeps where the front was 20 times a second and moves it on by its own speed in between, so the cloud follows the rider in the film. The thrown blocks, slabs and crack are not in it. A replay of the burial shows the rider and the board, takes the white and the dull sound away, and puts the grave back afterward.
+
 ## What was tested
 
 `npm run probe -- tools/checks/avalanche.mjs` from `game/` takes about 50 seconds and passes. It covers the braking rider, the burial and its results, closing them, a restart in the middle of the tumble, quitting from the burial, a mediocre rider, and a free-riding avalanche both outrun and not. Every time the rider, figure, board, sound and screen come back. Its limits for the mediocre rider are 26 and 52 seconds, because other riders are random and can knock them over. `AV_LONG=1` adds the good rider.

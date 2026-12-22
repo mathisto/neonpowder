@@ -246,6 +246,13 @@ async function inPage({ wav }) {
         out.clicks = { tone, below: +(tone - worst).toFixed(1), at: +when.toFixed(2), landingBelow: +(tone - land).toFixed(1) };
     }
 
+    // ------------------------------- the kill has the sound to itself
+    {
+        const r = await render(0, 9, (t, m) => { m.ride.on = true; m.ride.intensity = 0.6; m.mix.under = t > 3 && t < 6; }, { extras: false });
+        const all = [[25, 18000]];
+        out.under = { before: bands(r.L, 1, 3, all)[0], during: bands(r.L, 3.6, 5.9, all)[0], after: bands(r.L, 7, 9, all)[0] };
+    }
+
     // ------------------------------- 5. the loudest it gets, music and sounds
     out.peaks = {};
     for (let i = 0; i < TRACKS.length; i++) {
@@ -282,6 +289,7 @@ function check(o) {
     for (const [f, b] of Object.entries(o.beat)) need(Math.abs(b.offMs - 8) < 1.5 && b.fit > 0.5, `${f}: the bar line lands ${b.offMs} ms after the board (fit ${b.fit})`);
     need(o.clicks.landingBelow > 25, `the join at a landing is only ${o.clicks.landingBelow} dB under the tone`);
     need(o.clicks.below > 40, `a click only ${o.clicks.below} dB under the tone at ${o.clicks.at} s`);
+    need(o.under.before - o.under.during > 10 && Math.abs(o.under.after - o.under.before) < 4, `the kill: ${JSON.stringify(o.under)}`);
     for (const [f, p] of Object.entries(o.peaks)) need(p.withSounds <= 0 && !p.clipped, `${f}: peaks at ${p.withSounds} dB`);
     need(o.colors.avalanche.bands[4] - o.colors.dusting.bands[4] > 10, "Dusting and Avalanche sound alike");
     return bad;

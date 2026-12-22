@@ -19,6 +19,8 @@ publishes as `SNOWFLOW` (see the end of `main.js`). `features/index.js` lists th
 | Multiply points for a while | `tricks.gain.all`, `tricks.gain.over` |
 | Push the rider, or change top speed, gravity or jump, for this step | `character.ext`, in `pre` |
 | The same until you change it back | `character.ext`, in any later phase |
+| Choose the mode the run button starts | `runs.pick(id)`; never set `runs.mode`, or the mode being ridden is not ended |
+| Put the Drifthound away for a while | keep `hound.mode`, `hound.setMode("off")`, then set it back |
 | Light the snow and everything on it | a function in `night.extraLights` |
 | Slow the world down | `game.timeScale`, and put it back to 1 |
 | Hold the rider and move them yourself | `character.captor`, then `character.launchFrom(...)` |
@@ -47,7 +49,8 @@ variables at the top of `index.html`.
 ## Testing
 
 `npm run probe -- script.mjs` runs a script against the real game in headless Chromium with WebGPU and prints what it
-returns. `tools/smoke.mjs` rides, ends a run and opens the menu; run it after every change. Time moves only through
+returns. `tools/smoke.mjs` rides, ends a run and opens the menu; run it after every change. In `tools/checks/`,
+`together.mjs`, `review.mjs` and `modes.mjs` cover the places where features meet; the rest have one feature each. Time moves only through
 `await SNOWFLOW.ride(seconds, { fps, drive, each, render })`, so a test repeats and a minute of riding takes a few
 seconds.
 

@@ -135,6 +135,10 @@ export class Playback {
             this._undo.push(() => { o[k] = old; });
             if (v !== undefined) o[k] = v;
         };
+        // Whoever was hidden (buried, eaten) is in the replay, and hidden again after it.
+        const shown = [[g.figure, g.figure._visible], [g.board, g.board.mesh.isVisible]];
+        for (const [o] of shown) o.setVisible(S.showCharacter !== false);
+        this._undo.push(() => { for (const [o, v] of shown) o.setVisible(v); });
         put(g.lifts, "time");
         put(g.lifts, "_tick");
         put(g.trees, "_time");

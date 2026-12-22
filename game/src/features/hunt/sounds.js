@@ -9,7 +9,6 @@ export class HuntSounds {
     constructor(sfx, music) {
         this.sfx = sfx;
         this.music = music;
-        this.ducked = false;
     }
 
     get on() {
@@ -151,13 +150,6 @@ export class HuntSounds {
 
     /** The music goes under water until it is let up. */
     duck(on) {
-        const m = this.music, ctx = this.sfx.ctx;
-        if (on === this.ducked) return;
-        this.ducked = on;
-        if (!m?.out || !m.lp || !ctx) return;
-        const t = ctx.currentTime;
-        for (const p of [m.out.gain, m.lp.frequency]) p.cancelScheduledValues(t);
-        m.out.gain.setTargetAtTime(on ? m.level * 0.16 : m.level, t, on ? 0.03 : 0.5);
-        m.lp.frequency.setTargetAtTime(on ? 320 : 20000, t, on ? 0.05 : 0.4);
+        if (this.music?.mix) this.music.mix.under = on;
     }
 }

@@ -59,6 +59,7 @@ export function create(game) {
         wardrobe.wear(id);
         dress();
     };
+    const glow = game.board.material._floats.edgeGlow;
     /** Put on what the wardrobe says. */
     const dress = () => {
         const j = wardrobe.get("jacket"), b = wardrobe.get("board"), g = wardrobe.get("glow");
@@ -67,6 +68,8 @@ export function create(game) {
         for (const [slot, c] of [[0, j.shell], [1, j.yoke], [5, j.trim], [7, j.pants]]) pal.set(c, slot * 4);
         const m = game.board.material;
         m.setColor3("edgeColor", new Color3(...g.rgb));
+        // Boost turns it up for a while: a new color starts from the board's own.
+        m.setFloat("edgeGlow", glow);
         const own = b.id !== "chevron";
         if (own) {
             const px = drawBoard(b.id).getContext("2d").getImageData(0, 0, W, H).data;

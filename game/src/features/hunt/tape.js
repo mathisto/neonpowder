@@ -92,7 +92,8 @@ export class Film {
         if (out) this._advance(t);
         this.t = t;
         this.field.update(real);
-        g.figure.setVisible(!out && S.showCharacter !== false);
+        // Playback shows the rider, and has them back as they were at the end; in the scene there are only pieces.
+        if (out !== this._out) g.figure.setVisible(!(this._out = out) && S.showCharacter !== false);
         let stain = 0;
         if (out) {
             const r = tape.rows;
@@ -145,7 +146,7 @@ export class Film {
         this.field.close();
         this.drops.unpark();
         this.remains.restore();
-        this.game.figure.setVisible(!kill.on && S.showCharacter !== false);
+        this._out = false;
         kill.field.show();
     }
 }

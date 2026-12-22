@@ -128,7 +128,7 @@ export class PauseMenu {
         resume.onclick = () => this.close();
         const run = el("button", { textContent: "Start a timed run", type: "button" });
         run.onclick = () => {
-            this.runs.mode = MODES.get("score");
+            this.runs.pick("score");
             this.close();
             this._wantRun = true;
         };
@@ -310,7 +310,7 @@ export class PauseMenu {
                 el("span", { className: "pm-mode-blurb", textContent: m.blurb }),
             ]);
             b.onclick = () => {
-                this.runs.mode = m;
+                this.runs.pick(m.id);
                 this.close();
                 this._wantRun = true;
             };

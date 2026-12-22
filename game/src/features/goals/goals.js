@@ -35,7 +35,7 @@ export class GoalBoard {
     settle() {
         if (this.open.length === TIERS.length && this.open.every((o) => o.done)) this.open = [];
         const kept = TIERS.map(([tier]) => this.open.find((o) => BY_ID.get(o.id).tier === tier
-            && (o.done || drawable({ ...BY_ID.get(o.id), from: 0, until: undefined }, this.sets, this.game))));
+            && !BY_ID.get(o.id).gone?.(o) && (o.done || drawable({ ...BY_ID.get(o.id), from: 0, until: undefined }, this.sets, this.game))));
         this.open = kept;
         for (let i = 0; i < TIERS.length; i++) if (!this.open[i]) this.open[i] = this._draw(i);
         this.save();

@@ -39,7 +39,12 @@ export class Pond {
 
     /** What a rider meets at (x, z) with the ground at h. */
     floorAt(x, z, h, ch) {
-        const st = this.riders.get(ch);
+        let st = this.riders.get(ch);
+        // Taken out of the water by something else: a restart, a burst potato.
+        if (st?.under && st.under !== ch.captor) {
+            this.riders.delete(ch);
+            st = undefined;
+        }
         if (st?.under) return ch.position.y;
         if (this.y < h || pondR(z - this.z, x - this.x, this.seed) > 1.03) return h;
         const f = this.floeAt(x, z);
@@ -48,7 +53,8 @@ export class Pond {
     }
 
     wetAt(x, z, ch) {
-        if (this.riders.get(ch)?.under) return true;
+        const st = this.riders.get(ch);
+        if (st?.under && st.under === ch.captor) return true;
         if (pondR(z - this.z, x - this.x, this.seed) > 0.99) return false;
         return true;
     }
@@ -93,6 +99,7 @@ export class Pond {
     step(ch, dt) {
         const p = ch.position, near = Math.abs(p.x - this.x) < 34 && Math.abs(p.z - this.z) < 46;
         if (!near && !this.riders.has(ch)) return "";
+        if (this.riders.get(ch)?.under && this.riders.get(ch).under !== ch.captor) this.riders.delete(ch);
         const st = this.state(ch);
         if (st.under) return "";
         // Set down somewhere else mid-crossing: that crossing never finished.
@@ -189,7 +196,7 @@ export class Dunk {
         Object.assign(this, { pond, swim, out, breath, t: 0, y0: ch.position.y, up: false });
         this.end = 1.5 + swim;
         const st = pond.state(ch);
-        st.under = true;
+        st.under = this;
         st.bog = 0;
         st.wet = false;
         ch.captor = this;

@@ -128,7 +128,9 @@ export const GOALS = [
     { id: "no-bail", tier: "hard", fam: "trick", n: [10, 3, 50], text: (n) => `Land ${n} tricks in a row without a bail`,
         event: (ev, s) => { if (ev.kind === "bail") s.v = 0; else s.v += trickNames(ev).length; } },
     { id: "score", tier: "hard", fam: "score", within: "run", n: [20000, 10000, 300000], fmt: NUM, text: (n) => `Score ${NUM(n)} in one run`,
-        tick: (dt, s, f) => { s.v = f.tricks.score; } },
+        tick: (dt, s, f) => { s.v = f.tricks.score; },
+        // The last chain is banked as the run closes, after the last tick.
+        run: (ev, s) => { s.v = ev.run.score; } },
     { id: "one-manual", tier: "hard", fam: "manual", n: [3, 0.5, 9], fmt: SEC, text: (n) => `Hold one manual for ${n} seconds`,
         press: (p, s) => { if (!p.washout) best(s, p.time); } },
     { id: "double-flip", tier: "hard", fam: "flip", from: 1, text: () => "Land two flips in one air",
@@ -204,7 +206,8 @@ export const GOALS = [
         text: () => "Ride up under a chair, let go and land a trick",
         air: (c, s) => { if (/lift|chair/.test(c.launch) && c.tricked) s.v = 1; } },
     { id: "try-mode", tier: "odd", fam: "mode", needs: () => MODES.size > 1,
-        pick: () => { const l = [...MODES.values()].filter((m) => m.id !== "score"); return l[(Math.random() * l.length) | 0].id; },
+        pick: () => { const l = [...MODES.values()].filter((m) => m.id !== "score" && m.id !== "challenge"); return l[(Math.random() * l.length) | 0].id; },
+        gone: (o) => !MODES.has(o.p) || o.p === "challenge",
         text: (n, p) => `Ride "${MODES.get(p)?.name || p}" to the end`,
         run: (ev, s) => { if (ev.mode.id === s.p) s.v = 1; } },
 ];

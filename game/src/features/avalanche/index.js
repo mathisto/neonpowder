@@ -74,6 +74,7 @@ class Avalanche {
         this.when = "run";
         this.freeWait = between(FREE_FIRST);
         this._queue = [];
+        this.replay = { save: (old) => this._keep(old), load: (s) => this._show(s) };
         this._captor = { step: (h, ch, rig) => this._tumble(h, ch, rig) };
         this._surfer = { step: (h, ch) => this._surf(h, ch) };
         this._reset();
@@ -724,6 +725,8 @@ class Avalanche {
     }
 
     draw(dt) {
+        // A replay draws the front it kept, and none of the pieces.
+        if (this._filmed) return;
         const f = this.front;
         if (dt > 0) {
             this._ground(dt);
@@ -735,6 +738,51 @@ class Avalanche {
         this._drawn = this.phase !== "off";
         const night = this.game.night;
         this.blocks.material.setFloat("glow", (night?._daySun || 0) * (0.03 + 0.02 * (night?.amount || 0)));
+    }
+
+    // -------------------------------------------------------------- in a replay
+
+    /** Where the front is, for a replay (features/clips). Live, also what covers the screen and the sound. */
+    _keep(old) {
+        const clips = this.game.features?.by.clips, f = this.front;
+        const s = old || { front: new Front() };
+        const { active, p, x, z, t, v, ph, tongue, grow, power } = f;
+        Object.assign(s.front, { active, p, x, z, t, v, ph, tongue, grow, power });
+        s.at = clips?.recorder?.time ?? 0;
+        s.roll = this.cloud.roll.x;
+        s.inside = this.phase === "caught";
+        s.live = !!clips?.playing;
+        if (s.live) {
+            this._filmed = true;
+            this._cover(0);
+            this.blocks.hide();
+        }
+        return s;
+    }
+
+    /** The front as it was, moved on by its own speed since the state was kept. */
+    _show(s) {
+        if (s.live) {
+            this._filmed = false;
+            this._cover(this.phase === "buried" ? 1 : 0);
+            this.cloud.roll.x = s.roll;
+            this._drawn = true;
+            this.draw(0);
+            return;
+        }
+        const f = Object.assign(this._film ??= new Front(), s.front);
+        const d = Math.max(0, Math.min(0.1, (this.game.features.by.clips.playback.t ?? s.at) - s.at));
+        f.z += f.v * d;
+        f.t += d;
+        f.ph += 0.35 * d;
+        this.cloud.roll.x = s.roll + d;
+        this.cloud.update(0, f, { clear: s.inside ? 5 : 7 });
+    }
+
+    /** The white and the dull sound of being under it: away for a replay, and back. */
+    _cover(under) {
+        this.sound.muffle(under);
+        this._paint();
     }
 
     /** Broken snow left in the field round the rider where it has been. */
@@ -870,10 +918,10 @@ class Avalanche {
         } else if (this.phase === "caught") veil = 1;
         this._veil += (veil - this._veil) * (1 - Math.exp(-7 * dt));
         if (this.phase === "off" || this.phase === "buried") this._veil = 0;
-        this._set("veil", this._veil.toFixed(2), (v) => {
+        this._set("veil", (this._filmed ? 0 : this._veil).toFixed(2), (v) => {
             this.veilEl.style.opacity = v;
         });
-        this._set("white", (this.phase === "off" ? 0 : this._white).toFixed(2), (v) => {
+        this._set("white", (this.phase === "off" || this._filmed ? 0 : this._white).toFixed(2), (v) => {
             this.whiteEl.style.opacity = v;
         });
     }

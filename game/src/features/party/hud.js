@@ -54,8 +54,8 @@ export class PartyHud {
             this.list.remove();
             this.list.replaceChildren();
             this.rows = null;
-            for (const t of this.tags) t.style.display = "none";
-            this.arrow.style.display = "none";
+            for (const t of this.tags) t.style.display = t._d = "none";
+            this.arrow.style.display = this._arrow = "none";
             this.edge.style.opacity = "0";
             this._glow = 0;
         }

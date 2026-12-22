@@ -237,6 +237,11 @@ export class Blocks {
         if (over > 0) this.rest.splice(0, over);
     }
 
+    /** Until the next `draw`. */
+    hide() {
+        for (const p of [this.blocks, this.cracks, this.slabs, this.grave]) p.mesh.isVisible = false;
+    }
+
     draw() {
         const p = this.blocks;
         p.begin();

@@ -126,6 +126,21 @@ export default async ({ run, page, log }) => {
         await g.ride(0.1);
         out.rows = document.querySelector(".pr-stats").textContent;
         g.results.close();
+        // The same race again: the ghost starts over with the rider.
+        g.runs.start();
+        let again = 0, apart = 0;
+        await g.ride(4, {
+            drive: (i) => { i.tuck = 1; },
+            each: () => {
+                if (!d.ghost.visible) return;
+                again++;
+                const i = Math.min(f.n - 1, Math.round(d.recorder.t * 5));
+                apart = Math.max(apart, Math.hypot(d.ghost._state.x - f.x[i], d.ghost._state.z - f.z[i]));
+            },
+        });
+        out.again = [again, apart];
+        g.runs.quit();
+        await g.ride(0.1);
         // Riding along the carved line is riding in a track.
         const l = g.tracks.lines.get("friend"), k = Math.floor(l.x.length / 2);
         const ch = g.character, p = ch.position.clone(), face = ch.facing;
@@ -140,6 +155,7 @@ export default async ({ run, page, log }) => {
     log("cost " + JSON.stringify(c.cost));
     must(c.text.includes("Ana") && !c.text.includes("<") && !c.injected, "a link says who rode it, as text", c.text);
     must(c.shown > 300 && c.checked > 10 && c.off < 0.1, "the ghost rides the recorded line", [c.shown, c.checked, c.off]);
+    must(c.again[0] > 180 && c.again[1] < 6, "and again on the next try", c.again);
     must(c.lines.join() === "best,friend" && c.inTrack, "both lines are carved, and fast to ride in", c.lines);
     must(/Ana/.test(c.hud) && /You (win|lose)|A tie/.test(c.rows), "the race reads on the HUD and in the results", [c.hud, c.rows]);
     must(!c.errors, "no errors in the feature");

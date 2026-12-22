@@ -40,4 +40,6 @@
 @media (max-width: 760px) {
     .pt-who { font-size: 18px; }
     .pt-list li.pt-far { display: none; }
+    /* The trick card and the airtime need the same spot. */
+    .hud:has(.hud-card.on, .hud-air.on) .pt-list { opacity: 0; }
 }

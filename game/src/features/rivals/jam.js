@@ -101,7 +101,8 @@ export class JamMode {
     /** Back up top. The chain so far is banked: the walk up is not part of it. */
     _again() {
         const { game } = this;
-        if (game.tricks.chain) game.tricks.bankNow();
+        // In `score`: what is raised here is wiped before anyone hears it.
+        this._bank = true;
         this.phase = "placing";
         const token = this._token;
         game.placeRider(this.site.x, this.site.z + 1, { facing: 0, speed: 0 }).then(() => {
@@ -140,6 +141,8 @@ export class JamMode {
     score(dt) {
         if (this.phase === "off") return;
         const { tricks } = this.game;
+        if (this._bank && tricks.chain) tricks.bankNow();
+        this._bank = false;
         if (dt > 0) this._move(-HYPE.decay * dt);
         this.beat = Math.max(0, this.beat - dt * 1.1);
         for (const ev of tricks.events) {

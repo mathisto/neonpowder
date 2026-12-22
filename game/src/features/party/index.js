@@ -295,7 +295,7 @@ export class Party {
             return;
         }
         this._bodies();
-        const away = hidden || menu.isOpen || results.isOpen;
+        const away = hidden || menu.isOpen || results.isOpen || !!this.g.features?.by.clips?.playing;
         const mine = g.rider(this.me);
         if (this.owner) {
             if (mine) { mine.quiet = 0; mine.away = away; }

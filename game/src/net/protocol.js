@@ -80,7 +80,7 @@ export const OUTFITS = [
 
 export function outfitRgb(key) {
     // An earned jacket travels as its color; a build that does not know it shows the first outfit.
-    if (/^#[0-9a-f]{6}$/.test(key)) return [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16) / 255);
+    if (typeof key === "string" && /^#[0-9a-f]{6}$/.test(key)) return [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16) / 255);
     const o = OUTFITS.find((x) => x[0] === key) || OUTFITS[0];
     return o[2];
 }
@@ -117,24 +117,30 @@ export function packState(ch, id, seq, ts, trick) {
     return m;
 }
 
-const num = (v, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-const vec = (a, i, d = 0) => (Array.isArray(a) ? num(a[i], d) : d);
+/**
+ * No number from a friend's page is taken at any size: loops over the hill's
+ * cells and angles never end at 1e300. The hill, speeds and angles all fit well
+ * inside these.
+ */
+const PLACE = 1e6, SPEED = 200, TURN = 1000;
+const num = (v, d = 0, max = Infinity) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : d);
+const vec = (a, i, d = 0, max = Infinity) => (Array.isArray(a) ? num(a[i], d, max) : d);
 
 /** A received snapshot, unpacked and sanitized into interp.js state fields. */
 export function unpackState(m) {
     return {
         ts: num(m.ts), seq: num(m.n),
-        x: vec(m.p, 0), y: vec(m.p, 1), z: vec(m.p, 2),
-        vx: vec(m.v, 0), vy: vec(m.v, 1), vz: vec(m.v, 2),
-        facing: num(m.f), bodyYaw: num(m.by),
-        nx: vec(m.nm, 0), ny: vec(m.nm, 1, 1), nz: vec(m.nm, 2),
-        grounded: !!m.g, air01: num(m.a),
-        spin: num(m.sp), flip: num(m.fl),
-        grab: num(m.gr) | 0, grab01: num(m.g1), crouch01: num(m.c),
-        lean: num(m.l), edge: num(m.e), press01: num(m.pr),
-        bail: num(m.b), rail: !!m.r, switch: !!m.sw,
+        x: vec(m.p, 0, 0, PLACE), y: vec(m.p, 1, 0, PLACE), z: vec(m.p, 2, 0, PLACE),
+        vx: vec(m.v, 0, 0, SPEED), vy: vec(m.v, 1, 0, SPEED), vz: vec(m.v, 2, 0, SPEED),
+        facing: num(m.f, 0, TURN), bodyYaw: num(m.by, 0, TURN),
+        nx: vec(m.nm, 0, 0, 1), ny: vec(m.nm, 1, 1, 1), nz: vec(m.nm, 2, 0, 1),
+        grounded: !!m.g, air01: num(m.a, 0, 1),
+        spin: num(m.sp, 0, TURN), flip: num(m.fl, 0, TURN),
+        grab: num(m.gr) | 0, grab01: num(m.g1, 0, 1), crouch01: num(m.c, 0, 1),
+        lean: num(m.l, 0, 10), edge: num(m.e, 0, 10), press01: num(m.pr, 0, 1),
+        bail: num(m.b, 0, 60), rail: !!m.r, switch: !!m.sw,
         atk01: Math.min(1, Math.max(0, vec(m.ak, 0))), atkPhase: Math.min(1, Math.max(0, vec(m.ak, 1))),
-        atkKind: Math.min(3, Math.max(0, vec(m.ak, 2) | 0)), atkDirX: vec(m.ak, 3), atkDirZ: vec(m.ak, 4, 1),
+        atkKind: Math.min(3, Math.max(0, vec(m.ak, 2) | 0)), atkDirX: vec(m.ak, 3, 0, 1), atkDirZ: vec(m.ak, 4, 1, 1),
         atkSide: Math.sign(vec(m.ak, 5)),
         weapon: Math.min(3, Math.max(0, num(m.w) | 0)),
         trick: typeof m.k === "string" ? m.k.slice(0, 60) : "",

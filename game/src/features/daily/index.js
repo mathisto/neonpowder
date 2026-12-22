@@ -18,7 +18,7 @@
 
 import "./daily.css";
 
-import { MODES, registerMode } from "../../game/runs.js";
+import { registerMode } from "../../game/runs.js";
 import { addOption, addPage } from "../../ui/options.js";
 import { WORLD_SEED, mixSeed, seedText } from "../../core/worldSeed.js";
 import { dayOf, dateKey, dateName, dailySeed } from "./dates.js";
@@ -151,7 +151,7 @@ class Daily {
 
     _sayDaily() {
         const done = scoredRun(this.date);
-        this.briefing.open(`Daily run, ${dateName(this.day)}`, {
+        this.briefing.open(`Daily run, ${dateName(this.day < 0 ? dayOf() : this.day)}`, {
             lines: done
                 ? [`Your scored run today: ${NUM(done.score)}.`, "Runs from here on are practice."]
                 : ["Everyone rides this mountain today, from the same start, for 2 minutes.",
@@ -161,7 +161,7 @@ class Daily {
 
     /** The same path as the run button, so everything hears of it in order. */
     _startMode(id) {
-        this.game.runs.mode = MODES.get(id);
+        this.game.runs.pick(id);
         this._press = true;
     }
 
@@ -353,6 +353,8 @@ class Daily {
         } else {
             this.ghost.race(null);
         }
+        // The recorder starts with the first moving frame; the ghost must not see the last run's clock.
+        this.recorder.t = 0;
         this._hud.classList.toggle("own", this.ghost.run !== f);
         this._hudT = 0;
     }
@@ -392,13 +394,14 @@ class Daily {
         if (counts) keepScored(date, score);
         if (!run) return;
         const text = encodeRun(run);
-        text.then((t) => {
+        const line = id === "daily" || id === "challenge" || id === "score";
+        if (line) text.then((t) => {
             if (score <= 0 || score <= (this.best?.score ?? 0)) return;
             keepLine(WORLD_SEED, score, t);
             this.best = run;
             this.mine.show(run);
         }).catch((err) => console.warn("The line could not be kept:", err));
-        if (id !== "daily" && id !== "challenge" && id !== "score") return;
+        if (!line) return;
         const link = text.then((t) => page(WORLD_SEED ? "?seed=" + seedText(WORLD_SEED) : "") + "#run=" + t);
         const f = id === "challenge" || (id === "daily" && this._friendIsToday()) ? this.friend : null;
         const d = f ? score - f.score : 0;

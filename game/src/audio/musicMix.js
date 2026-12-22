@@ -214,6 +214,9 @@ export class MusicMix {
         this._dropUntil = this.beat ? at + DROP_BARS * BEATS_PER_BAR * this.beat - 0.02 : 0;
     }
 
+    /** Far down and dull while a scene has the sound (features/hunt). */
+    under = false;
+
     /** @param {Ride} r */
     update(r) {
         const t = this.ctx.currentTime;
@@ -245,9 +248,10 @@ export class MusicMix {
         // The bail, by the clock on the wall, as the picture freezes under it.
         const since = t - this._bailT;
         const back = clamp01(since / this._bailFor);
-        this._to(this.lp.frequency, back < 1 ? 420 * Math.pow(OPEN / 420, back) : OPEN, 0.02);
-        const duck = back < 1 ? 0.35 + 0.65 * back : 1;
-        this._to(this.out.gain, this.level * duck, since < 0.1 ? 0.004 : 0.05);
+        const low = this.under ? 320 : OPEN;
+        this._to(this.lp.frequency, Math.min(low, back < 1 ? 420 * Math.pow(OPEN / 420, back) : OPEN), this.under ? 0.05 : 0.02);
+        const duck = Math.min(this.under ? 0.16 : 1, back < 1 ? 0.35 + 0.65 * back : 1);
+        this._to(this.out.gain, this.level * duck, since < 0.1 ? 0.004 : this.under ? 0.03 : 0.05);
 
         // Percussion levels.
         this._to(this.rollGain.gain, air ? 0.12 + 0.3 * ten * ten : 0, air ? 0.05 : 0.004);

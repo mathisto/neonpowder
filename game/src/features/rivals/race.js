@@ -453,7 +453,8 @@ export class RaceMode {
 
     /** Every frame: the block goes when its results screen has closed. */
     idle() {
-        if (!this._block) return;
+        // A replay closes the results and brings them back.
+        if (!this._block || this.game.features?.by.clips?.playing) return;
         if (this.game.results.isOpen) this._shown = true;
         else if (this._shown) this.clearQuotes();
     }
@@ -491,8 +492,8 @@ export class RaceMode {
             el("span", "pm-mode-name", b, c.name);
             el("span", "pm-mode-blurb", b, `${(c.length / 1000).toFixed(1)} km, ${c.gates.length - 1} checkpoints. ${this._bestText(c)}.`);
             b.onclick = () => {
+                game.runs.pick(this.mode.id);
                 this.pick = c;
-                game.runs.mode = this.mode;
                 this._menu.close();
                 this._menu._wantRun = true;
             };
