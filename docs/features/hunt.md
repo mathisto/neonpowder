@@ -17,7 +17,7 @@ with it a few meters back. A rider who glides or carves is caught well before th
 it into a tree or hit it. Lasting to the buzzer scores 5,000 and it howls and goes back into the snow.
 
 In Hunted each hunt lasts up to 24 s and is faster than the one before: 90% of a straight tuck's speed the first time,
-five points more each time after. The breaks between them shrink from 11 s to 3 s. Runs rank by time survived.
+seven points more each time after. The breaks between them shrink from 11 s to 3 s. Runs rank by time survived.
 
 Another mode gets the timed-run chase by adding `hound: true` to what it passes to `registerMode`.
 
@@ -62,4 +62,30 @@ Everything is in `game/src/features/hunt/`.
 How it runs and is hurt stays in `npc/drifthound.js`. `game.features.by.hunt` has `kill`, `field`, `remains`, `drops`
 and `setBlood(on)`.
 
-@@TESTS@@
+## Tests
+
+`npm run probe -- tools/checks/hunt.mjs` in `game/` runs the whole thing in the real game: when it comes and when it
+stays away, a catch at 30, 60 and 144 fps, mid-manual, over a jump, with blood off, in Hunted and in free riding, the
+bonus at the buzzer, and every way out of the scene. After each one it checks that the rider, the board, the clock's
+speed and the camera are back.
+
+Bots rode the last stretch of a timed run and Hunted at 60 fps, with no other riders on the hill:
+
+| Rider | 1-minute run | 2-minute run | Hunted |
+|---|---|---|---|
+| Straight tuck | Reaches the buzzer, 3 m ahead or more | Reaches the buzzer, about 10 m ahead | Caught in the sixth hunt, after 2:37 |
+| Weaving tuck | Caught with 9 s left | Caught with 1 to 15 s left | Caught in the second, after 0:59 |
+| No tuck | Caught with 13 s left | Caught with 13 s left | not run |
+
+A fast bot that runs into trees or people is caught too, and one stumble of the Drifthound's on a tree is worth about
+50 m. Playing it is the test that is still missing: the bots neither fight back nor dodge on purpose.
+
+Cost on the owner's PC at 960x540, with other tests on the GPU at the same time:
+
+- With no blood about: one comparison per snow pixel.
+- A chase: 0.8 ms of CPU a frame more than riding alone.
+- The kill: 0.5 ms of CPU a frame on average for the scene itself, 2.1 ms at most. A whole frame took 11.4 ms against
+  9.0 ms before it, with the camera close to the body.
+
+Not tested: how the sounds sound (their levels were measured, 0.3 to 1.8 before the game's limiter), a gamepad, a
+friend in the room watching a kill, and a phone.

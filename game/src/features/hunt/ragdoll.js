@@ -42,6 +42,8 @@ export class Body {
         this.pts = [];
         for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) this.pts.push([sx * half[0] * 0.72, sy * half[1] * 0.86, sz * half[2] * 0.72]);
         this.friction = 0.85;
+        /** The fastest it goes, m/s: a joint under load can throw a light piece. */
+        this.limit = 60;
         this.on = false;
         /** Hardest landing since it was last read, m/s, and whether it touches now. */
         this.hit = 0;
@@ -170,6 +172,8 @@ export class Ragdoll {
             }
             // A piece torn loose goes a couple of meters up, however hard the tear pulled.
             b.v[1] = Math.min(b.v[1], RISE);
+            const fast = Math.hypot(b.v[0], b.v[1], b.v[2]);
+            if (fast > b.limit) for (let k = 0; k < 3; k++) b.v[k] *= b.limit / fast;
             const d = Math.exp(-(b.touch ? 8 : 0.35) * h), dv = Math.exp(-(b.touch ? 1.2 : 0.05) * h);
             for (let k = 0; k < 3; k++) { b.w[k] = Math.max(-40, Math.min(40, b.w[k] * d)); b.v[k] *= dv; }
             const still = b.touch && Math.hypot(...b.v) < 0.12 && Math.hypot(...b.w) < 0.4;

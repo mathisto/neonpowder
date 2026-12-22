@@ -431,11 +431,13 @@ export class Kill {
 
     /** With blood off: the whole thing happens inside a blizzard of its own. */
     _storm(dt) {
-        const n = 420 * dt, x = this.game.hound.x + this.dx * 1.8, z = this.game.hound.z + this.dz * 1.8, y = this.game.terrain.heightAt(x, z);
-        for (let i = Math.floor(n + Math.random()); i > 0; i--) {
-            const a = Math.random() * 6.3, q = Math.random();
-            this.game.spray.emit(x + Math.cos(a) * q, y + 0.2 + Math.random(), z + Math.sin(a) * q, Math.cos(a) * 3 + rnd(1.5), 1.5 + 4 * Math.random(), Math.sin(a) * 3 + rnd(1.5),
-                0.08 + 0.16 * Math.random(), 0.7 + 0.8 * Math.random(), 0, 2.6);
+        const { terrain, spray, hound: h } = this.game, cx = this.dz * this.side, cz = -this.dx * this.side;
+        // Thickest between the camera and where the rider would be.
+        const x = lerp(h.x + this.dx * 1.8, _m.x, 0.6) + cx * 0.5, z = lerp(h.z + this.dz * 1.8, _m.z, 0.6) + cz * 0.5, y = terrain.heightAt(x, z);
+        for (let i = Math.floor(760 * dt + Math.random()); i > 0; i--) {
+            const a = Math.random() * 6.3, q = Math.random() * 1.2, v = 1.2 + 2.6 * Math.random();
+            spray.emit(x + Math.cos(a) * q, y + 0.1 + 1.1 * Math.random(), z + Math.sin(a) * q, Math.cos(a) * v, 0.8 + 3.4 * Math.random(), Math.sin(a) * v,
+                0.12 + 0.3 * Math.random() ** 2, 0.7 + 0.7 * Math.random(), 0, 2.6);
         }
     }
 
@@ -506,7 +508,7 @@ export class Kill {
         }
         const late = ease((t - LIFT) / 0.9), early = 1 - ease((t - CUT) / 0.6), yaw0 = Math.atan2(this.dx, this.dz);
         const yaw = yaw0 + this.side * (this.angle + 0.26 * ease((t - 0.8) / 3) - 0.3 * late);
-        const r = lerp(lerp(5.0, 3.9, ease((t - 0.7) / 1.4)), 5.2, late) - 0.5 * ease((t - PIN) / 0.6) * (1 - late) + (card ? 1.6 : 0) * ease((t - DONE) / 1.2);
+        const r = lerp(lerp(4.5, 3.9, ease((t - 0.7) / 1.4)), 5.2, late) - 0.5 * ease((t - PIN) / 0.6) * (1 - late) + (card ? 1.6 : 0) * ease((t - DONE) / 1.2);
         const X = this.fx + Math.sin(yaw) * r, Z = this.fz + Math.cos(yaw) * r;
         const up = lerp(lerp(0.85, 1.25, ease((t - PIN) / 0.7)), 0.75, late) + (card ? 0.9 * ease((t - DONE) / 1.2) : 0);
         let Y = Math.max(terrain.heightAt(X, Z) + up, terrain.heightAt((X + this.fx) / 2, (Z + this.fz) / 2) + 0.55);

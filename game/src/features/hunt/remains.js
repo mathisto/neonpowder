@@ -37,6 +37,8 @@ const JOINTS = {
     kneeL: ["thighL", "shinL", [-0.1, 0.46, 0], [0, -1, 0], 0.075, 2.2],
     kneeR: ["thighR", "shinR", [0.1, 0.46, 0], [0, -1, 0], 0.075, 2.2],
 };
+/** The fastest a piece goes once something is torn, m/s. */
+const THROWN = 11;
 const SCRAPS = 14;
 const ROPES = 3, NODES = 18, SIDES = 6;
 
@@ -264,6 +266,7 @@ export class Remains {
      * @param {boolean} gore false: only the board
      */
     take(vx, vy, vz, gore) {
+        for (const b of Object.values(this.parts)) b.limit = 60;
         const { figure, board, character } = this.game;
         this.shown = true;
         this.gore = gore;
@@ -334,6 +337,7 @@ export class Remains {
 
     /** Break a joint; the far side flies off along (vx, vy, vz) if given. */
     tear(joint, kick = null) {
+        for (const b of Object.values(this.parts)) b.limit = THROWN;
         const j = this.joints[joint];
         if (!j.on) return false;
         j.on = false;

@@ -29,7 +29,7 @@ const PACE0 = 0.86, PACE1 = 0.985;
 const GAP0 = 42, GAP1 = 3;
 /** The hunt mode: first wait, then each one shorter; each hunt faster. */
 const FIRST = 7, WAIT = 13, WAIT_LESS = 1.6, WAIT_MIN = 3;
-const HUNT_PACE = 0.9, HUNT_FASTER = 0.05, HUNT_T = 24;
+const HUNT_PACE = 0.9, HUNT_FASTER = 0.07, HUNT_T = 24;
 /** Remains and stain are cleared once the rider is this far off, m. */
 const FAR = 80;
 
