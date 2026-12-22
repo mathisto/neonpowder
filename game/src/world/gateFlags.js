@@ -79,6 +79,8 @@ const CLOTH_DAMP = 1.1;
 
 const DARK = [0.035, 0.036, 0.042];
 const CAP = [0.9, 0.92, 0.95];
+const PACKED = [0.80, 0.84, 0.92];
+const SPRING = [0.30, 0.31, 0.34];
 
 // ------------------------------------------------------------ pole template
 
@@ -109,11 +111,20 @@ function poleTemplate() {
         }
     };
     const tube = (r, y0, y1, rot, part) => band(ring(r, y0, 0, rot, part), ring(r, y1, 0, rot, part));
-    // Part 0: the hinge housing, a black block buried in the snow.
-    tube(0.027, -PIVOT - 0.3, 0.03, 0, 0);
-    const lid = ring(0.027, 0.03, 0.7, 0, 0);
-    const lidTop = ring(0.017, 0.036, 0.95, 0, 0);
-    band(lid, lidTop);
+    // Part 3: snow packed round the hole it was drilled in, its foot under the surface.
+    const lathe = (rot, part, pts) => {
+        let at = -1;
+        for (const [r, y, ny] of pts) { const b = ring(r, y, ny, rot, part); if (at >= 0) band(at, b); at = b; }
+    };
+    lathe(0, 3, [[0.21, -PIVOT - 0.06, 0.75], [0.12, -PIVOT + 0.012, 0.92], [0.052, -PIVOT + 0.042, 0.8], [0.024, -PIVOT + 0.030, 0.9]]);
+    // Part 0: the hinge housing, a black screw-in base standing out of it.
+    lathe(0, 0, [[0.029, -PIVOT - 0.05, 0], [0.029, -0.036, 0], [0.034, -0.034, 0.3], [0.034, -0.022, 0.3], [0.023, -0.020, 0.6]]);
+    // Part 4: the spring it folds on, a stack of coils.
+    const coils = [];
+    for (let i = 0; i < 3; i++) coils.push([0.0165, -0.022 + i * 0.017, 0], [0.0225, -0.0135 + i * 0.017, 0]);
+    lathe(0, 4, coils);
+    // The ferrule the shaft stands in.
+    lathe(1, 0, [[0.022, 0.020, -0.4], [0.022, 0.085, 0], [0.0155, 0.095, 0.7]]);
     // Part 1: the shaft, in the gate color.
     tube(POLE_R, -0.02, SHAFT - 0.06, 1, 1);
     // Part 2: a collar under the cap.
@@ -570,7 +581,7 @@ export class GateFlag {
         for (let s = 0; s < 2; s++) {
             for (let i = 0; i < POLE.n; i++, v++) {
                 const part = POLE.part[i];
-                const c = part === 1 ? this.color : part === 2 ? CAP : DARK;
+                const c = part === 1 ? this.color : part === 2 ? CAP : part === 3 ? PACKED : part === 4 ? SPRING : DARK;
                 col[v * 4] = c[0]; col[v * 4 + 1] = c[1]; col[v * 4 + 2] = c[2]; col[v * 4 + 3] = 1;
                 uv[v * 2] = 0; uv[v * 2 + 1] = -1;
             }

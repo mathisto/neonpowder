@@ -1,7 +1,8 @@
 /**
  * Things built out of the lifts' neon steel: a copy of their material, with a
  * glow of its own that also shows by day, and meshes that cast shadows and sit
- * in the depth prepass. The races' gates and the rail jam's stage use it.
+ * in the depth prepass. The rail jam's far crowd uses it; the gates and the stage
+ * are the park's hardware (render/parkware) and take only `glowOf`.
  *
  * Vertex color alpha picks the glow (shaders/lift.fragment): 0 none, 1 cyan
  * strip, 2 magenta beacon, 3 magenta edge.
@@ -14,9 +15,14 @@ import { S } from "../../core/settings.js";
 import { whenReady } from "../../core/gpuUtil.js";
 import { apply, geo } from "../../world/lifts.js";
 
-export const STRIP = 1, BEACON = 2, EDGE = 3;
-export const DARK = [0.05, 0.045, 0.07], STEEL = [0.34, 0.36, 0.42], FROST = [0.72, 0.72, 0.78];
+export const STRIP = 1, BEACON = 2;
 export const CYAN = [0.1, 0.9, 1.0], PINK = [1.0, 0.2, 0.6];
+
+/** A light's strength: k is 1 for a strip that reads at a distance, day or night. */
+export function glowOf(night, k) {
+    // The night switch turns S.sunIntensity down; the strips keep the day's level.
+    return (night._daySun || S.sunIntensity) * (0.035 + 0.02 * night.amount) * k;
+}
 
 export class Neon {
     /** @param {any} game */
@@ -63,10 +69,7 @@ export class Neon {
 
     /** Light a material: k is 1 for a strip that reads at a distance, day or night. */
     glow(m, k) {
-        const n = this.game.night;
-        // The night switch turns S.sunIntensity down; the strips keep the day's level.
-        const sun = n._daySun || S.sunIntensity;
-        m.setFloat("glow", sun * (0.035 + 0.02 * n.amount) * k);
+        m.setFloat("glow", glowOf(this.game.night, k));
     }
 
     async warmUp(name, mesh) {

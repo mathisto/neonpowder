@@ -15,7 +15,9 @@ import { RailMeshes } from "../../terrain/railMeshes.js";
 import { pisteCenter, pisteHalfWidth } from "../../world/trees.js";
 import { aabb, apply, geo, tube } from "../../world/lifts.js";
 import { openSnow } from "./courses.js";
-import { BEACON, CYAN, DARK, EDGE, Neon, PINK, STEEL, STRIP } from "./neon.js";
+import { Kit, ParkMesh } from "../../render/parkware/parkware.js";
+import { deckKit, fencePanel } from "../../render/parkware/race.js";
+import { BEACON, CYAN, glowOf, Neon, PINK, STRIP } from "./neon.js";
 
 export const HALF_W = 10.5;
 /** Where a pass is over, and where the crowd at the bottom stands. */
@@ -43,9 +45,11 @@ export class Stage {
         this.game = game;
         const { scene, sky, shadows, depthPass, night } = game;
         this.neon = new Neon(game);
-        this.mat = this.neon.material("jamStage");
         this.crowdMat = this.neon.material("jamCrowd");
-        this.steel = this.neon.mesh("jamStage", this.mat);
+        this.stage = new ParkMesh("jamStage", game, { cascades: 2 });
+        this.mat = this.stage.material;
+        this.steel = this.stage.mesh;
+        this.steel.setEnabled(false);
         this.rows = [0, 1, 2].map((i) => this.neon.mesh("jamCrowd" + i, this.crowdMat, 1));
         /** What the park needs to be for its contact test and its mesh: my rails only. */
         this.set = { rails: new Map(), version: 0 };
@@ -53,13 +57,13 @@ export class Stage {
         this.railMeshes.registerPrepass(depthPass);
         this.railMeshes.mesh.setEnabled(false);
         this.source = { railContact: (...a) => Park.prototype.railContact.apply(this.set, a) };
-        this.materials = [...this.neon.materials, this.railMeshes.material];
+        this.materials = [...this.neon.materials, this.mat, this.railMeshes.material];
         this.night = night;
         this.up = false;
     }
 
     async warmUp() {
-        await this.neon.warmUp("rail jam stage", this.steel);
+        await this.stage.warmUp();
         await this.neon.warmUp("rail jam crowd", this.rows[0]);
         this.railMeshes.mesh.setEnabled(true);
         await this.railMeshes.warmUp();
@@ -90,14 +94,13 @@ export class Stage {
         const { game } = this, { park, terrain, character, lifts } = game;
         this.site = site;
         const y = (x, z) => terrain.heightfield.baseAt(x, z);
-        const g = geo();
         this.kickers = [];
         this.set.rails.clear();
         for (const f of FEATURES) {
             const x = site.x + f.v, z = site.z + f.u;
             const k = { built: true, rail: false, pipe: false, x, z, yaw: 0, railLen: 0, jam: true, ...(f.kicker || FEED) };
             this.kickers.push(k);
-            lifts._rampGeo(g, k, f.kicker ? PINK : CYAN, 7);
+            lifts._rampGeo(null, k, f.kicker ? PINK : CYAN, 7);
             const z0 = z + k.L + (f.gap || 0);
             const xs = [], ys = [], zs = [], n = f.prof.length - 1;
             for (const [t, h] of f.prof) {
@@ -128,9 +131,9 @@ export class Stage {
         park.setBuilt(park.built);
         character.railSources.push(this.source);
 
-        this._deck(g, y);
-        this._fence(g, y);
-        apply(this.steel, g);
+        const kit = deckKit(new Kit(60000), y, site.x, site.z, y(site.x, site.z) + DECK_H);
+        this._fence(kit, y);
+        this.stage.fill(kit);
         this.steel.setEnabled(true);
         this._crowd(y);
         const lamp = (v, u, tv, tu, tH = 0.6, h = 9.5) => ({
@@ -162,40 +165,17 @@ export class Stage {
         this.night.only = null;
     }
 
-    _deck(g, y) {
+    /** Low boards of cloth down both sides and across the bottom, lit along the top. */
+    _fence(kit, y) {
         const { x, z } = this.site;
-        const top = y(x, z) + DECK_H, hw = 2.4;
-        aabb(g, x, top - 0.1, z - 3.2, hw, 0.1, 3, [0.62, 0.64, 0.7]);
-        for (const s of [-1, 1]) {
-            for (const dz of [-6, -3, -0.4]) tube(g, x + s * hw, y(x + s * hw, z + dz) - 0.4, z + dz, x + s * hw, top, z + dz, 0.06, 0.06, 6, STEEL);
-            tube(g, x + s * hw, top - 0.1, z - 6, x + s * hw, y(x + s * hw, z - 0.4), z - 0.4, 0.04, 0.04, 5, STEEL);
-            aabb(g, x + s * (hw + 0.04), top + 0.02, z - 3.2, 0.05, 0.07, 3, PINK, EDGE);
-        }
-        aabb(g, x, top + 0.02, z - 0.18, hw, 0.07, 0.05, CYAN, STRIP);
-    }
-
-    /** Low boards down both sides and across the bottom, lit along the top. */
-    _fence(g, y) {
-        const { x, z } = this.site;
-        const panel = (xa, za, xb, zb, c, a) => {
-            const ya = y(xa, za), yb = y(xb, zb);
-            const base = g.pos.length / 3;
-            const nx = zb - za, nz = xa - xb, l = Math.hypot(nx, nz) || 1;
-            for (const [px, py, pz] of [[xa, ya - 0.3, za], [xa, ya + 0.95, za], [xb, yb + 0.95, zb], [xb, yb - 0.3, zb]]) {
-                g.pos.push(px, py, pz);
-                g.nrm.push(nx / l, 0, nz / l);
-                g.col.push(DARK[0], DARK[1], DARK[2], 0);
-            }
-            g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-            tube(g, xa, ya + 0.97, za, xb, yb + 0.97, zb, 0.05, 0.05, 5, c, a);
-        };
+        const panel = (xa, za, xb, zb, i) => fencePanel(kit, y, xa, za, xb, zb, i & 1 ? "cyan" : "pink", i);
         for (const s of [-1, 1]) {
             for (let u = 24, i = 0; u < 108; u += 4, i++) {
-                panel(x + s * HALF_W, z + u, x + s * HALF_W, z + u + 3.7, i & 1 ? CYAN : PINK, i & 1 ? STRIP : EDGE);
+                panel(x + s * HALF_W, z + u, x + s * HALF_W, z + u + 3.7, i);
             }
         }
         for (let v = -HALF_W, i = 0; v < HALF_W - 1; v += 3.5, i++) {
-            panel(x + v, z + BOTTOM - 1.8, x + v + 3.3, z + BOTTOM - 1.8, i & 1 ? CYAN : PINK, i & 1 ? STRIP : EDGE);
+            panel(x + v, z + BOTTOM - 1.8, x + v + 3.3, z + BOTTOM - 1.8, i);
         }
     }
 
@@ -240,7 +220,8 @@ export class Stage {
         this.railMeshes.update(this.game.rig.camera.position);
         const sun = this.night._daySun;
         this.railMeshes.material.setFloat("glow", sun * (0.045 + 0.03 * beat));
-        this.neon.glow(this.mat, 1 + 0.5 * hype + 0.9 * beat);
+        this.mat.setFloat("glow", glowOf(this.night, 1 + 0.5 * hype + 0.9 * beat));
+        this.stage.push(this.game.rig.camera.position);
         this.neon.glow(this.crowdMat, 1 + 1.6 * hype * (0.5 + 0.5 * Math.sin(t * 9)) + beat);
         const h = 0.02 + 0.2 * hype * hype + 0.22 * beat;
         this.rows.forEach((m, i) => { m.position.y = h * Math.abs(Math.sin(t * (4.6 + i * 0.35) + i * 2.1)); });

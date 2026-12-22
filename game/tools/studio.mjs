@@ -146,5 +146,7 @@ export default async ({ page, run, log }) => {
         });
         if (c) await look("cat", [c[0], c[1] + 1.4, c[2]], [7, 1.5, 6], 0.7);
     }
+    // The park's pieces: ONLY=park, or park-rail, park-night and so on.
+    if (ONLY.some((o) => o.startsWith("park"))) await (await import("./studio-park.mjs")).default({ run, look, want, log });
     return "done";
 };
