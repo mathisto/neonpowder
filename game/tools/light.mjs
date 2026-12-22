@@ -1,4 +1,4 @@
-// The game's light, in the same twenty-one views every time.
+// The game's light, in the same twenty-six views every time.
 //
 //   node tools/probe.mjs tools/light.mjs --size 960x540 --timeout 600
 //
@@ -237,6 +237,21 @@ export default async ({ page, run, log }) => {
         async aurora() {
             await run(async () => { await fresh(14, { night: true }); const [x, z] = stand(0, 60); await put(x - 14, z - 18, { speed: 8 }); await SNOWFLOW.ride(1.0, { drive: tuck }); });
         },
+        async kicker() { await kicker(20, false); },
+        async kickernight() { await kicker(20, true); },
+        async cabin() { await cabin(21, false); },
+        async cabinnight() { await cabin(21, true); },
+        async crowdnight() {
+            // The rail jam's watchers, from beside the row that stands farthest from its floodlights.
+            await run(async () => {
+                const g = SNOWFLOW, by = g.features.by.rivals;
+                await fresh(22);
+                g.runs.start("jam"); await g.ride(1.2, { drive: still });
+                const list = by.jamMode.stage.crowd.list, z = Math.min(...list.map((p) => p.z));
+                const p = list.filter((p) => p.z < z + 9).sort((a, b) => b.x - a.x)[0];
+                aim([p.x - 1, H(p.x, p.z) + 1.0, p.z + 1], [4.2, 0.9, -3.4], 0.85); await g.ride(0.1, { drive: still });
+            });
+        },
         async storm() {
             await run(async () => {
                 const S = SNOWFLOW.S;
@@ -258,6 +273,24 @@ export default async ({ page, run, log }) => {
             });
         },
     };
+    const kicker = (seed, night) => run(async ([seed, night]) => {
+        const g = SNOWFLOW;
+        await fresh(seed, { night });
+        const f = [...g.park.featuresIn(-300, 60, 300, 700)].filter((k) => !k.pipe && !k.rail && !k.runout && k.H > 1.2).sort((a, b) => a.z - b.z)[0];
+        const at = (u, v) => [f.x + u * f.dx + v * f.dz, f.z + u * f.dz - v * f.dx];
+        await put(...at(-14, 9)); await g.ride(1.2, { drive: still });
+        const [x, z] = at(f.L - 1.2, 0), [ox, oz] = at(-4, 7);
+        aim([x, H(x, z) - 0.6, z], [ox - f.x, 1.6, oz - f.z], 0.75); await g.ride(0.1, { drive: still });
+    }, [seed, night]);
+    const cabin = (seed, night) => run(async ([seed, night]) => {
+        const g = SNOWFLOW, { gondolaAt } = await import("/src/features/machines/place.js");
+        await fresh(seed, { night });
+        const G = [2, -2, 3, -3].map((k) => gondolaAt(k, 0, g.park)).find(Boolean);
+        await put(G.x, 640); await g.ride(1.5, { drive: still });
+        const m = g.features.by.machines.gondolas.cabins.filter((c) => !c.turning).sort((a, b) => Math.abs(a.body.m[14] - 650) - Math.abs(b.body.m[14] - 650))[0].body.m;
+        const see = () => aim([m[12], m[13] - 1.4, m[14]], [2.9, 0.3, 1.4], 0.8);
+        see(); await g.ride(0.1, { drive: still }); see();
+    }, [seed, night]);
     const beast = (seed, night) => run(async ([seed, night]) => {
         const g = SNOWFLOW, h = g.hound;
         await fresh(seed, { night });
