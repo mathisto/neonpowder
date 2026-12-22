@@ -284,7 +284,7 @@ class Avalanche {
                 this.phase = "chase";
                 this.t = 0;
                 this._release(PROFILES[this.kind].gap);
-                if (this.kind === "run") this._queue.push(() => g.hud._card_("gap", "Avalanche", "", "Ride down. Tricks you land push you on."));
+                if (this.kind === "run") this._queue.push(() => g.hud.card("gap", "Avalanche", "", "Ride down. Tricks you land push you on."));
             }
         } else if (f.active) {
             f.update(dt, this._rider(ch));
@@ -326,7 +326,7 @@ class Avalanche {
             this._payEdge();
             this._queue.push(() => {
                 g.tricks.award("Let it pass underneath", UNDER_AWARD);
-                g.hud._card_("gap", "It went under you", `+${num(UNDER_AWARD)}`, this.kind === "run" ? "Another one is coming" : "");
+                g.hud.card("gap", "It went under you", `+${num(UNDER_AWARD)}`, this.kind === "run" ? "Another one is coming" : "");
             });
         }
 
@@ -360,7 +360,7 @@ class Avalanche {
         this._payEdge();
         this._queue.push(() => {
             this.game.tricks.award("Outran an avalanche", FREE_AWARD);
-            this.game.hud._card_("gap", "Outran it", `+${num(FREE_AWARD)}`);
+            this.game.hud.card("gap", "Outran it", `+${num(FREE_AWARD)}`);
         });
         this._endFree();
     }
@@ -389,7 +389,7 @@ class Avalanche {
         this.kind = "free";
         this.phase = "calm";
         this.t = 0;
-        this._queue.push(() => this.game.hud._card_("gap", "Avalanche warning", "", "The slope above you is about to go. Ride down."));
+        this._queue.push(() => this.game.hud.card("gap", "Avalanche warning", "", "The slope above you is about to go. Ride down."));
     }
 
     // ------------------------------------------------------------------- slabs

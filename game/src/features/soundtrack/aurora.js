@@ -140,7 +140,7 @@ export class Aurora {
         this.left = LENGTH;
         this.swell = 1;
         this._warned = false;
-        this.game.hud._card_("gap", "Aurora hour", "Clears pay double", "Lighter gravity for a minute", null);
+        this.game.hud.card("gap", "Aurora hour", "Clears pay double", "Lighter gravity for a minute", null);
         this.game.rig.addTrauma?.(0.12);
         this.hooks.onPeak();
     }
