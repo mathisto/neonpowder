@@ -32,8 +32,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
         // Beam: upright, turned to face the camera about its own axis.
         let side = normalize(vec3f(uniforms.camRight.x, 0.0, uniforms.camRight.z));
         w += side * q.x * shape.x + vec3f(0.0, (q.y * 0.5 + 0.5) * shape.y, 0.0);
-    } else if (at.w < 1.5) {
-        // Flat on the snow.
+    } else if (at.w < 1.5 || abs(at.w - 3.0) < 0.5) {
+        // Ring and shock front: flat on the snow.
         let up = normalize(uniforms.itemUp[i].xyz);
         let a = normalize(cross(vec3f(0.0, 0.0, 1.0), up));
         w += (a * q.x + cross(up, a) * q.y) * shape.x + up * 0.22;

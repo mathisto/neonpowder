@@ -304,3 +304,19 @@ test("the host leaves: the next one carries on from its copy", () => {
     assert.equal(copy.phase, PHASE.over);
     assert.notEqual(copy.riders[copy.winner].id, IDS[0]);
 });
+
+test("a hit reported just after the host called a miss still counts, once, for the rider it was thrown at", () => {
+    const { g, run, world } = game("potato", 3);
+    run(4);
+    while (g.ball.state !== BALL.held || g.heldFor < 1) g.step(1 / 60, world);
+    const [to, other] = g.riders.filter((r) => r !== g.held), a = world.body(g.held.id);
+    assert.ok(g.throwBall(g.held.id, [a.x, a.y + 1.7, a.z], [40, 1, 0], to.id));
+    const e = g.epoch;
+    while (g.ball.state === BALL.fly) g.step(1 / 60, world);
+    assert.equal(g.epoch, e + 1);
+    const claim = (id) => readClaim({ t: "pc", id, g: "game1", k: "catch", e, c: 0 });
+    assert.equal(judge(g, claim(other.id), world.body), false);
+    assert.equal(judge(g, claim(to.id), world.body), true);
+    assert.equal(g.held, to);
+    assert.equal(judge(g, claim(to.id), world.body), false);
+});

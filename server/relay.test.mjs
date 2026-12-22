@@ -67,6 +67,29 @@ test("rooms forward, guard ids, and announce leaves", async () => {
     }
 });
 
+test("the party modes' messages pass through as they are", async () => {
+    const relay = await startRelay({ port: 0, quiet: true });
+    try {
+        const a = client(relay.port), b = client(relay.port);
+        await Promise.all([a.opened, b.opened]);
+        a.send({ t: "join", room: "KQXTR", id: "aaaaaa1" });
+        await a.next();
+        b.send({ t: "join", room: "KQXTR", id: "bbbbbb2" });
+        await b.next();
+        // A state as large as they get: eight riders with long names is under 1 KB.
+        const state = { t: "pt", id: "aaaaaa1", g: "gamegame", r: Array.from({ length: 8 }, (_, i) => ["rider" + i, "A name of 16 chr", 0, 12.3]) };
+        a.send(state);
+        assert.deepEqual(await b.next(), state);
+        const claim = { t: "pc", id: "bbbbbb2", g: "gamegame", k: "tag", e: 4, to: "aaaaaa1", how: 1 };
+        b.send(claim);
+        assert.deepEqual(await a.next((m) => m.t === "pc"), claim);
+        a.ws.close();
+        b.ws.close();
+    } finally {
+        await relay.close();
+    }
+});
+
 test("bad rooms, duplicate ids and full rooms are refused", async () => {
     const relay = await startRelay({ port: 0, quiet: true });
     try {

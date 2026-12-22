@@ -44,7 +44,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // Shock front: a thin circle running out over the snow.
         let front = smoothstep(0.16, 0.0, abs(r - 0.82)) * (1.0 - t);
         core = front;
-        a = front * 0.8 + exp(-r * r * 2.5) * (1.0 - smoothstep(0.7, 1.0, r)) * (1.0 - t) * 0.6;
+        a = front * 0.8 + exp(-r * r * 2.5) * (1.0 - smoothstep(0.7, 1.0, r)) * (1.0 - t) * 0.12;
     } else {
         // Flash: a hot middle and uneven rays.
         let ang = atan2(q.y, q.x);

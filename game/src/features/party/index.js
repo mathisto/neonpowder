@@ -94,6 +94,8 @@ export class Party {
         this._result = null;
         this._outIn = 0;
         this._echo = {};
+        this._met = -1;
+        this._gathered = "";
         this.stats = { itFor: 0, tags: 0 };
         this.ballAt = { x: 0, y: 0, z: 0 };
     }
@@ -326,6 +328,7 @@ export class Party {
         if (g.phase === PHASE.play) {
             for (const b of this.bots) b.band();
             this._touch();
+            this._meet();
             this._catches(dt);
             this._hands(dt);
             if (this.role !== "solo") this._pack(dt);
@@ -457,6 +460,22 @@ export class Party {
         // Our own throw leaves at once; the host's word follows.
         if (this._pend || !this._ahead("throw", () => g.throwBall(from, p, v, to))) return;
         this._ask({ k: "throw", e, p: p.map(r2), v: v.map(r2), to }, g.epoch);
+    }
+
+    /**
+     * A friend threw it at us. They aimed at where they saw us, which is where we
+     * were a moment ago, and the news took a moment more; at speed that is several
+     * meters. So the throw is aimed again here, once, at where we really are when
+     * it appears. Getting out of its way from then on is up to us.
+     */
+    _meet() {
+        const g = this.play, b = g.ball;
+        if (this.role === "solo" || g.kind !== "potato" || b.state !== BALL.fly || b.down > 0 || this._met === g.epoch) return;
+        this._met = g.epoch;
+        const me = g.rider(this.me), from = g.held, a = from && this.bodies.get(from.id), q = this.bodies.get(this.me);
+        if (!me || b.to !== me.i || from === me || !a || !q || hyp(b.x - q.x, b.z - q.z) > 60) return;
+        [b.vx, b.vy, b.vz] = aimAt(b, a, q, this.world.ground);
+        if (this.role === "host") this._tell();
     }
 
     /** The ball against the riders this game speaks for. */
@@ -612,7 +631,7 @@ export class Party {
         if (e.kind === "go") this.sound.play("go");
         else if (e.kind === "it" || e.kind === "hit" || e.kind === "deal") {
             const potato = g.kind === "potato";
-            if (a) this.marks.spark(a.x, a.y, a.z, potato ? [1, 0.42, 0.06] : LIME);
+            if (a) this.marks.spark(a, potato ? [1, 0.42, 0.06] : LIME, me);
             if (me) {
                 const from = B && e.kind !== "deal" ? ` from ${name(B)}` : "";
                 const clean = e.kind === "hit" && e.x === 1;
@@ -634,16 +653,14 @@ export class Party {
                 const how = HOWS[e.kind === "it" ? e.x : 0];
                 tricks.award(potato ? `Passed it to ${name(A)}` : how === "snowball" ? `Tagged ${name(A)} with a snowball` : `Tagged ${name(A)}`, POTATO.points.hit);
             } else {
+                // Between others: the line at the top says who has it now.
                 this.sound.play("it", this._near(a, 90) + 0.25);
-                hud.logLine(e.kind === "deal" ? `A new ball lands on ${name(A)}` : B ? (potato ? `${name(B)} passed it to ${name(A)}` : `${name(B)} tagged ${name(A)}`) : `${name(A)} ${potato ? "has it" : "is it"}`, "", "muted");
             }
             if (e.kind === "hit" && a) this.g.sfx.fight?.("splat", this._near(a, 45));
         } else if (e.kind === "throw") {
             this.g.sfx.fight?.("throw", 0.4 + 0.6 * this._near(a, 45));
         } else if (e.kind === "miss") {
-            if (me) hud.logLine("Missed: it comes back", "", "muted");
-            const b = g.ball;
-            this._flurry(b, 14);
+            this._flurry(g.ball, 14);
         } else if (e.kind === "burst") this._burst(A, a, e.x);
         else if (e.kind === "gone" && !me && A) hud.logLine(`${name(A)} left the game`, "", "muted");
     }
@@ -653,15 +670,19 @@ export class Party {
         const g = this.play, { rig, spray, terrain, character, tricks, hud } = this.g;
         const p = this.ballAt, at = b || p, me = r.id === this.me;
         const y = terrain.heightAt(at.x, at.z);
-        this.marks.burst(at.x, y + 1.1, at.z);
+        this.marks.burst(at.x, y, at.z, b);
         const vx = b ? b.vx : 0, vz = b ? b.vz : 0;
-        // A column straight up, a wall outward, and slow powder that hangs.
-        for (let i = 0; i < 260; i++) {
-            const a = Math.random() * Math.PI * 2, k = Math.random();
-            const col = i < 90, out = col ? 0.5 + k * 2.2 : 5 + k * 11, up = col ? 7 + k * 13 : 1.5 + Math.random() * 6;
-            spray.emit(at.x + Math.cos(a) * 0.5, y + 0.2 + Math.random(), at.z + Math.sin(a) * 0.5,
-                Math.cos(a) * out + vx * 0.5, up, Math.sin(a) * out + vz * 0.5,
-                0.07 + Math.random() * 0.16, 1 + Math.random() * 1.8, 0, col ? 1.4 : 2.6);
+        // A column straight up, a wall outward, clods, and powder that hangs. It
+        // keeps most of the rider's speed, or the pack would be past it at once.
+        for (let i = 0; i < 900; i++) {
+            const a = Math.random() * Math.PI * 2, k = Math.random(), sort = i % 9;
+            const col = sort < 3, clod = sort === 8;
+            const out = col ? 0.4 + k * 2.4 : clod ? 3 + k * 9 : 3 + k * 10, up = col ? 5 + k * 15 : clod ? 6 + Math.random() * 9 : 1 + Math.random() * 6;
+            const keep = col ? 0.75 : 0.6;
+            spray.emit(at.x + Math.cos(a) * 0.7 * Math.random(), y + 0.2 + Math.random() * 1.2, at.z + Math.sin(a) * 0.7 * Math.random(),
+                Math.cos(a) * out + vx * keep, up, Math.sin(a) * out + vz * keep,
+                clod ? 0.04 + Math.random() * 0.08 : 0.16 + Math.random() * 0.36, 1.1 + Math.random() * (col ? 2.2 : 1.5), clod ? 1 : 0,
+                clod ? 0.5 : col ? 0.9 : 1.6);
         }
         // The crater.
         terrain.deform.brush(at.x, at.z, 1.7, 0.55, 0.6, 1, 0, 0, 1, 0.8);
@@ -738,7 +759,8 @@ export class Party {
             if (!r.bot && !it && r.id !== target) continue;
             const o = this._names[n] ||= {};
             n++;
-            o.name = it ? (g.kind === "tag" ? `${r.name} is it` : r.name) : r.name;
+            // A friend's own name tag is just below this one, so it only adds what they are.
+            o.name = r.bot ? (it && g.kind === "tag" ? `${r.name} is it` : r.name) : !it ? "Target" : g.kind === "tag" ? "It" : "Has it";
             o.x = b.x; o.y = b.y + (r.bot ? 0 : 0.35) + (it && g.kind === "potato" ? 0.75 : 0); o.z = b.z;
             o.d = hyp(b.x - cam.x, b.z - cam.z);
             o.it = it;
@@ -785,8 +807,9 @@ export class Party {
             if (!h) return;
             this._hand(held, h, r, p);
         } else { p.x = b.x; p.y = b.y + (b.down > 0 ? r * 0.6 : 0); p.z = b.z; }
-        // The beat quickens with the heat: a pulse a second when new, nine at the end.
-        this.beat += dt * (1.1 + 8 * b.heat * b.heat);
+        // The beat quickens with the heat: a pulse a second when new, nine at the end,
+        // and no more than two with reduced motion.
+        this.beat += dt * Math.min(this.hud.calm.matches ? 2 : 9, 1.1 + 8 * b.heat * b.heat);
         const f = this.beat - Math.floor(this.beat), beat = Math.exp(-f * 4.5);
         const near = this._near(p, 55);
         if (Math.floor(this.beat) !== this._tick) {
@@ -1032,7 +1055,7 @@ export class Party {
             i.hi = 0.4;
             net.sendExtra({ t: "pc", g: i.game, k: "hi", aw: 0 });
         }
-        this.hud.notice(NAMES[i.st.kind], `${host.name} is starting it for the room. ${Math.max(1, Math.ceil(i.left))} s`);
+        this.hud.notice(NAMES[i.st.kind], `starts in ${Math.max(1, Math.ceil(i.left))} s. ${host.name} is hosting.`);
     }
 
     _enter(st) {
@@ -1051,7 +1074,6 @@ export class Party {
         this.link = { host: st.from, term: st.term, n: st.n - 1 };
         this.seen = 0;
         this.silent = 0;
-        this._gathered = "";
         this._epochSeen = st.epoch;
         applyState(this.play, this.link, st);
         this._hill(true);
@@ -1091,7 +1113,11 @@ export function create(game) {
     const party = new Party(game);
     const mode = (id, order, name, blurb, more) => registerMode({
         id, order, name, blurb,
-        board: () => (party.result().room ? "room" : ""),
+        // Ranked among games of the same size; one that others left early is not ranked at all.
+        board: () => {
+            const r = party.result();
+            return r.short ? "unfinished " + Date.now() : `${r.room ? "room" : "solo"} ${r.of}`;
+        },
         start: () => party.start(id),
         update: (dt, runs) => more.clock?.(runs, dt),
         title: (ev) => {

@@ -154,7 +154,7 @@ export class PartyHud {
                 const dx = b.x - o.x, dz = b.z - o.z;
                 const rx = dx * v[0] + dz * v[8], fl = Math.hypot(v[2], v[10]) || 1, fz = (dx * v[2] + dz * v[10]) / fl;
                 const a = Math.atan2(rx, fz);
-                const cx = this.w / 2, cy = this.h * 0.52, hx = cx - 70, hy = this.h * 0.52 - 120;
+                const cx = this.w / 2, cy = this.h * 0.55, hx = Math.max(90, cx - (this.w > 760 ? 310 : 60)), hy = this.h * 0.55 - 130;
                 const x = cx + Math.sin(a) * hx, y = cy - Math.cos(a) * hy * 0.9;
                 this.arrow.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
                 this.arrow.firstChild.style.transform = `rotate(${(a * 180 / Math.PI).toFixed(1)}deg)`;

@@ -23,7 +23,7 @@ export const CAST = [
 ];
 
 /** Further than this behind or ahead of the player, a rider is brought back, m. */
-const BEHIND = 60, AHEAD = 130, WIDE = 95;
+const BEHIND = 48, AHEAD = 110, WIDE = 80;
 
 export class Bot {
     constructor(party, id, cast) {
@@ -39,6 +39,8 @@ export class Bot {
         this.jukeT = 0;
         this.wait = rand(0.5, 1.2);
         this.lane = rand(-1, 1);
+        /** Where they like to ride, m downhill of the player: in the picture. */
+        this.spot = rand(4, 24);
         this.dodged = -1;
         this.grudge = "";
     }
@@ -103,7 +105,10 @@ export class Bot {
         if (mine) this._hunt(dt, world, g, me, pack);
         else this._run(dt, world, g, me, pack);
         const c = this.point;
-        if (c.speed > ch.speed + 2) ch.ext.thrust = mine ? party.push(g) + 2.5 : 1.5;
+        // A push that grows with how far short of that they are, more when the player is far below.
+        const want = c.speed > 0 ? c.speed : b.targetSpeed, short = want - ch.speed;
+        const lag = clamp((party.g.character.position.z + 6 - ch.position.z) / 28, 0, 1);
+        if (short > 0.5) ch.ext.thrust = Math.min((mine ? 5 : 3) + 13 * lag, short * 1.5);
         b.chase = c.speed > 0 ? c : null;
         if (this.throwT > 0) {
             this.throwT -= dt;
@@ -175,7 +180,7 @@ export class Bot {
         const leader = this.party.g.character.position;
         const gap = p.z - leader.z;
         // Out of danger: stay within reach of the pack.
-        const cruise = clamp(pack + (gap < 0 ? 5 : gap > 30 ? -5 : 1), 7, 34);
+        const cruise = clamp(pack + clamp((this.spot - gap) * 0.35, -7, 12), 7, 42);
         if (!q) { this._drift(dt, c, p, cruise, leader); return; }
         const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 1;
         const potato = g.kind === "potato", close = potato ? 26 : 24;
@@ -189,7 +194,7 @@ export class Bot {
             const eta = bd / rv, miss = Math.abs(bx * rvz - bz * rvx) / rv;
             if (eta < 0.62 && miss < 1.6 && bx * rvx + bz * rvz > 0) {
                 this.dodged = g.epoch;
-                const nerve = 0.32 + 0.25 * this.cast.nerve;
+                const nerve = 0.18 + 0.22 * this.cast.nerve;
                 if (Math.random() < nerve) {
                     if (Math.random() < 0.45 && ch.grounded) b._ollie = 0.16;
                     this.juke = (bx * rvz - bz * rvx > 0 ? -1 : 1) * (ch.velocity.z >= 0 ? 1 : -1);
@@ -215,10 +220,12 @@ export class Bot {
             // Flat out close up, but a bold rider lets it come a little first.
             c.speed = clamp(Math.hypot(q.vx, q.vz) + (d < 14 ? 6 : 2) - this.cast.nerve * 3, 8, 36);
         } else {
-            // It is below us: hang back and swing wide.
-            c.x = p.x + (Math.sign(dx) || side) * 16;
-            c.z = p.z + 14;
-            c.speed = Math.max(6, Math.hypot(q.vx, q.vz) - 6);
+            // It is below us. Nobody can catch a rider who stays uphill, which is no
+            // game: swing wide, and once wide enough, go past.
+            const wide = Math.abs(dx) > 7 + 5 * (1 - this.cast.nerve);
+            c.x = q.x + (Math.sign(dx) || side) * 13;
+            c.z = p.z + (wide ? 24 : 13);
+            c.speed = Math.max(8, Math.hypot(q.vx, q.vz) + (wide ? 8 : dz > -9 ? -3 : 3));
         }
         // Not out of sight of everyone, though.
         if (gap > 55) c.speed = Math.min(c.speed, pack - 3);
@@ -245,7 +252,7 @@ export class Bot {
         if (!q || !a) return null;
         const o = { x: a.x, y: a.y + 1.7, z: a.z };
         const v = aimAt(o, a, q, world.ground);
-        const err = (1 - this.cast.aim) * 2.6;
+        const err = (1 - this.cast.aim) * 2;
         v[0] += rand(-err, err);
         v[2] += rand(-err, err);
         return { o, v, to: t.id };

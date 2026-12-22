@@ -48,6 +48,7 @@ export function heatColor(h, out) {
 
 export class Marks {
     constructor(game) {
+        this.calm = matchMedia("(prefers-reduced-motion: reduce)");
         this.g = game;
         const { scene, shadows, depthPass } = game;
         const glow = new Mesh("partyGlow", scene);
@@ -144,7 +145,10 @@ export class Marks {
             const b = this.bursts[i];
             b.t += dt / b.life;
             if (b.t >= 1) { this.bursts.splice(i, 1); continue; }
-            this._item(b.kind, b.x, b.y, b.z, b.r0 + (b.r1 - b.r0) * (1 - (1 - b.t) ** 3), 0, b.t, b.power * this.power, b.c, 0.5);
+            b.x += b.vx * dt;
+            b.z += b.vz * dt;
+            const y = this.g.terrain.heightAt(b.x, b.z) + (b.kind === SHOCK ? 0 : 1.1);
+            this._item(b.kind, b.x, y, b.z, b.r0 + (b.r1 - b.r0) * (1 - (1 - b.t) ** 3), 0, b.t, b.power * this.power, b.c, 0.5);
         }
     }
 
@@ -183,18 +187,21 @@ export class Marks {
         this._item(HALO, x, y, z, r * (3.4 + 1.6 * beat + heat), 0, this.time, (0.35 + 0.65 * beat * (0.4 + 0.6 * heat)) * this.power, col, 0.25);
     }
 
-    /** The ball goes off. */
-    burst(x, y, z) {
-        const add = (kind, r0, r1, life, power, c) => this.bursts.push({ kind, x, y, z, r0, r1, life, power, c, t: 0 });
-        add(FLASH, 3, 9, 0.35, 2.2, [1, 0.8, 0.5]);
-        add(HALO, 2, 7, 0.5, 1.2, RED);
-        add(SHOCK, 1, 15, 0.7, 1.4, AMBER);
+    /** The ball goes off, on the snow at (x, y, z), carried along with the rider it was with. */
+    burst(x, y, z, b) {
+        const vx = (b ? b.vx : 0) * 0.6, vz = (b ? b.vz : 0) * 0.6;
+        const add = (kind, r0, r1, life, power, c) => this.bursts.push({ kind, x, y: kind === SHOCK ? y : y + 1.1, z, vx, vz, r0, r1, life, power, c, t: 0 });
+        // With reduced motion the light swells softly instead of flashing.
+        add(FLASH, 2.5, 7, 0.26, this.calm.matches ? 0.4 : 1.9, [1, 0.8, 0.5]);
+        add(HALO, 1.5, 4.5, 0.4, 0.8, RED);
+        add(SHOCK, 1, 9, 0.5, 1.1, AMBER);
     }
 
-    /** A tag or a hit: a small ring of light. */
-    spark(x, y, z, c) {
-        this.bursts.push({ kind: HALO, x, y: y + 1, z, r0: 0.5, r1: 2.4, life: 0.3, power: 1.3, c, t: 0 });
-        this.bursts.push({ kind: SHOCK, x, y, z, r0: 0.5, r1: 5, life: 0.45, power: 0.9, c, t: 0 });
+    /** A tag or a hit: a small ring of light that goes with the rider. On the player it stays out of the way. */
+    spark(b, c, mine) {
+        const k = mine ? 0.45 : 1, vx = b.vx, vz = b.vz;
+        this.bursts.push({ kind: HALO, x: b.x, y: b.y + 1, z: b.z, vx, vz, r0: 0.5, r1: mine ? 1.4 : 2.4, life: 0.3, power: 1.3 * k, c, t: 0 });
+        this.bursts.push({ kind: SHOCK, x: b.x, y: b.y, z: b.z, vx, vz, r0: 0.5, r1: mine ? 2.6 : 5, life: 0.4, power: 0.9 * k, c, t: 0 });
     }
 
     end() {

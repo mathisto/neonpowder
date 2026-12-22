@@ -124,6 +124,12 @@ export function judge(g, c, body) {
     }
     if (!r || r.gone) return false;
     if (c.k === "out") { g.leave(c.from); return true; }
+    if (c.k === "catch" && c.epoch === g.epoch - 1 && g.ball.state === BALL.back && g.ball.to === r.i) {
+        // It hit them on their screen while the word of it was on its way here,
+        // and we had just called it a miss.
+        g.ball.state = BALL.fly;
+        return g.catchBall(c.from, c.clean);
+    }
     if (c.epoch !== g.epoch) return false;
     const a = body(c.from);
     if (!a) return false;
