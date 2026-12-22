@@ -67,7 +67,7 @@ def paint(c):
     c.col[:] = ink(c.col, np.abs(y - w - 0.035) - 0.009, SILVER)
     c.col[:] = ink(c.col, np.abs(y + 2.54) - 0.008, SILVER)
     c.col[:] = ink(c.col, np.where(body(P) > -0.02, panes(P) - 0.034, 1), (0.020, 0.020, 0.026))
-    inside = body(P) < -0.030
+    inside = inner(P, c.N)
     c.col[inside] = SLOTS["trim"][0]
     side = np.abs(c.N[:, 0]) > 0.6
     # Over the doors, clear of the racks.
@@ -91,8 +91,15 @@ def detail(P, N):
 
 src = "".join(inspect.getsource(f) for f in (body, band, panes, shell_))
 sh = soft("violet", shell_, (-1.32, -2.85, -2.5), (1.32, -0.34, 2.5), 0.0150, 4200, "c1" + src)
-reslot(sh, "trim", lambda c, n: body(c) < -0.034)
-add(sh, atlas=True, detail=detail, paint=paint, far=2, plain=lambda c, n: body(c) < -0.034)
+
+
+def inner(c, n):
+    """The shell's inside: deep in the body, and facing deeper."""
+    return (body(c) < -0.030) & (body(c + n * 0.03) < body(c))
+
+
+reslot(sh, "trim", inner)
+add(sh, atlas=True, detail=detail, paint=paint, far=2, plain=inner)
 gl = soft("glass", lambda P: body(P) + 0.022, (-1.32, -2.3, -2.5), (1.32, -0.6, 2.5), 0.022, 700, "cg1" + src, keep=lambda P: panes(P) < 0.022)
 add(gl, group="glass", occludes=False, far=1)
 add(copy(gl, "glassfar"), first=2, far=2, occludes=False)
@@ -199,9 +206,9 @@ for s in (-1, 1):
                 add(tube("ink", [(s * 1.20, y, z - 0.20 + k * 0.135), (s * 1.33, y, z - 0.20 + k * 0.135)], 0.011, 5), far=0)
         add(rbox("ink", (s * 1.27, -2.44, z), (0.075, 0.014, 0.34), 0.006, 1), far=1)
 ski(1.255, -1.57, 1.17, "white", 0.02); ski(1.285, -1.57, 1.20, "white", 0.03)
-ski(1.255, -1.60, 1.43, "jackorange", -0.02); ski(1.285, -1.60, 1.46, "jackorange", -0.01)
-ski(-1.275, -1.58, 1.20, "jacklime", 0.02); ski(-1.305, -1.58, 1.23, "jacklime", 0.03)
-ski(-1.275, -1.62, -1.24, "jackpink", 0.015); ski(-1.305, -1.62, -1.27, "jackpink", 0.02)
+ski(1.255, -1.60, 1.43, "gear", -0.02); ski(1.285, -1.60, 1.46, "gear", -0.01)
+ski(-1.275, -1.58, 1.20, "padcyan", 0.02); ski(-1.305, -1.58, 1.23, "padcyan", 0.03)
+ski(-1.275, -1.62, -1.24, "white", 0.015); ski(-1.305, -1.62, -1.27, "white", 0.02)
 # One snowboard.
 t = np.linspace(-0.76, 0.76, 11)
 w = 0.128 + 0.022 * (t / 0.6) ** 2

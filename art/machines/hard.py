@@ -72,6 +72,7 @@ SLOTS = {
     "glass": ((0.010, 0.014, 0.022), 0.06, 0.0, 0),     # opaque, for far away
     "pad": ((0.420, 0.012, 0.190), 0.80, 0.0, 0),       # vinyl pads
     "padcyan": ((0.012, 0.250, 0.320), 0.80, 0.0, 0),
+    "gear": ((0.520, 0.150, 0.015), 0.60, 0.0, 0),       # orange things left outside: skis, shovels, hoses
 }
 NAMES = list(SLOTS)
 #: The strip at the bottom of the maps that holds the flat patches.
@@ -1061,6 +1062,16 @@ class Model:
                 bpy.data.objects.remove(made)
         P, N, U, S, AO = (np.concatenate(k) for k in (P, N, U, S, AO))
         N = np.where(np.linalg.norm(N, axis=1)[:, None] > 0.5, N, [0.0, 1.0, 0.0])
+        if lod:
+            # A corner the reduction left facing away from its own triangle takes the triangle's normal.
+            t = P.reshape(-1, 3, 3)
+            f = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+            f /= np.maximum(np.linalg.norm(f, axis=1), 1e-12)[:, None]
+            m = N.reshape(-1, 3, 3)
+            f *= np.sign((f * m.sum(1)).sum(1))[:, None]
+            m = np.where(((m * f[:, None]).sum(2) < 0.05)[..., None], f[:, None], m)
+            N = m.reshape(-1, 3)
+            N = np.where(np.linalg.norm(N, axis=1)[:, None] > 0.5, N, [0.0, 1.0, 0.0])
         T = np.array([[SLOTS[k][1], SLOTS[k][2], SLOTS[k][3]] for k in NAMES])
         mat = np.column_stack([T[np.repeat(S, 3)], np.clip(AO, 0, 1)])
         # Told apart no finer than the file stores them.
@@ -1068,16 +1079,25 @@ class Model:
         _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
         tri = back.ravel().reshape(-1, 3)
         tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+        if lod:                 # and what the reduction left as thin as a hair is dropped
+            e = P[first][tri]
+            long = np.max([np.linalg.norm(e[:, i] - e[:, i - 1], axis=1) for i in range(3)], axis=0)
+            tri = tri[np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > (0.0003 if lod == 1 else 0.002) * long]
+        # Slivers left by the reduction may lie over on their backs: the normals say which way is out.
+        p, n = P[first], N[first]
+        d = (np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]) * n[tri].sum(1)).sum(1)
+        over = d < 0 if (d > 0).mean() > 0.5 else d > 0
+        tri[over] = tri[over][:, [0, 2, 1]]
         first, tri = _cache_order(first, tri)
         # The game's winding: npart's meshes are built in Blender's mirrored frame.
         return {"position": P[first].astype(np.float32), "normal": N[first].astype(np.float32), "uv": U[first].astype(np.float32),
                 "mat": mat[first].astype(np.float32), "index": tri.ravel().astype(np.uint32)}
 
     def save(self, levels, meta=None, quality=66):
-        """`levels`: {part name: (group, lod, ratio)}."""
+        """`levels`: {part name: (group, lod, ratio)}, or a list of (group, lod, ratio, (x, y, z), side) to put together in one piece."""
         parts = {}
-        for name, (g, lod, ratio) in levels.items():
-            parts[name] = self.level(g, lod, ratio)
+        for name, what in levels.items():
+            parts[name] = self.level(*what) if isinstance(what, tuple) else _join([(self.level(*w[:3]), *w[3:]) for w in what])
         log("levels", {k: len(v["index"]) // 3 for k, v in parts.items()})
         export(self.name, parts, meta, small=("normal", "mat"))
         M, C = self.maps
@@ -1186,3 +1206,16 @@ def draft(objs, path, at, views, size=(760, 560), lens=60, samples=16, ground=0.
     for o in bpy.data.objects:
         o.hide_render = o not in objs
     preview(path, at, views, size, lens, samples, ground)
+
+
+def _join(pieces):
+    """Several parts as one: [(streams, (x, y, z), side)], turned over in x where `side` is -1."""
+    out, n = {k: [] for k in ("position", "normal", "uv", "mat", "index")}, 0
+    for q, at, side in pieces:
+        out["position"].append(q["position"] * [side, 1, 1] + at)
+        out["normal"].append(q["normal"] * [side, 1, 1])
+        out["uv"].append(q["uv"]); out["mat"].append(q["mat"])
+        i = q["index"].reshape(-1, 3)
+        out["index"].append((i if side > 0 else i[:, [0, 2, 1]]).ravel() + n)
+        n += len(q["position"])
+    return {k: np.concatenate(v).astype(np.uint32 if k == "index" else np.float32) for k, v in out.items()}

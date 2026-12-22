@@ -53,6 +53,10 @@ export const STATION = { hx: 6.4, hz: 6.2, core: 1.5, coreZ: 3.6, cable: 5.6, ro
 
 // --------------------------------------------------------------------- kit
 
+/** A gondola tower is its parts within NEAR and one piece past MID, m. */
+const NEAR = 34;
+const MID = 105;
+
 /** The materials and instanced templates. */
 export class Kit {
     /** @param {*} game */
@@ -89,12 +93,14 @@ export class Kit {
         /** Two loads of passengers. */
         this.cabinRiders = ["ridersA", "ridersB"].map((r) => cabin.set([[r + "0", 22], [r + "1", 60]], 24));
         const line = this.towers, still = { moving: false, cascades: 3 };
-        this.towerBase = line.set([["base0", 22], ["base1", 80], ["base2", 900]], 64, still);
-        this.towerPole = line.set([["pole0", 40], ["pole1", 120], ["pole2", 900]], 64, still);
-        this.towerHead = line.set([["head0", 32], ["head1", 100], ["head2", 900]], 64, still);
-        this.station = line.set([["station0", 30], ["station1", 90], ["station2", 900]], 16, still);
-        this.stationGlass = line.set([["sglass", 90]], 16, { glass: true });
-        this.bullWheel = line.set([["bull0", 34], ["bull1", 90], ["bull2", 900]], 16, { cascades: 3 });
+        this.towerBase = line.set([["base0", NEAR]], 16, still);
+        this.towerPole = line.set([["pole0", NEAR]], 16, still);
+        this.towerHead = line.set([["head0", NEAR], ["head1", MID]], 32, still);
+        this.towerMast = line.set([["mast1", MID]], 32, { ...still, from: NEAR });
+        this.tower = line.set([["tower2", 900]], 64, { ...still, from: MID });
+        this.station = line.set([["station0", 30], ["station1", MID], ["station2", 900]], 16, still);
+        this.stationGlass = line.set([["sglass", MID]], 8, { glass: true });
+        this.bullWheel = line.set([["bull0", 34], ["bull1", MID]], 8, { cascades: 3 });
         const f = 1 / 60;
         this.rotor = new RotorBlur(game, { name: "rotor", r: ROTOR.r, root: 1.2, chord: 0.26, blades: 4, cone: 0.045, smear: ROTOR.rate * f });
         this.tail = new RotorBlur(game, { name: "tailRotor", r: 0.76, root: 0.08, chord: 0.15, blades: 4, cone: 0, smear: ROTOR.rate * 3 * f });

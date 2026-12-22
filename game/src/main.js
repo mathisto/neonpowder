@@ -226,14 +226,14 @@ async function boot() {
     const lifts = new Lifts(scene, sky, terrain, shadows);
     lifts.registerPrepass(depthPass);
     character.railSources = [lifts];
-    night.glowMats.push(lifts.material, lifts.chairMaterial);
+    night.glowMats.push(lifts.material, lifts.chairMaterial, ...lifts.hardware.materials);
     const runs = new Runs(tricks);
     hud.runs = runs;
     sfx.runs = runs;
     night.addConsumers(
         terrain.material, wake.material, spray.material,
         figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials,
-        lifts.material, lifts.chairMaterial, ...trees.lightMaterials
+        lifts.material, lifts.chairMaterial, ...lifts.hardware.materials, ...trees.lightMaterials
     );
     // Ambient snowfall: heavier at night, and lit by the floodlights.
     spray.snowfall.attachNight(night);

@@ -32,6 +32,8 @@ import frag from "./hardware.fragment.wgsl?raw";
 const _splits = new Vector4();
 /** Something nearer than this is drawn though it is behind the camera: its shadow may not be. */
 const BEHIND = 45;
+/** How far a shadow is thrown across the snow, m. */
+const THROW = 22;
 
 function material(name, scene, sky, shadows, glass) {
     ShaderStore.ShadersStoreWGSL.hardwareVertexShader = vert;
@@ -102,10 +104,11 @@ export class Hardware {
      * @param {[string, number][]} levels parts, near to far, and how far each is drawn, m
      * @param {number} cap most at once
      * @param {{ glass?: boolean, cascades?: number, moving?: boolean, shadow?: boolean, ghost?: boolean }} [o]
-     *   `ghost`: only its shadow is seen
+     *   `ghost`: only its shadow is seen. `prepass`: false for a skin on something that is in it.
+     *   `from`: nearer than this it is something else's turn, m
      */
-    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false } = {}) {
-        const s = new InstanceSet(levels, cap, (part) => {
+    set(levels, cap, { glass = false, cascades = 2, moving = true, shadow = true, ghost = false, prepass = true, from = 0 } = {}) {
+        const s = new InstanceSet(levels, cap, from, (part, near, far) => {
             const m = new Mesh(`${this.name}_${part}`, this.scene);
             m.renderingGroupId = 1;
             m.alwaysSelectAsActiveMesh = true;
@@ -116,8 +119,13 @@ export class Hardware {
             fill(m, null);
             this._meshes.push({ m, part });
             if (!glass) {
-                if (shadow) this.shadows.registerCaster(m, (c) => this._shadow(c), cascades);
-                if (ghost) return m;
+                // Only the cascades its shadow can reach from between those distances.
+                const ends = this.shadows.splits;
+                let first = 0, last = cascades;
+                while (first < 2 && ends[first] < near - THROW) first++;
+                while (last > 1 && ends[last - 2] > far + THROW) last--;
+                if (shadow && last > first) this.shadows.registerCaster(m, (c) => this._shadow(c), last, first);
+                if (ghost || !prepass) return m;
                 this._pre.push({ m, moving });
                 if (this._depth) this._register(this._depth, m, moving);
             }
@@ -230,10 +238,11 @@ function fill(m, part) {
 
 /** One thing drawn many times, each copy at the level of detail its distance asks for. */
 export class InstanceSet {
-    constructor(levels, cap, make) {
+    constructor(levels, cap, from, make) {
         this.cap = cap;
-        this.levels = levels.map(([part, far]) => {
-            const mesh = make(part);
+        this.from = from;
+        this.levels = levels.map(([part, far], i) => {
+            const mesh = make(part, i ? levels[i - 1][1] : from, far);
             const buf = new Float32Array(16 * cap);
             buf[15] = 1; buf[13] = -1e4;
             mesh.thinInstanceSetBuffer("matrix", buf, 16, false);
@@ -248,6 +257,7 @@ export class InstanceSet {
 
     /** Room for one more at this distance: `{ buf, o }` to write its matrix at, or null. */
     next(distance = 0) {
+        if (distance <= this.from && this.from) return null;
         for (const l of this.levels) {
             if (distance > l.far) continue;
             if (l.n >= this.cap) return null;

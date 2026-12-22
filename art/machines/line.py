@@ -312,11 +312,14 @@ if MODE == "draft":
     sys.exit()
 
 M.paint(ao_samples=20)
+O = (0, 0, 0)
 M.save({
-    "base0": ("base", 0, 1), "base1": ("base", 1, 0.35), "base2": ("base", 2, 0.2),
-    "pole0": ("pole", 0, 1), "pole1": ("pole", 1, 0.6), "pole2": ("pole", 2, 0.3),
-    "head0": ("head", 0, 1), "head1": ("head", 1, 0.4), "head2": ("head", 2, 0.08),
-    "station0": ("station", 0, 1), "station1": ("station", 1, 0.45), "station2": ("station", 2, 0.16),
-    "sglass": ("sglass", 0, 1), "bull0": ("bull", 0, 1), "bull1": ("bull", 1, 0.4), "bull2": ("bull", 2, 0.12),
+    "base0": ("base", 0, 1), "pole0": ("pole", 0, 1), "head0": ("head", 0, 1), "head1": ("head", 1, 0.4),
+    # Farther off, what stands together is one piece.
+    "mast1": [("base", 1, 0.35, O, 1), ("pole", 1, 0.6, O, 1)],
+    "tower2": [("base", 2, 0.2, O, 1), ("pole", 2, 0.3, O, 1), ("head", 2, 0.08, (0, POLE, 0), 1)],
+    "station0": ("station", 0, 1), "station1": ("station", 1, 0.45), "sglass": ("sglass", 0, 1),
+    "station2": [("station", 2, 0.16, O, 1), ("bull", 2, 0.12, (0, CABLE - 0.075, 0), 1)],
+    "bull0": ("bull", 0, 1), "bull1": ("bull", 1, 0.4),
 }, {"pole": POLE})
 log("done")

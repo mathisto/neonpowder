@@ -102,7 +102,7 @@ def chair(name, seats, pad):
     # A line of light along the top rail, and snow that has settled on it.
     a(sweep("ink", [(0.12, -1.83, -0.394), (e - 0.09, -1.83, -0.394)], rrect(0.014, 0.014, 0.005, 1)), mirror=True, far=0)
     a(sweep("pink", [(0.13, -1.83, -0.406), (e - 0.10, -1.83, -0.406)], rrect(0.009, 0.009, 0.004, 1)), mirror=True, far=2, keep=3)
-    a(caps([(hw * 0.52, -0.36, hw * 0.34, 0.030, 0.035), (hw * 0.75, -0.36, hw * 0.2, 0.034, 0.045)], -1.808, 0.012, 44, 0.03), mirror=True, far=1)
+    a(caps([(hw * 0.52, -0.36, hw * 0.34, 0.030, 0.035), (hw * 0.75, -0.36, hw * 0.2, 0.034, 0.045)], -1.808, 0.012, 44, 0.03), mirror=True, far=0)
 
 
 def bar(name, seats):
@@ -431,7 +431,7 @@ add(copy(gl, "glassfar"), group="hut", first=2, far=2, occludes=False)
 h_(plate("ink", [(-1.70, -1.82), (1.70, -1.82), (1.70, 1.82), (-1.70, 1.82)], 2.57, 2.70, axis="y", r=0.03, seg=2), far=2, keep=2)
 h_(sweep("ink", [(-1.72, 2.63, -1.75), (-1.72, 2.63, 1.75)], rrect(0.030, 0.034, 0.008, 1)), far=0)
 h_(sweep("pink", [(-1.75, 2.63, -1.75), (-1.75, 2.63, 1.75)], rrect(0.013, 0.016, 0.006, 1)), far=2, keep=3)
-h_(caps([(-0.4, -0.3, 1.15, 1.35, 0.17), (0.5, 0.5, 1.05, 1.15, 0.15), (0.2, -0.9, 1.2, 0.8, 0.12)], 2.70, 0.05, 420, 0.3), far=2, keep=0.8)
+h_(caps([(-0.75, -0.8, 0.85, 0.9, 0.13), (0.7, -0.75, 0.88, 0.95, 0.16), (-0.7, 0.8, 0.9, 0.92, 0.17), (0.72, 0.8, 0.85, 0.9, 0.12), (0, 0, 1.3, 1.4, 0.19)], 2.70, 0.05, 420, 0.3), far=2, keep=0.8)
 h_(lathe("galv", [(0.09, 2.6), (0.09, 3.22), (0.07, 3.22)], (0.95, 0, -0.9), "y", 10), far=1)
 h_(lathe("ink", [(0.15, 3.24), (0.15, 3.27), (0, 3.36)], (0.95, 0, -0.9), "y", 10), far=1)
 h_(rbox("trim", (0, 0.62, 0), (1.38, 0.03, 1.48), 0.01, 1), far=1)
@@ -444,7 +444,7 @@ h_(rbox("deck", (1.86, -0.18, 0), (0.24, 0.03, 0.55), 0.01, 1), far=0)
 h_(rbox("beacon", (-1.56, 2.36, 1.25), (0.04, 0.06, 0.10), 0.02, 1), far=1)
 # A shovel by the door, as at every lift.
 h_(tube("white", [(1.55, -0.1, 0.95), (1.60, 1.15, 0.92)], 0.016, 6), far=0)
-h_(rbox("jackorange", (1.555, -0.05, 0.95), (0.015, 0.20, 0.15), 0.01, 1), far=1)
+h_(rbox("gear", (1.555, -0.05, 0.95), (0.015, 0.20, 0.15), 0.01, 1), far=1)
 who = soft("jacket", lambda P: smin(smin(capsule(P, (-0.45, 0.65, -0.35), (-0.45, 1.62, -0.35), 0.20, 0.20), capsule(P, (-0.48, 1.68, -0.15), (-0.86, 1.30, -0.05), 0.08, 0.055), 0.05),
     capsule(P, (-0.48, 1.68, -0.55), (-0.86, 1.30, -0.50), 0.08, 0.055), 0.05), (-1.1, 0.4, -0.8), (-0.1, 2.0, 0.2), 0.022, 320, "op2")
 h_(who, far=1)
@@ -470,18 +470,20 @@ if MODE == "draft":
     sys.exit()
 
 M.paint(ao_samples=16)
+O = (0, 0, 0)
 L = {
-    "base0": ("base", 0, 1), "base1": ("base", 1, 0.35), "base2": ("base", 2, 0.12),
-    "pole0": ("pole", 0, 1), "pole1": ("pole", 1, 0.55), "pole2": ("pole", 2, 0.25),
-    "arm0": ("arm", 0, 1), "arm1": ("arm", 1, 0.5), "arm2": ("arm", 2, 0.12),
-    "train0": ("train", 0, 1), "train1": ("train", 1, 0.55), "train2": ("train", 2, 1), "sheave": ("sheave", 0, 1),
-    "drive0": ("drive", 0, 1), "drive1": ("drive", 1, 0.5), "drive2": ("drive", 2, 0.15),
-    "canopy0": ("canopy", 0, 1), "canopy1": ("canopy", 1, 0.4), "canopy2": ("canopy", 2, 0.10),
-    "bull0": ("bull", 0, 1), "bull1": ("bull", 1, 0.45), "bull2": ("bull", 2, 0.18),
+    "base0": ("base", 0, 1), "pole0": ("pole", 0, 1), "arm0": ("arm", 0, 1), "train0": ("train", 0, 1), "sheave": ("sheave", 0, 1),
+    "drive0": ("drive", 0, 1), "canopy0": ("canopy", 0, 1), "bull0": ("bull", 0, 1), "bull1": ("bull", 1, 0.45),
+    # Farther off, what stands together is one piece: a mast and its head, then a whole tower.
+    "mast1": [("base", 1, 0.35, O, 1), ("pole", 1, 0.55, O, 1)],
+    "head1": [("arm", 1, 0.5, O, 1), ("train", 1, 0.55, (WIDE, 0, 0), 1), ("train", 1, 0.55, (-WIDE, 0, 0), -1)],
+    "tower2": [("base", 2, 0.12, O, 1), ("pole", 2, 0.25, O, 1), ("arm", 2, 0.12, (0, POLE - ARM, 0), 1), ("train", 2, 1, (WIDE, POLE - ARM, 0), 1), ("train", 2, 1, (-WIDE, POLE - ARM, 0), -1)],
+    "term1": [("drive", 1, 0.5, O, 1), ("canopy", 1, 0.4, O, 1)],
+    "term2": [("drive", 2, 0.15, O, 1), ("canopy", 2, 0.10, O, 1), ("bull", 2, 0.18, (0, WYT, 0), 1)],
     "hut0": ("hut", 0, 1), "hut1": ("hut", 1, 0.4), "hut2": ("hut", 2, 0.10), "hglass": ("hglass", 0, 1),
 }
 for s in ("4", "2"):
-    L |= {f"chair{s}a": ("chair" + s, 0, 1), f"chair{s}b": ("chair" + s, 1, 0.35), f"chair{s}c": ("chair" + s, 2, 0.13),
+    L |= {f"chair{s}a": ("chair" + s, 0, 1), f"chair{s}b": ("chair" + s, 1, 0.35), f"chair{s}c": ("chair" + s, 2, 0.05 if s == "4" else 0.10),
           f"bar{s}a": ("bar" + s, 0, 1), f"bar{s}b": ("bar" + s, 1, 0.5)}
 for n in range(10):
     L[f"n{n}"] = (f"n{n}", 0, 1)

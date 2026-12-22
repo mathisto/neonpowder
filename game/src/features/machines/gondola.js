@@ -385,8 +385,11 @@ export class Gondolas {
                 const a = (-s.G.upSide * CABIN_V * (s.G.clock ?? 0)) / s.G.half;
                 kit.bullWheel.stand(d, s.x, s.yr - CABLE_R, s.z, 1, 1, 1, Math.cos(a), Math.sin(a));
             } else {
+                const h = (s.yr - s.gy) / kit.towers.meta.pole;
                 kit.towerBase.stand(d, s.x, s.gy, s.z);
-                kit.towerPole.stand(d, s.x, s.gy, s.z, 1, (s.yr - s.gy) / kit.towers.meta.pole);
+                kit.towerPole.stand(d, s.x, s.gy, s.z, 1, h);
+                kit.towerMast.stand(d, s.x, s.gy, s.z, 1, h);
+                kit.tower.stand(d, s.x, s.gy, s.z, 1, h);
                 kit.towerHead.stand(d, s.x, s.yr, s.z);
             }
         }
