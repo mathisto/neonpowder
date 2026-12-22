@@ -302,23 +302,23 @@ function face(g, pts, c, a, cx = 0, cy = 0, cz = 0) {
     for (let i = 2; i < pts.length; i++) g.idx.push(base, base + i - 1, base + i);
 }
 
-/** A broken lump: a cube with its corners pushed about and its top edges cut. */
+/** A broken lump: twenty faces with every corner pushed in or out. */
 function blockGeo() {
     const g = geo();
-    const j = [0.86, 1.08, 0.94, 1.12, 1.05, 0.82, 1.1, 0.9];
-    const c = [];
-    for (let i = 0; i < 8; i++) {
-        c.push([(i & 1 ? 0.5 : -0.5) * j[i], (i & 2 ? 0.5 : -0.5) * j[(i + 3) % 8], (i & 4 ? 0.5 : -0.5) * j[(i + 5) % 8]]);
+    const f = (1 + Math.sqrt(5)) / 2, v = [];
+    const push = [0.92, 0.70, 1.10, 0.84, 1.16, 0.78, 1.02, 0.72, 1.08, 0.90, 0.80, 1.14];
+    for (const [x, y, z] of [
+        [-1, f, 0], [1, f, 0], [-1, -f, 0], [1, -f, 0], [0, -1, f], [0, 1, f],
+        [0, -1, -f], [0, 1, -f], [f, 0, -1], [f, 0, 1], [-f, 0, -1], [-f, 0, 1],
+    ]) {
+        const k = (0.62 * push[v.length]) / Math.hypot(1, f);
+        v.push([x * k, y * k, z * k]);
     }
-    for (const [a, b, d, e] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) {
-        // Split into four around a raised middle, so no side is flat.
-        const m = [0, 1, 2].map((k) => ((c[a][k] + c[b][k] + c[d][k] + c[e][k]) / 4) * 1.22);
-        const col = d === 7 && a === 2 ? SNOW : SNOW.map((v, k) => v * (0.86 + 0.02 * k));
-        face(g, [c[a], c[b], m], col, 0);
-        face(g, [c[b], c[d], m], col, 0);
-        face(g, [c[d], c[e], m], col, 0);
-        face(g, [c[e], c[a], m], col, 0);
-    }
+    const tri = [
+        [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+        [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    tri.forEach(([a, b, c], i) => face(g, [v[a], v[b], v[c]], SNOW.map((q) => q * (0.86 + 0.14 * ((i * 7) % 5) / 4)), 0));
     return g;
 }
 
@@ -330,26 +330,45 @@ function crackGeo() {
     return g;
 }
 
-/** A plate of wind-packed snow, ragged at the edges, with a lit rim to land on. */
+/**
+ * A plate of wind-packed snow broken out of the slope: a ragged outline, layers
+ * down its sides, lumps on top, and a lit rim to aim a landing at.
+ */
 function slabGeo() {
     const g = geo();
-    const n = 14, top = [], bot = [], rim = [];
+    const n = 26, ring = [];
+    const h = (i, k) => {
+        const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+        return v - Math.floor(v);
+    };
     for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
-        const j = 0.86 + 0.18 * Math.abs(Math.sin(i * 2.7 + 0.6));
-        // Between an ellipse and a box.
+        // Between an ellipse and a box, with bites taken out of it.
         const sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-        const k = (0.45 + 0.55 * sq) * j;
-        const x = Math.cos(a) * k * SLAB_W * 0.5, z = Math.sin(a) * k * SLAB_L * 0.5;
-        top.push([x, SLAB_H, z]);
-        rim.push([x * 0.9, SLAB_H + 0.012, z * 0.93]);
-        bot.push([x * 0.88, -0.35, z * 0.9]);
+        const k = (0.35 + 0.65 * sq) * (0.80 + 0.24 * h(i, 1));
+        ring.push([Math.cos(a) * k * SLAB_W * 0.5, Math.sin(a) * k * SLAB_L * 0.5]);
     }
-    face(g, rim, SNOW, 0, 0, -9, 0);
+    const at = (i, k, y) => [ring[i % n][0] * k, y, ring[i % n][1] * k];
+    // Side layers, top to bottom: [inset, height].
+    const layers = [[1, SLAB_H], [0.99, SLAB_H - 0.16], [0.94, SLAB_H - 0.2], [0.97, SLAB_H - 0.5], [0.89, SLAB_H - 0.55], [0.86, -0.4]];
     for (let i = 0; i < n; i++) {
-        const k = (i + 1) % n;
-        face(g, [top[i], top[k], rim[k], rim[i]], [0.10, 0.62, 0.72], 1, 0, -9, 0);
-        face(g, [top[i], top[k], bot[k], bot[i]], SHADE, 0, 0, SLAB_H / 2, 0);
+        const j = i + 1, cut = (q, l) => layers[l][0] * (l ? 0.95 + 0.07 * h(q % n, l + 3) : 1);
+        for (let l = 0; l + 1 < layers.length; l++) {
+            const c = SHADE.map((v) => v * (l % 2 ? 0.8 : 1.12 - 0.08 * l));
+            const y0 = layers[l][1], y1 = layers[l + 1][1];
+            const dip = (q, k) => (k && k < 5 ? 0.09 * (h(q % n, k + 11) - 0.5) : 0);
+            face(g, [
+                at(i, cut(i, l), y0 + dip(i, l)), at(j, cut(j, l), y0 + dip(j, l)),
+                at(j, cut(j, l + 1), y1 + dip(j, l + 1)), at(i, cut(i, l + 1), y1 + dip(i, l + 1)),
+            ], c, 0, 0, SLAB_H / 2, 0);
+        }
+        // The rim, then the top in two rings of facets.
+        face(g, [at(i, 1, SLAB_H), at(j, 1, SLAB_H), at(j, 0.95, SLAB_H + 0.01), at(i, 0.95, SLAB_H + 0.01)], [0.10, 0.62, 0.72], 1, 0, -9, 0);
+        const up = (q) => SLAB_H + 0.02 + 0.09 * h(q % n, 9);
+        const c = SNOW.map((v) => v * (0.92 + 0.08 * h(i, 5)));
+        face(g, [at(i, 0.95, SLAB_H + 0.01), at(j, 0.95, SLAB_H + 0.01), at(j, 0.55, up(j))], c, 0, 0, -9, 0);
+        face(g, [at(i, 0.95, SLAB_H + 0.01), at(j, 0.55, up(j)), at(i, 0.55, up(i))], c, 0, 0, -9, 0);
+        face(g, [at(i, 0.55, up(i)), at(j, 0.55, up(j)), [0, SLAB_H + 0.04, 0]], c, 0, 0, -9, 0);
     }
     return g;
 }

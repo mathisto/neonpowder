@@ -29,8 +29,6 @@ import cloudVert from "./shaders/cloud.vertex.wgsl?raw";
 import cloudFrag from "./shaders/cloud.fragment.wgsl?raw";
 import coreVert from "./shaders/core.vertex.wgsl?raw";
 import coreFrag from "./shaders/core.fragment.wgsl?raw";
-import noneVert from "./shaders/none.vertex.wgsl?raw";
-import noneFrag from "./shaders/none.fragment.wgsl?raw";
 
 const NOISE_N = 64;
 /** The core's grid: along the front and along the profile. */
@@ -47,7 +45,6 @@ function register() {
     Object.assign(ShaderStore.ShadersStoreWGSL, {
         avalancheCloudVertexShader: cloudVert, avalancheCloudPixelShader: cloudFrag,
         avalancheCoreVertexShader: coreVert, avalancheCorePixelShader: coreFrag,
-        avalancheNoneVertexShader: noneVert, avalancheNonePixelShader: noneFrag,
     });
 }
 
@@ -62,6 +59,7 @@ export class Cloud {
         this.arms = new Vector4(0, 0, BODY, TAIL);
         this.roll = new Vector4(0, 1, 0, 1);
         this.world = new Vector3();
+        this.lamps = new Vector3();
         this.rect = new Vector4(-1, -1, 1, 1);
         this._frame = 0;
         /** Share of the screen it covers this frame, 0..1, for tests. */
@@ -75,11 +73,15 @@ export class Cloud {
         this.mesh.alphaIndex = 0;
         this.mesh.isVisible = false;
 
+        this._shapeMats = [this.material];
         this.core = coreMesh(scene);
-        this.core.material = this._none();
+        // On screen the core only fills the depth buffer, so lamp glows and spray
+        // far behind it do not shine through the cloud drawn over it.
+        const hidden = this._coreMaterial(-1);
+        hidden.disableColorWrite = true;
+        this.core.material = hidden;
         this.core.renderingGroupId = 1;
         this.core.isVisible = false;
-        this._shapeMats = [this.material];
         game.shadows.registerCaster(this.core, (c) => this._coreMaterial(c), 3);
         game.depthPass.registerCaster(this.core, this._coreMaterial(-1));
     }
@@ -91,7 +93,7 @@ export class Cloud {
             {
                 attributes: ["position"],
                 uniforms: [
-                    ...SHAPE_UNIFORMS, "avRect", "avCamRight", "avCamUp", "avCamFwd", "avFrame",
+                    ...SHAPE_UNIFORMS, "avRect", "avCamRight", "avCamUp", "avCamFwd", "avFrame", "avNight", "avLamps",
                     "cameraPos", "sunDir", "sunRadiance", "shR",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength", "ambientIntensity",
                     ...SPELL_LIGHT_UNIFORMS,
@@ -135,16 +137,6 @@ export class Cloud {
         return m;
     }
 
-    _none() {
-        const m = new ShaderMaterial(
-            "avalancheNone", this.scene, { vertex: "avalancheNone", fragment: "avalancheNone" },
-            { attributes: ["position"], uniforms: [], shaderLanguage: ShaderLanguage.WGSL }
-        );
-        m.backFaceCulling = false;
-        m.disableDepthWrite = true;
-        return m;
-    }
-
     async warmUp() {
         await whenReady(this.material, "avalanche cloud", [this.mesh, false]);
         await whenReady(this.core.material, "avalanche core", [this.core, false]);
@@ -172,10 +164,11 @@ export class Cloud {
         this.front.set(front.x, front.z, height, p.halfW * (0.35 + 0.65 * front.grow));
         this.arms.set(front.tongue, front.ph, BODY, TAIL);
         const inside = front.gap(cam.position.x, cam.position.z) < 9;
-        // Inside it the core would hide everything, the rider too.
-        this.roll.y = inside ? 0 : 1;
         this.roll.z = o.clear ?? 6;
         this.roll.w = (o.opacity ?? 1) * Math.min(1, front.power * 2.5);
+        // Inside it the core would hide everything, the rider too; and a cloud
+        // thinning out has none.
+        this.roll.y = inside || this.roll.w < 1 ? 0 : 1;
         this.world.set(hf.origin.x, hf.origin.y, hf.size);
         for (const m of this._shapeMats) {
             m.setVector4("avFront", this.front);
@@ -200,6 +193,10 @@ export class Cloud {
         m.setVector4("avRect", this.rect);
         this._frame = (this._frame + 1) % 64;
         m.setFloat("avFrame", this._frame);
+        const n = g.night?.amount || 0, lamp = (g.night?._daySun || 0) * 0.011 * n;
+        m.setFloat("avNight", n);
+        this.lamps.set(lamp, lamp * 0.9, lamp * 0.74);
+        m.setVector3("avLamps", this.lamps);
         g.spray._pushShared(m);
     }
 

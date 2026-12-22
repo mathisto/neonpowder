@@ -26,8 +26,8 @@ export const HALF_W = 200;
 /** How it comes, per kind of avalanche: the run's, and the small one in free riding. */
 export const PROFILES = {
     run: {
-        gap: 66, height: 42, halfW: HALF_W, tongues: 105,
-        v0: 23, rise: 0.165, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 72, leashEnd: 34, life: Infinity,
+        gap: 54, height: 42, halfW: HALF_W, tongues: 125,
+        v0: 22.5, rise: 0.17, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 72, leashEnd: 34, life: Infinity,
     },
     free: {
         gap: 105, height: 19, halfW: 85, tongues: 0,
@@ -36,7 +36,7 @@ export const PROFILES = {
 };
 
 /** Seconds from the crack until the whole front is moving at speed. */
-export const SPOOL = 3.2;
+export const SPOOL = 2.3;
 const SURGE_T = 3.6;
 const SLACK_T = 4.2;
 const EVEN_T = 6.5;
@@ -137,7 +137,7 @@ export class Front {
         v *= 0.25 + 0.75 * this.power;
         this.v = v;
         this.z += v * dt;
-        this.grow = smooth(-0.6, 3.8, this.t);
+        this.grow = smooth(-0.5, 2.8, this.t);
 
         // The middle drifts after the rider, so riding across the hill buys time, not safety.
         const dx = r.x - this.x;
@@ -145,7 +145,7 @@ export class Front {
         this.x += Math.sign(dx) * Math.min(Math.abs(dx), lat * dt);
         // The arms race ahead on both sides as it closes in.
         const want = p.tongues * smooth(95, 18, gap) * this.grow;
-        this.tongue += Math.sign(want - this.tongue) * Math.min(Math.abs(want - this.tongue), 14 * dt);
+        this.tongue += Math.sign(want - this.tongue) * Math.min(Math.abs(want - this.tongue), 18 * dt);
         if (this.power <= 0) this.active = false;
     }
 
@@ -154,7 +154,7 @@ export class Front {
         const a = Math.abs(x - this.x);
         const w = this.p.halfW * (0.35 + 0.65 * this.grow);
         const lobes = 3.2 * Math.sin(x * 0.047 + this.ph) + 2.1 * Math.sin(x * 0.113 - this.ph * 1.7 + 1.3);
-        const k = (a - 112) / 34;
+        const k = (a - 88) / 27;
         const over = Math.max(0, a - w);
         return lobes + this.tongue * Math.exp(-k * k) - 0.02 * over * over;
     }

@@ -34,6 +34,8 @@ uniform avArms: vec4f;
 uniform avRoll: vec4f;   // (churn time, core drawn, clear radius round the camera m, opacity)
 uniform avWorld: vec3f;
 uniform avFrame: f32;
+uniform avNight: f32;       // 0 day, 1 night
+uniform avLamps: vec3f;     // light off the towers it has swallowed, at its foot
 uniform avCamFwd: vec3f;
 
 uniform cameraPos: vec3f;
@@ -57,12 +59,12 @@ const FAR: f32 = 620.0;
 /// The bumps, m: what is taken off the distance to the smooth shape.
 /// `fine` fades the smallest ones out where a pixel covers more than they do.
 fn bumps(p: vec3f, a: AvPoint, fine: f32) -> f32 {
-    let q = avChurn(p, a.s, a.h);
+    let q = avChurn(p, a.h);
     let big = textureSampleLevel(noiseTex, noiseTexSampler, q / 64.0, 0.0);
     var v = 9.0 * (big.r - 0.5) + 4.0 * (big.g - 0.5) + 1.8 * (big.b - 0.5);
     if (fine > 0.01) {
         let sml = textureSampleLevel(noiseTex, noiseTexSampler, q.zxy / 15.0 + 0.37, 0.0);
-        v += fine * (1.5 * (sml.r - 0.5) + 0.8 * (sml.g - 0.5) + 0.4 * (sml.b - 0.5));
+        v += fine * (2.3 * (sml.r - 0.5) + 1.5 * (sml.g - 0.5) + 0.9 * (sml.b - 0.5));
     }
     return v * avAmp(a.top);
 }
@@ -97,12 +99,12 @@ fn march(ro: vec3f, rd: vec3f, tEnd: f32, solid: bool, jitter: f32) -> Hit {
         let d = m.d - bumps(p, m, 1.0 - smoothstep(60.0, 150.0, t));
         // A crisp face; torn and thin along the top and the back.
         let loose = clamp(smoothstep(12.0, 75.0, m.s) + 0.5 * smoothstep(0.6, 1.1, m.h / m.top), 0.0, 1.0);
-        let edge = mix(1.1, 7.0, loose) * (0.35 + 0.65 * amp);
+        let edge = mix(0.7, 7.0, loose) * (0.35 + 0.65 * amp);
         if (d > 0.0) {
             t += max(d * 0.55, 0.35 + t * 0.006);
             continue;
         }
-        var sigma = mix(1.1, 0.16, loose) * clamp(-d / edge, 0.0, 1.0);
+        var sigma = mix(1.5, 0.16, loose) * clamp(-d / edge, 0.0, 1.0);
         sigma *= smoothstep(clear * 0.35, clear * 1.6 + 0.01, t);
         let dt = min(0.45 + t * 0.008 + 0.9 * loose, max(tEnd - t, 0.05));
         let k = (1.0 - a) * (1.0 - exp(-sigma * dt));
@@ -141,7 +143,7 @@ fn cloud(ray: vec3f, frag: vec2f) -> vec4f {
     let m = avShape(p, g);
     let b = bumps(p, m, fine);
     let d0 = m.d - b;
-    let e = 0.45 + hit.t * 0.006;
+    let e = 0.28 + hit.t * 0.005;
     var N = vec3f(
         near(p + vec3f(e, 0.0, 0.0), p, g, fine) - d0,
         near(p + vec3f(0.0, e, 0.0), p, g, fine) - d0,
@@ -176,7 +178,9 @@ fn cloud(ray: vec3f, frag: vec2f) -> vec4f {
     col += sun * albedo * (phaseMie(mu, 0.55) * 0.5 + 0.018) * thin;
     // Snow this white passes light on many times over: the shaded face still glows,
     // most of all toward the top, where the sun is just behind it.
-    col += albedo * sun * mix(0.016, 0.050, clamp(m.h / m.top, 0.0, 1.0)) * open * open;
+    col += albedo * sun * vec3f(0.95, 1.0, 1.08) * mix(0.036, 0.080, clamp(m.h / m.top, 0.0, 1.0)) * open * open * (1.0 + 1.6 * uniforms.avNight);
+    col += uniforms.avLamps * exp(-max(m.h, 0.0) / (0.28 * m.top + 1.0)) * mix(0.25, 1.0, hollow)
+        * (0.55 + 0.45 * sin(p.x * 0.061) * sin(p.x * 0.023 + 1.0));
     // Sky, and a little light off the snowfield in front.
     col += albedo * INV_PI * shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity * open;
     col += albedo * sun * 0.012 * (1.0 - foot * 0.6) * open;
@@ -184,7 +188,7 @@ fn cloud(ray: vec3f, frag: vec2f) -> vec4f {
     if (uniforms.spellLightCount > 0.5) {
         col += spellLightingParticle(
             p, N, albedo, uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
-        ) * mix(0.5, 1.0, hollow);
+        ) * mix(1.0, 3.2, hollow);
     }
     col = applyAerial(
         col, ro, p, rd, L, skyLUT, skyLUTSampler, sun,

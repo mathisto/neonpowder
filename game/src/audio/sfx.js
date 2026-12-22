@@ -69,7 +69,10 @@ export class Sfx {
         comp.release.value = 0.2;
         this.master = ctx.createGain();
         this.master.gain.value = this.muted ? 0 : MASTER * this.volume;
-        this.master.connect(comp).connect(ctx.destination);
+        // Wide open, but for a rider under the snow (features/avalanche).
+        this.muffle = filter(ctx, "lowpass", 22000, 0.5, comp);
+        this.master.connect(this.muffle);
+        comp.connect(ctx.destination);
 
         // Two seconds of white noise feeds every noisy voice.
         const len = ctx.sampleRate * 2;

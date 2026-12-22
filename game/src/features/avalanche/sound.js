@@ -19,7 +19,8 @@ export class AvalancheSound {
     _build() {
         const s = this.sfx, ctx = s.ctx;
         if (this.ctx === ctx) return true;
-        if (!ctx || ctx.state === "suspended" || !s.master) return false;
+        // (An offline context, in the level check, starts out suspended.)
+        if (!ctx || !s.master || (ctx.state === "suspended" && !ctx.startRendering)) return false;
         this.ctx = ctx;
         const g = (v, to) => {
             const n = ctx.createGain();

@@ -45,7 +45,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     }
     let toe = uniforms.avFront.y + avOffset(x).x;
     let z0 = toe - s;
-    let big = textureSampleLevel(noiseTex, noiseTexSampler, avChurn(vec3f(x, 0.0, z0), s, h) / 64.0, 0.0);
+    let big = textureSampleLevel(noiseTex, noiseTexSampler, avChurn(vec3f(x, 0.0, z0), h) / 64.0, 0.0);
     let amp = avAmp(bulk);
     let swell = amp * (9.0 * (big.r - 0.5) + 4.0 * (big.g - 0.5)) - min(4.5, bulk * 0.35);
     s -= n.x * swell;

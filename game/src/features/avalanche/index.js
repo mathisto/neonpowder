@@ -228,7 +228,7 @@ class Avalanche {
         this.game.rig.addTrauma(reduced.matches ? 0 : 0.55);
         rumble(1, 0.4, 500);
         // A look back at it, if the way ahead is clear for as long as that takes.
-        const clear = !reduced.matches && ch.grounded && this._room(p.x + ch.velocity.x * 1.2, p.z + ch.velocity.z * 1.2, 26) > 9;
+        const clear = !reduced.matches && ch.grounded && this._room(p.x + ch.velocity.x * 1.7, p.z + ch.velocity.z * 1.7, 36) > 10;
         this._glance = clear ? 0 : -1;
     }
 
@@ -706,12 +706,12 @@ class Avalanche {
         const mine = input.lookX || input.lookY || Math.abs(input.moveX) > 0.5;
         this._glance += dt;
         const t = this._glance;
-        if (t > 2.3 || mine || this.phase !== "chase") {
+        if (t > 2.85 || mine || this.phase !== "chase") {
             this._glance = -1;
             rig._lookIdle = 99;
             return;
         }
-        rig.lookYaw = 2.95 * (smooth(0.12, 0.55, t) - smooth(1.75, 2.3, t));
+        rig.lookYaw = 2.95 * (smooth(0.5, 0.95, t) - smooth(2.35, 2.85, t));
         rig._lookIdle = 0;
         rig.pitch += (0.06 - rig.pitch) * (1 - Math.exp(-6 * dt));
     }

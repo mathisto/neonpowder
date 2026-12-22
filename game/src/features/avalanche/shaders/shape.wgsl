@@ -20,11 +20,11 @@ fn avGround(xz: vec2f) -> f32 {
 fn avOffset(x: f32) -> vec2f {
     let a = abs(x - uniforms.avFront.x);
     let ph = uniforms.avArms.y;
-    let k = (a - 112.0) / 34.0;
+    let k = (a - 88.0) / 27.0;
     let arm = uniforms.avArms.x * exp(-k * k);
     let over = max(0.0, a - uniforms.avFront.w);
     let lobes = 3.2 * sin(x * 0.047 + ph) + 2.1 * sin(x * 0.113 - ph * 1.7 + 1.3);
-    return vec2f(lobes + arm - 0.02 * over * over, abs(arm * 2.0 * k / 34.0) + 0.04 * over + 0.2);
+    return vec2f(lobes + arm - 0.02 * over * over, abs(arm * 2.0 * k / 27.0) + 0.04 * over + 0.2);
 }
 
 /// Height of the cloud at x, m: lower toward the ends, uneven along the way.
@@ -62,10 +62,11 @@ fn avShape(p: vec3f, ground: f32) -> AvPoint {
 }
 
 /// Where the churning is sampled: it rolls up the face and back over the top,
-/// so the front keeps turning over as it comes.
-fn avChurn(p: vec3f, s: f32, h: f32) -> vec3f {
+/// so the front keeps turning over as it comes. Along the hill it is measured
+/// from the middle's toe: from the local toe it would shear on the arms.
+fn avChurn(p: vec3f, h: f32) -> vec3f {
     let t = uniforms.avRoll.x;
-    return vec3f(p.x + 2.0 * sin(p.z * 0.03 + t * 0.4), h - 7.0 * t, s + 5.0 * t);
+    return vec3f(p.x + 2.0 * sin(p.z * 0.03 + t * 0.4), h - 7.0 * t, uniforms.avFront.y - p.z + 5.0 * t);
 }
 
 /// How the bumps scale with the cloud, so a small one is not all bumps.
