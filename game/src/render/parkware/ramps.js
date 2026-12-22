@@ -86,7 +86,7 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     // Groomed up the ramp: ridges run the way it is ridden, 0.64 m to a strip.
     const edge = hw - EDGE, line = edge - DYE, inner = led ? 0 : Math.max(0, hw - INNER);
     const foot = led ? 0 : L * 0.3;
-    const us = led ? breaks(0, L, far ? 1.2 : 0.5, [L - 0.45, L - 0.05]) : breaks(foot, L, far ? 1.2 : 0.5, [L - UP_LIP, L - 0.6, L - 0.45, L - 0.05]);
+    const us = led ? breaks(0, L, 0.5, [L - 0.45, L - 0.05]) : breaks(foot, L, 0.5, [L - UP_LIP, L - 0.6, L - 0.45, L - 0.05]);
     const sink = (u, v) => {
         // Its inner edges dive under the terrain's snow.
         if (led) return 0;
@@ -94,8 +94,8 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
         return -0.022 * Math.max(Math.min(a, b), clamp((foot + 0.5 - u) / 0.5, 0, 1));
     };
     // The deck rolls over at its sides: enough columns there to lie within a centimeter of it.
-    const roll = far ? 2 : 5;
-    const vs = breaks(-edge, edge, far ? 0.64 : 0.32, [-line, line, -inner, inner, -inner - 0.25, inner + 0.25]);
+    const roll = far ? 3 : 5;
+    const vs = breaks(-edge, edge, 0.32, [-line, line, -inner, inner, -inner - 0.25, inner + 0.25]);
     for (let i = 0; i + 1 < us.length; i++) {
         const u0 = us[i], u1 = us[i + 1], um = (u0 + u1) / 2;
         for (let j = 0; j + 1 < vs.length; j++) {

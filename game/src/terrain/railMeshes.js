@@ -13,8 +13,10 @@ import { rampKit } from "../render/parkware/ramps.js";
 const SIDE = 120, BEHIND = 70, AHEAD = 260;
 /** Nearer than this a piece has all its parts, m. */
 const CLOSE = 60;
-/** Frames between two uploads while more pieces are still to be made. One is made a frame. */
+/** Frames between two uploads while more pieces are still to be made. */
 const BATCH = 20;
+/** Far pieces made in a frame at most. */
+const A_FRAME = 2;
 
 export class RailMeshes {
     /**
@@ -83,18 +85,22 @@ export class RailMeshes {
 
     _rebuild() {
         const keep = new Set();
-        let left = this._made.size ? 1 : Infinity, shown = "", bare = !this._made.size;
+        let left = A_FRAME, shown = "", now = !this._made.size;
         this._more = false;
         for (const [key, sig, make] of this._near()) {
             keep.add(key);
             const old = this._made.get(key);
             if (!old || old.sig !== sig) {
-                if (left-- <= 0) { this._more = true; if (!old) continue; } else this._made.set(key, { sig, kit: make() });
+                // One that is near and not there yet (a ramp just put up, a rider just put down) cannot wait.
+                const due = !old && !sig.endsWith("far");
+                if (due) now = true;
+                if (due || left-- > 0) this._made.set(key, { sig, kit: make() });
+                else { this._more = true; if (!old) continue; }
             }
-            shown += key + sig + ";";
+            shown += key + this._made.get(key).sig + ";";
         }
         for (const key of this._made.keys()) if (!keep.has(key)) this._made.delete(key);
-        if (shown === this._shown || (this._more && !bare && ++this._wait < BATCH)) return;
+        if (shown === this._shown || (this._more && !now && ++this._wait < BATCH)) return;
         this._wait = 0;
         this._shown = shown;
         const all = (this._all ||= new Kit(60000)).clear();

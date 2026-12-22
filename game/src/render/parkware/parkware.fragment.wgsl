@@ -103,9 +103,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var rough = max(input.vMat.x, 0.05);
     var metal = input.vMat.y;
     if (trim) {
-        // From far off a worn rail has to read as its color: the wear closes over.
+        // From far off a worn rail has to read as its color: the wear closes over,
+        // and so do the marks on teal and violet paint. White is a print: leave it.
         let bare = form.b * (1.0 - 0.9 * far * step(0.001, input.vTint.a));
-        albedo = mix(mix(albedo, vec3f(0.94), far * max(form.b, 0.6 * step(0.001, input.vTint.a))) * input.vTint.rgb, albedo, bare);
+        albedo = mix(mix(albedo, vec3f(0.94), far * max(form.b, 0.6 * step(0.001, input.vTint.a) * step(input.vTint.r, 0.5))) * input.vTint.rgb, albedo, bare);
         metal = mix(metal, 0.9, bare);
         rough = mix(rough, 0.34, bare);
         // Nor may the sky's shine along it wash the color out.
@@ -181,7 +182,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // shade has to be seen from 60 m.
     let day = dot(sun, vec3f(0.2126, 0.7152, 0.0722)) * DAY_LED;
     col += albedo * mix(vec3f(0.35), input.vTint.rgb, 0.8) * input.vTint.a
-        * (uniforms.glow * (1.6 + 3.6 * far) + day * (0.3 + 2.5 * far));
+        * (uniforms.glow * (1.6 + 3.6 * far) + day * (0.3 + 4.5 * far));
 
     col = applyAerial(
         col, uniforms.cameraPos, world, -V, L,
