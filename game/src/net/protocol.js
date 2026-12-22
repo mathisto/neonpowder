@@ -12,6 +12,7 @@
  *   hit    {t, id, to, d, kx, kz, w}        id hit rider `to`: stamina d, a shove of
  *                                           (kx, kz) m/s, with weapon w (combat/)
  *   sb     {t, id, p, v}                    id threw a snowball from p at velocity v
+ *   pt, pc                                  Tag and Hot potato (features/party/wire.js)
  *   bye    {t, id}                          leaving on purpose
  *   welcome {t, room, peers}                relay only: you are in
  *   leave  {t, id}                          relay only: that socket closed

@@ -221,6 +221,11 @@ export class NetSession {
         this._send({ t: "sb", id: this.id, p: p.map(r2), v: v.map(r2) });
     }
 
+    /** A feature's own message to the room; the other side gets it in `onExtra`. */
+    sendExtra(m) {
+        if (this.state === "in") this._send({ ...m, id: this.id });
+    }
+
     _sendBye() {
         if (this.state === "in") this._send({ t: "bye", id: this.id });
     }
@@ -300,6 +305,9 @@ export class NetSession {
             case "leave":
                 this._drop(m.id, true);
                 break;
+            default:
+                // A feature's own message (features/party), from a rider we know.
+                if (this.peers.has(m.id)) this.onExtra?.(m);
         }
     }
 
