@@ -62,6 +62,8 @@ export async function loadPeople(scene) {
         for (const p of Object.values(model.parts)) if (!p.center) addCenters(p);
         return { ...model, maps };
     }));
+    // The ghost is one mesh, board and all (npc/crowd.js, riderMesh).
+    crowd.board = (await loadModel("gear")).parts.board;
     return { rider, crowd };
 }
 

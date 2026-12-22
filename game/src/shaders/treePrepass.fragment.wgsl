@@ -1,5 +1,5 @@
-// The conifers' depth prepass: the shared `prepass` stage plus the near-camera
-// fade, so a tree the beauty pass drops is gone from the depth the fog, depth
+// The tree decorations' depth prepass: the shared `prepass` stage plus the near-camera
+// fade, so a string of lights the beauty pass drops is gone from the depth the fog, depth
 // of field and ambient occlusion read too.
 
 varying vViewZ: f32;

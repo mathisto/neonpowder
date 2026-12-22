@@ -22,6 +22,7 @@
 
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { plantFoot } from "./stance.js";
 
 const _tv = new Vector3();
 
@@ -210,6 +211,9 @@ export class Figure {
         this.footNormal = new Float32Array([0, 1, 0, 0, 1, 0]);
         /** 1 while the foot carries weight, 0 mid-swing. Eased. */
         this.footWeight = new Float32Array([1, 1]);
+        /** On the board: each foot's ankle, toes and up from its binding, and how far that counts. */
+        this._planted = [new Float64Array(9), new Float64Array(9)];
+        this._strapped = 0;
         this._wasStance = [true, true];
         /** Set for one frame when a foot touches down. Drives spray and splats. */
         this.touchdown = [false, false];
@@ -486,25 +490,17 @@ export class Figure {
             this._wasStance[f] = stance;
         }
 
-        // On the board: both feet bound along its length, left foot toward the
-        // nose (regular stance), standing on the board's plane, so they stay
-        // on it through a jump. Blended in, never snapped.
+        // On the board: each foot where its binding is (stance.js), so it stays
+        // there through carves, presses and jumps. Blended in, never snapped.
+        this._strapped = surf;
         if (surf > 0.001) {
-            const n = ch.boardNormal;
             for (let f = 0; f < 2; f++) {
-                // Riding switch the right foot leads. On skis (`ch.ski`, AI
-                // riders) the feet stand side by side, the left a little ahead.
-                const along = ch.ski ? (f === 0 ? 0.04 : -0.04) : (f === 0 ? 0.25 : -0.25) * (ch.switch ? -1 : 1);
-                const lat = ch.ski ? (f === 0 ? -0.13 : 0.13) : 0;
-                const sx = ch.position.x + fwdX * along + rgtX * lat;
-                const sz = ch.position.z + fwdZ * along + rgtZ * lat;
-                const dx = sx - ch.position.x, dz = sz - ch.position.z;
-                const sy = ch.position.y - (n.x * dx + n.z * dz) / Math.max(n.y, 0.2)
-                    - this.sink + 0.03;
                 const o = f * 3;
-                this.footPos[o] += (sx - this.footPos[o]) * surf;
-                this.footPos[o + 1] += (sy - this.footPos[o + 1]) * surf;
-                this.footPos[o + 2] += (sz - this.footPos[o + 2]) * surf;
+                // Strapped in: the ankle where the binding has it, whatever the board does.
+                const q = plantFoot(ch, f, -this.sink - 0.06, this._planted[f]);
+                this.footPos[o] += (q[0] - this.footPos[o]) * surf;
+                this.footPos[o + 1] += (q[1] - 0.09 - this.footPos[o + 1]) * surf;
+                this.footPos[o + 2] += (q[2] - this.footPos[o + 2]) * surf;
                 this.footWeight[f] = Math.max(this.footWeight[f], surf);
             }
         }
@@ -556,7 +552,20 @@ export class Figure {
         const toeDown = (1 - w) * 0.55;
         const c = Math.cos(toeDown), s = Math.sin(toeDown);
         // Rotate the foot's forward axis down about the body's right axis.
-        const dx = fX * c - uX * s, dy = fY * c - uY * s, dz = fZ * c - uZ * s;
+        let dx = fX * c - uX * s, dy = fY * c - uY * s, dz = fZ * c - uZ * s;
+        // Strapped in, the sole lies on the board, not under the body.
+        const k = this._strapped;
+        if (k > 0.001) {
+            const q = this._planted[f];
+            dx += (q[3] - dx) * k; dy += (q[4] - dy) * k; dz += (q[5] - dz) * k;
+            uX += (q[6] - uX) * k; uY += (q[7] - uY) * k; uZ += (q[8] - uZ) * k;
+            const l = Math.hypot(dx, dy, dz) || 1;
+            dx /= l; dy /= l; dz /= l;
+            const e = uX * dx + uY * dy + uZ * dz;
+            uX -= dx * e; uY -= dy * e; uZ -= dz * e;
+            const m = Math.hypot(uX, uY, uZ) || 1;
+            uX /= m; uY /= m; uZ /= m;
+        }
         this._setBone(footB, ax, ay, az, dx, dy, dz, uX, uY, uZ);
     }
 

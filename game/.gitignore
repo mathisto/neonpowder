@@ -16,11 +16,12 @@ dist/
 .DS_Store
 Thumbs.db
 
-# the repo is source only — no binaries, no captures
+# the repo is source only: no captures, and no binaries but the built models
 *.png
 *.jpg
 *.jpeg
 *.gif
 *.webp
+!public/models/*.webp
 *.mp4
 *.webm

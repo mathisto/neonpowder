@@ -389,8 +389,10 @@ export class Signature {
                 fx + W[R] * s * 0.3, fy + W[R + 1] * s * 0.3, fz + W[R + 2] * s * 0.3, THIGH, SHIN, _j);
             bone(a ? B_THIGH_R : B_THIGH_L, px, py, pz, _j[0] - px, _j[1] - py, _j[2] - pz, fx, fy, fz);
             bone(a ? B_SHIN_R : B_SHIN_L, _j[0], _j[1], _j[2], ax - _j[0], ay - _j[1], az - _j[2], fx, fy, fz);
-            // The sole faces away from the shin.
-            bone(a ? B_FOOT_R : B_FOOT_L, ax, ay, az, o[T], o[T + 1], o[T + 2], _j[0] - ax, _j[1] - ay, _j[2] - az);
+            // The sole faces away from the shin; near the board, where the board holds it.
+            const F = a ? B_FOOT_R : B_FOOT_L, u = F * 16 + 8, w = this.w;
+            bone(F, ax, ay, az, o[T], o[T + 1], o[T + 2],
+                (_j[0] - ax) / SHIN * w + W[u] * (1 - w), (_j[1] - ay) / SHIN * w + W[u + 1] * (1 - w), (_j[2] - az) / SHIN * w + W[u + 2] * (1 - w));
         }
     }
 
@@ -414,6 +416,8 @@ export class Signature {
         Vector3.CrossToRef(y, z, x);
         x.normalize();
         Vector3.CrossToRef(z, x, y);
+        // Riding switch the board is turned round (character/board.js).
+        if (ch.switch) { x.scaleInPlace(-1); z.scaleInPlace(-1); }
         _v.set(o[BOARD], o[BOARD + 1], o[BOARD + 2]);
         if (ch.trickActive) {
             // The same rigid turn the rider gets.

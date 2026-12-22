@@ -72,6 +72,11 @@ import boardVert from "./board.vertex.wgsl?raw";
 import boardFrag from "./board.fragment.wgsl?raw";
 import boardPrepassVert from "./boardPrepass.vertex.wgsl?raw";
 import boardDepthVert from "./boardDepth.vertex.wgsl?raw";
+import gearVert from "./gear.vertex.wgsl?raw";
+import gearFrag from "./gear.fragment.wgsl?raw";
+import gearDepthVert from "./gearDepth.vertex.wgsl?raw";
+import gearPrepassVert from "./gearPrepass.vertex.wgsl?raw";
+import gearPlaceLib from "./lib/gearPlace.wgsl?raw";
 import floodFxVert from "./floodFx.vertex.wgsl?raw";
 import floodFxFrag from "./floodFx.fragment.wgsl?raw";
 import gateVert from "./gate.vertex.wgsl?raw";
@@ -88,6 +93,7 @@ const INCLUDES = {
     snowAtmosphere: atmosphereLib,
     snowClipmap: clipmapLib,
     snowDeform: deformLib,
+    gearPlace: gearPlaceLib,
     snowCharSkin: charSkinLib,
     snowWake: wakeLib,
     snowSpellLights: spellLightsLib,
@@ -146,6 +152,10 @@ const SHADERS = {
     boardPixelShader: boardFrag,
     boardPrepassVertexShader: boardPrepassVert,
     boardDepthVertexShader: boardDepthVert,
+    gearVertexShader: gearVert,
+    gearPixelShader: gearFrag,
+    gearDepthVertexShader: gearDepthVert,
+    gearPrepassVertexShader: gearPrepassVert,
     floodFxVertexShader: floodFxVert,
     floodFxPixelShader: floodFxFrag,
     gateVertexShader: gateVert,
