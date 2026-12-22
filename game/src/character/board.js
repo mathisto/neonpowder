@@ -20,7 +20,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { whenReady } from "../core/gpuUtil.js";
 import { loadModel, loadMaps } from "../core/model.js";
 import { gearMaterial, lightGear } from "./gearMaterial.js";
-import { ALONG, SPLAY, BOOT_AHEAD, ANKLE_UP, SOLE } from "./stance.js";
+import { ALONG, SPLAY, BOOT_AHEAD, ANKLE_UP, SOLE, boardAxes } from "./stance.js";
 import { B_FOOT_L, B_FOOT_R } from "./figure.js";
 
 /** An ankle this close to its place is strapped in; past FAR the straps are fully open, m. */
@@ -168,18 +168,10 @@ export class Board {
      */
     update(cameraPos) {
         const r = this.rider;
-        const n = r.boardNormal;
-
-        // Along-board axis: the travel facing, projected into the board plane.
-        _z.set(Math.sin(r.facing), 0, Math.cos(r.facing));
-        const d = Vector3.Dot(_z, n);
-        _z.subtractInPlace(n.scale(d)).normalize();
-        Vector3.CrossToRef(n, _z, _x).normalize();
-
-        // Edge angle: roll the board about its long axis.
-        const c = Math.cos(r.edge), s = Math.sin(r.edge);
-        _y.set(n.x * c + _x.x * s, n.y * c + _x.y * s, n.z * c + _x.z * s);
-        Vector3.CrossToRef(_y, _z, _x).normalize();
+        const n = r.boardNormal, a = boardAxes(r);
+        _x.fromArray(a, 0);
+        _y.fromArray(a, 3);
+        _z.fromArray(a, 6);
         // Riding switch the tail leads: rider and board have turned round together.
         if (r.switch) { _x.scaleInPlace(-1); _z.scaleInPlace(-1); }
 

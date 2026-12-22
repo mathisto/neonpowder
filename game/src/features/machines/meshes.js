@@ -98,6 +98,7 @@ export class Kit {
         this.cabinBody = cabin.set([["body0", 16], ["body1", 60], ["body2", 700]], 96, { number: true });
         this.cabinGlass = cabin.set([["glass", 60]], 24, { glass: true });
         /** Two loads of passengers. */
+        this.cabinRacks = people.on(cabin, "racks", [14, 60], 24);
         this.cabinRiders = ["cabin0", "cabin1"].map((r) => people.on(cabin, r, [9, 30, 90], 24));
         const line = this.towers, still = { moving: false, cascades: 3 };
         this.towerBase = line.set([["base0", NEAR]], 16, still);

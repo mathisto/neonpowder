@@ -32,10 +32,12 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3, Vector3 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../core/settings.js";
-import { SpellLights, SPELL_LIGHT_UNIFORMS, MAX_SPELL_LIGHTS } from "../spells/spellLights.js";
+import { SpellLights, MAX_SPELL_LIGHTS } from "../spells/spellLights.js";
 import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
 import { reservedAt } from "./reserve.js";
+import { Kit, ParkMesh, parkware } from "../render/parkware/parkware.js";
+import { towerKit } from "../render/parkware/towers.js";
 
 const PX = 56;
 const PZ = 70;
@@ -53,6 +55,10 @@ const SPOT_BEAM = 0.5;
 const SPOT_BACK = 14;
 const SPOT_SIDE = 6.5;
 const SPOT_H = 7.5;
+/** Towers nearer than this have their bolts, cables and lens cells, m. */
+const NEAR_TOWER = 34;
+/** And beyond this they are a mast, a pad and a lamp, m. */
+const FAR_TOWER = 110;
 
 const NIGHT = {
     sunIntensity: 0.32,
@@ -154,28 +160,7 @@ export class Night {
         this._daySun = Math.max(sr.r, sr.g, sr.b) || 20;
         this._flakeDebt = new Float32Array(MAX_SPELL_LIGHTS);
 
-        this.poles = new Mesh("pylons", scene);
-        this.poles.renderingGroupId = 1;
-        this.poles.alwaysSelectAsActiveMesh = true;
-        this.poles.doNotSyncBoundingInfo = true;
-        this.poleMat = new ShaderMaterial(
-            "pylons", scene, { vertex: "board", fragment: "board" },
-            {
-                attributes: ["position", "normal"],
-                uniforms: [
-                    "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
-                    ...SPELL_LIGHT_UNIFORMS,
-                ],
-                shaderLanguage: ShaderLanguage.WGSL,
-            }
-        );
-        this.poleMat.backFaceCulling = true;
-        this.poleMat.setColor3("topColor", new Color3(0.30, 0.31, 0.33));
-        this.poleMat.setColor3("stripeColor", new Color3(0.30, 0.31, 0.33));
-        this.poleMat.setFloat("propMode", 1);
-        this.poles.material = this.poleMat;
-        this.consumers.push(this.poleMat);
+        this.poles = null; // made by `attach`, once there are shadows and a depth pass to put it in
 
         this.fx = new Mesh("floodFx", scene);
         this.fx.renderingGroupId = 2;
@@ -201,9 +186,7 @@ export class Night {
         this.fxMat = fm;
         this.fx.material = fm;
 
-        this._apply(this.poles, { pos: [], nrm: [], idx: [] });
         this._apply(this.fx, { pos: [], nrm: [], uv: [], idx: [] });
-        this.poles.isVisible = false;
         this.fx.isVisible = false;
 
         let saved = false;
@@ -252,7 +235,7 @@ export class Night {
         this.lights.begin();
         for (const add of this.extraLights) add(this.lights);
         const on = this.amount > 0.001;
-        this.poles.isVisible = on;
+        if (this.poles) this.poles.mesh.isVisible = on;
         this.fx.isVisible = on;
         if (on) {
             this._place(rider);
@@ -263,13 +246,7 @@ export class Night {
         // Rails light up as LED strips, scaled like the lamps against the day sun.
         for (const m of this.glowMats) m.setFloat("glow", this._daySun * 0.05 * this.amount * (this.only ? 0.1 : 1));
 
-        const sky = this.sky;
-        const pm = this.poleMat;
-        pm.setVector3("cameraPos", camera.position);
-        pm.setVector3("sunDir", sky.sunDir);
-        pm.setColor3("sunRadiance", sky.sunRadiance);
-        pm.setArray4("shR", sky.sh);
-        pm.setFloat("ambientIntensity", S.ambientIntensity);
+        if (on) this.poles?.push(camera.position);
 
         const v = camera.getViewMatrix();
         _right.set(v.m[0], v.m[4], v.m[8]);
@@ -347,16 +324,48 @@ export class Night {
             for (const p of this.pylons.values()) this._ground(p);
             this._dirty = true;
         }
+        // Towers get their detail as they come near.
+        for (const p of this.pylons.values()) {
+            const d = Math.hypot(p.x - rider.x, p.z - rider.z), out = (edge, i) => d > edge + ((p.far ?? 0) > i ? 0 : 8), far = out(FAR_TOWER, 1) ? 2 : out(NEAR_TOWER, 0) ? 1 : 0;
+            if (far !== p.far) { p.far = far; p.kit = null; this._towers = true; }
+        }
         if (this._dirty) {
             this._dirty = false;
             this._rebuild();
-        }
+        } else if (this._towers) this._raise();
+    }
+
+    /** Draw the towers, once there are shadows and a depth pass to put them in. */
+    attach(game) {
+        this.poles = new ParkMesh("pylons", { scene: this.scene, sky: this.sky, ...game }, { cascades: 2 });
+        this.poles.mesh.isVisible = false;
+        this.consumers.push(this.poles.material);
+        this.glowMats.push(this.poles.material);
+        this._towers = true;
+    }
+
+    async warmUp() {
+        await this.poles.warmUp();
+    }
+
+    _raise() {
+        if (!this.poles || !parkware()) return;
+        this._towers = false;
+        // Nothing new stands, and nothing has moved.
+        const set = [...this.pylons.keys()].join();
+        if (set === this._set && [...this.pylons.values()].every((p) => p.kit)) return;
+        this._set = set;
+        const all = (this._all ||= new Kit(20000)).clear(), y = (x, z) => this.terrain.heightAt(x, z);
+        for (const p of this.pylons.values()) all.add(p.kit ||= towerKit(new Kit(p.far ? 1200 : 5000), p, y, p.far).trim());
+        this.poles.fill(all);
     }
 
     /** Ground height, lamp height and aim for a pylon or a spot. */
     _ground(p) {
+        const was = p.g;
         p.g = this.terrain.heightAt(p.x, p.z);
         p.ly = p.g + p.h;
+        if (!(Math.abs(p.g - was) < 0.01)) p.kit = null;
         if (p.spot) {
             const ty = this.terrain.heightAt(p.tx, p.tz) + p.tH;
             const dx = p.tx - p.x, dy = ty - p.ly, dz = p.tz - p.z;
@@ -467,29 +476,21 @@ export class Night {
     }
 
     _rebuild() {
-        const P = { pos: [], nrm: [], idx: [] };
         const F = { pos: [], nrm: [], uv: [], idx: [] };
         for (const p of this.pylons.values()) {
             const top = p.ly;
             if (p.spot) {
-                // A pole and one lamp head turned to the feature.
-                box(P, p.x, p.g - 0.5, p.z, p.x, top + 0.2, p.z, 0.1, 0.1);
+                // One lamp head turned to the feature.
                 const [dx, dy, dz] = p.dir;
-                box(P, p.x - dx * 0.2, top - dy * 0.2, p.z - dz * 0.2, p.x + dx * 0.35, top + dy * 0.35, p.z + dz * 0.35, 0.3, 0.22);
                 sprite(F, p.x + dx * 0.45, top + dy * 0.45, p.z + dz * 0.45, 1.5);
                 cone(F, p.x + dx * 0.4, top + dy * 0.4, p.z + dz * 0.4, p.len, SPOT_BEAM, p.dir);
                 continue;
             }
-            // Pole, crossbar and a lamp housing on each end.
-            box(P, p.x, p.g - 0.5, p.z, p.x, top + 0.4, p.z, 0.13, 0.13);
-            box(P, p.x - 1.1, top + 0.3, p.z, p.x + 1.1, top + 0.3, p.z, 0.07, 0.07);
-            for (const s of [-1, 1]) {
-                box(P, p.x + s * 0.85, top - 0.05, p.z - 0.25, p.x + s * 0.85, top - 0.05, p.z + 0.25, 0.28, 0.12);
-                sprite(F, p.x + s * 0.85, top - 0.22, p.z, 1.3);
-            }
+            // A lamp on each end of a crossbar.
+            for (const s of [-1, 1]) sprite(F, p.x + s * 0.85, top - 0.22, p.z, 1.3);
             cone(F, p.x, top - 0.25, p.z, p.h * 0.95, BEAM);
         }
-        this._apply(this.poles, P);
+        this._raise();
         this._apply(this.fx, F);
     }
 

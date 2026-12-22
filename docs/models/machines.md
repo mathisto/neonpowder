@@ -23,7 +23,7 @@ holds normals and occlusion and the second the paint.
 |---|---|---|---|---|
 | Snowcat | `cat.py` | 36,670 | 1,183 | 900 KB |
 | Helicopter | `heli.py` | 13,971 | 5,250 | 485 KB |
-| Gondola cabin | `cabin.py` | 12,798 | 335 | 468 KB |
+| Gondola cabin | `cabin.py` | 12,100 | 335 | 443 KB |
 | Gondola tower | `line.py` | 4,838 | 183 | 653 KB with the station |
 | Gondola station | `line.py` | 12,825 | 1,539 | |
 | Four-seat chair | `lift.py` | 4,386 | 180 | 881 KB for the whole lift |
@@ -32,7 +32,7 @@ holds normals and occlusion and the second the paint.
 | Lift terminal and hut | `lift.py` | 9,538 | 989 | |
 | Snow gun | `gun.py` | 7,574 | 655 | 260 KB |
 
-People are counted below. The seven models take 3.73 MB, and everything in `public/models` takes 8.00 MB.
+People are counted below. The seven models take 3.71 MB, and everything in `public/models` takes 8.00 MB.
 
 `art/machines/hard.py` is the kit under them. It makes plates, bent tubes and turned parts with weighted normals, and
 sculpts soft shapes from distance fields. Its painter works out seams, bolts, louvers, lettering, scuffs and frost for
@@ -47,7 +47,9 @@ lamps, screens and cab interiors at night.
 ## People aboard
 
 Chair passengers, gondola riders, snowcat drivers, the pilot and the lift operators wear the crowd's clothes
-(`crowd.npm`, see `rider.md`) and carry the crowd's boards and skis (`gear.npm`). The code is in `game/src/render/people`:
+(`crowd.npm`, see `rider.md`) and carry the crowd's boards and skis (`gear.npm`). Four
+pairs of skis and a board from the same file stand in the racks outside each cabin, 2,600 triangles up to 14 m and 350 up
+to 60 m. The rail jam's back rows are made the same way (see `park.md`). The code is in `game/src/render/people`:
 
 - `loads.js` lists who sits or stands where: a pose, a look, what is on their feet. Each kind of chair load has two casts
   with the same seats taken, so the empty seats are where they always were.
@@ -156,6 +158,5 @@ We looked at each machine in the game by day and by night, near and at play dist
 - At night the people on a chair away from the lamps are close to black.
 - Two bulky jackets side by side on a chair touch and overlap by a few centimeters.
 - A hand on the bar rests on it with an open glove. The fingers do not close.
-- Skis and boards in the racks outside a cabin are still simple planks.
 - A tower switches to a lighter model at 34 m and again at about 100 m, with no fade between them.
 - Frame cost has not been measured on an idle GPU.

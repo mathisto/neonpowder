@@ -55,9 +55,10 @@ export function loadModel(name) {
     return loaded.get(name);
 }
 
-/** The model's packed map, mipmapped. Resolves once it is on the GPU. */
+const maps = new Map();
+/** The model's packed map, mipmapped; one however many ask. Resolves once it is on the GPU. */
 export function loadMaps(name, scene) {
-    return new Promise((ok, fail) => {
+    if (!maps.has(name)) maps.set(name, new Promise((ok, fail) => {
         const t = new Texture(`${import.meta.env.BASE_URL}models/${name}.webp`, scene, {
             samplingMode: Texture.TRILINEAR_SAMPLINGMODE, gammaSpace: false,
             // Babylon 9.40 leaves the smaller mips of a file loaded behind the loading
@@ -71,7 +72,8 @@ export function loadMaps(name, scene) {
             onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
         });
         t.anisotropicFilteringLevel = 8;
-    });
+    }));
+    return maps.get(name);
 }
 
 /** A mesh from one part; streams that Babylon has no name for keep their own. */

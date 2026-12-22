@@ -5,11 +5,10 @@
  * snowball and the glint are drawn here, on the chairlifts' material (vertex
  * alpha is its glow mask; see lift.fragment.wgsl).
  *
- * Each weapon hangs from the right hand: the grip 7 cm down the hand, the
- * shaft along the hand's direction tipped up a little, as if held like a bat.
- * Through a swing the shaft turns to point out from the chest through the
- * hand, nearly level, so the weapon trails behind at the wind-up and sweeps
- * flat through the target like a bat.
+ * Each weapon runs through the right fist and out on the thumb's side. The
+ * pose (character/figure.js, _along) turns the wrist for it: carried forward
+ * and up, and through a swing out from the chest, so it trails behind at the
+ * wind-up and sweeps through the target like a bat.
  *
  * Weapons lying in the snow (pickups.js) are drawn flat on it, one end
  * propped up, with a glint over each: a small magenta diamond that turns,
@@ -25,7 +24,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { gripPoint } from "../npc/crowd.js";
-import { B_HAND_R, B_CHEST } from "../character/figure.js";
+import { B_HAND_R } from "../character/figure.js";
 import { geo, apply } from "../world/lifts.js";
 import { loadModel, loadMaps } from "../core/model.js";
 import { gearMaterial, lightGear } from "../character/gearMaterial.js";
@@ -161,11 +160,10 @@ export class WeaponMeshes {
      */
     update(playerWorld, playerWeapon, crowd, combat, playerGrip = 0) {
         for (const id in this.kinds) this.kinds[id].n = 0;
-        const pl = combat.player;
-        if (playerWorld && playerWeapon && S.showCharacter) this._hand(playerWorld, playerWeapon, playerGrip, pl.atkKind === 1 ? pl.atk01 || 0 : 0);
+        if (playerWorld && playerWeapon && S.showCharacter) this._hand(playerWorld, playerWeapon, playerGrip);
         if (crowd.visible) {
             for (const p of crowd.puppets) {
-                if (p.active && p.weapon) this._hand(p.figure.world, p.weapon, p.grip[1], p.motion.atkKind === 1 ? p.motion.atk01 : 0);
+                if (p.active && p.weapon) this._hand(p.figure.world, p.weapon, p.grip[1]);
             }
         }
         this._ground(combat.pickups, combat.rig.camera.position);
@@ -228,24 +226,13 @@ export class WeaponMeshes {
         }
     }
 
-    _hand(w, id, grip, atk = 0) {
+    _hand(w, id, grip) {
         const k = this.kinds[id];
         if (!k || k.n >= CAP) return;
-        const o = B_HAND_R * 16;
-        const hyx = w[o + 4], hyy = w[o + 5], hyz = w[o + 6];
-        const hzx = w[o + 8], hzy = w[o + 9], hzz = w[o + 10];
-        // Up the shaft: along the hand, tipped toward the sky. Through a
-        // swing, out from the chest through the hand, tipped up a little.
-        let yx = hyx, yy = hyy + 0.45, yz = hyz;
-        if (atk > 0.001) {
-            const c = B_CHEST * 16;
-            let rx = w[o + 12] - w[c + 12], rz = w[o + 14] - w[c + 14];
-            const rl = Math.hypot(rx, rz) || 1;
-            rx /= rl; rz /= rl;
-            const yl0 = Math.hypot(yx, yy, yz) || 1;
-            yx /= yl0; yy /= yl0; yz /= yl0;
-            yx += (rx - yx) * atk; yy += (0.15 - yy) * atk; yz += (rz - yz) * atk;
-        }
+        // Through the fist, out on the thumb's side: figure.js points the thumb
+        // where the shaft should go. The flat side faces with the palm.
+        const o = B_HAND_R * 16, hzx = w[o], hzy = w[o + 1], hzz = w[o + 2];
+        let yx = w[o + 8], yy = w[o + 9], yz = w[o + 10];
         const yl = Math.hypot(yx, yy, yz) || 1;
         yx /= yl; yy /= yl; yz /= yl;
         let xx = yy * hzz - yz * hzy, xy = yz * hzx - yx * hzz, xz = yx * hzy - yy * hzx;

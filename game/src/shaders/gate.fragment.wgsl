@@ -4,8 +4,9 @@
 // Pole vertices carry uv.y = -1 and take their vertex color as is. Panel
 // vertices carry panel coordinates, u across (left to right seen from uphill)
 // and v down, with the gate number packed into uv.x as u + 2 * number. The
-// panel is drawn here: sleeves at the poles, a light top hem, a dark hatched
-// band along the bottom, and the gate number on a dark plate. A thin panel
+// panel is drawn here: sewn sleeves at the poles held with straps, a light top
+// hem, a dark hatched band along the bottom, the gate number on a dark plate,
+// stitches, the weave, and the creases the sleeves pull. A thin panel
 // is one sheet, so the back face turns its normal to the eye and mirrors u,
 // which keeps the number reading the right way round from downhill too; and
 // sunlight through the fabric lights it from behind.
@@ -103,8 +104,34 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let aaD = max(fwidth(dd), 1e-4);
     print = mix(print, vec3f(0.93, 0.94, 0.96), 1.0 - smoothstep(-aaD, aaD, dd));
 
-    let albedo = mix(base, print, cloth);
-    let rough = mix(0.32, 0.85, cloth);
+    // How it is made: everything below is finer than a finger, so it goes as a
+    // pixel grows past it.
+    let px = max(length(fwidth(pm)), 1e-5);
+    let fine = 1.0 - smoothstep(0.0012, 0.0045, px);
+    let ax = W * 0.5 - abs(pm.x);
+    let ay = H * 0.5 - abs(pm.y);
+    // Stitches: two rows down each sleeve's seam, one along each hem.
+    let dashY = smoothstep(0.30, 0.38, abs(fract(pm.y * 95.0) - 0.5) * 2.0);
+    let dashX = smoothstep(0.30, 0.38, abs(fract(pm.x * 95.0) - 0.5) * 2.0);
+    let rowS = min(abs(ax - 0.053), abs(ax - 0.060));
+    let rowH = min(abs(H * 0.5 - pm.y - 0.029), abs(H * 0.5 + pm.y - 0.010));
+    let thread = max((1.0 - smoothstep(0.0009, 0.0019, rowS)) * dashY, (1.0 - smoothstep(0.0009, 0.0019, rowH)) * dashX * step(0.05, ax));
+    print = mix(print, vec3f(0.86, 0.87, 0.90), thread * fine * 0.75);
+    // Straps that close the sleeve on the pole, three to a side.
+    let sy = min(min(abs(pm.y - H * 0.5 + 0.075), abs(pm.y)), abs(pm.y + H * 0.5 - 0.075));
+    let strap = (1.0 - smoothstep(0.0130, 0.0145, sy)) * (1.0 - smoothstep(0.078, 0.080, ax));
+    print = mix(print, vec3f(0.045, 0.045, 0.055), strap);
+    // Creases run in from the straps, and the cloth is woven.
+    let run = clamp(ax / 0.30, 0.0, 1.0);
+    let crease = sin((pm.y + 0.02 * sin(ax * 17.0 + num)) * 70.0 / (1.0 + run * 1.6)) * (1.0 - run) * (1.0 - run) * smoothstep(0.045, 0.075, ax);
+    let weave = sin(pm.x * 2400.0) * sin(pm.y * 2400.0) * (1.0 - smoothstep(0.0003, 0.0012, px));
+    let shade = 1.0 + (0.16 * crease * (1.0 - smoothstep(0.004, 0.014, px)) + 0.10 * weave) * (1.0 - strap)
+        - 0.22 * (1.0 - smoothstep(0.0, 0.009, abs(ax - 0.050))) * fine;
+
+    let albedo = mix(base, print * shade, cloth);
+    // Snow round the pole's foot is as dull as cloth; the pole shines.
+    let snowy = (1.0 - cloth) * smoothstep(0.02, 0.05, base.b - base.r) * step(0.7, base.r);
+    let rough = mix(0.32, 0.85, max(cloth, snowy));
 
     const INV_PI: f32 = 0.31830988618;
     let ndl = dot(N, L);

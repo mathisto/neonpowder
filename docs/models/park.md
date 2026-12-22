@@ -1,0 +1,147 @@
+# Park
+
+What stands on the snow to be ridden, or to mark where to ride: kickers, rails, boxes, built ramps, light towers,
+slalom flags, race gates and the rail jam's stage. The halfpipe keeps its snow and dye. The snow guns belong with the
+machines.
+
+## Design
+
+**Kickers.** The terrain is drawn from a height map with a value every half meter, so a kicker's lip came out round and
+up to 28 cm lower than the lip a rider leaves. A skin of packed snow now covers the parts that need an edge: the last
+meter up to the lip, a groomed band down each side, and the raked face behind. The dye is soaked into its own strips.
+The middle of the deck stays the terrain's own snow, so tracks still show on it. Both are combed up the ramp in step: the
+skin takes its grain from the terrain's map (`snowGrain`), and the snow shader finds the deck through `parkDeck`.
+
+On kickers over 0.9 m, a printed banner in the dye's color hangs from a steel pipe down each flank. It carries the name
+in two rows, and at the lip three chevrons and the kicker's size, 1 to 4. The drawn terrain differs from the steep flank by
+up to 20 cm, which cut the cloth's foot into teeth. `bank` in `ramps.js` works out where that snow comes through and packs
+a strip of snow along the banner just above it, so the cloth ends in one line.
+
+**Built ramps**, at the cables and over the obstacles, get the whole deck. Their banner is violet, printed in white and pink, and a light tube
+runs along both sides and across the lip, cyan for a cable and pink for a gap. `lifts._rampGeo` only records the color;
+the park draws the ramp from the list given to `setBuilt`.
+
+**Rails** are 9 cm square bars with round corners, on saddles, painted legs and flanged feet with snow packed around
+them, except at the head of a rail, where the feed ramp stands. Boards have worn a stripe of bare steel along the top. A hooded tube runs under each edge. **Boxes** have a printed
+plastic sheet screwed down between two coping pipes, violet side plates and trestle legs.
+
+**Light towers** are tapered galvanized masts with a laced crash pad, step bolts and a conduit. A pylon has a braced
+crossarm with two hung heads, a spot has one head in a fork. The old poles glowed cyan all over at night, which made
+them easy to miss. A tube up the uphill side does that now.
+
+**Race gates** are truss arches dressed in printed cloth, with sandbags on the feet. The start has three lamps in hoods.
+Checkpoints are violet masts with a lantern, and chevrons of tube on a stayed boom. The rail jam gets a tread-plate deck
+and a cloth fence, printed like the banners.
+
+**The jam's back rows** are 66 people in twelve standing poses: both arms up, clapping, filming, ringing a cowbell, shouting,
+arms folded, hands in pockets, leaning on the fence. The bodies come from `render/people` (see `machines.md`), and
+`features/rivals/backRows.js` places them. They stand where the tubes stood and bounce in the same three groups, the quiet
+ones less. Those who lean have stepped sideways to the fence.
+
+**Slalom flags** keep their cloth physics. Their poles gained a screw-in base, a spring, a ferrule and a mound of snow,
+and the panel's shader draws seams, stitches, straps and creases.
+
+## Where it is
+
+| File | What |
+| --- | --- |
+| `art/park/trims.py` | The trim sheet: eleven strips that repeat every 4 m, and the prints |
+| `art/park/build.py`, `steel.py` | The modeled pieces, near and far, and their maps |
+| `game/src/render/parkware/parkware.js` | Loading, the material, `ParkMesh`, and `Kit`, which merges strips and pieces |
+| `rails.js`, `ramps.js`, `towers.js`, `race.js` beside it | One builder for each kind |
+| `game/src/features/rivals/backRows.js` | The rail jam's back rows |
+| `game/src/terrain/railMeshes.js` | Which rails, kickers and ramps are drawn |
+| `game/src/world/night.js` | Which towers are drawn |
+
+`steel.py` started as a copy of the machines' `hard.py`, and the material as a copy of their `Hardware`. The two pairs
+can be joined once both branches are in.
+
+A vertex carries roughness, metal, what it is, occlusion, paint, and how much light a tube beside it throws on it. Past
+about 5 m that light grows and the worn steel fades, so a rail keeps its color from the chase camera.
+
+## Against the ridden surface
+
+Rays straight down onto the drawn triangles, compared with `heightAt` and with the rail's own line, around six places
+in the park. Each skin was measured by itself, so a rail that starts over its feed ramp does not count as snow.
+
+| Surface | Drawn minus ridden, near | Beyond 60 m |
+| --- | --- | --- |
+| Rails and boxes, coping included | 0.00 cm | not measured |
+| Kicker, lip and dyed side band | 0.3 to 1.2 cm | -0.1 to 1.2 cm |
+| Built ramp, deck | 0.3 to 1.3 cm | -0.6 to 1.3 cm |
+
+The skin lies 6 mm proud on purpose, and passes the 1 cm we aimed for by 3 mm at worst. The flanks are not that close. On
+the steep outer 44 cm of a kicker the banked snow stands up to 22 cm above what is ridden, where the terrain already stood
+up to 20 cm above it.
+
+## Numbers
+
+| Piece | Triangles near | Farther off |
+| --- | --- | --- |
+| Rail with its legs | 2,600 to 5,400 | 760 to 1,570 |
+| Box | about 3,160 | about 1,130 |
+| Feed ramp | 670 | 510 |
+| Kicker | about 2,570 | about 1,600 |
+| Built ramp | about 3,280 | about 2,060 |
+| Someone in the back rows | about 5,300 | 1,100 past 6 m, 300 past 20 m |
+| Spot tower | 2,490 | 620, then 190 |
+| Pylon | 4,820 | 820, then 340 |
+
+Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 231 KB, `park.webp` 192 KB and
+`park-paint.webp` 161 KB.
+
+Rails, kickers and ramps are one mesh, as the rails were before: 45,000 to 67,000 triangles where the old mesh had
+2,000. The towers went from about 2,500 to 26,000, still one draw, and they now cast shadows and lie in the depth
+prepass. Each of the two draws once more in every shadow cascade it reaches.
+
+Whole frame at 1920x1080, one at a time with the GPU emptied after each batch, old and new builds in turn, median
+milliseconds:
+
+| Scene | Before | After |
+| --- | --- | --- |
+| At a large kicker, day | 8.2, 9.1 | 8.5, 8.9 |
+| At a rail, day | 8.4, 8.7 | 8.8, 8.4 |
+| At a large kicker, night | 10.6, 10.5 | 11.0, 10.6 |
+| At a rail, night | 10.2, 11.3 | 11.0, 11.3 |
+
+Other programs shared the GPU, so runs of one build differ by up to 1 ms. The new build averages 0.0 to 0.4 ms more in
+each scene, which these runs cannot tell from noise.
+
+The banners, the combed decks and the crowd came later and were measured the same way, three runs of each build:
+
+| Scene | Before | After |
+| --- | --- | --- |
+| At a large kicker, day | 9.6, 9.3, 9.3 | 8.9, 9.7, 9.9 |
+| On the jam's stage, night | 12.5, 11.6, 11.7 | 12.4, 11.7, 12.9 |
+
+From the top of the stage the crowd went from 7,600 triangles in 3 draws to 20,600 in 14, not counting shadows. Posing it
+takes about 0.1 s behind the loading screen and 7 MB.
+
+## Rebuilding
+
+    python art/park/trims.py
+    blender -b --factory-startup -t 3 -P art/park/build.py
+
+The first needs NumPy and Pillow and writes `.scratch/park/trims.npz`, which the second packs with the pieces. Add
+`-- look` to the second for a preview.
+
+`ONLY=park node tools/probe.mjs tools/studio.mjs --size 960x720` takes the pictures. Names ending in `-far` are the
+chase camera about 60 m up the hill.
+
+## Tested
+
+- `npx eslint .`, `npm test` and `tools/smoke.mjs`.
+- The goals, boost, rivals, landmarks, daily and modes checks.
+- Pictures from close up, from the chase camera and from 60 m, by day and at night, next to the same pictures of the
+  old build. Lips read better than before from 60 m. Rails are
+  as bright as before, a little thinner and bluer. This was judged by eye.
+
+## Not done
+
+- The halfpipe has no coping or trim.
+- The back rows bounce as they did, but their arms do not move.
+- On a small kicker only a hand's width of banner is clear of the snow, and on any kicker the names sink into it toward the
+  foot.
+- When the set of pieces near the rider changes, that frame spends about 4 to 7 ms on the merged mesh. The old rails
+  spent under 1 ms by day and up to 3 ms at night.
+- The chevrons at the lip cut the row of names off in the middle of a word.

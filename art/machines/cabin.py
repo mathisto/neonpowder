@@ -163,37 +163,6 @@ for z in (-1.05, 1.05):
 
 # --------------------------------------------------------- racks on the doors
 
-
-def ski(x, y, z, col, lean):
-    t = np.linspace(-0.84, 0.86, 9)
-    curl = 0.075 * np.clip((t - 0.60) / 0.26, 0, 1) ** 2 + 0.02 * np.clip((-0.72 - t) / 0.12, 0, 1)
-    w = 0.046 + 0.018 * (t / 0.85) ** 2
-    w[-1] = 0.022
-    return add(_strip(col, x + curl, y + t, z + t * lean, w), far=1, keep=1.4)
-
-
-def _strip(col, X, Y, Z, w, th=0.012):
-    """A thin board standing on end: a row of corners at each station."""
-    v, f = [], []
-    for x, y, z, h in zip(X, Y, Z, w):
-        v += [(x, y, z - h), (x + th, y, z - h), (x + th, y, z + h), (x, y, z + h)]
-    for i in range(len(X) - 1):
-        a, b = i * 4, i * 4 + 4
-        f += [[a + k, a + (k + 1) % 4, b + (k + 1) % 4, b + k] for k in range(4)]
-    f += [[3, 2, 1, 0], [len(v) - 4 + k for k in range(4)]]
-    o = mesh(f"ski{len(M.parts)}", v, f)
-    _recalc(o)
-    return slot(hard._finish(o, 40), col)
-
-
-def _recalc(o):
-    active(o)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-
 for s in (-1, 1):
     for z in (-1.33, 1.33):
         for y in (-1.72, -2.36):
@@ -201,17 +170,7 @@ for s in (-1, 1):
             for k in range(4):
                 add(tube("ink", [(s * 1.20, y, z - 0.20 + k * 0.135), (s * 1.33, y, z - 0.20 + k * 0.135)], 0.011, 5), far=0)
         add(rbox("ink", (s * 1.27, -2.44, z), (0.075, 0.014, 0.34), 0.006, 1), far=1)
-ski(1.255, -1.57, 1.17, "white", 0.02); ski(1.285, -1.57, 1.20, "white", 0.03)
-ski(1.255, -1.60, 1.43, "gear", -0.02); ski(1.285, -1.60, 1.46, "gear", -0.01)
-ski(-1.275, -1.58, 1.20, "padcyan", 0.02); ski(-1.305, -1.58, 1.23, "padcyan", 0.03)
-ski(-1.275, -1.62, -1.24, "white", 0.015); ski(-1.305, -1.62, -1.27, "white", 0.02)
-# One snowboard.
-t = np.linspace(-0.76, 0.76, 11)
-w = 0.128 + 0.022 * (t / 0.6) ** 2
-w[[0, -1]] = 0.05; w[[1, -2]] = 0.125
-add(_strip("padcyan", 1.265 + 0.06 * np.clip((np.abs(t) - 0.56) / 0.2, 0, 1) ** 2, -1.64 + t, -1.30 + t * 0.03, w, 0.014), far=1, keep=1.4)
-for y in (-1.40, -1.88):
-    add(rbox("ink", (1.305, y, -1.31), (0.035, 0.055, 0.10), 0.02, 2), far=0)
+# What stands in the racks is gear.npm's, put there by the game (render/people/loads.js, `racks`).
 
 # ------------------------------------------------------------------- inside
 

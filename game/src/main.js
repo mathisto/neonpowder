@@ -35,6 +35,7 @@ import { loadPeople } from "./character/build.js";
 import { SnowContact } from "./character/snowContact.js";
 import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
+import { snowGrain } from "./render/parkware/parkware.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
 import { Drifthound } from "./npc/drifthound.js";
@@ -192,6 +193,7 @@ async function boot() {
     character.tracks = tracks;
     const park = terrain.heightfield.park;
     character.park = park;
+    snowGrain(terrain.detailTex);
     const rails = new RailMeshes(scene, sky, shadows, park);
     rails.registerPrepass(depthPass);
     // Trick names, points, combos and all-time records, and the HUD for them.
@@ -213,6 +215,7 @@ async function boot() {
 
     // Night riding: moonlight, floodlight pylons, snow falling through the beams.
     const night = new Night(scene, sky, terrain, spray);
+    night.attach({ shadows, depthPass });
     sky.night = night; // fades the stars and the aurora with the switch
     // Slalom gates in some of the park's empty cells.
     const slalom = new Slalom(scene, terrain, { shadows, depthPass, sfx });
@@ -353,6 +356,7 @@ async function boot() {
     board.update(rig.camera.position);
     await board.warmUp();
     await rails.warmUp();
+    await night.warmUp();
     await npcs.warmUp();
     await lifts.warmUp();
     await weapons.warmUp();
