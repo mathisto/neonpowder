@@ -28,6 +28,8 @@ export class Droplets {
         /** x y z vx vy vz size age life kind opacity */
         this.p = new Float32Array(MAX * 11);
         this.count = 0;
+        /** Where drops are written down for a replay, or null. */
+        this.tape = null;
         this._pos = new Float32Array(MAX * 12);
         this._col = new Float32Array(MAX * 16);
         const idx = new Uint32Array(MAX * 6);
@@ -61,6 +63,7 @@ export class Droplets {
     }
 
     emit(x, y, z, vx, vy, vz, size, kind = DROP, life = 3, opacity = 1) {
+        this.tape?.log("drop", [x, y, z, vx, vy, vz, size, kind, life, opacity]);
         const i = this.count < MAX ? this.count++ : (this._seed = (this._seed + 1) % MAX);
         this.p.set([x, y, z, vx, vy, vz, size, 0, life, kind, opacity], i * 11);
     }
@@ -88,6 +91,21 @@ export class Droplets {
         this.mesh.isVisible = false;
     }
 
+    /** Set the live drops aside for a replay's, which leave no marks. */
+    park() {
+        this._parked = { p: this.p.slice(0, this.count * 11), count: this.count, field: this.field, tape: this.tape };
+        this.field = this.tape = null;
+        this.clear();
+    }
+
+    unpark() {
+        const k = this._parked;
+        this._parked = null;
+        this.p.set(k.p);
+        Object.assign(this, { count: k.count, field: k.field, tape: k.tape });
+        this.mesh.isVisible = false;
+    }
+
     update(dt, cam) {
         if (!this.count) {
             if (this.mesh.isVisible) this.mesh.isVisible = false;
@@ -110,7 +128,7 @@ export class Droplets {
                     dead = true;
                     const vx = p[o + 3], vy = p[o + 4], vz = p[o + 5], h = Math.hypot(vx, vz);
                     const long = Math.min(5, Math.max(1, Math.hypot(h, vy) / Math.max(0.6, Math.abs(vy))));
-                    this.field.splat(p[o], p[o + 2], size * (1.7 + 1.2 * Math.random()), Math.min(1.1, 0.25 + size * 26), Math.atan2(vz, vx), long, 0.75, 0.05);
+                    this.field?.splat(p[o], p[o + 2], size * (1.7 + 1.2 * Math.random()), Math.min(1.1, 0.25 + size * 26), Math.atan2(vz, vx), long, 0.75, 0.05);
                 }
             }
             if (dead) {

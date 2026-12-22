@@ -185,12 +185,18 @@ export class Drifthound {
         if (mode === "off" && this.state !== "away" && this.state !== "kill") this._gone(WAIT_FIRST);
     }
 
+    /** The older switch: as the menu's default, or off. */
+    setEnabled(on) {
+        this.setMode(on ? "timed" : "off");
+    }
+
     // ---------------------------------------------------------------- body
 
     _build(lifts, shadows, depth) {
         this.rig3d = new HoundRig(this.scene, lifts, shadows, depth);
         this.material = this.rig3d.material;
         this.root = this.rig3d.root;
+        this.meshes = this.rig3d.meshes;
         this._pose = {
             phase: 0, run: 0, crouch: 0, lean: 0, neck: 0, nod: 0, yaw: 0, tilt: 0, jaw: 0, twist: 0, paws: null,
             ground: (x, z) => {

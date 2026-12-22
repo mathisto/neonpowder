@@ -34,9 +34,20 @@ const ease = (v) => { const k = clamp(v); return k * k * (3 - 2 * k); };
 const lerp = (a, b, k) => a + (b - a) * k;
 const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 
+/** Each sound of the scene, written on the tape as it is made. */
+const HEARD = ["hit", "shake", "limb", "rip", "chew", "land", "howl"];
+
 export class Kill {
     constructor(game, remains, drops, field, sounds) {
-        Object.assign(this, { game, remains, drops, field, sounds });
+        Object.assign(this, { game, remains, drops, field });
+        this.sounds = { duck: (on) => sounds.duck(on) };
+        for (const k of HEARD) this.sounds[k] = (...a) => { this.tape?.log(k, a); sounds[k](...a); };
+        /** The scene as recorded for a replay (tape.js); set by whoever wants one. */
+        this.tape = null;
+        /** Where the beast's mouth is. */
+        this.mouth = _m;
+        /** Where the scene is, for the film cameras and the snow. */
+        this.focus = new Vector3();
         this.on = false;
         this.t = 0;
         /** Set once the run can end; `index.js` ends it. */
@@ -73,7 +84,8 @@ export class Kill {
         this.dx = dx; this.dz = dz;
         this.v0 = clamp(Math.max(sp, h.speed) * 0.75, 9, 17);
         this.x0 = h.x; this.z0 = h.z; this.h0 = h.heading;
-        this.px = ch.position.x; this.pz = ch.position.z;
+        this.px = ch.position.x; this.pz = ch.position.z; this.py = ch.position.y;
+        this.focus.copyFrom(ch.position);
         this.slide = (this.v0 * SKID) / 2;
         // Where it ends up, and the middle of the stain.
         this.ex = this.px + dx * (this.slide - 1.9); this.ez = this.pz + dz * (this.slide - 1.9);
@@ -102,8 +114,13 @@ export class Kill {
         this.from = this.bite ? [...this.bite.to] : null;
 
         terrain.normalAt(this.fx, this.fz, _n);
-        if (gore) this.field.open(this.fx + dx * 1.5, this.fz + dz * 1.5, _n.x * 1.2, _n.z * 1.2);
         this._side();
+        this.onStart?.();
+        if (gore) {
+            const at = [this.fx + dx * 1.5, this.fz + dz * 1.5, _n.x * 1.2, _n.z * 1.2];
+            this.tape?.log("open", at);
+            this.field.open(...at);
+        }
         rig.addTrauma?.(this._calm ? 0.2 : 1);
         rumble(1, 1, 600);
         this.sounds.duck(true);
@@ -121,19 +138,27 @@ export class Kill {
 
     get _calm() { return !!this.still?.matches; }
 
-    /** The captor: the rider stays put beside it, on the side away from the camera. */
+    /** The captor: the rider, unseen, goes where the scene goes. */
     _hold(ch) {
         ch.velocity.set(0, 0, 0);
         ch.speed = 0;
         ch.vy = 0;
         ch.bail = 1;
         ch.grounded = true;
-        const s = -this.side * 3.4;
-        const x = this.fx + this.dz * s, z = this.fz - this.dx * s, y = this.game.terrain.heightAt(x, z);
-        // Over there by the time the camera cuts, not before.
-        const k = this.cam.cut ? 1 : 0;
-        if (k) { ch.position.set(x, y, z); ch.groundY = y; }
-        else ch.position.y = ch.groundY = this.game.terrain.heightAt(ch.position.x, ch.position.z);
+        const { hound: h, terrain } = this.game, k = ease(this.t / 0.25);
+        const x = lerp(this.px, h.x + this.dx * 1.7, k), z = lerp(this.pz, h.z + this.dz * 1.7, k);
+        ch.position.set(x, terrain.heightAt(x, z), z);
+        ch.groundY = ch.position.y;
+        this.focus.set(x, lerp(this.py + 0.95, ch.position.y + 0.7, k), z);
+    }
+
+    /**
+     * What the terrain takes for the rider. It lays the snow flat round them,
+     * and the trench and the melt should show: so a place off to the far side.
+     */
+    aside(out) {
+        const s = -this.side * 3.4 * ease(this.t / 0.3);
+        return out.set(this.focus.x + this.dz * s, this.focus.y, this.focus.z - this.dx * s);
     }
 
     // ---------------------------------------------------------------- frame
@@ -176,9 +201,10 @@ export class Kill {
         this.remains.step(dt);
         this._beats();
         if (this.gore) this._bleed(dt);
-        else if (t < LIFT) this._storm(dt);
+        else this._cloud(dt, t);
         this.stain = this.gore ? clamp(this.stain + dt * (t < FEED ? 0.35 : 0.5), 0, 1) : 0;
         if (t > DONE) this.done = true;
+        this.tape?.frame(this);
     }
 
     /** The beast's own body, by hand. */
@@ -345,6 +371,12 @@ export class Kill {
         this.drops.burst(_m.x, _m.y - 0.15, _m.z, _u[0] / l, _u[1] / l + 0.35, _u[2] / l, 80, 6.5, 0.35, 1);
     }
 
+    /** A mark pressed into the snow itself. */
+    _brush(...a) {
+        this.tape?.log("brush", a);
+        this.game.terrain.deform?.brush(...a);
+    }
+
     _spurt(part, bind, n, speed) {
         const b = this.remains.parts[part];
         b.at(bind.map((v, i) => v - b.origin[i]), _w);
@@ -379,7 +411,7 @@ export class Kill {
                 const k = clamp(b.hit / 8), r = (b.half[0] + b.half[2]) * 0.5;
                 F.splat(b.x[0], b.x[2], r * (0.9 + k), (0.35 + 0.8 * k) * b.bleed, Math.atan2(b.v[2], b.v[0]), 1 + Math.min(1.6, sp * 0.2), 1, 0.12);
                 this.drops.burst(b.x[0], b.x[1], b.x[2], b.v[0] * 0.05, 0.8, b.v[2] * 0.05, 5 + 22 * k * b.bleed, 1.6 + 2.4 * k, 0.9, b.half[1] > 0.1 ? 1 : 0, 0.01);
-                if (b.half[1] > 0.06) { this.sounds.land(k); terrain.deform?.brush(b.x[0], b.x[2], r * 1.3, 0.07 + 0.08 * k, 0.03, 0.5, 0); }
+                if (b.half[1] > 0.06) { this.sounds.land(k); this._brush(b.x[0], b.x[2], r * 1.3, 0.07 + 0.08 * k, 0.03, 0.5, 0); }
             }
             b.hit = 0;
             if (b.touch && sp > 0.5 && b.bleed > 0.03) {
@@ -408,7 +440,7 @@ export class Kill {
                 this._drag -= 0.16;
                 const q = (this._stamp++ % 3) * 0.12 - 0.12;
                 F.splat(p[0] + this.dz * q + rnd(0.06), p[2] - this.dx * q + rnd(0.06), 0.13 + 0.1 * Math.random(), 0.3 + 0.35 * this.t, yaw, 2.8, 1, 0.03);
-                if (this._stamp % 2) terrain.deform?.brush(p[0], p[2], 0.38, 0.03, 0.008, 0.25, 0, yaw, 1.6);
+                if (this._stamp % 2) this._brush(p[0], p[2], 0.38, 0.03, 0.008, 0.25, 0, yaw, 1.6);
             }
         }
         // Under the body, where most of it goes.
@@ -418,7 +450,7 @@ export class Kill {
                 this._drip = 0.09;
                 const p = R.parts.pelvis.x, a = Math.random() * 6.3, q = 0.3 * Math.random();
                 F.splat(p[0] + Math.cos(a) * q, p[2] + Math.sin(a) * q, 0.2 + 0.16 * Math.random(), 0.34, a, 1.3, 1, 0.05);
-                terrain.deform?.brush(p[0], p[2], 0.5, 0.006, 0, 0.05, 0);
+                this._brush(p[0], p[2], 0.5, 0.006, 0, 0.05, 0);
             }
         }
         // Off its chin.
@@ -430,18 +462,22 @@ export class Kill {
     }
 
     /** With blood off: the whole thing happens inside a blizzard of its own. */
-    _storm(dt) {
-        const { terrain, spray, hound: h } = this.game, cx = this.dz * this.side, cz = -this.dx * this.side;
-        // Thickest between the camera and where the rider would be.
-        const x = lerp(h.x + this.dx * 1.8, _m.x, 0.6) + cx * 0.5, z = lerp(h.z + this.dz * 1.8, _m.z, 0.6) + cz * 0.5, y = terrain.heightAt(x, z);
-        for (let i = Math.floor(760 * dt + Math.random()); i > 0; i--) {
+    _cloud(dt, t) {
+        if (t >= LIFT) return;
+        const { terrain, spray, hound, rig } = this.game, h = hound.root.position, m = this.mouth, cam = rig.camera.position;
+        // Thickest between the camera and where the rider would be, and carried along by the skid.
+        const far = Math.hypot(cam.x - m.x, cam.z - m.z) || 1, cx = (cam.x - m.x) / far, cz = (cam.z - m.z) / far;
+        const go = this.v0 * Math.max(0, 1 - t / SKID) * 1.15, many = t < SKID ? 1500 : 760;
+        const x = lerp(h.x + this.dx * 1.8, m.x, 0.6) + cx * 0.5, z = lerp(h.z + this.dz * 1.8, m.z, 0.6) + cz * 0.5, y = terrain.heightAt(x, z);
+        for (let i = Math.floor(many * dt + Math.random()); i > 0; i--) {
             const a = Math.random() * 6.3, q = Math.random() * 1.2, v = 1.2 + 2.6 * Math.random();
-            spray.emit(x + Math.cos(a) * q, y + 0.1 + 1.1 * Math.random(), z + Math.sin(a) * q, Math.cos(a) * v, 0.8 + 3.4 * Math.random(), Math.sin(a) * v,
+            spray.emit(x + Math.cos(a) * q, y + 0.1 + 1.1 * Math.random(), z + Math.sin(a) * q, Math.cos(a) * v + this.dx * go, 0.8 + 3.4 * Math.random(), Math.sin(a) * v + this.dz * go,
                 0.12 + 0.3 * Math.random() ** 2, 0.7 + 0.7 * Math.random(), 0, 2.6);
         }
     }
 
     _snow(x, y, z, n, v) {
+        this.tape?.log("snow", [x, y, z, n, v]);
         for (let i = 0; i < n; i++) {
             const a = Math.random() * 6.3, q = v * (0.3 + 0.7 * Math.random());
             this.game.spray.emit(x, y, z, Math.cos(a) * q * 0.7 + this.dx * v * 0.4, 1 + Math.random() * v * 0.6, Math.sin(a) * q * 0.7 + this.dz * v * 0.4,
@@ -536,7 +572,7 @@ export class Kill {
         const k = sun * ease(this.real / 0.4), g = this.game.terrain.heightAt(this.fx, this.fz);
         const cx = this.dz * this.side, cz = -this.dx * this.side, { dx, dz } = this;
         // It follows the skid down, then stays over the place.
-        const u = ease(this.t / SKID), bx = lerp(_m.x, this.fx, u), bz = lerp(_m.z, this.fz, u);
+        const u = ease(this.t / SKID), bx = lerp(this.mouth.x, this.fx, u), bz = lerp(this.mouth.z, this.fz, u);
         lights.add(bx + cx * 5 + dx * 3.5, g + 6.5, bz + cz * 5 + dz * 3.5, 26, 1, 0.9, 0.8, KEY * k);
         lights.add(bx - cx * 4.5 - dx * 3, g + 3.2, bz - cz * 4.5 - dz * 3, 16, 0.08, 0.7, 1, EDGE * k);
     }

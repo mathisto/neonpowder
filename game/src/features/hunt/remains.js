@@ -41,9 +41,14 @@ const JOINTS = {
 const THROWN = 11;
 const SCRAPS = 14;
 const ROPES = 3, NODES = 18, SIDES = 6;
+const PIECES = Object.keys(PARTS).length + SCRAPS;
+/** Numbers in one recorded moment: what is torn, which scraps are out, places and turns, the strings. */
+export const ROW = 2 + PIECES * 7 + ROPES * NODES * 3;
 
 const _m = new Matrix(), _s = new Vector3(), _t = new Vector3(), _q = new Quaternion();
 const _v = new Float64Array(3), _w = new Float64Array(3);
+
+const mix = (a, b, u) => a + (b - a) * u;
 
 export class Remains {
     /**
@@ -56,7 +61,6 @@ export class Remains {
         this.scene = game.scene;
         this.material = material;
         this.doll = new Ragdoll(game.terrain, new Vector3());
-        this.origin = new Vector3();
         /** @type {Record<string, Body & { mesh: any, origin: number[], len: number }>} */
         this.parts = {};
         this.meshes = [];
@@ -270,7 +274,6 @@ export class Remains {
         const { figure, board, character } = this.game;
         this.shown = true;
         this.gore = gore;
-        this.origin.copyFrom(character.position);
         for (const [name, [, bone]] of Object.entries(PARTS)) {
             const b = this.parts[name];
             Matrix.FromArrayToRef(figure.figure.skin, bone * 16, _m);
@@ -444,13 +447,71 @@ export class Remains {
             b.mesh.position.set(b.x[0], b.x[1], b.x[2]);
             b.mesh.rotationQuaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]);
         }
-        if (!this.strung) return;
-        const O = this.origin, P = this._rp, N = this._rn;
+        if (this.strung) this._drawRopes();
+    }
+
+    /** This moment, for a replay: ROW numbers. */
+    record(out, o) {
+        let torn = this.strung ? 1 : 0, loose = 0;
+        this.doll.joints.forEach((j, i) => { if (!j.on) torn |= 2 << i; });
+        this.scraps.forEach((s, i) => { if (s.on) loose |= 1 << i; });
+        out[o++] = torn;
+        out[o++] = loose;
+        for (const b of /** @type {any[]} */ (this.doll.bodies)) {
+            if (!b.mesh) continue;
+            out.set(b.x, o);
+            out.set(b.q, o + 3);
+            o += 7;
+        }
+        for (const r of this.ropes) { out.set(r.p, o); o += NODES * 3; }
+    }
+
+    /** Draw a moment between two recorded ones. The live pieces stay where they are. */
+    show(rows, a, b, u) {
+        const torn = rows[a], loose = rows[a + 1], strung = !!(torn & 1);
+        this.doll.joints.forEach((j, i) => { for (const e of j.ends) e.setEnabled(!!(torn & (2 << i))); });
+        let k = 2, scrap = 0;
+        for (const c of /** @type {any[]} */ (this.doll.bodies)) {
+            if (!c.mesh) continue;
+            const out = this.scraps.includes(c) ? !!(loose & (1 << scrap++)) : true, m = c.mesh, p = a + k, q = b + k;
+            k += 7;
+            m.setEnabled(out);
+            if (!out) continue;
+            m.position.set(mix(rows[p], rows[q], u), mix(rows[p + 1], rows[q + 1], u), mix(rows[p + 2], rows[q + 2], u));
+            const s = rows[p + 3] * rows[q + 3] + rows[p + 4] * rows[q + 4] + rows[p + 5] * rows[q + 5] + rows[p + 6] * rows[q + 6] < 0 ? -1 : 1;
+            m.rotationQuaternion.set(mix(rows[p + 3], s * rows[q + 3], u), mix(rows[p + 4], s * rows[q + 4], u), mix(rows[p + 5], s * rows[q + 5], u), mix(rows[p + 6], s * rows[q + 6], u)).normalize();
+        }
+        this.ropeMesh.setEnabled(strung);
+        if (!strung) return;
+        const n = NODES * 3, at = this._shown || (this._shown = this.ropes.map(() => new Float64Array(n)));
+        at.forEach((d, r) => { for (let i = 0; i < n; i++) d[i] = mix(rows[a + k + r * n + i], rows[b + k + r * n + i], u); });
+        this._drawRopes(at);
+    }
+
+    /** Nothing of it to be seen; `restore` brings the live pieces back. */
+    blank() {
+        for (const m of this.meshes) m.setEnabled(false);
+        this.ropeMesh.setEnabled(false);
+    }
+
+    restore() {
+        this.blank();
+        if (!this.shown) return;
+        for (const b of /** @type {any[]} */ (this.doll.bodies)) if (b.mesh) b.mesh.setEnabled(b.on);
+        for (const j of this.doll.joints) for (const e of j.ends) e.setEnabled(this.gore && !j.on);
+        this.ropeMesh.setEnabled(this.strung);
+        this.sync();
+    }
+
+    _drawRopes(at = this.ropes.map((r) => r.p)) {
+        const P = this._rp, N = this._rn, O = this._ro || (this._ro = new Vector3());
+        O.set(at[0][0], at[0][1], at[0][2]);
         this.ropeMesh.position.copyFrom(O);
         this.ropes.forEach((r, ri) => {
+            const p = at[ri];
             for (let i = 0; i < NODES; i++) {
                 const o = i * 3, a = Math.max(0, i - 1) * 3, b = Math.min(NODES - 1, i + 1) * 3;
-                let dx = r.p[b] - r.p[a], dy = r.p[b + 1] - r.p[a + 1], dz = r.p[b + 2] - r.p[a + 2];
+                let dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2];
                 const l = Math.hypot(dx, dy, dz) || 1;
                 dx /= l; dy /= l; dz /= l;
                 let ux = -dz, uy = 0.01, uz = dx;
@@ -463,7 +524,7 @@ export class Remains {
                     const t = (s / SIDES) * Math.PI * 2, c = Math.cos(t), q = Math.sin(t), k = ((ri * NODES + i) * SIDES + s) * 3;
                     const nx = ux * c + vx * q, ny = uy * c + vy * q, nz = uz * c + vz * q;
                     N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
-                    P[k] = r.p[o] - O.x + nx * R; P[k + 1] = r.p[o + 1] - O.y + ny * R; P[k + 2] = r.p[o + 2] - O.z + nz * R;
+                    P[k] = p[o] - O.x + nx * R; P[k + 1] = p[o + 1] - O.y + ny * R; P[k + 2] = p[o + 2] - O.z + nz * R;
                 }
             }
         });

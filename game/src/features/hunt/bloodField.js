@@ -59,6 +59,8 @@ export class BloodField {
         this._quiet = 0;
         this._tick = 0;
         this._fall = new Vector2(0, 0);
+        /** Where marks are written down for a replay, or null. */
+        this.tape = null;
         /** Steps run so far, for tests. */
         this.steps = 0;
         snow.setTexture("bloodTex", this._targets[1]);
@@ -110,8 +112,21 @@ export class BloodField {
      */
     splat(x, z, r, amount, yaw = 0, long = 1, ragged = 0.7, melt = 0) {
         if (this._q.length >= QUEUE || !this.covers(x, z)) return;
-        this._q.push([x, z, Math.max(r, 0.03), amount, Math.cos(yaw), Math.sin(yaw), long, Math.random() * 50, ragged, melt, 0, 0]);
+        const row = [x, z, Math.max(r, 0.03), amount, Math.cos(yaw), Math.sin(yaw), long, Math.random() * 50, ragged, melt, 0, 0];
+        this.tape?.log("splat", row);
+        this.put(row);
+    }
+
+    /** One mark, as `splat` made it. */
+    put(row) {
+        this._q.push(row);
         this._quiet = 0;
+    }
+
+    /** Make this the square the snow shows: there is another for replays. */
+    show() {
+        this.snow.setTexture("bloodTex", this._targets[1 - this._write]);
+        this.snow.setVector4("bloodWin", this._win);
     }
 
     /** @param {number} dt real seconds */
