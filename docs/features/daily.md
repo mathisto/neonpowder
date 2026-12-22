@@ -39,7 +39,7 @@ the same on every seed. Seed 0 mixes in 0, so it is the mountain from before.
 
 A day takes its seed from a list of 400 mountains in `seeds.js`, in turn, so the list repeats after 400 days. We
 checked each on the CPU before it went in: nothing solid and no feature on the first 45 m, groomed snow under it, and
-every kind of feature in the first 2 km within 170 m of the line. Of 591 tried, 400 passed; the rest had a halfpipe under
+every kind of feature in the first 2 km within 170 m of the line. Of 798 tried, 400 passed; the rest had a halfpipe under
 the start or lacked some feature. A change to any placement rule changes these mountains, so run `node tools/checks/seeds.mjs` after one.
 
 Not the same for everyone: how the other riders ride. Their kinds, gear, places and speeds at the start come from the

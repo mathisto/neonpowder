@@ -42,7 +42,7 @@ Three rules bend the speed around the rider. Far behind, the front runs at least
 
 In `game/src/audio/sfx.js` there is now a low-pass between the master volume and the compressor (`sfx.muffle`), wide open except under the snow. It dulls the music too.
 
-`ch.ext` is changed in `pre` and put back in `step` of the same frame, so other features that set it are left alone.
+`ch.ext` is set in `pre`, which lasts for one step (`FEATURES.md`), so other features that set it are left alone.
 
 ## What was tested
 

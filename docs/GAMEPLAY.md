@@ -17,6 +17,10 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Chord grabs | X+B Stalefish, X+Y Mute, Y+B Japan, all three Rocket | the same chords on `J`, `K`, `L` |
 | Nose, tail manual | Left stick up or down on the snow | `Q`, `E` |
 | Swing, shove, snowball | X, B, Y on the snow | `J`, `K`, `L` on the snow |
+| Boost | L3 on the snow; click again to stop | Hold `Shift` on the snow |
+| Signature trick, with a full tank | LB+RB in the air (L3+R3 in Advanced) | `Shift` in the air |
+| Hang from a chairlift chair | Hold any grab in the air beside it; A lets go | the same; `Space` lets go |
+| Watch the replay | From the results screen | `V` |
 | Rail balance, hop sideways | Left stick left or right; held at the release, the hop goes that way | A / D |
 | Timed run | D-pad left starts or restarts | `R` |
 | Look | Right stick | Click to capture the mouse, then move it |
@@ -213,6 +217,33 @@ Research: `research/08-park-visibility-and-night.md`, `research/09-board-and-out
   chevrons. Rails are powder-coated yellow to match their dye.
 - **The camera zooms** from 2.6 to 16 m, and the distance persists between sessions.
 
+## Modes, and what else is on the hill
+
+The Modes page of the pause menu starts any of these, and the run button repeats the last one.
+
+| Mode | What it is | Ranked by | Details |
+|---|---|---|---|
+| Timed run | 1, 2, 3 or 5 minutes, with the Drifthound at the end | Score | Below |
+| Daily run | One mountain a day, two minutes; the first finished run counts | Score | `features/daily.md` |
+| Hunted | No clock, only the Drifthound | Time survived | `features/hunt.md` |
+| Avalanche run | The slope lets go behind the rider | Distance | `features/avalanche.md` |
+| Race | Three named rivals and eight to ten checkpoints | Time | `features/rivals.md` |
+| Midnight rail jam | Sixty seconds on five rails at night, with a crowd | Score | `features/rivals.md` |
+| Tag | Alone against AI riders, or with friends in a room | Least time as it | `features/party.md` |
+| Hot potato | A snowball with a lit fuse | Last one standing | `features/party.md` |
+
+These are there in every mode that leaves room for them:
+
+- **Boost.** Tricks, gates and close calls fill a tank. Shift (L3 on a pad) burns it for speed. In the air a full tank buys
+  a signature trick: Shift, LB and RB on the Classic pad, or L3 and R3 on Advanced (`features/boost.md`).
+- **Gaps, goals and gear.** 38 named landings, three goals open at a time, and jackets, boards and edge glows earned by
+  riding (`features/goals.md`).
+- **Landmarks.** A jump built for eight seconds of air, a pond to skim and a whale with a tunnel through it
+  (`features/landmarks.md`).
+- **Machines.** Snowcats, gondolas and a helicopter to land on, and chairlift chairs to hang from (`features/machines.md`).
+- **Music that follows the ride**, and the aurora hour (`features/soundtrack.md`).
+- **Replays.** V plays the last moments from film angles and can save them as a video (`features/clips.md`).
+
 ## Trick log, runs, slalom and manuals (M4)
 
 - **Trick log.** Everything landed, banked or bailed scrolls up a log on the left, newest at the bottom, with
@@ -303,8 +334,8 @@ to place it, so `boardHalfWidth` in `board.fragment.wgsl` must follow `halfWidth
 - **Opening it:** Start, Menu or + on a pad, Escape or P on the keyboard, or losing the mouse capture once riding
   has started. The world stops while it is open; B, Start or Resume closes it (Start works even from a text
   field). The scheme switch moved here from the Menu button.
-- **Pages:** Resume and the timed run sit on top; the settings below are split into Game, Music, Graphics and
-  Multiplayer pages, so none of them scrolls.
+- **Pages:** Resume and the timed run sit on top; below them are Modes, Game, Music, Graphics, Goals, Gaps, Mountain,
+  Races and Multiplayer. The long ones scroll.
 - **Pad navigation:** the D-pad or left stick moves between rows, left and right change a value, LB and RB turn
   the page, A selects.
 - **Options, saved between visits:** YouTube music, built-in tracks on or off, music and master volume, pad
@@ -516,20 +547,19 @@ or drop are only gone from your own game.
 
 ## The Drifthound
 
-After about 35 seconds of riding, a snow beast of our own design bursts out of the snow some 55 m behind you and
-hunts you down the hill. It is low, wide and shaggy, with ice horns and spine shards that glow cyan and magenta eyes
-(`game/src/npc/drifthound.js`). A warning at the top of the screen counts the meters between you.
+A snow beast of our own design, low, wide and shaggy, with ice horns and spine shards that glow. It comes for the last
+30 seconds of a timed run (21 seconds of a one-minute run) and of the daily run. If it catches the rider, it tears them
+apart in the snow and the run is over. Lasting to the buzzer pays 5,000. **Hunted**, a mode of its own, has no clock and
+sends it back faster every time.
 
-It runs at 86% of the speed a straight tuck reaches on the snow you are on, so a clean tuck pulls away and a glide,
-a slow carve or a stop gets caught. On the run below the start a tuck holds about 35 m/s, a glide about 23 m/s and
-the Drifthound about 30 m/s. Inside 5 m it lunges. If the lunge reaches you on the snow it knocks you down; a jump
-high enough clears it, and a lunge you dodge scores 300. Leading by 100 m, or lasting 50 seconds, shakes it off for
-1,500. Either way it howls, sinks back into the snow and comes again after another minute or so of riding.
+It never steers around anything. A tree or a lift tower stops it for about a second, it bowls over a rider standing in
+its path, and it trips on one already down. A jump high enough clears its lunge, and a lunge dodged scores 300. Swings,
+shoves and snowballs reach it behind the rider: a weapon staggers it for up to 1.4 s, and 110 points of weapon damage
+knock it down for 3 s and score 800.
 
-It never steers around anything. A tree or a lift tower stops it for about a second, it bowls over a rider standing
-in its path, and it trips on one already down. Your swings, shoves and snowballs reach it behind you: a snowball
-makes it flinch, a weapon staggers it for up to 1.4 s, and enough hits (110 points of weapon damage) knock it down
-for 3 s and score 800. The pause menu's **Drifthound** option on the Game page turns it off.
+The Game page has two switches: **Drifthound** (timed runs, timed runs and free riding, or off) and **Blood**. With blood
+off, the attack happens inside a cloud of snow. How the hunts, the kill and the blood in the snow work is in
+`features/hunt.md`.
 
 ## Groomed runs and snow guns
 
@@ -614,7 +644,10 @@ Code: `world/lifts.js` (ramps), `world/trees.js` (light towers and tree hops), `
 - A pause-menu text-size option, for players who want the HUD text at Xbox's 18 px guideline or larger.
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
 - Fights between friends in a room are tested on the wire format only, not played on two machines.
-- The Drifthound hunts only your own rider; friends in a room do not see it.
+- The Drifthound, avalanches, machines and landmarks' effects belong to your own rider; friends in a room do not see them.
+- Nobody has ridden the modes of 2026-12-22 by hand or heard their sounds. Scripted riders set the difficulty, and the
+  points are first guesses. Each file in `features/` ends with what was not tested.
+- There is no shared leaderboard, and a challenge link proves nothing about the score written in it.
 - Old fake tracks are stamped across groomed runs as everywhere else, so a fresh run already shows a few lines.
 - The snow guns and whales have been checked in stills and by teleporting the rider; nobody has ridden a whale
   at speed yet.
