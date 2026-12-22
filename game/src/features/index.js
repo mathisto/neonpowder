@@ -30,10 +30,11 @@ import * as avalanche from "./avalanche/index.js";
 import * as machines from "./machines/index.js";
 import * as rivals from "./rivals/index.js";
 import * as landmarks from "./landmarks/index.js";
+import * as lodges from "./lodges/index.js";
 import * as clips from "./clips/index.js";
 import * as party from "./party/index.js";
 
-const ALL = { boost, goals, soundtrack, daily, hunt, avalanche, machines, rivals, landmarks, clips, party };
+const ALL = { boost, goals, soundtrack, daily, hunt, avalanche, machines, rivals, landmarks, lodges, clips, party };
 /** Errors a feature may throw before it is switched off for the session. */
 const MAX_ERRORS = 40;
 
