@@ -4,6 +4,8 @@
  * their bars; in free riding they step back until one of them moves.
  */
 
+import { BRANDS, piecePx, sheetUrl } from "../../brands/brands.js";
+import { MARKS } from "../../brands/layout.js";
 import { BY_ID } from "./goalData.js";
 
 /** Seconds a goal stays bright after it moved, in free riding. */
@@ -15,6 +17,13 @@ export function el(tag, cls, parent, text) {
     if (text !== undefined) e.textContent = text;
     if (parent) parent.appendChild(e);
     return e;
+}
+
+/** Show a brand's mark as the background of `e`, which has the mark's shape. The words in `e` stay for whoever can't see it. */
+export function putMark(e, brand, kind) {
+    const [x, y, w, h] = piecePx.mark(brand, kind);
+    e.style.background = `${BRANDS[brand].colors.cloth} url("${sheetUrl("marks")}") ${(x / (MARKS.w - w)) * 100}% ${(y / (MARKS.h - h)) * 100}% / ${(MARKS.w / w) * 100}%`;
+    e.classList.add("gl-marked");
 }
 
 export class GoalHud {
@@ -112,4 +121,13 @@ export function resultsBlock(goals, gaps, next) {
     row("Gaps landed", named.length ? named.join(", ") : "None this run", named.length ? "gl-gap" : "");
     if (next) row("Next to earn", next);
     return box;
+}
+
+/** One line under the results: who paid for this run. @param {{ brand: number, name: string, says: string }} s */
+export function sponsorRow(s) {
+    const p = el("p", "gl-thanks");
+    p.dataset.brand = String(s.brand);
+    putMark(el("span", "gl-badge", p), s.brand, "badge");
+    el("span", "", p, `This run was brought to you by ${s.name}. ${s.says}`);
+    return p;
 }

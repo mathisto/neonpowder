@@ -1,7 +1,9 @@
 /**
  * Gear: jackets, board designs and edge glows, earned by finishing sets of
- * goals or finding gaps. Nothing is sold and nothing is random: each item says
- * what earns it. The first of each kind is what the rider has always worn.
+ * goals or finding gaps, and the sponsors' boards and jackets
+ * (sponsorGear.js), earned by what each sponsor cares about. Nothing is sold
+ * and nothing is random: each item says what earns it. The first of each kind
+ * is what the rider has always worn.
  *
  * Jacket colors are linear albedo in the character palette's slots (see
  * PALETTE in character/character.js, which explains why they run dark and
@@ -9,11 +11,21 @@
  * see on the rider and the name tag.
  */
 
+import { SPONSOR_GEAR, asks, met } from "./sponsorGear.js";
+
 const KEY = "neonpowder.gear.v1";
 
-/** @typedef {{ id: string, slot: "jacket"|"board"|"glow", name: string, sets?: number, gaps?: number }} Item */
+/**
+ * `brand` is the sponsor's number (brands/data.js); our own gear has none.
+ * @typedef {{ id: string, slot: "jacket"|"board"|"glow", name: string, sets?: number, gaps?: number,
+ *   brand?: number, deck?: number, need?: [string, any] }} Item
+ * What the rider has done: sets of goals finished, gaps found (how many, and
+ * which), the trick system's bests and the totals of game/runs.js.
+ * @typedef {{ sets: number, gaps: number, found: Record<string, any>, records: any, lifetime: any }} Have
+ */
 
-export const GEAR = [
+/** Our own. */
+export const HOUSE_GEAR = [
     { id: "magenta", slot: "jacket", name: "Magenta Shell", net: "",
         shell: [0.56, 0.018, 0.30], yoke: [0.02, 0.01, 0.06], trim: [0.01, 0.42, 0.56], pants: [0.03, 0.022, 0.048] },
     { id: "cathode", slot: "jacket", name: "Cold Cathode", sets: 1, net: "#22f3ff",
@@ -48,18 +60,21 @@ export const GEAR = [
     { id: "glow-acid", slot: "glow", name: "Acid", gaps: 18, rgb: [0.70, 1.0, 0.12] },
     { id: "glow-ember", slot: "glow", name: "Ember", sets: 14, rgb: [1.0, 0.36, 0.06] },
 ];
+/** @type {any[]} */
+export const GEAR = [...HOUSE_GEAR, ...SPONSOR_GEAR];
 
 export const SLOTS = [["jacket", "Jackets"], ["board", "Boards"], ["glow", "Board edge glow"]];
 const FIRST = { jacket: "magenta", board: "chevron", glow: "glow-magenta" };
 const BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 
-/** @param {Item} g @param {number} sets finished @param {number} gaps found */
-export function earned(g, sets, gaps) {
-    return (!g.sets || sets >= g.sets) && (!g.gaps || gaps >= g.gaps);
+/** @param {Item} g @param {Have} have */
+export function earned(g, have) {
+    return (!g.sets || have.sets >= g.sets) && (!g.gaps || have.gaps >= g.gaps) && met(g.need, have);
 }
 
-/** What earns an item, for its tile. */
+/** What earns an item, for its tile. @param {Item} g */
 export function howTo(g) {
+    if (g.need) return asks(g.need);
     if (g.sets) return g.sets === 1 ? "Finish a set of goals" : `Finish ${g.sets} sets of goals`;
     return g.gaps ? `Find ${g.gaps} gaps` : "";
 }
@@ -71,7 +86,9 @@ export function nextBySets(sets) {
 
 /** "the Taillight jacket", for a sentence. */
 export function called(g) {
-    return g.slot === "jacket" ? `the ${g.name} jacket` : g.slot === "board" ? `the ${g.name} board` : `the ${g.name} edge glow`;
+    const name = "the " + g.name.replace(/^The /, "");
+    if (g.slot === "jacket") return /(Coat|Jacket)$/.test(name) ? name : name + " jacket";
+    return name + (g.slot === "board" ? " board" : " edge glow");
 }
 
 /** What the rider wears, saved, and put on the rider. */
@@ -89,9 +106,9 @@ export class Wardrobe {
         return BY_ID.get(this.worn[slot]);
     }
 
-    /** Take off anything that is not earned (a wiped book, an edited save). */
-    check(sets, gaps) {
-        for (const k of Object.keys(FIRST)) if (!earned(this.get(k), sets, gaps)) this.worn[k] = FIRST[k];
+    /** Take off anything that is not earned (a wiped book, an edited save). @param {Have} have */
+    check(have) {
+        for (const k of Object.keys(FIRST)) if (!earned(this.get(k), have)) this.worn[k] = FIRST[k];
     }
 
     wear(id) {

@@ -27,8 +27,10 @@ import { BY_ID } from "./goalData.js";
 import { GEAR, Wardrobe, called, earned, nextBySets } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
-import { GoalHud, resultsBlock } from "./hud.js";
-import { goalsPage, gapsPage } from "./page.js";
+import { GoalHud, resultsBlock, sponsorRow } from "./hud.js";
+import { goalsPage, gapsPage, gearPage } from "./page.js";
+import { loadSheets, sheets } from "./sponsorBoards.js";
+import { sponsorLine } from "./sponsorLine.js";
 
 /** Seconds a finished set stays on screen before the next one. */
 const SET_PAUSE = 3.5;
@@ -38,6 +40,8 @@ const CARD_LEFT = 1.4;
 const PRINT = 512;
 /** Seconds between saves of goals that only crept forward. */
 const SAVE_EVERY = 5;
+/** Seconds between looks at what the totals and bests have earned. */
+const LOOK_EVERY = 1;
 
 export function create(game) {
     const { tricks, hud, runs, character: ch, rig, spray, sfx } = game;
@@ -50,17 +54,44 @@ export function create(game) {
     const events = [];
     /** This frame's landing and gaps, kept from `score` for the goals. */
     let landed = null, gaps = [];
-    let nextSet = 0, saveIn = SAVE_EVERY, chainWas = false;
+    let nextSet = 0, saveIn = SAVE_EVERY, lookIn = LOOK_EVERY, chainWas = false;
     /** Cards waiting for the middle of the screen: [tone, name, points, stats]. */
     const cards = [];
     const inRun = { goals: [], gaps: new Map() };
-    let resultsEl = null, boardTex = null, printed = "";
+    let resultsEl = null, boardTex = null, printed = "", lastSponsor = -1;
     const frame = { game, ch, runs, tricks, speed: 0 };
+    /** What gear is earned by; see `Have` in gear.js. */
+    const have = {
+        get sets() { return board.sets; },
+        get gaps() { return book.count; },
+        get found() { return book.found; },
+        get records() { return tricks.records; },
+        get lifetime() { return runs.lifetime; },
+    };
+    /** Gear that is ours and was announced, or was ours when the game started. @type {Set<string>} */
+    const owned = new Set();
 
     // ------------------------------------------------------------- gear
     const wear = (id) => {
         wardrobe.wear(id);
         dress();
+    };
+    /** Both sides of board `b` on the rider's: topsheet left, base right (gear.fragment.wgsl). */
+    const print = (b) => {
+        const m = game.board.material, [top, base] = ["top", "base"].map((side) => drawBoard(b, side, PRINT));
+        const w = PRINT * 2, h = top.height, data = new Uint8Array(w * h * 4);
+        for (const [x, side] of [[0, top], [PRINT, base]]) {
+            const px = side.getContext("2d").getImageData(0, 0, PRINT, h).data;
+            for (let y = 0; y < h; y++) data.set(px.subarray(y * PRINT * 4, (y + 1) * PRINT * 4), (y * w + x) * 4);
+        }
+        if (boardTex) boardTex.update(data);
+        else {
+            boardTex = RawTexture.CreateRGBATexture(data, w, h, game.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+            boardTex.wrapU = boardTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+            boardTex.anisotropicFilteringLevel = 8;
+            m.setTexture("graphicTex", boardTex);
+        }
+        fillMips(boardTex);
     };
     const glow = game.board.material._floats.edgeGlow;
     /** Put on what the wardrobe says. */
@@ -74,23 +105,13 @@ export function create(game) {
         // Boost turns it up for a while: a new color starts from the board's own.
         m.setFloat("edgeGlow", glow);
         if (b.id !== printed) {
-            // Both sides in one picture: topsheet left, base right (gear.fragment.wgsl).
             printed = b.id;
-            const [top, base] = ["top", "base"].map((side) => drawBoard(b.id, side, PRINT));
-            const w = PRINT * 2, h = top.height, data = new Uint8Array(w * h * 4);
-            for (const [x, side] of [[0, top], [PRINT, base]]) {
-                const px = side.getContext("2d").getImageData(0, 0, PRINT, h).data;
-                for (let y = 0; y < h; y++) data.set(px.subarray(y * PRINT * 4, (y + 1) * PRINT * 4), (y * w + x) * 4);
-            }
-            if (boardTex) boardTex.update(data);
-            else {
-                boardTex = RawTexture.CreateRGBATexture(data, w, h, game.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-                boardTex.wrapU = boardTex.wrapV = Texture.CLAMP_ADDRESSMODE;
-                boardTex.anisotropicFilteringLevel = 8;
-                m.setTexture("graphicTex", boardTex);
-            }
-            fillMips(boardTex);
+            print(b);
+            // A sponsor's board is a plain one in its color until the art is here, if that takes a moment.
+            if (b.brand !== undefined && !sheets) loadSheets().then(() => printed === b.id && print(b), (err) => console.warn("sponsor art:", err));
         }
+        // The mark on the jacket is the figure's to draw (character/); without one it stays plain.
+        game.figure.setBrand?.(j.brand ?? -1);
         if (game.net && game.net.jacket !== j.net) {
             game.net.jacket = j.net;
             // Tell the room, if we are in one.
@@ -98,13 +119,14 @@ export function create(game) {
         }
     };
 
-    /** Gear that became ours between two counts. */
-    const announce = (sets0, gaps0) => {
+    /** Tell the rider about gear that became theirs. */
+    const announce = () => {
         for (const g of GEAR) {
-            if (earned(g, sets0, gaps0) || !earned(g, board.sets, book.count)) continue;
+            if (owned.has(g.id) || !earned(g, have)) continue;
+            owned.add(g.id);
             events.push({ kind: "gear", id: g.id, name: g.name });
             const kind = g.slot === "glow" ? "edge glow" : g.slot;
-            cards.push(["bank", `New ${kind}: ${g.name}`, "Earned", "Wear it from the Goals page of the menu"]);
+            cards.push(["bank", `New ${kind}: ${g.name}`, "Earned", "Wear it from the Gear page of the menu"]);
             hud.logLine(`Earned ${called(g)}`, "", "bank");
         }
     };
@@ -117,7 +139,6 @@ export function create(game) {
         // What the trick system paid for this air.
         let base = 0;
         for (const ev of tricks.events) if (ev.kind === "land" && !ev.extra) base = ev.points;
-        const before = book.count;
         const pts = paid.reduce((a, g) => a + g.points, 0);
         for (const g of found) {
             const isNew = book.land(g.id, base + pts);
@@ -142,7 +163,7 @@ export function create(game) {
             const ev = tricks.events[tricks.events.length - 1];
             if (ev?.extra) ev.grade = c.grade;
         }
-        announce(board.sets, before);
+        announce();
         cheer(paid[0].points);
     };
 
@@ -222,10 +243,10 @@ export function create(game) {
         chime([523, 659, 784, 1047, 1319, 1568], 0.085, 0.45, 0.11, "triangle");
         rumble(0.6, 0.8, 320);
         cards.push(["bank", "All three goals done", `Set ${board.sets} finished`, "Three harder ones are on their way"]);
-        announce(board.sets - 1, book.count);
+        announce();
     };
 
-    const showResults = () => {
+    const showResults = (ev) => {
         const box = game.results?.extra;
         if (!box) return;
         resultsEl?.remove();
@@ -233,11 +254,14 @@ export function create(game) {
         const togo = next ? next.sets - board.sets : 0;
         resultsEl = resultsBlock(inRun.goals, inRun.gaps,
             next && `${next.name} ${next.slot === "glow" ? "edge glow" : next.slot}, ${togo} ${togo === 1 ? "set" : "sets"} to go`);
+        const night = (game.night?.amount ?? 0) >= 0.5;
+        resultsEl.append(sponsorRow(sponsorLine(ev.run, { night, place: ev.place, of: ev.of, nth: runs.lifetime.runs, last: lastSponsor })));
+        lastSponsor = Number(resultsEl.lastElementChild.dataset.brand);
         box.append(resultsEl);
     };
 
     const self = {
-        events, board, book, wardrobe, wear,
+        events, board, book, wardrobe, wear, have, owned,
         get goals() {
             return board.open.map((o) => ({
                 id: o.id, tier: BY_ID.get(o.id).tier, text: board.text(o), v: o.v, n: o.n, done: o.done, progress: board.progress(o),
@@ -250,8 +274,10 @@ export function create(game) {
         async warmUp() {
             // Every feature is up by now, so goals about them can be judged.
             board.settle();
-            wardrobe.check(board.sets, book.count);
+            wardrobe.check(have);
             dress();
+            // What a rider brings along from before is theirs without a word; the Gear page shows it.
+            for (const g of GEAR) if (earned(g, have)) owned.add(g.id);
         },
         pre() {
             events.length = 0;
@@ -269,7 +295,7 @@ export function create(game) {
         camera(dt) {
             if (dt > 0) countGoals(dt);
             for (const ev of runs.events) {
-                if (ev.kind === "runEnd") showResults();
+                if (ev.kind === "runEnd") showResults(ev);
             }
             if (nextSet > 0) {
                 nextSet -= dt;
@@ -281,6 +307,11 @@ export function create(game) {
                 hud.card(.../** @type {[string, string, string, string]} */ (cards.shift()));
             }
             view.update(dt, runs.state !== "free");
+            lookIn -= dt;
+            if (lookIn <= 0) {
+                lookIn = LOOK_EVERY;
+                announce();
+            }
             saveIn -= dt;
             if (saveIn <= 0) {
                 saveIn = SAVE_EVERY;
@@ -291,5 +322,6 @@ export function create(game) {
     addEventListener("pagehide", () => board.saveIfChanged());
     addPage(goalsPage(self));
     addPage(gapsPage(self));
+    addPage(gearPage(self));
     return self;
 }

@@ -186,6 +186,8 @@
         font-variant-numeric: tabular-nums;
     }
     .phase::first-letter { text-transform: uppercase; }
+    .boot-sponsor { position: absolute; z-index: 1; left: 24px; right: 24px; bottom: 28px; text-align: center; text-wrap: balance;
+        font-size: 16px; line-height: 1.4; color: var(--frost-dim); }
     /* Sedgwick has one weight: never let the browser fake a bold or an italic. */
     .wordmark, .hud-card-name, .hud-perfect, .pm-head h1, .pr-score { font-synthesis: none; }
 
@@ -520,6 +522,8 @@
             <div class="bar"><div class="bar-fill" id="boot-bar"></div></div>
             <div class="phase" id="boot-phase">initializing</div>
         </div>
+        <!-- Words only: nothing is fetched for a sponsor before the game is up. -->
+        <p class="boot-sponsor">This wait is brought to you by Big Lump. Five more minutes.</p>
     </div>
 
     <div id="nogpu">

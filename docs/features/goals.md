@@ -17,11 +17,14 @@ and in free riding, and carry over between runs and visits. Outside a run the li
 of the goals moves. On a phone-wide screen it steps aside while a trick card or the airtime shows. When all three are done, a harder set follows after 3.5 s. The Goals page has a Swap button
 beside each goal.
 
-**Gear.** The Goals page also has the jackets, boards and board edge glows. Finished sets and found gaps earn them,
-each tile says what it takes, and pressing an earned one puts it on. The magenta jacket, the chevron board and the
-magenta edge are there from the start.
+**Gear.** The Gear page has the jackets, boards and board edge glows, grouped by who made them. Our own come first and
+are earned with finished sets and found gaps. The 12 sponsors follow, each under its lockup and one line of its own, and
+theirs are earned by riding the way that sponsor likes. Each tile says what it takes, and pressing an earned one puts it
+on. The magenta jacket, the chevron board, the magenta edge and two sponsors' boards are there from the start. Nothing is
+sold, and the row of badges at the top jumps to a brand.
 
-The results screen adds the goals done in the run, the gaps landed, and what the next set earns.
+The results screen adds the goals done in the run, the gaps landed, and what the next set earns. Under that, one line
+thanks a sponsor.
 
 ## Gaps
 
@@ -128,6 +131,59 @@ The board and the edge glow are not sent.
 The board designs are drawn on a canvas when they are put on (`boardArt.js`) and give off a little light of their own,
 so they read at night.
 
+## Sponsors' gear
+
+| Brand | Item | Kind | Earned by |
+| --- | --- | --- | --- |
+| Halflight | The One | board | Ride 1 km in all |
+| Halflight | The Twelve | board | Ride 12 km in all |
+| Halflight | The Forty | board | Ride 40 km in all |
+| Halflight | The Early Coat | jacket | The gap Timber |
+| Wrongfoot | Long Dennis | board | From the start |
+| Wrongfoot | Eight Lefts | board | The gap Track Change |
+| Wrongfoot | Team Photo | board | The gap Wrong Way Toll |
+| Obergrat | The Exception | board | Pass 10 gates |
+| Obergrat | The Exception, Datum print | board | Pass 12 gates in a row |
+| Obergrat | The Exception, Compass print | board | Pass 150 gates |
+| Obergrat | Foreman Jacket | jacket | Pass 20 gates in a row |
+| Whom | Somebody Else | board | The gap Heads Up |
+| Whom | The Reversible Alibi | jacket | The gap Lamplighter |
+| Kachunk | Fig. 1 and Fig. 2 | board | Get 12 m above the snow and land it |
+| Big Lump | The Daybed | board | From the start |
+| Big Lump | The King | jacket | Stay in the air for 3 seconds and land it |
+| Sunday Racket | The Defendant | jacket | Bank a chain worth 5,000 |
+| Sunday Racket | Now in Louder | board | The gap Laundry Day |
+| Yowl | The Gullet | board | Fly 50 m in one air and land it |
+| Yowl | Pump House Shell | jacket | Fly 100 m in one air and land it |
+| Spare Mug | Tomato Soup, To Wear | jacket | Finish a run |
+| Spare Mug | The Pull | board | Finish 10 runs |
+| Uncle Slick's | The Thermometer | board | Reach 100 km/h |
+| Uncle Slick's | Counter Coat | jacket | Reach 125 km/h |
+| Longabout | Purser's Coat | jacket | The gap Last Stop |
+| Longabout | Detour | board | The gap Cut the Line |
+| Last Run Mutual | Covered Area | board | Fall once |
+| Last Run Mutual | The Adjuster | jacket | Fall 40 times |
+
+The tiles describe a gap and never name it, because the book keeps the name until it is found. The numbers come from
+the trick system's records and the lifetime totals of `game/runs.js`, which were saved before this gear existed. A rider
+with a history may own several pieces on the first visit; those are not announced. The older gear keeps
+its ids, its prices and its save.
+
+A sponsor's item has `brand`, its index in `src/brands` (0 to 11), and `need`, a pair such as `["gates", 10]`; our own
+items have neither. When a jacket goes on, the feature calls `game.figure.setBrand(brand)` if the figure has it, with -1
+for our own. The figure can draw the mark from that.
+
+`sponsorBoards.js` prints the boards from the deck sheet. The sheets load when the Gear page is first opened or a
+sponsor's board is worn, never during boot, and the board shows its brand's cloth until they arrive. Brands without a
+base design get their lettering on their cloth. Obergrat's base is squeezed into the waist of the board, because its
+lettering is wider than that. The front "This area is covered." label on Last Run Mutual's board is printed again just
+ahead of the front binding; the drawing puts it under the boot. A deck is 128 pixels across on the sheet, so the prints
+are soft in a close-up.
+
+`sponsorLine.js` picks who the results thank. Each sponsor notices one thing in a run (falls, speed, gates, a big
+landing, a long chain), the strongest notice wins, and otherwise they take turns. The same sponsor never comes twice
+running. The boot screen has one fixed line of text in `index.html` and loads nothing for it.
+
 ## For other features
 
 `game.features.by.goals` has `goals`, `sets`, `gapsFound`, `gapsLeft` and `events`. Read `events` in the `draw`
@@ -143,7 +199,9 @@ the trick system with the tone "gap". It is added in the `score` phase of this f
 | `air.js` | describes a landing: takeoff, what was cleared, the tricks, where it came down |
 | `goalData.js`, `goals.js` | the goals, and drawing, counting and saving them (`neonpowder.goals.v1`) |
 | `gear.js`, `boardArt.js` | the gear and the board designs (`neonpowder.gear.v1`) |
-| `hud.js`, `page.js`, `goals.css` | the list on the HUD, the results block and the two menu pages |
+| `sponsorGear.js`, `sponsorBoards.js` | the sponsors' gear with what earns it, and the printing of their boards |
+| `sponsorLine.js` | the sponsor the results thank |
+| `hud.js`, `page.js`, `goals.css` | the list on the HUD, the results block and the three menu pages |
 
 ## Two bugs this uncovered
 
@@ -158,11 +216,13 @@ field of the same name. The element is now `hud.cardEl`.
 
 `node tools/probe.mjs tools/checks/goals.mjs` runs the real game headless and throws on a failure. It flies over a
 lift tower at 30, 60 and 144 fps (46.7, 46.7 and 46.8 m, Toll Free for 200 each time), backflips over one, bails one,
-crosses a halfpipe, pauses on a landing, finishes a set, wears the gear and reads the menu and the results. The
-feature's own work came to about 1 microsecond a frame.
+crosses a halfpipe, pauses on a landing, finishes a set, wears the gear and reads the menu and the results. It then
+earns each of the 26 locked sponsors' pieces from an empty history, one at a time, and requires one announcement, a tile
+that opens and a board print unlike the others. The feature's own work came to about 1 microsecond a frame.
 
 `npm test` covers the rules without the game: all 38 gaps with a made-up landing each, the pay cap, the growth of the
-goals, saving, and the gear.
+goals, saving, and the gear. An old gear save loads unchanged, our own gear keeps its prices, and each sponsor's piece
+opens at its number and not just below it.
 
 These 11 gaps were landed in the real game: Toll Free, Double Toll, Last Stop, Cut the Line, High Wire, Rope Swap, Off
 the Hook, Storm Drain, Nosebleed, Fan Mail and Blowhole. Most of those airs were launched by script at a set speed. High
@@ -175,6 +235,8 @@ each by night.
 
 - The other 27 gaps were checked with made-up landings only, so their difficulty and points are estimates.
 - Nobody has played it with a pad or by hand. The check moves the book's focus the way the pad code does.
+- The sponsors' numbers (gates, meters, falls) are estimates. Nobody has earned the set by playing.
+- The sponsors' boards and jackets were looked at on the rider by day; Yowl and Last Run Mutual also by night.
 - Friends seeing the jacket was not tried with two players. Only the reading of the color is tested.
 - The four goals that need other features were tested with stand-ins that copy the fields those branches use now
   (`boost.active` and `burning`, the mode id `avalanche`, `machines.hang` with the launch "lift"), never with the real

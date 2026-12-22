@@ -6,7 +6,10 @@ import { GOALS, TIERS, BY_ID, amount, drawable } from "./goalData.js";
 import { GAPS, GapBook, gapsIn, paidGaps } from "./gaps.js";
 import { GoalBoard } from "./goals.js";
 import { describe, crossesPipe } from "./air.js";
-import { GEAR, earned } from "./gear.js";
+import { GEAR, HOUSE_GEAR, Wardrobe, called, earned, howTo } from "./gear.js";
+import { MEASURES, SAYS, SPONSOR_GEAR, soFar } from "./sponsorGear.js";
+import { sponsorLine } from "./sponsorLine.js";
+import { BRANDS, HOUSE, piecePx } from "../../brands/assign.js";
 import { CELL_X, CELL_Z, pipeCell } from "../../terrain/park.js";
 import { MODES, registerMode } from "../../game/runs.js";
 import { outfitRgb } from "../../net/protocol.js";
@@ -202,8 +205,109 @@ test("gear is earned, never handed out, and every step gives something", () => {
     assert.ok(GEAR.filter((g) => g.slot === "jacket").length >= 9);
     assert.ok(GEAR.filter((g) => g.slot === "board").length >= 9);
     assert.ok(GEAR.filter((g) => g.slot === "glow").length >= 4);
-    assert.equal(GEAR.filter((g) => earned(g, 0, 0)).length, 3);
-    assert.ok(GEAR.every((g) => earned(g, 99, GAPS.length)));
+    assert.equal(HOUSE_GEAR.filter((g) => earned(g, have())).length, 3);
+    assert.ok(GEAR.every((g) => earned(g, have(99, GAPS.length, ALL_FOUND, 1e9))));
+});
+
+const ALL_FOUND = GAPS.map((g) => g.id);
+/** What a rider has done: sets, gaps found, which, and every total and best at `v`. */
+const have = (sets = 0, gaps = 0, found = [], v = undefined) => ({
+    sets, gaps, found: Object.fromEntries(found.map((id) => [id, { n: 1 }])),
+    records: v === undefined ? {} : { gateStreak: v, topSpeed: v / 3.6, distance: v, height: v, hangTime: v, chain: v },
+    lifetime: { runs: v || 0, tricks: 0, bails: v || 0, gates: v || 0, distance: v || 0, bestRun: 0 },
+});
+
+test("our own gear asks for what it always asked for", () => {
+    // Every piece from before the sponsors, with its price. A saved rider owns exactly what they owned.
+    const was = { magenta: 0, cathode: "1s", lime: "6g", taillight: "3s", ultraviolet: "5s", sodium: "7s", aurora: "14g", blackout: "10s", "first-tracks": "26g",
+        chevron: 0, equalizer: "2s", contour: "3g", grid: "4s", "last-light": "10g", bolt: "6s", checkpoint: "9s", constellation: "22g", teeth: "12s",
+        "glow-magenta": 0, "glow-ice": "8s", "glow-acid": "18g", "glow-ember": "14s" };
+    assert.deepEqual(Object.fromEntries(HOUSE_GEAR.map((g) => [g.id, g.sets ? g.sets + "s" : g.gaps ? g.gaps + "g" : 0])), was);
+    assert.ok(HOUSE_GEAR.every((g) => g.brand === undefined && !g.need));
+});
+
+test("an old save loads as it was, and is not written to until something is put on", () => {
+    const s = store(), saved = '{"jacket":"taillight","board":"contour","glow":"glow-magenta"}';
+    s.setItem("neonpowder.gear.v1", saved);
+    const w = new Wardrobe(s);
+    w.check(have(3, 3));
+    assert.deepEqual(w.worn, JSON.parse(saved));
+    assert.equal(s.getItem("neonpowder.gear.v1"), saved);
+    // A sponsor's board survives a reload, and comes off if it was never earned.
+    w.wear("yowl-board");
+    assert.equal(new Wardrobe(s).worn.board, "yowl-board");
+    const again = new Wardrobe(s);
+    again.check(have(3, 3));
+    assert.deepEqual([again.worn.board, again.worn.jacket], ["chevron", "taillight"]);
+});
+
+test("each sponsor's piece opens at its own number and not before", () => {
+    for (const g of SPONSOR_GEAR) {
+        if (!g.need) { assert.ok(earned(g, have()), g.id); continue; }
+        const [what, n] = g.need;
+        assert.ok(!earned(g, have(99, GAPS.length)), `${g.id} asks for something of its own`);
+        if (what === "gap") {
+            assert.ok(GAPS.some((x) => x.id === n), `${g.id}: no gap ${n}`);
+            assert.ok(!earned(g, have(0, 37, ALL_FOUND.filter((id) => id !== n), 1e9)), g.id);
+            assert.ok(earned(g, have(0, 1, [n])), g.id);
+            continue;
+        }
+        assert.ok(!earned(g, have(0, 0, [], n * 0.99)), `${g.id} below ${n}`);
+        assert.ok(earned(g, have(0, 0, [], n * 1.0001)), `${g.id} at ${n}`);
+        // No other number opens it: everything else as high as can be, and this one just short.
+        const h = have(0, 0, [], 1e9), short = have(0, 0, [], n * 0.99);
+        const [kind, key] = Object.entries({ records: h.records, lifetime: h.lifetime }).flatMap(([k, o]) => Object.keys(o).map((x) => [k, x]))
+            .find(([k, x]) => { const t = have(0, 0, [], 1e9); t[k][x] = 0; return !(MEASURES[what].of(t) > 0); });
+        h[kind][key] = short[kind][key];
+        assert.ok(!earned(g, h), `${g.id} looks at ${key} only`);
+    }
+    const early = SPONSOR_GEAR.filter((g) => !g.need || ["halflight-board3", "halflight-board2", "obergrat-board", "yowl-board", "thirdthermos-jacket", "slicks-board", "lastrun-board"].includes(g.id));
+    assert.ok(early.length / SPONSOR_GEAR.length > 0.3, `${early.length} of ${SPONSOR_GEAR.length} in the first session`);
+});
+
+test("sponsors' gear has art, words and a brand that says something real", () => {
+    for (const b of BRANDS) if (b.index !== HOUSE) assert.ok(SPONSOR_GEAR.some((g) => g.brand === b.index && g.slot === "board"), b.name + " has a board");
+    // Every top sheet on the sheet can be ridden, once.
+    const decks = SPONSOR_GEAR.filter((g) => g.slot === "board").map((g) => BRANDS[g.brand].decks[g.deck]);
+    assert.deepEqual([...decks].sort((a, b) => a - b), BRANDS.flatMap((b) => b.decks).sort((a, b) => a - b));
+    for (const g of SPONSOR_GEAR) {
+        assert.ok(g.brand >= 0 && g.brand < HOUSE, g.id);
+        const b = BRANDS[g.brand];
+        assert.ok(b.tagline === SAYS[b.id] || b.ads.includes(SAYS[b.id]), `${b.name} never said: ${SAYS[b.id]}`);
+        if (g.slot === "board") assert.ok(piecePx.deck(g.brand, g.deck));
+        else {
+            assert.ok(b.gear.some((x) => x.kind === "jacket" && x.name === g.name), `${b.name} makes no ${g.name}`);
+            for (const c of [g.shell, g.yoke, g.trim, g.pants]) assert.ok(c.length === 3 && c.every((v) => v >= 0 && v <= 0.561), g.id);
+            assert.match(g.net, /^#[0-9a-f]{6}$/);
+        }
+        const text = howTo(g) + (g.need ? soFar(g.need, have(0, 0, [], 3)) : "");
+        assert.ok(!/undefined|NaN|—/.test(text) && text.length < 100 && (!g.need || howTo(g)), `${g.id}: ${text}`);
+    }
+    assert.equal(called(GEAR.find((g) => g.id === "longway-jacket")), "the Purser's Coat");
+    assert.equal(called(GEAR.find((g) => g.id === "yowl-board")), "the Gullet board");
+    assert.equal(called(GEAR.find((g) => g.id === "taillight")), "the Taillight jacket");
+});
+
+test("the results thank the sponsor the run was made for, and nobody twice running", () => {
+    const run = { cause: "", bails: 0, topSpeed: 20, gates: 0, bestPts: 300, longestChain: 2, tricks: 4, distance: 900, elapsed: 60 };
+    const by = (r, at) => sponsorLine({ ...run, ...r }, at).name;
+    assert.equal(by({ bails: 5 }), "Last Run Mutual");
+    assert.equal(by({ cause: "Caught by the Drifthound", topSpeed: 40 }), "Last Run Mutual");
+    assert.equal(by({ topSpeed: 36 }), "Uncle Slick's");
+    assert.equal(by({ gates: 20 }), "Obergrat");
+    assert.equal(by({ bestPts: 4000 }), "Yowl");
+    assert.equal(by({ longestChain: 9 }), "Sunday Racket");
+    assert.equal(by({ tricks: 0 }), "Big Lump");
+    assert.equal(by({}, { night: true }), "Whom");
+    let last = -1;
+    const seen = new Set();
+    for (let nth = 1; nth < 80; nth++) {
+        const s = sponsorLine(nth % 3 ? run : { ...run, gates: 20 }, { nth, last });
+        assert.notEqual(s.brand, last);
+        assert.ok(s.says && !/undefined|NaN/.test(s.says));
+        seen.add((last = s.brand));
+    }
+    assert.ok(seen.size >= 9, `${seen.size} sponsors in 80 runs`);
 });
 
 test("a halfpipe is crossed from deck to deck only", () => {

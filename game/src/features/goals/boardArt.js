@@ -10,6 +10,8 @@
  * 40 mm are lost there, and only broad fields of color carry.
  */
 
+import { printSponsor } from "./sponsorBoards.js";
+
 export const W = 304;
 export const H = 1560;
 const MID = W / 2;
@@ -607,10 +609,10 @@ function nine(c, x, y, w, h, th, color, off = [0, 0]) {
 }
 
 /**
- * One side of design `id` on a fresh canvas, `px` wide and as long as the deck asks.
- * @param {string} id @param {"top"|"base"} [side] @param {number} [px]
+ * One side of board `g` (gear.js) on a fresh canvas, `px` wide and as long as the deck asks.
+ * @param {any} g @param {"top"|"base"} [side] @param {number} [px]
  */
-export function drawBoard(id, side = "top", px = W) {
+export function drawBoard(g, side = "top", px = W) {
     const canvas = document.createElement("canvas");
     canvas.width = px;
     canvas.height = Math.round((px * H) / W);
@@ -618,7 +620,8 @@ export function drawBoard(id, side = "top", px = W) {
     c.scale(px / W, px / W);
     c.fillStyle = INK;
     c.fillRect(0, 0, W, H);
-    (side === "base" ? BASE : TOP)[id]?.(c);
+    if (g.brand === undefined) (side === "base" ? BASE : TOP)[g.id]?.(c);
+    else printSponsor(c, g, side);
     return canvas;
 }
 

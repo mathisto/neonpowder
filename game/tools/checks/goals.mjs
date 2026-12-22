@@ -1,6 +1,6 @@
 // Named gaps, goals and gear in the real game: flies over a lift tower, across
 // a halfpipe, bails one, pauses on a landing, finishes a set,
-// wears what it earned and reads the menu and the results.
+// wears what it earned, earns each sponsor's piece, and reads the menu and the results.
 //   node tools/probe.mjs tools/checks/goals.mjs        SHOTS=dir also saves pictures
 export default async ({ run, shot, log }) => {
     const out = process.env.SHOTS;
@@ -131,6 +131,7 @@ export default async ({ run, shot, log }) => {
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
     ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
+    ok(/This run was brought to you by [A-Z]/.test(set.results), "a sponsor is thanked: " + set.results);
     if (out) await shot(out + "/results.png");
 
     // ---- wear what was earned; what is not earned stays put
@@ -138,7 +139,7 @@ export default async ({ run, shot, log }) => {
         const g = SNOWFLOW, G = g.features.by.goals;
         g.results.close();
         g.menu.open();
-        const page = g.menu.pages.findIndex((p) => p.tab.textContent === "Goals");
+        const page = g.menu.pages.findIndex((p) => p.tab.textContent === "Gear");
         g.menu._page(page);
         const tile = (name) => [...document.querySelectorAll(".gl-tile")].find((b) => b.querySelector(".gl-tile-name").textContent === name);
         const shell = () => [...g.figure._matAlbedo.slice(0, 3)];
@@ -149,7 +150,7 @@ export default async ({ run, shot, log }) => {
         const c = shell();
         const jacket = g.net.jacket;
         // Down the whole page the way a pad goes.
-        g.menu._page(page + 1);
+        g.menu._page(g.menu.pages.findIndex((p) => p.tab.textContent === "Gaps"));
         for (let i = 0; i < 25; i++) g.menu._move(1);
         const f = document.activeElement, box = document.querySelector(".pm[open] .pm-body").getBoundingClientRect(), r = f.getBoundingClientRect();
         const seen = r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
@@ -161,6 +162,68 @@ export default async ({ run, shot, log }) => {
     ok(gear.a.join() === gear.b.join(), "a locked jacket stays off");
     ok(gear.a.join() !== gear.c.join() && gear.jacket === "#22f3ff", "an earned jacket goes on");
     ok(gear.seen && /gl-gap-row/.test(gear.focus) && gear.overflow <= 0, "the book scrolls with the pad: " + JSON.stringify(gear));
+
+    // ---- the sponsors' gear: each piece opens on its own, is announced once, and prints on the board
+    const kit = await run(async () => {
+        const g = SNOWFLOW, G = g.features.by.goals, { GEAR } = await import("/src/features/goals/gear.js");
+        const art = await import("/src/features/goals/sponsorBoards.js");
+        const tile = (it) => [...document.querySelectorAll(".gl-tile")].find((b) => b.querySelector(".gl-tile-name").textContent === it.name);
+        const list = GEAR.filter((x) => x.brand !== undefined), bad = [], seen = new Map();
+        // Nobody yet: a rider with nothing behind them.
+        const keep = [g.tricks.records, { ...g.runs.lifetime }, G.book.found];
+        const reset = () => {
+            g.tricks.records = {};
+            for (const k of Object.keys(g.runs.lifetime)) g.runs.lifetime[k] = 0;
+            G.book.found = {};
+        };
+        const WHERE = { ride: ["lifetime", "distance"], gates: ["lifetime", "gates"], bails: ["lifetime", "bails"], runs: ["lifetime", "runs"], streak: ["records", "gateStreak"],
+            speed: ["records", "topSpeed"], fly: ["records", "distance"], high: ["records", "height"], hang: ["records", "hangTime"], chain: ["records", "chain"] };
+        G.owned.clear();
+        reset();
+        await g.ride(1.2);
+        const start = list.filter((x) => G.owned.has(x.id)).map((x) => x.name);
+        for (const it of list) {
+            if (!it.need) continue;
+            reset();
+            const [what, n] = it.need;
+            // The rider may have earned it by accident in an earlier piece's turn (one fall is enough),
+            // so take it away and count from here.
+            G.owned.delete(it.id);
+            seen.delete(it.id);
+            if (what === "gap") G.book.found[n] = { n: 1, best: 0, at: 0 };
+            else (WHERE[what][0] === "records" ? g.tricks.records : g.runs.lifetime)[WHERE[what][1]] = (what === "speed" ? n / 3.6 : n) + 1e-3;
+            await g.ride(2.3, { each: () => { for (const e of G.events) if (e.kind === "gear") seen.set(e.id, (seen.get(e.id) || 0) + 1); } });
+            g.menu.open();
+            const b = tile(it), text = b.querySelector(".gl-tile-state").textContent;
+            if (text !== "Wear") bad.push(`${it.name} is not open: ${text}`);
+            b.click();
+            if (G.wardrobe.worn[it.slot] !== it.id) bad.push(it.name + " did not go on");
+            g.menu.close();
+        }
+        const twice = list.filter((x) => x.need && seen.get(x.id) !== 1).map((x) => `${x.name} announced ${seen.get(x.id) || 0} times`);
+        await art.loadSheets();
+        const prints = new Set();
+        for (const it of list.filter((x) => x.slot === "board")) {
+            const m = await import("/src/features/goals/boardArt.js");
+            for (const side of ["top", "base"]) {
+                const c = m.drawBoard(it, side, 64), d = c.getContext("2d").getImageData(0, 0, 64, c.height).data;
+                const colors = new Set();
+                let sum = 0;
+                for (let i = 0; i < d.length; i += 4) { colors.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); sum = (sum * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; }
+                if (colors.size < 3) bad.push(`${it.name}, ${side}: ${colors.size} colors`);
+                if (side === "top") prints.add(sum);
+            }
+        }
+        // Back to the rider we had.
+        g.tricks.records = keep[0];
+        Object.assign(g.runs.lifetime, keep[1]);
+        G.book.found = keep[2];
+        G.wear("chevron");
+        G.wear("magenta");
+        return { start, bad, twice, prints: prints.size, boards: list.filter((x) => x.slot === "board").length };
+    });
+    ok(!kit.bad.length && !kit.twice.length, "sponsors' gear: " + JSON.stringify(kit));
+    ok(kit.start.length === 2 && kit.prints === kit.boards, "two open from the start, every board its own: " + JSON.stringify(kit));
 
     // ---- what it costs
     const cost = await run(async () => {
