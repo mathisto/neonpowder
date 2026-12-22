@@ -33,7 +33,9 @@ fn main(input: VertexInputs) -> FragmentInputs {
     vertexOutputs.vWorld = world;
     vertexOutputs.vNormal = s.nrm;
     vertexOutputs.vUV = vertexInputs.uv;
-    vertexOutputs.vAux = vec2f(vertexInputs.slot, 0.0);
+    // How much of this is sleeve: the weight of both arms' bones.
+    let arm = dot(select(vec4f(0.0), vertexInputs.boneWt, abs(vertexInputs.boneIdx - 8.5) < vec4f(2.75)), vec4f(1.0));
+    vertexOutputs.vAux = vec2f(vertexInputs.slot, min(arm, 1.0));
     // On the lens `center` is the place on the glass: it turns with one bone, so it is free to use.
     vertexOutputs.vBind = select(vertexInputs.position, vertexInputs.center, abs(vertexInputs.slot - 8.0) < 0.5);
     vertexOutputs.vViewDist = distance(world, uniforms.cameraPos);

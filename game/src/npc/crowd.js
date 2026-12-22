@@ -54,7 +54,9 @@ import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { Figure, riderStyle, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
 import { SLOT, SURFACE } from "../character/palette.js";
+import { bindSheet, registerWorn } from "../character/worn.js";
 import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, SLOT_BYTE, STRIDE } from "./wardrobe.js";
+import { markCode } from "./sponsored.js";
 import { STANCE_YAW } from "../character/controller.js";
 import { boardAxes } from "../character/stance.js";
 import { S } from "../core/settings.js";
@@ -97,6 +99,7 @@ let registered = false;
 function registerShaders() {
     if (registered) return;
     registered = true;
+    registerWorn();
     ShaderStore.IncludesShadersStoreWGSL.npcSkin = npcSkinLib;
     ShaderStore.ShadersStoreWGSL.npcVertexShader = npcVert;
     ShaderStore.ShadersStoreWGSL.npcDepthVertexShader = npcDepthVert;
@@ -253,6 +256,8 @@ export class Puppet {
         this.height = 1;
         this.code = 0;
         this.pattern = 0;
+        /** Whose name is on the jacket and what is on the board (markCode in sponsored.js). */
+        this.mark = 0;
         /** How far the left and right hands are closed. */
         this.grip = new Float32Array(2);
         /** Loose cloth: offset and its speed, the rider's last velocity, the flutter. */
@@ -492,7 +497,7 @@ export class Crowd {
                     "screenSize",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
-                samplers: ["npcTex", "skyLUT", "detailTex", "cascade0", "cascade1", "cascade2"],
+                samplers: ["npcTex", "skyLUT", "detailTex", "cascade0", "cascade1", "cascade2", "brandTex"],
                 defines: ["NPC"],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
@@ -501,6 +506,7 @@ export class Crowd {
         this.material.setTexture("npcTex", this.tex);
         this.material.setTexture("skyLUT", sky.lut);
         this.material.setTexture("detailTex", wardrobe.maps);
+        bindSheet(this.material, "brandTex", "marks");
         for (let i = 0; i < CASCADE_COUNT; i++) this.material.setTexture("cascade" + i, shadows.maps[i]);
         this.mesh.material = this.material;
 
@@ -572,7 +578,8 @@ export class Crowd {
 
     /**
      * Change a puppet's clothes: eight or more [r, g, b, roughness] rows in the
-     * palette's slot order, with what they are cut like in `outfit.look`.
+     * palette's slot order, with what they are cut like in `outfit.look`, and
+     * the sponsors of the jacket and the board in `outfit.brand` and `outfit.deck`.
      */
     dress(p, outfit) {
         const rows = fullOutfit(outfit), look = outfit.look || {};
@@ -584,6 +591,7 @@ export class Crowd {
         p.height = look.height || 1;
         p.pattern = Math.max(0, PATTERNS.indexOf(look.pattern));
         p.code = lookCode(look, p.gear);
+        p.mark = markCode(outfit);
         // They stand their own way too, and the same way every time they wear this.
         p.figure.style = riderStyle(p.code * 7919 + Math.round(rows[0][0] * 997 + rows[1][1] * 4999 + rows[2][2] * 9973 + p.height * 1009));
     }
@@ -692,7 +700,7 @@ export class Crowd {
         d[f + 2] = p.pattern;
         d[f + 3] = p.code;
         const a = f + TEX_W * 4, w = a + TEX_W * 4;
-        d[a] = p.air[0]; d[a + 1] = p.air[1]; d[a + 2] = p.air[2];
+        d[a] = p.air[0]; d[a + 1] = p.air[1]; d[a + 2] = p.air[2]; d[a + 3] = p.mark;
         d[w] = p.phase; d[w + 1] = p.flutter; d[w + 2] = p.grip[0]; d[w + 3] = p.grip[1];
     }
 

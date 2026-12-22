@@ -21,7 +21,7 @@
 import { CharacterController } from "../character/controller.js";
 import { Crowd, newPuppetState, stateFromController } from "./crowd.js";
 import { riderStyle } from "../character/figure.js";
-import { randomOutfit } from "./outfits.js";
+import { hillOutfit } from "./sponsored.js";
 import { Brain, KINDS, newControls, rand } from "./brain.js";
 import { mark } from "../core/perf.js";
 import { CELL_X, CELL_Z, cellFeatures } from "../terrain/park.js";
@@ -283,7 +283,7 @@ export class NpcSystem {
         if (!K) return null;
         gear = gear || (Math.random() < K.ski ? "ski" : "board");
         const seed = (seedCounter++ * 2654435761) >>> 0;
-        const puppet = this.crowd.acquire(randomOutfit(seed), gear);
+        const puppet = this.crowd.acquire(hillOutfit(seed, gear), gear);
         if (!puppet) return null;
         const r = new NpcRider(this, kind, gear, seed, puppet);
         puppet.figure.style = riderStyle(seed, r.poise);

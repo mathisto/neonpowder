@@ -12,6 +12,8 @@
 //   z  how much light comes through thin cloth.
 //   w  the close-up surface: 0 smooth, 1 ripstop nylon, 2 knit, 3 grained leather and rubber.
 //
+// A sponsored jacket carries its brand's marks (character/worn.wgsl).
+//
 // Two slots are special. 8 is the goggle lens, a mirror with the sky, the snow
 // and a line of peaks in it, going from its own color to the next one round
 // the wheel as it curves away. 11 is reflective tape: silver by day, and at
@@ -25,13 +27,17 @@
 #include<snowShading>
 #include<snowSpellLights>
 #include<snowAtmosphere>
+#include<wornMark>
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
-varying vAux: vec2f;         // (slot, pattern)
+varying vAux: vec2f;         // (slot, how much of it is sleeve; the crowd: pattern + 0.9 of that)
 varying vBind: vec3f;        // place on the clothes, bind pose, meters
 varying vViewDist: f32;
+#ifdef NPC
+varying vMark: f32;          // brand on the jacket + 1, and 16 times what only gear.js reads
+#endif
 
 var skyLUT: texture_2d<f32>;
 var skyLUTSampler: sampler;
@@ -45,6 +51,9 @@ var cascade2Sampler: sampler;
 /// Normal x and y in red and green, occlusion in blue (core/model.js).
 var detailTex: texture_2d<f32>;
 var detailTexSampler: sampler;
+/// The brands' marks (brands/brands.js), or one clear texel.
+var brandTex: texture_2d<f32>;
+var brandTexSampler: sampler;
 
 uniform cameraPos: vec3f;
 uniform sunDir: vec3f;
@@ -68,6 +77,8 @@ const SLOTS: i32 = 27;
 uniform matAlbedo: array<vec4f, 432>;
 #else
 uniform matAlbedo: array<vec4f, 16>;
+/// Whose name is on the jacket, -1 for nobody's.
+uniform jacketBrand: f32;
 #endif
 uniform matParams: array<vec4f, 16>;
 
@@ -204,12 +215,16 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let dp1 = dpdx(world);
     let dp2 = dpdy(world);
     let geoN = N;
+    let dbx = dpdx(input.vBind);
+    let dby = dpdy(input.vBind);
 
     let slotAll = i32(input.vAux.x + 0.5);
     let slot = slotAll % 16;
 #ifdef NPC
     let kind = i32(floor(input.vAux.y + 0.02));
-    let wears = jacketSlot(slot, kind, (input.vAux.y - f32(kind)) / 0.9, input.vBind);
+    let sleeve = (input.vAux.y - f32(kind)) / 0.9;
+    let brand = (i32(input.vMark + 0.5) & 15) - 1;
+    let wears = jacketSlot(slot, kind, sleeve, input.vBind);
     var alb4 = uniforms.matAlbedo[(slotAll / 16) * 8 + wears + select(SLOTS * 8 - 8, 0, wears < 8)];
     if (kind == 8 && slot < 2) {
         // Plaid: bands both ways, darker where they cross.
@@ -217,8 +232,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         alb4 = vec4f(alb4.rgb * select(1.0, 0.32, q.x < 0.16) * select(1.0, 0.32, q.y < 0.16), alb4.a);
     }
 #else
-    let alb4 = uniforms.matAlbedo[slot];
+    let sleeve = input.vAux.y;
+    let brand = i32(round(uniforms.jacketBrand));
+    // A sponsor has our three stripes off the back before its own name goes on.
+    let stripes = brand >= 0 && brand != BRAND_HOUSE && slot == 5 && sleeve < 0.5 && input.vBind.z < -0.05 && input.vBind.y < 1.24;
+    let wears = select(slot, 0, stripes);
+    var alb4 = uniforms.matAlbedo[wears];
 #endif
+    if (brand >= 0 && (slot < 2 || slot == 5)) {
+        if (brand == WORN_PRINTED && wears == 1 && textureDimensions(brandTex).x > 1u) {
+            alb4 = vec4f(wornPrint(brandTex, brandTexSampler, brand, input.vBind, sleeve, dbx, dby), alb4.a);
+        }
+        let m = wornMark(brandTex, brandTexSampler, brand, input.vBind, sleeve, dbx, dby);
+        alb4 = vec4f(mix(alb4.rgb, m.rgb, m.a), alb4.a);
+    }
     let par = uniforms.matParams[slot];
     var albedo = alb4.rgb;
     var roughness = alb4.a;

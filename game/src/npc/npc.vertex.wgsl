@@ -22,6 +22,7 @@ varying vUV: vec2f;
 varying vAux: vec2f;
 varying vBind: vec3f;
 varying vViewDist: f32;
+varying vMark: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
@@ -33,6 +34,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     vertexOutputs.vUV = vertexInputs.uv;
     // Which of this rider's sixteen palette rows, and the jacket's pattern with how much of this is sleeve behind the point.
     vertexOutputs.vAux = vec2f(mat + f32(slot) * 16.0, textureLoad(npcTex, vec2i(19, slot * 4), 0).z + vertexInputs.npc.z * 0.9);
+    vertexOutputs.vMark = textureLoad(npcTex, vec2i(19, slot * 4 + 1), 0).w;
     // On the lens `center` is the place on the glass.
     vertexOutputs.vBind = select(vertexInputs.position.xyz, vertexInputs.center.xyz, abs(mat - 8.0) < 0.5) * NPC_REACH;
     vertexOutputs.vViewDist = distance(s.pos, uniforms.cameraPos);

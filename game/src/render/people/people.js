@@ -23,7 +23,8 @@ import { addCenters } from "../../character/build.js";
 import { SLOT, SURFACE } from "../../character/palette.js";
 import { B_HEAD, B_HOOD, B_THIGH_L, B_THIGH_R } from "../../character/figure.js";
 import { assemble, fullOutfit, lookCode, PATTERNS } from "../../npc/wardrobe.js";
-import { randomOutfit } from "../../npc/outfits.js";
+import { brandOf, hillOutfit } from "../../npc/sponsored.js";
+import { bindSheet, registerWorn } from "../../character/worn.js";
 import { basis, bend, solve } from "./poses.js";
 import { LOADS } from "./loads.js";
 import vert from "./people.vertex.wgsl?raw";
@@ -38,14 +39,15 @@ const CELL = 0.16;
 const GEAR_SLOT = [SLOT.GEAR, SLOT.GEAR, SLOT.LEATHER, SLOT.METAL, SLOT.LEATHER, SLOT.LEATHER, SLOT.METAL, SLOT.TRIM, SLOT.LEATHER, SLOT.LEATHER, SLOT.LINING];
 /** A texel of the clothes' maps with no relief and full light. */
 const FLAT = 0.984;
-/** `who.z` of a vertex of a board or ski: its bind position is a place on the board. */
-const IS_GEAR = 2;
+/** `who.z` of a vertex of a board, and of a ski: its bind position is a place on it. */
+const IS_BOARD = 2, IS_SKI = 3;
 
 export class People {
     /** @param {{ scene: any, sky: any, shadows: any }} game */
     constructor({ scene, sky, shadows }) {
         ShaderStore.ShadersStoreWGSL.peopleVertexShader = vert;
         ShaderStore.ShadersStoreWGSL.peoplePixelShader = frag;
+        registerWorn();
         this.scene = scene;
         const m = this.material = new ShaderMaterial("people", scene, { vertex: "people", fragment: "people" }, {
             attributes: ["position", "normal", "uv", "who", "bind", "idle", "tag"],
@@ -55,22 +57,24 @@ export class People {
                 "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                 "glow", "time", "pattern", "matAlbedo", "matParams", ...SPELL_LIGHT_UNIFORMS,
             ],
-            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "detailTex"],
+            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "detailTex", "brandTex"],
             shaderLanguage: ShaderLanguage.WGSL,
         });
         m.backFaceCulling = false;
         m.setTexture("skyLUT", sky.lut);
         shadows.maps.forEach((t, i) => m.setTexture("cascade" + i, t));
+        bindSheet(m, "brandTex", "marks");
         m.setFloat("glow", 0);
         m.setFloat("time", 0);
         m.setFloat("shadowSoftness", 1.4);
         m.setFloat("shadowBias", 0.012);
         const albedo = new Float32Array(OUTFITS * 16 * 4), pattern = new Float32Array(OUTFITS * 4);
         for (let i = 0; i < OUTFITS; i++) {
-            const o = randomOutfit(7001 + i * 37);
+            const o = hillOutfit(7001 + i * 37), ski = hillOutfit(7001 + i * 37, "ski");
             // As the crowd's: everyone's first eight rows, then everyone's other eight.
             fullOutfit(o).forEach((c, k) => albedo.set(c.slice(0, 4), ((k < 8 ? i * 8 + k : (OUTFITS + i) * 8 + k - 8)) * 4));
-            pattern[i * 4] = Math.max(0, PATTERNS.indexOf(o.look.pattern));
+            // The pattern, then whose name is on the jacket, on a board and on skis: which of those they have, the load says.
+            pattern.set([Math.max(0, PATTERNS.indexOf(o.look.pattern)), o.brand ?? -1, brandOf(o.deck), brandOf(ski.deck)], i * 4);
         }
         m.setArray4("matAlbedo", albedo);
         m.setArray4("pattern", pattern);
@@ -107,7 +111,7 @@ export function build({ crowd, gear }, people, level) {
     people.forEach((p, i) => {
         // Things without anyone on them: boards and skis in a rack.
         if (p.things) {
-            for (const g of p.things) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, null);
+            for (const g of p.things) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, null, g.part === "ski");
             return;
         }
         const k = solve(p.pose), st = assemble(crowd, lookCode(p.look, p.gear === "ski" ? "ski" : "board"), level ? 1 : 0);
@@ -130,7 +134,7 @@ export function build({ crowd, gear }, people, level) {
         for (const v of nrm) out.normal.push(v);
         for (const v of st.idx) out.index.push(base + v);
         if (level === 2) gather(out, base);
-        for (const g of k.gear) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, k);
+        for (const g of k.gear) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, k, g.part === "ski");
         place(out, base, p, k);
     });
     return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, k === "index" ? new Uint32Array(v) : new Float32Array(v)]));
@@ -143,16 +147,18 @@ function idle(out, pos, v, k, head, leg) {
     else out.push((z - k.neck[2]) * head, 0, -(x - k.neck[0]) * head, 0);
 }
 
-function addGear(out, part, m, i, k) {
+function addGear(out, part, m, i, k, ski) {
     const base = out.position.length / 3, { position: p, normal: n, slot, index } = part;
+    // One of a pair may be the other's mirror image: across is then the other way, or a name on it would read backward.
+    const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
     for (let v = 0; v < p.length / 3; v++) {
         const at = [0, 1, 2].map((r) => m[r] * p[v * 3] + m[4 + r] * p[v * 3 + 1] + m[8 + r] * p[v * 3 + 2] + m[12 + r]);
         out.position.push(...at);
         for (let r = 0; r < 3; r++) out.normal.push(m[r] * n[v * 3] + m[4 + r] * n[v * 3 + 1] + m[8 + r] * n[v * 3 + 2]);
         out.uv.push(FLAT, FLAT);
-        out.who.push(GEAR_SLOT[slot[v]] ?? SLOT.LEATHER, i, IS_GEAR, 0);
+        out.who.push(GEAR_SLOT[slot[v]] ?? SLOT.LEATHER, i, ski ? IS_SKI : IS_BOARD, 0);
         // Along and across for the design; the base is told from the top by its height.
-        out.bind.push(p[v * 3], slot[v] === 1 ? 1 : 0, p[v * 3 + 2]);
+        out.bind.push(det < 0 ? -p[v * 3] : p[v * 3], slot[v] === 1 ? 1 : 0, p[v * 3 + 2]);
         if (k) idle(out.idle, at, 0, k, 0, 1);
         else out.idle.push(0, 0, 0, 0);
     }

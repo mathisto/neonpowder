@@ -15,14 +15,14 @@ A race is 2.1 to 2.7 km against three named rivals, about 70 to 90 seconds. The 
 
 <!-- vale Vale.Spelling = NO -->
 
-| Rival | Rides |
-| --- | --- |
-| Quill | Tucks and stays on groomed snow |
-| Bracken | Rides close and shoves |
-| Paloma | Takes every ramp and gains speed from landings |
-| Fenn | Cuts through trees |
-| Ottoline | Fast off the line, slower by the end |
-| Sorrel | Sits behind and passes late |
+| Rival | Rides | Sponsor |
+| --- | --- | --- |
+| Quill | Tucks and stays on groomed snow | Obergrat |
+| Bracken | Rides close and shoves | Kachunk |
+| Paloma | Takes every ramp and gains speed from landings | Sunday Racket |
+| Fenn | Cuts through trees | Uncle Slick's |
+| Ottoline | Fast off the line, slower by the end | Halflight |
+| Sorrel | Sits behind and passes late | Whom |
 
 Knock a rival down, or beat one narrowly, and they hold a grudge. It is saved, shows in what they say before and after the race, and sends them after the rider in later races.
 

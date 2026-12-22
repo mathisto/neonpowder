@@ -1,18 +1,21 @@
 // People aboard the machines (render/people/people.js). A shorter copy of
 // shaders/char.fragment.wgsl as the crowd uses it: the same clothes, palettes,
 // patterns and goggles, without the weave seen under a meter away. Added to it:
-// designs on boards and skis, and the lamp inside a cab.
+// designs on boards and skis, and the lamp inside a cab. A sponsor's name goes on
+// a jacket as it does there (character/worn.wgsl), and along a board or a ski.
 
 #include<snowNoise>
 #include<snowShading>
 #include<snowSpellLights>
 #include<snowAtmosphere>
+#include<wornMark>
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
 varying vAux: vec3f;
 varying vBind: vec3f;
+varying vMark: vec2f;        // brand on the jacket, on the board or skis; -1 for none
 varying vViewDist: f32;
 
 var skyLUT: texture_2d<f32>;
@@ -26,6 +29,9 @@ var cascade2Sampler: sampler;
 /// Normal x and y, occlusion: the crowd's clothes (crowd.webp).
 var detailTex: texture_2d<f32>;
 var detailTexSampler: sampler;
+/// The brands' marks (brands/brands.js), or one clear texel.
+var brandTex: texture_2d<f32>;
+var brandTexSampler: sampler;
 
 uniform cameraPos: vec3f;
 uniform sunDir: vec3f;
@@ -132,6 +138,20 @@ fn design(kind: i32, p: vec2f) -> bool {
     }
 }
 
+/// A sponsor's board or ski at (across, along) from its middle, meters: the name along
+/// the base and along a ski, the brand's cloth on top of a board.
+fn sponsoredGear(brand: i32, ski: bool, base: bool, p: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
+    // Whoever sees the base has the other hand on the right.
+    let s = select(-1.0, 1.0, base);
+    if (ski || base) {
+        let size = select(vec2f(1.14, 0.19), vec2f(0.62, 0.075), ski);
+        let k = vec2f(1.0, s) / size;
+        return brandPrint(brandTex, brandTexSampler, brand, BRAND_WORDMARK, p.yx * k + 0.5, dx.yx * k, dy.yx * k) * WORN_DYE;
+    }
+    let k = vec2f(1.0, s) / vec2f(0.62, 0.31);
+    return brandPattern(brandTex, brandTexSampler, brand, p.yx * k + 0.5, dx.yx * k, dy.yx * k) * WORN_DYE;
+}
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let world = input.vWorld;
@@ -142,23 +162,40 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let geoN = N;
     let dp1 = dpdx(world);
     let dp2 = dpdy(world);
+    let dbx = dpdx(input.vBind);
+    let dby = dpdy(input.vBind);
 
     let slotAll = i32(input.vAux.x + 0.5);
     let slot = slotAll % 16;
     let outfit = slotAll / 16;
     let gear = input.vAux.y < -0.5;
     let kind = i32(floor(input.vAux.y + 0.02));
+    let sleeve = (input.vAux.y - f32(kind)) / 0.9;
     var wears = slot;
     if (gear) {
         if (slot == GEAR && design(outfit % 5, input.vBind.xz) != (input.vBind.y > 0.5)) { wears = TRIM; }
     } else {
-        wears = jacketSlot(slot, kind, (input.vAux.y - f32(kind)) / 0.9, input.vBind);
+        wears = jacketSlot(slot, kind, sleeve, input.vBind);
     }
     var alb4 = uniforms.matAlbedo[outfit * 8 + wears + select(152, 0, wears < 8)];
     if (kind == 8 && slot <= YOKE) {
         // Plaid: bands both ways, darker where they cross.
         let q = abs(fract(input.vBind.xy * 9.0 + vec2f(input.vBind.z * 9.0, 0.0)) - 0.5);
         alb4 = vec4f(alb4.rgb * select(1.0, 0.32, q.x < 0.16) * select(1.0, 0.32, q.y < 0.16), alb4.a);
+    }
+    let brand = i32(round(select(input.vMark.x, input.vMark.y, gear)));
+    if (brand >= 0 && textureDimensions(brandTex).x > 1u) {
+        if (gear) {
+            let ski = input.vAux.y < -1.5;
+            let base = input.vBind.y > 0.5;
+            if (slot == GEAR) { alb4 = vec4f(sponsoredGear(brand, ski, base, input.vBind.xz, dbx.xz, dby.xz), alb4.a); }
+        } else if (slot <= YOKE || slot == TRIM) {
+            if (brand == WORN_PRINTED && wears == YOKE) {
+                alb4 = vec4f(wornPrint(brandTex, brandTexSampler, brand, input.vBind, sleeve, dbx, dby), alb4.a);
+            }
+            let m = wornMark(brandTex, brandTexSampler, brand, input.vBind, sleeve, dbx, dby);
+            alb4 = vec4f(mix(alb4.rgb, m.rgb, m.a), alb4.a);
+        }
     }
     let albedo = alb4.rgb;
     // Cloth is matte, as in char.fragment.wgsl.

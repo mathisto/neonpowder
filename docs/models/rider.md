@@ -62,7 +62,7 @@ The first run bakes everything and takes a few minutes. To keep runs short, bake
 `charSkin.wgsl` also does two things a bone cannot:
 
 - `closeHand` bends the fingers at their three joints and brings the thumb round. It reads `figure.grip`, two numbers
-  for the left and right hand, 0 loose to 1 closed. A figure without `grip` counts as 0. Skiers in the crowd always
+  for the left and right hand, 0 loose to 1 closed, which `figure.js` writes with the pose. Skiers in the crowd always
   hold their poles. The fist closes on a line across the palm, and `gripPoint` in `npc/crowd.js` puts poles and weapons
   there. The clip recorder keeps both numbers.
 - `underArm` draws in the slack cloth under an arm raised above the shoulder, which used to stand out like a wing.
@@ -89,14 +89,50 @@ Skiers wear ski boots. `npc/outfits.js` draws the look from the same seed as the
 keeps its colors. `npc/crowd.js` shows the near model within 14 m and the far one past 17 m, and draws only the riders
 present.
 
+<!-- vale Vale.Spelling = NO -->
+
 | Rival | Look |
 | --- | --- |
-| Quill | Tall and slight, cream helmet, blue shell cut on a diagonal, slim pants |
-| Bracken | Broad, orange vest over a brown sweater, beanie |
-| Paloma | Ponytail, yellow and pink color blocks |
-| Fenn | Camo shell with the hood up, backpack |
-| Ottoline | Short, yellow puffer with a black band, white slim pants |
-| Sorrel | Broad, purple puffer with gray sleeves, red beanie and backpack |
+| Quill | Tall and slight, Obergrat's Works Team shell in red and white cut on a diagonal, red skis |
+| Bracken | Broad, Kachunk's Second Shift: a yellow vest over dark sleeves, beanie |
+| Paloma | Ponytail, Sunday Racket's The Defendant: turquoise with printed sleeves, blue pants |
+| Fenn | Uncle Slick's The Tin: a green shell with a yellow yoke, hood up |
+| Ottoline | Short, Halflight's One: a peach puffer with a dark blue band |
+| Sorrel | Broad, Whom's Third Chair Along: all black, a violet beanie and backpack |
+
+## Sponsors
+
+Half the hill wears a brand, about half of all boards and skis carry brand art, and the rest look as they did before.
+The brands, their colors and their two picture sheets are in `game/src/brands`.
+
+- `npc/sponsored.js` dresses people. `hillOutfit(seed, gear)` asks `randomOutfit` first and then puts one brand's
+  outfit over it, chosen by a hash of the seed, so no random draw moved. A brand limits the cut too: Big Lump sells
+  only puffers, and Whom comes in black. Boards are picked apart from jackets. Branded skis are always Obergrat's.
+- `character/worn.wgsl` prints the marks. Its table `WORN` says, per brand, how wide the chest and shoulder badges are
+  and what goes on the back. Sunday Racket, Yowl and Big Lump have a badge across the back. Halflight, Obergrat and Whom
+  sign once, small. The places are in the bind pose, so a mark follows the cloth, and bone weights keep a back
+  print off the arms. The player, the crowd and the people on machines share this file.
+- `npc/gear.js` and `gear.fragment.wgsl` draw the boards from the deck sheet. The base art is squeezed to a ski's width
+  and the left ski is turned back, so its lettering reads the right way.
+- A crowd rider's brand and deck are one number in the crowd's texture (`markCode`), so a clip replay shows them too.
+- Friends in a room wear no brand. Their colors come from their name and the color they picked.
+
+`figure.setBrand(brand)` puts a brand's marks on the player's jacket: 0 to 12, or -1 for none, which is how the game
+starts. The gear list calls it when a jacket goes on. The colors are set apart from it, in the palette. A sponsor's
+jacket loses the three chevrons on the back, which are Neon Powder's own.
+
+Each rival has one sponsor for jacket and board, set in `features/rivals/cast.js`.
+
+| Rival | Sponsor | Why |
+| --- | --- | --- |
+| Quill | Obergrat | Measures everything |
+| Bracken | Kachunk | Hits things |
+| Paloma | Sunday Racket | Loud, and always in the air |
+| Fenn | Uncle Slick's | Knows a way through the trees |
+| Ottoline | Halflight | First out, and done early |
+| Sorrel | Whom | Is noticed at the bottom |
+
+<!-- vale Vale.Spelling = YES -->
 
 ## Numbers
 
@@ -137,9 +173,6 @@ crowd's boards, skis and poles, which used to be part of the crowd's one mesh.
 ## Not done
 
 - The arms hold a stiff wide pose when the rider stands still. That comes from `figure.js`.
-- Until `figure.js` writes `grip`, the player's hands and those of other snowboarders stay loose, on weapons too. The
-  pose rewrite on `feat/m-motion` writes it, and in a trial with that file the hands closed on a board's edge, on poles
-  and on a weapon.
 - A hand closes on a bar three centimeters thick, so a rope or a board's edge leaves a gap or cuts in a little.
 - A weapon points along the arm more than across the palm, so its handle leaves the fist at a slant.
 - Other riders have no drawcords, laces or bandana ends, and their loose cloth moves as one.
