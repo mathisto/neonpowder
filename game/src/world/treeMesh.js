@@ -1,24 +1,21 @@
 /**
- * The conifer, built in code: one unit tree per level of detail.
+ * The conifers: six kinds of tree, bough by bough, and the meshes that carry
+ * them.
  *
- * A snow-laden spruce reads as a stack of drooping skirts, not a cone. Each
- * tier is a whorl of branches: from the trunk they reach out level, then sag
- * toward the tips, and the outer edge is a star of branch tips with shorter,
- * lower valleys between them. A lumpy pad of snow rides on top of every tier
- * (on the near levels of detail), so the silhouette carries the snow load
- * instead of a painted-on white.
+ * A tree is a trunk and up to ninety boughs. A bough is a card cut from the maps
+ * that art/trees/build.py makes in Blender, bent by the vertex shader into an
+ * arc that leaves the trunk, reaches out and hangs, cupped so its sides droop.
+ * `treeData` holds what tells one kind from another: where each bough grows, how
+ * long it is, how it hangs, which card it wears. The mesh itself is the same for
+ * every tree, so the whole forest near the camera is one draw.
  *
  * Units: the tree is one unit tall, y from just under the ground to the tip
  * at 1, x and z in the same units. The vertex shader scales each instance to
  * its height and width, turns it, leans it and puts its foot on the snow.
- *
- * Vertex `aux` = (part, occlusion, radial s, tier). Parts: 0 trunk,
- * 1 needles, 2 snow pad, 3 ribbon band (a marker on tree-run gates).
  */
 
 /** Crown shape, shared with the CPU so brushing the branches matches the mesh. */
 export const CROWN_BASE = 0.13;
-export const CROWN_TOP = 0.93;
 export const CROWN_R = 0.215;
 export const TRUNK_R = 0.019;
 
@@ -28,219 +25,183 @@ export function crownRadius(t) {
     return CROWN_R * Math.pow(Math.max(0, 1 - Math.max(t, CROWN_BASE)), 0.9) + 0.02;
 }
 
-/** Near: about 2,000 triangles. Middle: about 450. Far: about 70. */
-const LODS = [
-    { tiers: 8, spokes: 10, rings: [0, 0.28, 0.58, 0.84, 1], pad: [0, 0.45, 0.8], trunk: 8, ribbon: true },
-    { tiers: 6, spokes: 6, rings: [0, 0.55, 1], pad: [0, 0.6], trunk: 5, ribbon: true },
-    { tiers: 4, spokes: 4, rings: [0, 1], pad: null, trunk: 0, ribbon: false },
+/** Texels across `treeData`: the boughs, then the trunk. */
+export const BOUGH_MAX = 96;
+export const DATA_W = BOUGH_MAX + 1;
+
+/** Kinds of tree. The gate trees of a tree run are SPRUCE, so the lights have boughs to sit on. */
+export const FIR = 0, SPRUCE = 1, FLAG = 2, YOUNG = 3, GHOST = 4, SNAG = 5;
+export const KINDS = 6;
+
+/** Cards in the maps. */
+const LOADED = 0, LADEN = 1, DUSTED = 2, BARE = 3;
+
+const mix = (a, b, t) => a + (b - a) * t;
+const pick = (r, list) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+
+/**
+ * What makes each kind. `n` boughs (without the leader's), from `y0` to `y1` up
+ * the trunk, crowding toward the top by `crowd` and gathered in whorls by `whorl`. `R` is the crown's radius as a
+ * share of `crownRadius`; `taper` over 1 narrows it to a spire. `rise` and `bend`
+ * (radians, foot then top): how a bough leaves the trunk and how far it turns
+ * down on the way out. `wide` is width over length. `rag`: how uneven the lengths.
+ */
+const SPECS = [
+    { // A tall subalpine fir: a spire with short boughs that hang like shingles.
+        n: 87, y0: 0.045, y1: 0.965, crowd: 1.75, whorl: 0.25, R: 0.82, taper: 0.92, rise: [-0.10, 0.55], bend: [0.95, 1.35],
+        wide: [1.15, 1.45], cup: 0.85, rag: 0.20, cards: [LOADED, LADEN, LADEN, DUSTED], girth: 0.9, top: 1,
+    },
+    { // A spruce: full skirts, boughs that sweep down and out.
+        n: 84, y0: 0.04, y1: 0.955, crowd: 1.7, whorl: 0.35, R: 1.04, taper: 0.95, rise: [0.0, 0.60], bend: [0.75, 1.30],
+        wide: [1.05, 1.3], cup: 0.7, rag: 0.14, cards: [LADEN, LOADED, LADEN, LADEN, DUSTED], girth: 0.95, top: 1,
+    },
+    { // Up in the wind: thin, one-sided, the weather side stripped.
+        n: 62, y0: 0.09, y1: 0.96, crowd: 1.5, whorl: 0.3, R: 0.92, taper: 0.75, rise: [0.0, 0.40], bend: [0.7, 1.0],
+        wide: [1.0, 1.3], cup: 0.65, rag: 0.34, cards: [LADEN, DUSTED, LADEN, BARE], girth: 1.05, top: 1, flag: true,
+    },
+    { // Young: few tiers, fat pillows, boughs that still reach up.
+        n: 58, y0: 0.05, y1: 0.95, crowd: 1.55, whorl: 0.4, R: 1.08, taper: 0.95, rise: [0.25, 0.85], bend: [1.1, 1.4],
+        wide: [1.2, 1.5], cup: 0.8, rag: 0.14, cards: [LOADED, LOADED, LADEN], girth: 0.7, top: 1,
+    },
+    { // A snow ghost: rime and snow have closed it in, boughs pressed to the trunk.
+        n: 87, y0: 0.05, y1: 0.97, crowd: 1.45, whorl: 0.15, R: 0.82, taper: 0.62, rise: [-0.10, 0.35], bend: [1.15, 1.5],
+        wide: [1.25, 1.55], cup: 0.8, rag: 0.22, cards: [LOADED], girth: 1.6, top: 1,
+    },
+    { // A snag: dead, broken off short, a few stubs with a line of snow.
+        n: 24, y0: 0.16, y1: 0.80, crowd: 0.9, whorl: 0.3, R: 0.80, taper: 0.5, rise: [-0.15, 0.35], bend: [0.35, 0.5],
+        wide: [0.9, 1.1], cup: 0.15, rag: 0.75, cards: [BARE], girth: 1.5, top: 0.84, dead: true,
+    },
 ];
 
-/** Deterministic noise for the mesh itself; every tree shares it. */
+/** Deterministic noise for the models themselves. */
 function rnd(a, b) {
     const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
     return s - Math.floor(s);
 }
 
 /**
- * Build one level of detail.
- * @param {number} lod 0 near, 1 middle, 2 far
- * @returns {{ positions: number[], normals: number[], aux: number[], indices: number[], triangles: number }}
+ * The boughs of one kind, best first: any first part of the list is spread over
+ * the whole tree, because a far tree draws only that part (`treeKeep`).
+ * @returns {{ y: number, turn: number, len: number, wide: number, rise: number, bend: number, cup: number, card: number }[]}
+ */
+export function boughs(kind) {
+    const s = SPECS[kind];
+    const list = [];
+    for (let i = 0; i < s.n; i++) {
+        const f = (i + 0.5) / s.n;
+        const t = 1 - Math.pow(1 - f, s.crowd);
+        // Whorls, not a spiral staircase: five or so boughs start close together.
+        const whorl = Math.round(t * (s.n / 5)) / (s.n / 5);
+        const y = mix(s.y0, s.y1, mix(t, Math.min(1, whorl), s.whorl));
+        // The golden angle never stacks one bough on another.
+        let turn = i * 2.39996 + 0.5 * (rnd(i, kind + 20) - 0.5);
+        const envelope = CROWN_R * Math.pow(1 - y, s.taper) + 0.024;
+        let len = envelope * s.R * (1 + s.rag * 2 * (rnd(i, kind + 30) - 0.62));
+        let card = pick(rnd(i, kind + 40), s.cards);
+        // The skirts carry the most: what slides off the rest lands on them.
+        if (y < 0.24 && card === DUSTED) card = LADEN;
+        const rise = mix(s.rise[0], s.rise[1], Math.pow(t, 1.3)) + 0.16 * (rnd(i, kind + 50) - 0.5);
+        const bend = mix(s.bend[0], s.bend[1], t);
+        if (s.flag) {
+            // -x is the weather side: trees.js turns the kind to the wind.
+            const lee = Math.cos(turn);
+            len *= mix(0.30, 1.12, Math.max(0, Math.min(1, 0.55 + 0.75 * lee)));
+            turn -= 0.45 * Math.sin(turn);
+            if (lee < -0.3) card = BARE;
+        }
+        // An arc is shorter across than along: lengths are given as reach.
+        const reach = (Math.sin(rise) - Math.sin(rise - bend)) / bend;
+        list.push({
+            y, turn, len: len / Math.max(0.6, reach), wide: mix(s.wide[0], s.wide[1], rnd(i, kind + 60)) * mix(1, 1.15, t),
+            rise, bend, cup: s.cup, card,
+        });
+    }
+    // Bit-reversed: every first part has all heights and, since the golden angle is
+    // not a power of two, all sides. (Sorting by the golden ratio picks one side.)
+    const rev = (i) => { let v = 0; for (let b = 0; b < 7; b++) v = v * 2 + ((i >> b) & 1); return v; };
+    const order = list.map((b, i) => [rev(i), b]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+    if (!s.dead) {
+        // The leader: slim sprays up the last of the trunk, so the tip is a brush.
+        for (let i = 0; i < 3; i++) {
+            order.unshift({
+                y: 0.915 + 0.012 * i, turn: i * 1.05 + kind, len: 0.085, wide: kind === GHOST ? 0.9 : 0.5,
+                rise: 1.57, bend: 0.06, cup: 0.5, card: kind === GHOST || kind === YOUNG ? LOADED : LADEN,
+            });
+        }
+    }
+    return order;
+}
+
+/** `treeData`: DATA_W x 2 * KINDS texels of four floats. Layout in lib/treeInstance.wgsl. */
+export function buildTreeData() {
+    const d = new Float32Array(DATA_W * KINDS * 2 * 4);
+    for (let k = 0; k < KINDS; k++) {
+        const s = SPECS[k], list = boughs(k);
+        const a = k * 2 * DATA_W * 4, b = a + DATA_W * 4;
+        list.forEach((q, i) => {
+            d.set([q.y, q.turn, q.len, q.wide], a + i * 4);
+            d.set([q.rise, q.bend, q.cup, q.card], b + i * 4);
+        });
+        d.set([s.girth, s.top, CROWN_R * s.R, list.length], a + BOUGH_MAX * 4);
+        d.set([s.dead ? 0.95 : 0.5, 0, 0, 0], b + BOUGH_MAX * 4);
+    }
+    return d;
+}
+
+/** Meshes: near, middle, and the few wide cards that cast a near tree's shadow. */
+const LODS = [
+    { boughs: 90, across: 4, out: 4, trunk: 8, ribbon: true },
+    { boughs: 52, across: 2, out: 2, trunk: 5, ribbon: true },
+    { boughs: 36, across: 2, out: 2, trunk: 4, ribbon: false },
+];
+
+/**
+ * The cards, trunk and tape of one level of detail.
+ * @param {number} lod 0 near, 1 middle, 2 shadow
+ * @returns {{ positions: number[], part: number[], indices: number[], triangles: number }}
  */
 export function buildTree(lod) {
-    const spec = LODS[lod];
-    const g = { pos: [], nrm: [], aux: [], idx: [] };
-
-    if (spec.trunk) trunk(g, spec.trunk);
-
-    for (let j = 0; j < spec.tiers; j++) {
-        const { f, y, R, drop, twist } = tierShape(lod, j);
-        const ao = 0.55 + 0.45 * f;
-        skirt(g, spec, j, y, R, drop, twist, ao, false);
-        if (spec.pad) skirt(g, spec, j, y, R, drop, twist, ao, true);
-    }
-
-    // The leader: a thin spire above the top tier.
-    spire(g, lod === 2 ? 4 : 6);
-
-    if (spec.ribbon) ribbon(g, spec.trunk);
-
-    return {
-        positions: g.pos, normals: g.nrm, aux: g.aux, indices: g.idx,
-        triangles: g.idx.length / 3,
-    };
-}
-
-/** Height, radius, sag and turn of tier j of a level of detail. */
-function tierShape(lod, j) {
-    const spec = LODS[lod];
-    const f = j / (spec.tiers - 1);
-    // Tiers crowd together toward the top, as whorls do on a real spruce.
-    const y = CROWN_BASE + (CROWN_TOP - CROWN_BASE) * (1 - Math.pow(1 - f, 1.25));
-    const R = crownRadius(y) * (lod === 2 ? 1.04 : 1);
-    // Height of the skirt from where it leaves the trunk to its tips.
-    const drop = 0.62 * R + 0.04;
-    const twist = rnd(j, lod + 3) * Math.PI * 2;
-    return { f, y, R, drop, twist };
-}
-
-/** Relative length of column k of a tier's star edge. */
-function spokeLength(tier, k) {
-    return k % 2 === 0 ? 0.86 + 0.28 * rnd(tier * 31 + k, 7) : 0.62 + 0.1 * rnd(tier * 17 + k, 9);
-}
-
-/**
- * One tier: a star-edged skirt of 2 x spokes columns (tip, valley, tip, ...)
- * and the given rings out from the trunk. With `pad`, the snow lying on it:
- * a little higher, shorter, and lumpier at its edge.
- */
-function skirt(g, spec, tier, y, R, drop, twist, ao, pad) {
-    const cols = spec.spokes * 2;
-    const rings = pad ? spec.pad : spec.rings;
-    const base = g.pos.length / 3;
-    const reach = pad ? 0.7 : 1;
-    // Snow sits on the branches: lift it clear of the needles it covers.
-    const lift = pad ? 0.010 + 0.06 * R : 0;
-    for (let i = 0; i <= cols; i++) {
-        const k = i % cols;
-        const a = twist + (k / cols) * Math.PI * 2;
-        const tip = k % 2 === 0;
-        const spokeLen = spokeLength(tier, k);
-        const padLump = pad ? 0.85 + 0.3 * rnd(tier * 13 + k, 5) : 1;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        for (let r = 0; r < rings.length; r++) {
-            const s = rings[r] * reach;
-            // Near the trunk every column is the same length; the star opens out.
-            const len = 1 + (spokeLen * padLump - 1) * Math.min(1, s * 1.6);
-            const rad = R * s * len + (s === 0 ? 0.004 : 0);
-            // Out level, a little rise, then the sag that loads the tips.
-            const sag = drop * Math.pow(s, 2.1) * (tip ? 1 : 1.18);
-            const yy = y + 0.05 * R * s * (1 - s) - sag + lift * (1 - 0.6 * s);
-            g.pos.push(ca * rad, yy, sa * rad);
-            // Provisional normal; replaced below from the surface.
-            g.nrm.push(0, 1, 0);
-            const occ = pad ? 0.8 + 0.2 * s : ao * (0.38 + 0.62 * Math.pow(s, 0.7));
-            g.aux.push(pad ? 2 : 1, occ, s, tier);
+    const s = LODS[lod];
+    const pos = [], part = [], idx = [];
+    for (let i = 0; i < s.boughs; i++) {
+        const base = pos.length / 3;
+        for (let v = 0; v <= s.out; v++) {
+            for (let u = 0; u <= s.across; u++) {
+                pos.push((u / s.across) * 2 - 1, v / s.out, i);
+                part.push(1);
+            }
         }
-    }
-    const nr = rings.length;
-    for (let i = 0; i < cols; i++) {
-        for (let r = 0; r < nr - 1; r++) {
-            const a = base + i * nr + r, b = base + (i + 1) * nr + r;
-            // Wound so the face normal points up and out.
-            g.idx.push(a, a + 1, b + 1, a, b + 1, b);
-        }
-    }
-    smoothNormals(g, base, (cols + 1) * nr, (cols + 1), nr, pad ? 0.25 : 0.55);
-}
-
-/**
- * Area-weighted vertex normals over a (cols+1) x rings patch, bent outward by
- * `bend` so foliage shades as a rounded mass rather than a faceted lampshade.
- */
-function smoothNormals(g, base, count, cols1, nr, bend) {
-    const acc = new Float32Array(count * 3);
-    const P = g.pos;
-    const at = (v) => (base + v) * 3;
-    for (let i = 0; i < cols1 - 1; i++) {
-        for (let r = 0; r < nr - 1; r++) {
-            const quad = [i * nr + r, i * nr + r + 1, (i + 1) * nr + r + 1, (i + 1) * nr + r];
-            const p0 = at(quad[0]), p1 = at(quad[1]), p2 = at(quad[2]), p3 = at(quad[3]);
-            // Normal of the quad from its diagonals.
-            const ux = P[p2] - P[p0], uy = P[p2 + 1] - P[p0 + 1], uz = P[p2 + 2] - P[p0 + 2];
-            const vx = P[p3] - P[p1], vy = P[p3 + 1] - P[p1 + 1], vz = P[p3 + 2] - P[p1 + 2];
-            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-            for (const q of quad) {
-                acc[q * 3] += nx; acc[q * 3 + 1] += ny; acc[q * 3 + 2] += nz;
+        const w = s.across + 1;
+        for (let v = 0; v < s.out; v++) {
+            for (let u = 0; u < s.across; u++) {
+                const a = base + v * w + u;
+                // Split along the ribs, so both sides of the cup fold alike.
+                if (u < s.across / 2) idx.push(a, a + 1, a + w + 1, a, a + w + 1, a + w);
+                else idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
             }
         }
     }
-    // The seam column (last) duplicates the first: share their sums.
-    for (let r = 0; r < nr; r++) {
-        const a = r, b = (cols1 - 1) * nr + r;
-        for (let c = 0; c < 3; c++) {
-            const s = acc[a * 3 + c] + acc[b * 3 + c];
-            acc[a * 3 + c] = s; acc[b * 3 + c] = s;
-        }
-    }
-    for (let v = 0; v < count; v++) {
-        const o = at(v);
-        const px = P[o], pz = P[o + 2];
-        const pl = Math.hypot(px, pz) || 1;
-        let nx = acc[v * 3], ny = acc[v * 3 + 1], nz = acc[v * 3 + 2];
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nx = nx / l + bend * px / pl;
-        ny = ny / l + bend * 0.15;
-        nz = nz / l + bend * pz / pl;
-        const m = Math.hypot(nx, ny, nz) || 1;
-        g.nrm[o] = nx / m; g.nrm[o + 1] = ny / m; g.nrm[o + 2] = nz / m;
-    }
+    tube(pos, part, idx, [-0.07, 0.03, 0.3, 0.65, 1], () => 1, s.trunk, 0);
+    // Tape round the trunk at chest height, just proud of the bark. The shader
+    // shows it only on trees that carry a color; elsewhere it folds away.
+    if (s.ribbon) tube(pos, part, idx, [0.11, 0.135], () => 1.25, s.trunk, 3);
+    return { positions: pos, part, indices: idx, triangles: idx.length / 3 };
 }
 
-/** A tapered trunk from under the snow to the top tier. */
-function trunk(g, sides) {
-    const ys = [-0.07, 0.25, 0.6, 0.92];
-    const base = g.pos.length / 3;
+function tube(pos, part, idx, ys, radius, sides, id) {
+    const base = pos.length / 3, n = ys.length;
     for (let i = 0; i <= sides; i++) {
         const a = (i / sides) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
         for (const y of ys) {
-            const r = TRUNK_R * (1 - 0.92 * Math.max(0, y)) + 0.002;
-            g.pos.push(ca * r, y, sa * r);
-            g.nrm.push(ca, 0.08, sa);
-            g.aux.push(0, 0.45 + 0.4 * Math.min(1, Math.max(0, y) * 4), 0, -1);
+            pos.push(Math.cos(a) * radius(y), y, Math.sin(a) * radius(y));
+            part.push(id);
         }
     }
-    const n = ys.length;
     for (let i = 0; i < sides; i++) {
         for (let r = 0; r < n - 1; r++) {
-            const a = base + i * n + r, b = base + (i + 1) * n + r;
-            g.idx.push(a, b, b + 1, a, b + 1, a + 1);
+            const a = base + i * n + r, b = a + n;
+            idx.push(a, b, b + 1, a, b + 1, a + 1);
         }
-    }
-}
-
-/** The leader shoot: a slim cone over the top tier. */
-function spire(g, sides) {
-    const base = g.pos.length / 3;
-    const y0 = CROWN_TOP - 0.04, y1 = 1.0, r0 = 0.03;
-    for (let i = 0; i <= sides; i++) {
-        const a = (i / sides) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        g.pos.push(ca * r0, y0, sa * r0);
-        g.nrm.push(ca * 0.9, 0.45, sa * 0.9);
-        g.aux.push(1, 0.9, 0.6, 99);
-        g.pos.push(0, y1, 0);
-        g.nrm.push(ca * 0.6, 0.8, sa * 0.6);
-        g.aux.push(1, 1, 0.2, 99);
-    }
-    for (let i = 0; i < sides; i++) {
-        const a = base + i * 2, b = base + (i + 1) * 2;
-        g.idx.push(a, a + 1, b + 1, a, b + 1, b);
-    }
-}
-
-/**
- * A band of tape round the trunk at chest height, just proud of the bark. The
- * shader shows it only on trees that carry a ribbon color (tree-run gates);
- * everywhere else it collapses inside the trunk.
- */
-function ribbon(g, sides) {
-    const base = g.pos.length / 3;
-    const ys = [0.11, 0.135];
-    for (let i = 0; i <= sides; i++) {
-        const a = (i / sides) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        for (const y of ys) {
-            const r = TRUNK_R * (1 - 0.92 * y) * 1.12 + 0.003;
-            g.pos.push(ca * r, y, sa * r);
-            g.nrm.push(ca, 0, sa);
-            g.aux.push(3, 1, 0, -1);
-        }
-    }
-    for (let i = 0; i < sides; i++) {
-        const a = base + i * 2, b = base + (i + 1) * 2;
-        g.idx.push(a, b, b + 1, a, b + 1, a + 1);
     }
 }
 
@@ -250,33 +211,6 @@ function ribbon(g, sides) {
  * the tree, so a small pine gets small bulbs.
  */
 export const DECOR_REF_H = 9;
-
-/**
- * The point on tier j's needle skirt at column `col` (fractional, between
- * the mesh's own columns) and ring `s`, exactly where the mesh has it.
- */
-function skirtPoint(lod, j, col, s) {
-    const spec = LODS[lod];
-    const { y, R, drop, twist } = tierShape(lod, j);
-    const cols = spec.spokes * 2;
-    const rings = spec.rings;
-    let r = 0;
-    while (r < rings.length - 2 && rings[r + 1] < s) r++;
-    const ts = Math.min(1, Math.max(0, (s - rings[r]) / (rings[r + 1] - rings[r])));
-    const vert = (ci, sr) => {
-        const k = ((ci % cols) + cols) % cols;
-        const a = twist + (k / cols) * Math.PI * 2;
-        const len = 1 + (spokeLength(j, k) - 1) * Math.min(1, sr * 1.6);
-        const rad = R * sr * len + (sr === 0 ? 0.004 : 0);
-        const sag = drop * Math.pow(sr, 2.1) * (k % 2 === 0 ? 1 : 1.18);
-        return [Math.cos(a) * rad, y + 0.05 * R * sr * (1 - sr) - sag, Math.sin(a) * rad];
-    };
-    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-    const c0 = Math.floor(col);
-    const a = mix(vert(c0, rings[r]), vert(c0, rings[r + 1]), ts);
-    const b = mix(vert(c0 + 1, rings[r]), vert(c0 + 1, rings[r + 1]), ts);
-    return mix(a, b, col - c0);
-}
 
 function norm3(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -327,7 +261,7 @@ function star(g, size) {
         const r = (i % 2 === 0 ? 0.36 : 0.15) * size;
         rim.push([Math.cos(a) * r, 0.24 * size + Math.sin(a) * r, 0]);
     }
-    const anchor = [0, 1, 0, 99];
+    const anchor = [0, 1, -1];
     const aux = [6, 0, 0, 0];
     for (const side of [1, -1]) {
         const apex = [0, 0.24 * size, 0.08 * size * side];
@@ -353,64 +287,52 @@ function star(g, size) {
 const STRAND = [1, 2, 4, 3, 0];
 
 /**
- * Christmas decorations for one level of detail of the tree: string-light
- * bulbs studded round the edge of every tier, glass baubles hanging under the
- * branch tips, and a star on the leader. trees.js draws them as their own
- * thin-instanced mesh, for decorated trees only.
+ * Christmas decorations for one level of detail of the spruce: string-light
+ * bulbs along its boughs, glass baubles hanging under their tips, and a star on
+ * the leader. trees.js draws them as their own thin-instanced mesh, for decorated
+ * trees only.
  *
- * Vertex `anchor` = (point on the unit tree, tier): the shader places it as
- * the tree's own vertices are placed, so the decorations ride the same
- * per-tree tier jitter, lean and sway. `position` and `normal` are an offset
- * in metres for a DECOR_REF_H tree, turned by the tree's yaw and scaled to its
- * height. `aux` = (part, color, ring s, phase): parts 4 bulb, 5 bauble, 6
+ * Vertex `anchor` = (across, out, bough), a place on a card, or bough -1 for the
+ * tip of the tree: the shader finds it as it finds the card's own vertices, so
+ * the decorations ride the same droop, lean and sway. `position` and `normal` are
+ * an offset in metres for a DECOR_REF_H tree, turned by the tree's yaw and scaled
+ * to its height. `aux` = (part, color, -, phase): parts 4 bulb, 5 bauble, 6
  * star; bulb colors 0 warm white, 1 red, 2 green, 3 blue, 4 amber; bauble
  * colors 0 red, 1 gold, 2 silver.
  * @param {number} lod 0 near or 1 middle
  */
 export function buildDecor(lod) {
-    const spec = LODS[lod];
     const near = lod === 0;
     const g = { pos: [], nrm: [], anc: [], aux: [], idx: [] };
-    const cols = spec.spokes * 2;
-    // Bulbs: one strand wound down the tree, studded into every tier's edge.
+    // Only boughs a far tree still draws, top to bottom: one strand wound down.
+    const list = boughs(SPRUCE).map((b, i) => ({ ...b, i })).slice(3, 32).sort((p, q) => q.y - p.y);
     const big = near ? 1.35 : 2.2;
-    let n = 0;
-    for (let j = spec.tiers - 1; j >= 0; j--) {
-        const { R } = tierShape(lod, j);
-        const count = Math.round(near ? 5 + 95 * R : 3 + 40 * R);
+    let n = 0, b = 0;
+    for (const q of list) {
+        const out = [Math.cos(q.turn), 0, Math.sin(q.turn)];
+        const count = Math.max(2, Math.round((near ? 34 : 15) * q.len));
         for (let i = 0; i < count; i++) {
-            const col = ((i + 0.5 + 0.6 * (rnd(j * 53 + i, 11) - 0.5)) / count) * cols;
-            const s = 0.8 + 0.17 * rnd(j * 41 + i, 12);
-            const P = skirtPoint(lod, j, col, s);
-            const o = norm3([P[0], 0, P[2]]);
-            const d = norm3([o[0] * 0.8, 0.6, o[2] * 0.8]);
-            const base = [o[0] * 0.01, 0, o[2] * 0.01];
+            // A swag: from one side of the bough round its tip to the other.
+            const t = (i + 0.5) / count * 2 - 1;
+            const u = t * 0.62, v = 0.86 - 0.42 * t * t + 0.05 * (rnd(n, 12) - 0.5);
+            const d = norm3([out[0] * 0.7, 0.7, out[2] * 0.7]);
+            const base = [out[0] * 0.01, 0.015, out[2] * 0.01];
             const prof = [[0, 0.016 * big], [0.04 * big, 0.03 * big], [0.085 * big, 0]];
-            lathe(g, [P[0], P[1], P[2], j], [4, STRAND[n % 5], s, rnd(n, 13)], base, d, prof, 5);
+            lathe(g, [u, v, q.i], [4, STRAND[n % 5], 0, rnd(n, 13)], base, d, prof, 5);
             n++;
         }
-    }
-    // Baubles: glass balls, mostly red, hanging under the lower tiers' tips.
-    const ball = near ? 0.075 : 0.105;
-    let b = 0;
-    for (let j = 0; j < spec.tiers; j++) {
-        const { R } = tierShape(lod, j);
-        if (R < 0.06) continue;
-        const count = near ? (R > 0.15 ? 3 : 2) : (R > 0.1 ? 2 : 1);
-        for (let i = 0; i < count; i++) {
-            const tip = (Math.floor(((i + rnd(j * 7 + i, 14)) / count) * spec.spokes) % spec.spokes) * 2;
-            const s = 0.82 + 0.08 * rnd(j * 5 + i, 15);
-            const P = skirtPoint(lod, j, tip, s);
-            const c = rnd(b, 16);
-            const color = c < 0.65 ? 0 : c < 0.83 ? 1 : 2;
-            const prof = [];
-            for (let k = 0; k <= 6; k++) {
-                const th = (k / 6) * Math.PI;
-                prof.push([0.02 + ball * (1 - Math.cos(th)), ball * Math.sin(th)]);
-            }
-            lathe(g, [P[0], P[1], P[2], j], [5, color, s, rnd(b, 17)], [0, 0, 0], [0, -1, 0], prof, near ? 8 : 6);
-            b++;
+        // Baubles: glass balls, mostly red, under the tips of the longer boughs.
+        if (q.len < 0.07 || (!near && b % 2)) { b++; continue; }
+        const ball = near ? 0.075 : 0.105;
+        const c = rnd(b, 16);
+        const color = c < 0.65 ? 0 : c < 0.83 ? 1 : 2;
+        const prof = [];
+        for (let k = 0; k <= 6; k++) {
+            const th = (k / 6) * Math.PI;
+            prof.push([0.05 + ball * (1 - Math.cos(th)), ball * Math.sin(th)]);
         }
+        lathe(g, [0.25 * (rnd(b, 15) - 0.5), 0.93, q.i], [5, color, 0, rnd(b, 17)], [out[0] * 0.05, 0, out[2] * 0.05], [0, -1, 0], prof, near ? 8 : 6);
+        b++;
     }
     star(g, near ? 1 : 1.25);
     return {

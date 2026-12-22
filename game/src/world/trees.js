@@ -26,16 +26,19 @@
  * slows the rider, more the deeper and faster, and sheds snow off them.
  *
  * Christmas trees. The gate trees of every tree run are decorated: a strand
- * of multicolor bulbs studded round every tier, red, gold and silver baubles,
+ * of multicolor bulbs along the boughs, red, gold and silver baubles,
  * and a gold star on top (`buildDecor` in treeMesh.js). The decorations are a
  * mesh of their own per near band, thin-instanced over the decorated trees
  * only. Bulbs and star light up at night like the lift cables.
  *
- * Drawing: three levels of detail of one generated conifer (`treeMesh.js`),
- * each a thin-instanced mesh, bucketed by distance from the camera in 32 m
- * chunks. The vertex shader stands each tree on the baked height texture, so
- * placement needs no CPU heights at all. Collision uses a spatial hash of the
- * same chunks.
+ * Drawing. Near the camera a tree is sixty bough cards bent in the vertex shader
+ * (treeMesh.js, lib/treeInstance.wgsl), farther out thirty-six bigger ones, and
+ * past FAR_AT one upright picture baked at the start from the same boughs, seen
+ * from eight sides (treeFar). Each band is one thin-instanced mesh for all six
+ * kinds, bucketed by distance from the camera in 32 m chunks; the last band fades
+ * into the next through the temporal resolve. The vertex shader stands each tree
+ * on the baked height texture, so placement needs no CPU heights at all.
+ * Collision uses a spatial hash of the same chunks.
  */
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -46,12 +49,18 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
-import { Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector4 } from "@babylonjs/core/Maths/math.vector";
 
 import { S } from "../core/settings.js";
 import { rumble } from "../core/input.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
+import { loadMaps } from "../core/model.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
@@ -64,13 +73,21 @@ import {
 import { groomColumn, groomSD } from "../terrain/groom.js";
 import { gondolaAt } from "../features/machines/place.js";
 import { landmarkCell, reservedAt, reservedFromTrees } from "./reserve.js";
-import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
+import {
+    buildTree, buildTreeData, buildDecor, crownRadius, CROWN_BASE, TRUNK_R, DATA_W, KINDS,
+    FIR, SPRUCE, FLAG, YOUNG, GHOST, SNAG,
+} from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
 import treeVert from "../shaders/tree.vertex.wgsl?raw";
 import treeFrag from "../shaders/tree.fragment.wgsl?raw";
 import treeDepthVert from "../shaders/treeDepth.vertex.wgsl?raw";
-import treePrepassVert from "../shaders/treePrepass.vertex.wgsl?raw";
+import treeCutFrag from "../shaders/treeCut.fragment.wgsl?raw";
+import treeFarVert from "../shaders/treeFar.vertex.wgsl?raw";
+import treeFarFrag from "../shaders/treeFar.fragment.wgsl?raw";
+import treeCoverLib from "../shaders/lib/treeCover.wgsl?raw";
+import treeLightLib from "../shaders/lib/treeLight.wgsl?raw";
+import treeFarCellLib from "../shaders/lib/treeFarCell.wgsl?raw";
 import treePrepassFrag from "../shaders/treePrepass.fragment.wgsl?raw";
 import treeDecorLib from "../shaders/lib/treeDecor.wgsl?raw";
 import decorVert from "../shaders/treeDecor.vertex.wgsl?raw";
@@ -121,14 +138,27 @@ const HOP_OVER = 1.7;
 const HOP_LANDING = 34;
 
 // --------------------------------------------------------------- drawing
-/** Camera distance (m) at which each level of detail ends. */
-const LOD_FAR = [72, 200, 820];
+/**
+ * Camera distance (m) where the near cards end and where the picture trees begin,
+ * by graphics setting; the two bands overlap by FAR_FADE while one fades into the
+ * other. Nothing is drawn past TREE_END.
+ */
+const BANDS = { ultra: [44, 190], high: [38, 160], balanced: [32, 130] };
+const FAR_FADE = 22;
+const TREE_END = 820;
+/** Decorations: the detailed ones end with the near cards, the simple ones here. */
+const DECOR_END = 200;
 /** A numeric map key for grid cell (i, j): no string is built per lookup. */
 const ckey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 
 /** Which shadow cascades each band of detail draws into. */
-const CASTS = [[0, 1], [1, 2], [2]];
-const LOD_CAP = [4000, 12000, 48000];
+const CASTS = [[0, 1], [0, 1, 2], [2]];
+const BAND_CAP = [2000, 8000, 48000];
+/** Sides each kind is baked from, and the size of one picture (px). */
+const FAR_VIEWS = 8;
+const FAR_CELL = [128, 256];
+/** Trees that remember a rider going through them, at once. */
+const BRUSHED = 4;
 /** Decorated trees drawn with their decorations, near and middle bands. */
 const DECOR_CAP = [600, 1600];
 /** Rebuild the buckets when the camera has moved this far (m). */
@@ -158,6 +188,9 @@ const BRUSH_MIN = 2.5;
 
 const F = 12; // floats per instance: three vec4 attributes
 
+/** The card of a far tree: (across, up, 0). */
+const QUAD = { positions: [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], indices: [0, 1, 2, 0, 2, 3], triangles: 2 };
+
 let registered = false;
 function registerTreeShaders() {
     if (registered) return;
@@ -166,7 +199,12 @@ function registerTreeShaders() {
     ShaderStore.ShadersStoreWGSL.treeVertexShader = treeVert;
     ShaderStore.ShadersStoreWGSL.treePixelShader = treeFrag;
     ShaderStore.ShadersStoreWGSL.treeDepthVertexShader = treeDepthVert;
-    ShaderStore.ShadersStoreWGSL.treePrepassVertexShader = treePrepassVert;
+    ShaderStore.IncludesShadersStoreWGSL.treeCover = treeCoverLib;
+    ShaderStore.IncludesShadersStoreWGSL.treeLight = treeLightLib;
+    ShaderStore.IncludesShadersStoreWGSL.treeFarCell = treeFarCellLib;
+    ShaderStore.ShadersStoreWGSL.treeCutPixelShader = treeCutFrag;
+    ShaderStore.ShadersStoreWGSL.treeFarVertexShader = treeFarVert;
+    ShaderStore.ShadersStoreWGSL.treeFarPixelShader = treeFarFrag;
     ShaderStore.ShadersStoreWGSL.treePrepassPixelShader = treePrepassFrag;
     ShaderStore.IncludesShadersStoreWGSL.treeDecor = treeDecorLib;
     ShaderStore.ShadersStoreWGSL.treeDecorVertexShader = decorVert;
@@ -296,16 +334,36 @@ function blocked(x, z, c) {
     return false;
 }
 
+/**
+ * Which kind of tree grows at (x, z): firs and spruces, young ones among the
+ * short, and here and there an exposed shoulder where the wind has the forest,
+ * with flagged trees and snow ghosts. Its own hash, so nothing else about the
+ * tree changes with it.
+ */
+function kindAt(x, z, h) {
+    const p = hash(Math.round(x * 16), Math.round(z * 16), 120);
+    const bare = smooth(Math.min(1, Math.max(0, (vnoise(x, z, 95, 121) - 0.56) / 0.16)));
+    if (p < 0.03 + 0.05 * bare) return SNAG;
+    const q = (p * 37.7) % 1;
+    if (q < 0.72 * bare) return (p * 91.3) % 1 < 0.55 ? GHOST : FLAG;
+    if (h < 8.4 && (p * 57.1) % 1 < 0.6) return YOUNG;
+    return (p * 73.9) % 1 < 0.58 ? FIR : SPRUCE;
+}
+
 /** One tree's instance record. */
 function tree(x, z, h, w, r, ribbon = 0, decor = ribbon > 0 ? 1 : 0) {
-    const yaw = r() * Math.PI * 2;
+    const kind = decor ? SPRUCE : kindAt(x, z, h);
+    const turn = r() * Math.PI * 2;
     const lean = r() < 0.25 ? 0.02 + 0.03 * r() : 0.012 * r();
     const la = r() * Math.PI * 2;
+    // A flagged tree points its boughs downwind.
+    const wind = (S.windDirection * Math.PI) / 180;
+    const yaw = kind === FLAG ? Math.atan2(-Math.cos(wind), Math.sin(wind)) + (turn - Math.PI) * 0.12 : turn;
     return {
-        x, z, h, w, yaw,
+        x, z, h, w, yaw, kind,
         lx: Math.cos(la) * lean, lz: Math.sin(la) * lean,
         seed: r(), tint: r() * 2 - 1,
-        snow: Math.min(1, Math.max(0, 0.45 + 0.5 * vnoise(x, z, 140, 104) + (r() - 0.5) * 0.3)),
+        snow: Math.min(1, Math.max(0, 0.45 + 0.5 * vnoise(x, z, 140, 104) + (r() - 0.5) * 0.3)) + (kind === GHOST ? 0.5 : 0),
         ribbon,
         decor,
         trunk: TRUNK_R * h * w + 0.03,
@@ -325,7 +383,7 @@ function pack(trees) {
         const o = i * F;
         d[o] = t.x; d[o + 1] = t.z; d[o + 2] = t.yaw; d[o + 3] = t.h;
         d[o + 4] = t.w; d[o + 5] = t.lx; d[o + 6] = t.lz; d[o + 7] = t.seed;
-        d[o + 8] = t.tint; d[o + 9] = t.snow; d[o + 10] = t.ribbon; d[o + 11] = t.decor;
+        d[o + 8] = t.tint; d[o + 9] = t.snow; d[o + 10] = t.ribbon; d[o + 11] = t.decor + 2 * t.kind;
     });
     return d;
 }
@@ -373,6 +431,12 @@ export class Trees {
         this.triangles = 0;
 
         this._wind = new Vector4();
+        this._farEnd = new Vector2();
+        /** Tests set their own [near, far] here; see BANDS. */
+        this.bands = null;
+        /** Trees a rider went through lately: { x, z, at, k }; the shader gets their ages. */
+        this._brushed = [];
+        this._brushData = new Float32Array(BRUSHED * 4);
         this._splits = new Vector4();
 
         this.meshes = [];
@@ -380,49 +444,42 @@ export class Trees {
         this.allMats = [];
         this.buffers = [];
         this.gpuBuffers = [];
-        this._tris = [];
+        this._data = RawTexture.CreateRGBATexture(
+            buildTreeData(), DATA_W, KINDS * 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT
+        );
+        // The bough maps, on their way while the rest is built; see `warmUp`.
+        this._maps = Promise.all([loadMaps("trees-form", scene), loadMaps("trees-stuff", scene)]);
+        this._maps.catch(() => {});
+        this._bakeSetup();
         for (let lod = 0; lod < 3; lod++) {
-            const geo = buildTree(lod);
-            this._tris.push(geo.triangles);
-            const m = new Mesh("trees" + lod, scene);
-            m.renderingGroupId = 1;
-            m.alwaysSelectAsActiveMesh = true;
-            m.doNotSyncBoundingInfo = true;
-            const vd = new VertexData();
-            vd.positions = geo.positions;
-            vd.normals = geo.normals;
-            vd.indices = geo.indices;
-            vd.applyToMesh(m, false);
-            m.setVerticesData("aux", geo.aux, false, 4);
-            // The instance data is three instanced vec4s in one buffer. They are
-            // named attributes of our own, listed on every material, because a
-            // shader that reads Babylon's world0..3 fails pipeline validation
-            // whenever an effect is built without instancing (the prepass
-            // warm-up builds one). Babylon's matrix buffer stays, zeroed and
-            // unread, because the thin-instance count lives on it.
-            const buf = new Float32Array(LOD_CAP[lod] * F);
+            const far = lod === 2;
+            const m = this._mesh("trees" + lod, far ? QUAD : buildTree(lod));
+            const buf = new Float32Array(BAND_CAP[lod] * F);
             const gpu = new Buffer(scene.getEngine(), buf, true, F, false, true);
-            m.setVerticesBuffer(gpu.createVertexBuffer("treeA", 0, 4));
-            m.setVerticesBuffer(gpu.createVertexBuffer("treeB", 4, 4));
-            m.setVerticesBuffer(gpu.createVertexBuffer("treeC", 8, 4));
-            m.thinInstanceSetBuffer("matrix", new Float32Array(LOD_CAP[lod] * 16), 16, true);
-            m.thinInstanceCount = 1; // never zero while visible: see `_bucket`
-            m.isVisible = false;
+            this._instances(m, gpu, BAND_CAP[lod]);
             this.meshes.push(m);
             this.buffers.push(buf);
             this.gpuBuffers.push(gpu);
 
-            const mat = this._makeMaterial("trees" + lod);
+            const mat = this._makeMaterial("trees" + lod, far);
             m.material = mat;
             this.materials.push(mat);
 
-            shadows.registerCaster(m, (c) => this._makeDepth("treesDepth" + lod + "_" + c, c));
+            // A near tree's shadow is cast by fewer, wider boughs, on the same
+            // instances. They are drawn by the shadow maps alone.
+            let caster = m;
+            if (lod === 0) {
+                caster = this.shadowMesh = this._mesh("treesShadow", buildTree(2));
+                this._instances(caster, gpu, BAND_CAP[lod]);
+                caster.material = mat;
+                scene.removeMesh(caster);
+            }
+            shadows.registerCaster(caster, (c) => this._makeDepth("treesDepth" + lod + "_" + c, far, true));
             // Each band only feeds the cascades its distances fall in (the
-            // splits are about 26, 95 and 330 m): the near trees skip the far
-            // map and the 12 000 far ones skip the two near maps.
+            // splits are about 26, 95 and 330 m).
             shadows.maps.forEach((map, c) => {
                 if (CASTS[lod].includes(c)) return;
-                const at = map.renderList.indexOf(m);
+                const at = map.renderList.indexOf(caster);
                 if (at >= 0) map.renderList.splice(at, 1);
             });
         }
@@ -446,7 +503,7 @@ export class Trees {
             vd.normals = geo.normals;
             vd.indices = geo.indices;
             vd.applyToMesh(m, false);
-            m.setVerticesData("anchor", geo.anchor, false, 4);
+            m.setVerticesData("anchor", geo.anchor, false, 3);
             m.setVerticesData("aux", geo.aux, false, 4);
             const buf = new Float32Array(DECOR_CAP[lod] * F);
             const gpu = new Buffer(scene.getEngine(), buf, true, F, false, true);
@@ -467,31 +524,112 @@ export class Trees {
         this._generateAll(0, 0);
     }
 
-    _makeMaterial(name) {
+    /** A mesh for one band, with room for no bounds: the shader places it. */
+    _mesh(name, geo) {
+        const m = new Mesh(name, this.scene);
+        m.renderingGroupId = 1;
+        m.alwaysSelectAsActiveMesh = true;
+        m.doNotSyncBoundingInfo = true;
+        const vd = new VertexData();
+        vd.positions = geo.positions;
+        vd.indices = geo.indices;
+        vd.applyToMesh(m, false);
+        if (geo.part) m.setVerticesData("part", geo.part, false, 1);
+        m.metadata = { triangles: geo.triangles };
+        return m;
+    }
+
+    /**
+     * The instance data is three instanced vec4s in one buffer. They are named
+     * attributes of our own, listed on every material, because a shader that reads
+     * Babylon's world0..3 fails pipeline validation whenever an effect is built
+     * without instancing (the prepass warm-up builds one). Babylon's matrix buffer
+     * stays, zeroed and unread, because the thin-instance count lives on it.
+     */
+    _instances(m, gpu, cap) {
+        m.setVerticesBuffer(gpu.createVertexBuffer("treeA", 0, 4));
+        m.setVerticesBuffer(gpu.createVertexBuffer("treeB", 4, 4));
+        m.setVerticesBuffer(gpu.createVertexBuffer("treeC", 8, 4));
+        m.thinInstanceSetBuffer("matrix", new Float32Array(cap * 16), 16, true);
+        m.thinInstanceCount = 1; // never zero while visible: see `_bucket`
+        m.isVisible = false;
+    }
+
+    /**
+     * The far trees' maps: every kind from FAR_VIEWS sides, drawn once at the
+     * start by the near trees' own shader. One holds normals, one materials; the
+     * light is added when a far tree is drawn, so it is the same light.
+     */
+    _bakeSetup() {
+        const scene = this.scene, n = FAR_VIEWS * KINDS;
+        this._bakeMesh = this._mesh("treesBake", buildTree(0));
+        const buf = new Float32Array(n * F);
+        for (let i = 0; i < n; i++) {
+            const view = i % FAR_VIEWS, kind = Math.floor(i / FAR_VIEWS);
+            buf.set([view, kind, (view / FAR_VIEWS) * Math.PI * 2, 1, 1, 0, 0, 0.37, 0, 0.5, 0, kind * 2], i * F);
+        }
+        this._instances(this._bakeMesh, new Buffer(scene.getEngine(), buf, false, F, false, true), n);
+        this._bakeMesh.thinInstanceCount = n;
+        this._bakeMesh.isVisible = true;
+        scene.removeMesh(this._bakeMesh);
+        this.farMaps = ["Form", "Stuff"].map((what) => {
+            const rt = new RenderTargetTexture(
+                "treeFar" + what, { width: FAR_VIEWS * FAR_CELL[0], height: KINDS * FAR_CELL[1] }, scene,
+                { generateMipMaps: true, generateDepthBuffer: true, samplingMode: Constants.TEXTURE_TRILINEAR_SAMPLINGMODE }
+            );
+            rt.clearColor = new Color4(0, 0, 0, 0);
+            rt.wrapU = rt.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+            rt.anisotropicFilteringLevel = 1;
+            rt.renderList = [this._bakeMesh];
+            const mat = this._shader("treeBake" + what, "tree", "tree", {
+                defines: ["TREE_BAKE", ...(what === "Stuff" ? ["TREE_BAKE_STUFF"] : [])], samplers: ["treeData", "treeForm", "treeStuff"],
+            });
+            this._bakeMesh.material = mat;
+            rt.setMaterialForRendering(this._bakeMesh, mat);
+            rt.bakeMaterial = mat;
+            return rt;
+        });
+    }
+
+    /** A material on the trees' own attributes and placement uniforms. */
+    _shader(name, vertex, fragment, { uniforms = [], samplers = [], defines = [] }) {
         const mat = new ShaderMaterial(
-            name, this.scene, { vertex: "tree", fragment: "tree" },
+            name, this.scene, { vertex, fragment },
             {
-                attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
+                attributes: ["position", "part", "treeA", "treeB", "treeC"],
                 uniforms: [
-                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind",
-                    "sunDir", "sunRadiance", "shR",
-                    "cascadeMatrices", "cascadeSplits", "cascadeParams",
-                    "shadowTexel", "shadowSoftness", "shadowBias",
-                    "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "ambientIntensity", "ribbonGlow", "decorGlow",
-                    ...SPELL_LIGHT_UNIFORMS,
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFarEnd",
+                    ...uniforms,
                 ],
-                samplers: ["heightTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
+                samplers: ["heightTex", ...samplers],
                 shaderLanguage: ShaderLanguage.WGSL,
+                defines,
             }
         );
         mat.backFaceCulling = false;
         mat.setTexture("heightTex", this.hf.heightTex);
+        if (samplers.includes("treeData")) mat.setTexture("treeData", this._data);
+        if (samplers.includes("farForm")) mat.setTexture("farForm", this.farMaps[0]);
+        if (samplers.includes("farStuff")) mat.setTexture("farStuff", this.farMaps[1]);
+        this.allMats.push(mat);
+        return mat;
+    }
+
+    _makeMaterial(name, far) {
+        const mat = this._shader(name, far ? "treeFar" : "tree", far ? "treeFar" : "tree", {
+            uniforms: [
+                "sunDir", "sunRadiance", "shR",
+                "cascadeMatrices", "cascadeSplits", "cascadeParams",
+                "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
+                "ambientIntensity", "glintIntensity", "glintGrazing", "ribbonGlow", "decorGlow",
+                ...SPELL_LIGHT_UNIFORMS,
+            ],
+            samplers: ["treeData", "skyLUT", "cascade0", "cascade1", "cascade2", ...(far ? ["farForm", "farStuff"] : ["treeForm", "treeStuff"])],
+        });
         mat.setTexture("skyLUT", this.sky.lut);
         for (let i = 0; i < CASCADE_COUNT; i++) mat.setTexture("cascade" + i, this.shadows.maps[i]);
         mat.setFloat("ribbonGlow", 0);
         mat.setFloat("decorGlow", 0);
-        this.allMats.push(mat);
         return mat;
     }
 
@@ -501,19 +639,20 @@ export class Trees {
             {
                 attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
                 uniforms: [
-                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind",
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush",
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "ambientIntensity", "decorGlow",
                 ],
-                samplers: ["heightTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
+                samplers: ["heightTex", "treeData", "skyLUT", "cascade0", "cascade1", "cascade2"],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
         mat.backFaceCulling = false;
         mat.setTexture("heightTex", this.hf.heightTex);
+        mat.setTexture("treeData", this._data);
         mat.setTexture("skyLUT", this.sky.lut);
         for (let i = 0; i < CASCADE_COUNT; i++) mat.setTexture("cascade" + i, this.shadows.maps[i]);
         mat.setFloat("decorGlow", 0);
@@ -521,38 +660,19 @@ export class Trees {
         return mat;
     }
 
-    _makeDepth(name, cascade) {
-        const mat = new ShaderMaterial(
-            name, this.scene, { vertex: "treeDepth", fragment: "terrainDepth" },
-            {
-                attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
-                uniforms: ["lightViewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind"],
-                samplers: ["heightTex"],
-                shaderLanguage: ShaderLanguage.WGSL,
-                defines: ["TREE_CASCADE " + cascade],
-            }
-        );
-        mat.backFaceCulling = false;
-        mat.setTexture("heightTex", this.hf.heightTex);
-        this.allMats.push(mat);
-        return mat;
+    /** A depth material: one shadow cascade's, or the camera prepass's. */
+    _makeDepth(name, far, light) {
+        return this._shader(name, far ? "treeFar" : "treeDepth", "treeCut", {
+            uniforms: ["lightViewProjection", "sunDir"],
+            samplers: ["treeData", far ? "farForm" : "treeStuff"],
+            defines: [...(far ? ["TREE_FAR"] : []), ...(light ? ["TREE_LIGHT"] : [])],
+        });
     }
 
     /** @param {import("../render/depthPass.js").DepthPass} depth */
     registerPrepass(depth) {
         this.prepassMats = this.meshes.map((m, lod) => {
-            const mat = new ShaderMaterial(
-                "treesPrepass" + lod, this.scene, { vertex: "treePrepass", fragment: "treePrepass" },
-                {
-                    attributes: ["position", "normal", "aux", "treeA", "treeB", "treeC"],
-                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "cameraPos"],
-                    samplers: ["heightTex"],
-                    shaderLanguage: ShaderLanguage.WGSL,
-                }
-            );
-            mat.backFaceCulling = false;
-            mat.setTexture("heightTex", this.hf.heightTex);
-            this.allMats.push(mat);
+            const mat = this._makeDepth("treesPrepass" + lod, lod === 2, false);
             depth.registerCaster(m, mat);
             return mat;
         });
@@ -561,13 +681,14 @@ export class Trees {
                 "treeDecorPrepass" + lod, this.scene, { vertex: "treeDecorPrepass", fragment: "treePrepass" },
                 {
                     attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
-                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "cameraPos"],
-                    samplers: ["heightTex"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "cameraPos"],
+                    samplers: ["heightTex", "treeData"],
                     shaderLanguage: ShaderLanguage.WGSL,
                 }
             );
             mat.backFaceCulling = false;
             mat.setTexture("heightTex", this.hf.heightTex);
+            mat.setTexture("treeData", this._data);
             this.allMats.push(mat);
             depth.registerCaster(m, mat);
             return mat;
@@ -578,7 +699,17 @@ export class Trees {
     get lightMaterials() { return this.materials; }
 
     async warmUp() {
+        const [form, stuff] = await this._maps;
+        for (const m of this.allMats) {
+            if (m.options.samplers.includes("treeForm")) m.setTexture("treeForm", form);
+            if (m.options.samplers.includes("treeStuff")) m.setTexture("treeStuff", stuff);
+        }
         this._uniforms(this.scene.activeCamera.position);
+        for (const rt of this.farMaps) {
+            await whenReady(rt.bakeMaterial, rt.name, [this._bakeMesh, true]);
+            rt.render();
+            this.scene.getEngine().flushFramebuffer();
+        }
         for (let i = 0; i < 3; i++) {
             const m = this.meshes[i];
             await whenReady(this.materials[i], "trees" + i, [m, true]);
@@ -868,72 +999,76 @@ export class Trees {
         }
     }
 
-    /** Sort every chunk's trees into the three levels of detail. */
+    /** Sort every chunk's trees into the three bands, nearest chunks first. */
     _bucket(cx, cz) {
-        const counts = [0, 0, 0];
-        const dc = [0, 0];
-        const dbufs = this.decorBuffers;
-        const bufs = this.buffers;
-        const far2 = LOD_FAR.map((d) => d * d);
+        const [near, end] = this.bands || BANDS[S.preset] || BANDS.ultra;
+        this._farEnd.set(end - FAR_FADE, end);
+        // Buckets hold until the camera has moved REBUILD_MOVE, so the two that
+        // overlap reach that much farther.
+        const lo = [0, near, end - FAR_FADE - REBUILD_MOVE], hi = [near, end + REBUILD_MOVE, TREE_END];
+        const lo2 = lo.map((d) => d * d), hi2 = hi.map((d) => d * d);
+        const counts = [0, 0, 0], bufs = this.buffers;
+        const dc = [0, 0], dbufs = this.decorBuffers;
         const half = CHUNK * 0.7072;
+        // Front to back near the camera, so what is hidden is never shaded.
+        const close = [], rest = [];
         for (const c of this.chunks.values()) {
             if (!c.trees.length) continue;
             const d = Math.hypot(c.cx - cx, c.cz - cz);
-            const lo = Math.max(0, d - half), hi = d + half;
-            if (lo > LOD_FAR[2]) continue;
-            // Whole chunk inside one band: copy it in one go.
-            let lod = -1;
+            if (d - half > TREE_END) continue;
+            c.d = d;
+            (d - half < hi[1] ? close : rest).push(c);
+        }
+        close.sort((a, b) => a.d - b.d);
+        for (const list of [close, rest]) for (const c of list) {
+            const c0 = Math.max(0, c.d - half), c1 = c.d + half;
             for (let l = 0; l < 3; l++) {
-                const inner = l === 0 ? 0 : LOD_FAR[l - 1];
-                if (lo >= inner && hi < LOD_FAR[l]) { lod = l; break; }
-            }
-            if (lod >= 0) {
+                if (c1 < lo[l] || c0 >= hi[l]) continue;
                 const n = c.trees.length;
-                if (counts[lod] + n <= LOD_CAP[lod]) {
-                    bufs[lod].set(c.data, counts[lod] * F);
-                    counts[lod] += n;
+                // Whole chunk inside the band: copy it in one go.
+                if (c0 >= lo[l] && c1 < hi[l]) {
+                    if (counts[l] + n > BAND_CAP[l]) continue;
+                    bufs[l].set(c.data, counts[l] * F);
+                    counts[l] += n;
+                    continue;
                 }
-                if (lod < 2 && c.nDecor && dc[lod] + c.nDecor <= DECOR_CAP[lod]) {
-                    dbufs[lod].set(c.decorData, dc[lod] * F);
-                    dc[lod] += c.nDecor;
+                for (let i = 0; i < n && counts[l] < BAND_CAP[l]; i++) {
+                    const t = c.trees[i];
+                    const dx = t.x - cx, dz = t.z - cz, d2 = dx * dx + dz * dz;
+                    if (d2 < lo2[l] || d2 >= hi2[l]) continue;
+                    bufs[l].set(c.data.subarray(i * F, i * F + F), counts[l] * F);
+                    counts[l]++;
                 }
-                continue;
             }
+            if (!c.nDecor || c0 > DECOR_END) continue;
             for (let i = 0; i < c.trees.length; i++) {
                 const t = c.trees[i];
-                const dx = t.x - cx, dz = t.z - cz;
-                const d2 = dx * dx + dz * dz;
-                const l = d2 < far2[0] ? 0 : d2 < far2[1] ? 1 : d2 < far2[2] ? 2 : -1;
-                if (l < 0 || counts[l] >= LOD_CAP[l]) continue;
-                bufs[l].set(c.data.subarray(i * F, i * F + F), counts[l] * F);
-                counts[l]++;
-                if (t.decor && l < 2 && dc[l] < DECOR_CAP[l]) {
-                    dbufs[l].set(c.data.subarray(i * F, i * F + F), dc[l] * F);
-                    dc[l]++;
-                }
+                if (!t.decor) continue;
+                const d = Math.hypot(t.x - cx, t.z - cz), l = d < near ? 0 : 1;
+                if (d > DECOR_END || dc[l] >= DECOR_CAP[l]) continue;
+                dbufs[l].set(c.data.subarray(i * F, i * F + F), dc[l] * F);
+                dc[l]++;
             }
         }
         this.counts = counts;
         this.triangles = 0;
-        for (let l = 0; l < 3; l++) {
-            const m = this.meshes[l];
+        const show = (m, n) => {
             // A thin-instanced mesh with no instances draws itself once, as a
             // plain mesh: hide it instead.
-            m.isVisible = counts[l] > 0 && S.showTerrain !== false;
-            if (counts[l] > 0) {
-                m.thinInstanceCount = counts[l];
-                this.gpuBuffers[l].updateDirectly(this.buffers[l], 0, counts[l]);
-            }
-            this.triangles += counts[l] * this._tris[l];
+            m.isVisible = n > 0 && S.showTerrain !== false;
+            if (n > 0) m.thinInstanceCount = n;
+        };
+        for (let l = 0; l < 3; l++) {
+            const m = this.meshes[l];
+            show(m, counts[l]);
+            if (l === 0) show(this.shadowMesh, counts[0]);
+            if (counts[l] > 0) this.gpuBuffers[l].updateDirectly(this.buffers[l], 0, counts[l]);
+            this.triangles += counts[l] * m.metadata.triangles;
         }
         this.decorCounts = dc;
         for (let l = 0; l < 2; l++) {
-            const m = this.decorMeshes[l];
-            m.isVisible = dc[l] > 0 && S.showTerrain !== false;
-            if (dc[l] > 0) {
-                m.thinInstanceCount = dc[l];
-                this.decorGpu[l].updateDirectly(this.decorBuffers[l], 0, dc[l]);
-            }
+            show(this.decorMeshes[l], dc[l]);
+            if (dc[l] > 0) this.decorGpu[l].updateDirectly(this.decorBuffers[l], 0, dc[l]);
             this.triangles += dc[l] * this._decorTris[l];
         }
     }
@@ -941,6 +1076,10 @@ export class Trees {
     _uniforms(cameraPos) {
         const hf = this.hf;
         const wa = (S.windDirection * Math.PI) / 180;
+        for (let i = 0; i < BRUSHED; i++) {
+            const b = this._brushed[i], age = b ? this._time - b.at : -1;
+            this._brushData.set(age >= 0 && age < 60 ? [b.x, b.z, age, b.k] : [0, 0, 0, 0], i * 4);
+        }
         this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength, this._time);
         for (const m of this.allMats) {
             // By reference: a re-bake later this frame moves it in place.
@@ -948,14 +1087,16 @@ export class Trees {
             m.setFloat("worldSize", hf.size);
             m.setFloat("heightRes", 4096);
             m.setVector4("treeWind", this._wind);
+            m.setArray4("treeBrush", this._brushData);
+            m.setVector2("treeFarEnd", this._farEnd);
+            m.setVector3("cameraPos", cameraPos);
+            m.setVector3("sunDir", this.sky.sunDir);
         }
         const sky = this.sky, sh = this.shadows;
         this._splits.set(sh.splits[0], sh.splits[1], sh.splits[2], sh.splits[3]);
         // Gate garlands glow a little by day and like the rail LEDs at night.
         const day = this.night ? this.night._daySun : 20;
         const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
-        if (this.prepassMats) for (const m of this.prepassMats) m.setVector3("cameraPos", cameraPos);
-        if (this.decorPrepassMats) for (const m of this.decorPrepassMats) m.setVector3("cameraPos", cameraPos);
         // Christmas lights: dark by day, lit at dusk like the lift cables.
         const decorGlow = day * 0.05 * (this.night ? this.night.amount : 0);
         for (const m of this.decorMaterials) {
@@ -977,21 +1118,18 @@ export class Trees {
             m.setFloat("decorGlow", decorGlow);
         }
         for (const m of this.materials) {
-            m.setVector3("cameraPos", cameraPos);
-            m.setVector3("sunDir", sky.sunDir);
             m.setColor3("sunRadiance", sky.sunRadiance);
             m.setArray4("shR", sky.sh);
             bindMatrixArray(m, "cascadeMatrices", sh.matrixData);
             m.setVector4("cascadeSplits", this._splits);
             m.setArray4("cascadeParams", sh.paramData);
-            m.setFloat("shadowTexel", sh.texelSize);
-            m.setFloat("shadowSoftness", 1.2);
-            m.setFloat("shadowBias", 0.03);
             m.setFloat("fogDensity", S.fogDensity);
             m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
             m.setFloat("fogStart", S.fogStart);
             m.setFloat("aerialStrength", S.aerialStrength);
             m.setFloat("ambientIntensity", S.ambientIntensity);
+            m.setFloat("glintIntensity", S.glintIntensity);
+            m.setFloat("glintGrazing", S.glintGrazing);
             m.setFloat("ribbonGlow", glow);
             m.setFloat("decorGlow", decorGlow);
         }
@@ -1143,6 +1281,7 @@ export class Trees {
             }
             ch.crash("Hit a tree", nx, nz, rig);
             this._shed(t, p, ch, 70);
+            this._remember(t, 1);
             const side = (Math.sin(ch.facing) * nz - Math.cos(ch.facing) * nx) >= 0 ? 1 : -1;
             ch.facing += side * 0.9;
             p.x = t.x + nx * (reach + 0.5);
@@ -1212,12 +1351,21 @@ export class Trees {
         v.x *= k;
         v.z *= k;
         const lvl = Math.min(1, sp / 20) * (0.4 + 0.6 * depth);
+        this._remember(t, 0.35 + 0.65 * depth);
         this.lastBrush = { depth, speed: sp, lost: sp * (1 - k), t: this._time };
         this._shed(t, p, ch, 14 + 30 * depth + Math.min(24, sp));
         this._puff(t, p, ch, depth);
         this.sfx?.brush(lvl, depth);
         rumble(0.06 + 0.3 * lvl, 0.2 + 0.4 * lvl, 80 + 80 * depth);
         this._rig?.addTrauma?.(0.05 + 0.2 * lvl);
+    }
+
+    /** The boughs of tree t swing back and stand bare for a while (`treeBrush` in the shader). */
+    _remember(t, k) {
+        const old = this._brushed.findIndex((b) => b.x === t.x && b.z === t.z);
+        if (old >= 0) this._brushed.splice(old, 1);
+        this._brushed.unshift({ x: t.x, z: t.z, at: this._time, k });
+        this._brushed.length = Math.min(this._brushed.length, BRUSHED);
     }
 
     /** Snow thrown sideways off the boughs the rider pushed aside. */
