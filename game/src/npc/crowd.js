@@ -8,13 +8,13 @@
  * own CharacterController; a future multiplayer mode fills it from the network
  * and draws a remote player through exactly the same path.
  *
- * Rendering is a merged mesh: MAX_RIDERS copies of one rider (the player's
- * skinned body, a rigid shell jacket made from the garment panels' bind
- * shape, a snowboard, two skis and two poles), each vertex tagged with its
- * slot. The vertex shader skins it from the crowd texture; the player's fabric
- * fragment shader (`char` with NPC defined) shades it, with eight palette
- * entries per slot so everyone dresses differently. No garment simulation and
- * no fur: at 10 to 60 m neither reads, and both cost per rider.
+ * Rendering is one mesh rebuilt as riders come and go. Every slot has room for
+ * one rider at two levels of detail, written when its look changes
+ * (wardrobe.js puts a look together from the pieces of one model), and an
+ * index list of only what is shown, at the level its distance asks for. The
+ * vertex shader poses it from the crowd texture; the player's fragment shader
+ * (`char` with NPC defined) shades it, with sixteen palette entries a slot.
+ * The wind moves hems, hoods and pant legs by one offset a rider.
  *
  * PuppetState, all numbers (booleans as 0/1), world space:
  *   x, y, z      board contact point on the snow (the controller's `position`)
@@ -44,6 +44,7 @@
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
@@ -52,8 +53,9 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { Figure, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
-import { buildBody, M_LEATHER, M_FUR } from "../character/build.js";
-import { makePanels } from "../character/cloth.js";
+import { SLOT, SURFACE } from "../character/palette.js";
+import { loadModel, loadMaps } from "../core/model.js";
+import { Streams, assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, STRIDE } from "./wardrobe.js";
 import { STANCE_YAW } from "../character/controller.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
@@ -65,7 +67,7 @@ import npcVert from "./npc.vertex.wgsl?raw";
 import npcDepthVert from "./npcDepth.vertex.wgsl?raw";
 import npcPrepassVert from "./npcPrepass.vertex.wgsl?raw";
 
-/** Riders the crowd can draw at once. The fragment shader's palette holds 8 x this. */
+/** Riders the crowd can draw at once. The fragment shader's palette holds 16 x this. */
 export const MAX_RIDERS = 20;
 const TEX_W = 24;
 const COL_BOARD = 18;
@@ -73,11 +75,10 @@ const COL_FLAGS = 19;
 /** Ski poles get their own frames: a pole hangs from the mitt but points at the snow. */
 const COL_POLE_L = 20;
 const COL_POLE_R = 21;
-const PART_RIDER = 0;
-const PART_BOARD = 1;
-const PART_SKI = 2;
-/** Palette slot the board and skis use (the fur slot, which the crowd has no fur for). */
-const M_GEAR = M_FUR;
+/** Palette slots of the board and skis, and of the poles. */
+const M_GEAR = SLOT.GEAR, M_LEATHER = SLOT.LEATHER;
+/** Nearer than this a rider has every fold; past the second they lose them. The gap keeps one from flickering. */
+const NEAR = 14, FAR = 17;
 const PIVOT_H = 0.85;
 /**
  * The drawn snow sits a few centimeters over the physics height (wind ridges
@@ -86,21 +87,6 @@ const PIVOT_H = 0.85;
  */
 const RIDE_LIFT = 0.05;
 const POLE_LEN = 1.1;
-
-/**
- * Shared shading parameters per slot: (sheen, anisotropy, transmission, weave
- * depth), as character.js. Slot 6 is the board and skis: no weave, little sheen.
- */
-const PARAMS = [
-    [0.22, 0.55, 0.05, 1.00],
-    [0.28, 0.45, 0.07, 0.90],
-    [0.35, 0.30, 0.22, 1.10],
-    [0.06, 0.20, 0.01, 0.35],
-    [0.05, 0.00, 0.08, 0.00],
-    [0.25, 0.60, 0.12, 1.00],
-    [0.04, 0.00, 0.00, 0.00],
-    [0.20, 0.00, 0.00, 0.50],
-];
 
 let registered = false;
 function registerShaders() {
@@ -114,98 +100,11 @@ function registerShaders() {
 
 // ------------------------------------------------------------------ geometry
 
-/** Vertex streams for one rider, built once. */
-class Streams {
-    constructor() {
-        this.pos = []; this.nrm = []; this.uv = []; this.aux = [];
-        this.bi = []; this.bw = []; this.part = []; this.idx = [];
-    }
-    get count() { return this.pos.length / 3; }
-    vert(x, y, z, nx, ny, nz, u, v, mat, ao, b0, w0, b1, w1, part) {
-        this.pos.push(x, y, z);
-        this.nrm.push(nx, ny, nz);
-        this.uv.push(u, v);
-        this.aux.push(mat, ao);
-        this.bi.push(b0, b1, 0, 0);
-        this.bw.push(w0, w1, 0, 0);
-        this.part.push(part);
-        return this.count - 1;
-    }
-}
-
-/** The player's skinned body, copied out of its mesh. */
-function addBody(scene, out) {
-    const mesh = buildBody(scene);
-    const p = mesh.getVerticesData("position");
-    const n = mesh.getVerticesData("normal");
-    const uv = mesh.getVerticesData("uv");
-    const aux = mesh.getVerticesData("aux");
-    const bi = mesh.getVerticesData("boneIdx");
-    const bw = mesh.getVerticesData("boneWt");
-    const idx = mesh.getIndices();
-    const base = out.count;
-    for (let i = 0; i < p.length / 3; i++) {
-        out.vert(
-            p[i * 3], p[i * 3 + 1], p[i * 3 + 2], n[i * 3], n[i * 3 + 1], n[i * 3 + 2],
-            uv[i * 2], uv[i * 2 + 1], aux[i * 2], aux[i * 2 + 1],
-            bi[i * 4], bw[i * 4], bi[i * 4 + 1], bw[i * 4 + 1], PART_RIDER
-        );
-    }
-    for (let i = 0; i < idx.length; i++) out.idx.push(base + idx[i]);
-    mesh.dispose();
-}
-
-/**
- * The jacket: each garment panel's bind-pose node grid as a rigid shell,
- * skinned to the bones the simulation pins it to. The hip-length shell blends
- * from the pelvis at the hem to the chest at the yoke, so it bends with the
- * spine instead of shearing off it.
- */
-function addJacket(out) {
-    const panels = makePanels();
-    for (const p of panels) {
-        const { cols, rows, bindPos: bp } = p;
-        const base = out.count;
-        const at = (i, j) => ((Math.min(rows - 1, Math.max(0, j)) * cols) + ((i % cols) + cols) % cols) * 3;
-        for (let j = 0; j < rows; j++) {
-            for (let i = 0; i <= cols; i++) {
-                const a = at(i, j);
-                const pu0 = at(i - 1, j), pu1 = at(i + 1, j), pv0 = at(i, j - 1), pv1 = at(i, j + 1);
-                const ux = bp[pu1] - bp[pu0], uy = bp[pu1 + 1] - bp[pu0 + 1], uz = bp[pu1 + 2] - bp[pu0 + 2];
-                const vx = bp[pv1] - bp[pv0], vy = bp[pv1 + 1] - bp[pv0 + 1], vz = bp[pv1 + 2] - bp[pv0 + 2];
-                // cross(pv, pu): away from the body (see sampleCloth in charSkin).
-                let nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux;
-                const l = Math.hypot(nx, ny, nz) || 1;
-                nx /= l; ny /= l; nz /= l;
-                const x = bp[a], y = bp[a + 1], z = bp[a + 2];
-                const v = j / (rows - 1);
-                const ao = p.aoTop + (p.aoBottom - p.aoTop) * v;
-                const bone = p.bone[(a / 3) | 0];
-                let b0 = bone, w0 = 1, b1 = 0, w1 = 0;
-                if (bone === B_ROOT) {
-                    const t = Math.min(1, Math.max(0, (y - 1.0) / 0.3));
-                    const k = t * t * (3 - 2 * t);
-                    b0 = B_ROOT; w0 = 1 - k; b1 = B_CHEST; w1 = k;
-                }
-                out.vert(x, y, z, nx, ny, nz, (i / cols) * p.weaveU, v * p.weaveV, p.matId, ao, b0, w0, b1, w1, PART_RIDER);
-            }
-        }
-        const stride = cols + 1;
-        for (let j = 0; j < rows - 1; j++) {
-            for (let i = 0; i < cols; i++) {
-                const a = base + j * stride + i;
-                const b = a + 1, c = a + stride, d = c + 1;
-                out.idx.push(a, b, d, a, d, c);
-            }
-        }
-    }
-}
-
 /**
  * A plank along +Z centered on (cx, 0, 0), base on y = 0: the snowboard, or
  * one ski. Rounded ends, both ends kicked up, a thin side wall.
  */
-function addPlank(out, cx, length, width, waist, thick, kickH, kickL, part, bone) {
+function addPlank(out, cx, length, width, waist, thick, kickH, kickL, bone) {
     const SU = 16;
     const half = (u) => {
         const a = Math.abs(u);
@@ -248,7 +147,7 @@ function addPlank(out, cx, length, width, waist, thick, kickH, kickL, part, bone
         idx.push(a, b, a + 1, a + 1, b, b + 1);
         idx.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
     }
-    addRigid(out, pos, idx, M_GEAR, 0.9, bone, part);
+    addRigid(out, pos, idx, M_GEAR, bone);
 }
 
 /** A ski pole: a thin square tube from the grip along `dir`, with a basket near the tip. */
@@ -281,83 +180,61 @@ function addPole(out, gx, gy, gz, dx, dy, dz, len, bone) {
         pos.push(gx + dx * t + ax * c + bx * s, gy + dy * t + ay * c + by * s, gz + dz * t + az * c + bz * s);
     }
     idx.push(bb, bb + 1, bb + 2, bb, bb + 2, bb + 3);
-    addRigid(out, pos, idx, M_LEATHER, 0.7, bone, PART_SKI);
+    addRigid(out, pos, idx, M_LEATHER, bone);
 }
 
-/**
- * Rigid parts get real UVs (meters): the fabric shader builds its tangent
- * frame from them, and its anisotropic lobe blows up to a glare on a zero frame.
- */
-function addRigid(out, pos, idx, mat, ao, bone, part) {
+/** Something on one bone, all of one material. */
+function addRigid(out, pos, idx, mat, bone) {
     const nrm = [];
     VertexData.ComputeNormals(pos, idx, nrm);
     const base = out.count;
-    for (let i = 0; i < pos.length / 3; i++) {
-        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-        out.vert(x, y, z, nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2],
-            x + 0.7 * y, z + 0.7 * y, mat, ao, bone, 1, 0, 0, part);
-    }
+    for (let i = 0; i < pos.length; i += 3) out.vert(pos[i], pos[i + 1], pos[i + 2], nrm[i], nrm[i + 1], nrm[i + 2], mat, bone);
     for (let i = 0; i < idx.length; i++) out.idx.push(base + idx[i]);
 }
 
-/** One rider's streams. */
-function buildRider(scene) {
-    const s = new Streams();
-    addBody(scene, s);
-    addJacket(s);
-    // Snowboard in the board frame: origin on the base, +Z to the nose.
-    addPlank(s, 0, 1.56, 0.27, 0.245, 0.018, 0.06, 0.17, PART_BOARD, COL_BOARD);
+/** What a rider rides, added to their streams. */
+function addGear(s, ski) {
+    if (!ski) {
+        // Snowboard in the board frame: origin on the base, +Z to the nose.
+        addPlank(s, 0, 1.56, 0.27, 0.245, 0.018, 0.06, 0.17, COL_BOARD);
+        return s;
+    }
     // Skis in the same frame, one under each boot (see the figure's `ch.ski`).
-    for (const cx of [-0.13, 0.13]) addPlank(s, cx, 1.66, 0.09, 0.075, 0.016, 0.07, 0.2, PART_SKI, COL_BOARD);
+    for (const cx of [-0.13, 0.13]) addPlank(s, cx, 1.66, 0.09, 0.075, 0.016, 0.07, 0.2, COL_BOARD);
     // Poles in their own frames: grip at the origin, shaft down -Y.
     addPole(s, 0, 0.05, 0, 0, -1, 0, POLE_LEN, COL_POLE_L);
     addPole(s, 0, 0.05, 0, 0, -1, 0, POLE_LEN, COL_POLE_R);
     return s;
 }
 
-/** MAX_RIDERS copies of one rider, each vertex tagged (slot, part). */
-function buildCrowdMesh(scene) {
-    const one = buildRider(scene);
-    const n = one.count, ni = one.idx.length;
-    const pos = new Float32Array(n * 3 * MAX_RIDERS);
-    const nrm = new Float32Array(n * 3 * MAX_RIDERS);
-    const uv = new Float32Array(n * 2 * MAX_RIDERS);
-    const aux = new Float32Array(n * 2 * MAX_RIDERS);
-    const bi = new Float32Array(n * 4 * MAX_RIDERS);
-    const bw = new Float32Array(n * 4 * MAX_RIDERS);
-    const tag = new Float32Array(n * 2 * MAX_RIDERS);
-    const idx = new Uint32Array(ni * MAX_RIDERS);
-    for (let r = 0; r < MAX_RIDERS; r++) {
-        pos.set(one.pos, r * n * 3);
-        nrm.set(one.nrm, r * n * 3);
-        uv.set(one.uv, r * n * 2);
-        aux.set(one.aux, r * n * 2);
-        bi.set(one.bi, r * n * 4);
-        bw.set(one.bw, r * n * 4);
-        for (let i = 0; i < n; i++) {
-            tag[(r * n + i) * 2] = r;
-            tag[(r * n + i) * 2 + 1] = one.part[i];
-        }
-        for (let i = 0; i < ni; i++) idx[r * ni + i] = one.idx[i] + r * n;
-    }
-    const mesh = new Mesh("npcCrowd", scene);
-    const vd = new VertexData();
-    vd.positions = pos;
-    vd.normals = nrm;
-    vd.uvs = uv;
-    vd.indices = idx;
-    vd.applyToMesh(mesh, false);
-    mesh.setVerticesData("aux", aux, false, 2);
-    mesh.setVerticesData("boneIdx", bi, false, 4);
-    mesh.setVerticesData("boneWt", bw, false, 4);
-    mesh.setVerticesData("npc", tag, false, 2);
+/** One rider with their gear, both levels, kept once made: looks repeat. */
+const _built = new Map();
+export function riderStreams(model, code, lod) {
+    const k = code * 2 + lod;
+    if (!_built.has(k)) _built.set(k, addGear(assemble(model, code, lod), (code >> 8) & 1));
+    return _built.get(k);
+}
+
+/** One rider as a mesh of its own, reading row 0 of a crowd texture (the ghost). */
+export function riderMesh(name, model, look, gear, scene) {
+    const s = riderStreams(model, lookCode(look, gear), 0), bytes = new Uint8Array(s.count * STRIDE);
+    pack(s, new DataView(bytes.buffer), 0, 0);
+    const mesh = crowdMesh(name, scene, bytes, s.count);
+    mesh.setIndices(new Uint32Array(s.idx), s.count);
+    mesh.metadata = { triangles: s.idx.length / 3 };
+    return mesh;
+}
+
+function crowdMesh(name, scene, bytes, vertices) {
+    const mesh = new Mesh(name, scene);
+    mesh.metadata = { buffer: bindPacked(mesh, bytes, vertices) };
     // Placed entirely by the vertex shader: identity world, bounds meaningless.
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.isPickable = false;
     mesh.freezeWorldMatrix();
+    mesh.setBoundingInfo(new BoundingInfo(new Vector3(-1e5, -1e5, -1e5), new Vector3(1e5, 1e5, 1e5)));
     mesh.doNotSyncBoundingInfo = true;
     mesh.renderingGroupId = 1;
-    mesh.metadata = { trianglesPerRider: ni / 3, verticesPerRider: n };
     return mesh;
 }
 
@@ -372,6 +249,7 @@ const _x = new Vector3();
 const _y = new Vector3();
 const _z = new Vector3();
 const _t = new Vector3();
+const _vel = [0, 0, 0];
 
 /** A blank PuppetState. */
 export function newPuppetState() {
@@ -437,6 +315,17 @@ export class Puppet {
         /** Board and pole world matrices, column-major like the bone matrices. */
         this.boardMat = new Float32Array(16);
         this.poleMat = new Float32Array(32);
+        /** Scale on the whole rider, the look's code and the jacket's pattern (wardrobe.js). */
+        this.height = 1;
+        this.code = 0;
+        this.pattern = 0;
+        /** Loose cloth: offset and its speed, the rider's last velocity, the flutter. */
+        this.air = new Float32Array(3);
+        this._airV = new Float32Array(3);
+        this._was = new Float32Array(3);
+        this._y = NaN;
+        this.phase = slot * 1.7;
+        this.flutter = 0;
     }
 
     /**
@@ -501,11 +390,47 @@ export class Puppet {
             this._fresh = false;
         }
         this._placeBoard(-this.figure.sink - 0.06);
+        if (this.height !== 1) this._grow();
+        this._wind(s, h);
         if (m.ski) {
             this._placePole(0, B_HAND_L, -1);
             this._placePole(1, B_HAND_R, 1);
         }
         this.crowd._write(this);
+    }
+
+    /** Scale the skeleton about the board, so the boots stay on it. */
+    _grow() {
+        const k = this.height, b = this.boardMat, f = this.figure;
+        for (const M of [f.skin, f.world]) {
+            for (let o = 0; o < BONE_COUNT * 16; o += 16) {
+                for (let i = 0; i < 12; i++) if (i % 4 !== 3) M[o + i] *= k;
+                for (let i = 0; i < 3; i++) M[o + 12 + i] = b[12 + i] + (M[o + 12 + i] - b[12 + i]) * k;
+            }
+        }
+    }
+
+    /** One spring for everything loose, blown back by speed and thrown by landings. */
+    _wind(s, h) {
+        const v = _vel;
+        v[0] = s.vx; v[1] = (s.y - this._y) / h; v[2] = s.vz;
+        const fresh = !(Math.abs(v[1]) < 60);
+        if (fresh) v[1] = 0;
+        this._y = s.y;
+        let l = 0;
+        for (let i = 0; i < 3; i++) {
+            const a = fresh ? 0 : Math.max(-60, Math.min(60, (v[i] - this._was[i]) / h));
+            this._was[i] = v[i];
+            const rest = fresh ? 0 : -v[i] * 0.0017;
+            this._airV[i] = (this._airV[i] + (210 * (rest - this.air[i]) - 0.4 * a) * h) / (1 + 9 * h);
+            this.air[i] += this._airV[i] * h;
+            l += this.air[i] * this.air[i];
+        }
+        l = Math.sqrt(l);
+        if (l > 0.05) for (let i = 0; i < 3; i++) this.air[i] *= 0.05 / l;
+        const sp = Math.hypot(s.vx, s.vz);
+        this.phase = (this.phase + h * (5 + sp * 1.5)) % 6283.1853;
+        this.flutter = 0.006 * Math.min(1, sp / 26) ** 1.5;
     }
 
     /** The board frame, exactly as Board.update builds the player's. */
@@ -568,14 +493,31 @@ Puppet.prototype._placePole = function (i, hand, side) {
 
 // --------------------------------------------------------------------- crowd
 
+/** Vertices and indices the largest look needs, both levels in the first, one in the second. */
+function roomFor(model) {
+    let vertices = 0, indices = 0;
+    const gear = [addGear(new Streams(), 0), addGear(new Streams(), 1)];
+    for (let code = 0; code < 512; code++) {
+        const g = gear[code >> 8], n = [0, 0], t = [0, 0];
+        for (const name of piecesOf(code)) for (const lod of [0, 1]) {
+            const p = model.parts[name + lod];
+            if (p) { n[lod] += p.position.length / 3; t[lod] += p.index.length; }
+        }
+        vertices = Math.max(vertices, n[0] + n[1] + g.count * 2);
+        indices = Math.max(indices, ...t.map((k) => k + g.idx.length));
+    }
+    return { vertices, indices };
+}
+
 export class Crowd {
     /**
      * @param {import("@babylonjs/core/scene").Scene} scene
      * @param {import("../terrain/terrain.js").Terrain} terrain
      * @param {import("../render/sky.js").Sky} sky
      * @param {import("../render/shadows.js").ShadowSystem} shadows
+     * @param {{ parts: any, maps: any }} wardrobe crowd.npm and its maps (character/build.js)
      */
-    constructor(scene, terrain, sky, shadows) {
+    constructor(scene, terrain, sky, shadows, wardrobe) {
         registerShaders();
         this.scene = scene;
         this.sky = sky;
@@ -589,16 +531,28 @@ export class Crowd {
         this.tex.wrapU = Constants.TEXTURE_CLAMP_ADDRESSMODE;
         this.tex.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
 
-        this._albedo = new Float32Array(MAX_RIDERS * 8 * 4);
-        this._params = new Float32Array(32);
-        for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) this._params[i * 4 + k] = PARAMS[i][k];
+        this._albedo = new Float32Array(MAX_RIDERS * 16 * 4);
+        this._params = new Float32Array(SURFACE.flat());
 
-        this.mesh = buildCrowdMesh(scene);
-        this.trianglesPerRider = this.mesh.metadata.trianglesPerRider;
+        this.model = wardrobe;
+        /** What each slot's room holds, which level it shows, and its triangles (none: 0). */
+        this._built = new Int32Array(MAX_RIDERS).fill(-1);
+        this._level = new Int8Array(MAX_RIDERS).fill(-1);
+        this._lists = Array.from({ length: MAX_RIDERS }, () => [null, null]);
+        /** Shown right now, over everyone. */
+        this.triangles = 0;
+        this._shown = 0;
+        this._room = roomFor(wardrobe);
+        const bytes = new Uint8Array(this._room.vertices * STRIDE * MAX_RIDERS);
+        this.mesh = crowdMesh("npcCrowd", scene, bytes, this._room.vertices * MAX_RIDERS);
+        this._buffer = this.mesh.metadata.buffer;
+        this._order = new Uint32Array(this._room.indices * MAX_RIDERS);
+        this.mesh.setIndices(this._order, this._room.vertices * MAX_RIDERS, true);
+        this._draw(3);
         this.material = new ShaderMaterial(
             "npcCrowd", scene, { vertex: "npc", fragment: "char" },
             {
-                attributes: ["position", "normal", "uv", "aux", "boneIdx", "boneWt", "npc"],
+                attributes: CROWD_STREAMS,
                 uniforms: [
                     "viewProjection", "cameraPos",
                     "sunDir", "sunRadiance", "shR",
@@ -606,11 +560,11 @@ export class Crowd {
                     "shadowTexel", "shadowSoftness", "shadowBias",
                     "matAlbedo", "matParams",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "ambientIntensity", "sssStrength", "weaveDensity",
+                    "ambientIntensity", "sssStrength",
                     "screenSize",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
-                samplers: ["npcTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
+                samplers: ["npcTex", "skyLUT", "detailTex", "cascade0", "cascade1", "cascade2"],
                 defines: ["NPC"],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
@@ -618,6 +572,7 @@ export class Crowd {
         this.material.backFaceCulling = false;
         this.material.setTexture("npcTex", this.tex);
         this.material.setTexture("skyLUT", sky.lut);
+        this.material.setTexture("detailTex", wardrobe.maps);
         for (let i = 0; i < CASCADE_COUNT; i++) this.material.setTexture("cascade" + i, shadows.maps[i]);
         this.mesh.material = this.material;
 
@@ -626,7 +581,7 @@ export class Crowd {
             const mat = new ShaderMaterial(
                 "npcDepth" + c, scene, { vertex: "npcDepth", fragment: "terrainDepth" },
                 {
-                    attributes: ["position", "boneIdx", "boneWt", "npc"],
+                    attributes: CROWD_STREAMS.filter((k) => k !== "uv"),
                     uniforms: ["lightViewProjection"],
                     samplers: ["npcTex"],
                     defines: ["NPC_CASCADE " + c],
@@ -653,7 +608,7 @@ export class Crowd {
         this.prepassMat = new ShaderMaterial(
             "npcPrepass", this.scene, { vertex: "npcPrepass", fragment: "prepassMoving" },
             {
-                attributes: ["position", "boneIdx", "boneWt", "npc"],
+                attributes: CROWD_STREAMS.filter((k) => k !== "uv"),
                 uniforms: ["viewProjection"],
                 samplers: ["npcTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -682,16 +637,83 @@ export class Crowd {
         return null;
     }
 
-    /** Change a puppet's clothes: eight [r, g, b, roughness] rows in the palette's slot order. */
+    /**
+     * Change a puppet's clothes: eight or more [r, g, b, roughness] rows in the
+     * palette's slot order, with what they are cut like in `outfit.look`.
+     */
     dress(p, outfit) {
-        const o = p.slot * 32;
-        for (let i = 0; i < 8; i++) {
-            const c = outfit[i];
-            this._albedo[o + i * 4] = c[0];
-            this._albedo[o + i * 4 + 1] = c[1];
-            this._albedo[o + i * 4 + 2] = c[2];
-            this._albedo[o + i * 4 + 3] = c[3];
+        const rows = fullOutfit(outfit), look = outfit.look || {};
+        // Everyone's first eight rows, then everyone's other eight (char.fragment.wgsl).
+        for (let i = 0; i < 16; i++) {
+            const o = (i < 8 ? p.slot * 8 + i : (MAX_RIDERS + p.slot) * 8 + i - 8) * 4;
+            for (let k = 0; k < 4; k++) this._albedo[o + k] = rows[i][k];
         }
+        p.height = look.height || 1;
+        p.pattern = Math.max(0, PATTERNS.indexOf(look.pattern));
+        p.code = lookCode(look, p.gear);
+    }
+
+    /** Triangles in the draw, for the statistics that count riders. */
+    get trianglesPerRider() { return this.triangles / Math.max(1, this._shown); }
+
+    _draw(n) {
+        const sm = this.mesh.subMeshes[0];
+        sm.indexStart = 0;
+        sm.indexCount = n;
+    }
+
+    /** Both levels of a look, written into a slot's room. */
+    _fill(slot, code) {
+        const base = slot * this._room.vertices;
+        let at = 0;
+        for (let lod = 0; lod < 2; lod++) {
+            const s = riderStreams(this.model, code, lod), bytes = new Uint8Array(s.count * STRIDE);
+            pack(s, new DataView(bytes.buffer), 0, slot);
+            this._buffer.updateDirectly(bytes, (base + at) * STRIDE, s.count, true);
+            const list = (this._lists[slot][lod] = new Uint32Array(s.idx.length));
+            for (let i = 0; i < list.length; i++) list[i] = base + at + s.idx[i];
+            at += s.count;
+        }
+        this._built[slot] = code;
+    }
+
+    /**
+     * Who is shown, in what, how finely. Read from the texture and not from the
+     * puppets, so a replay that plays the texture back gets the clothes too.
+     */
+    _sort(cam) {
+        const d = this._tex;
+        let changed = false;
+        for (let slot = 0; slot < MAX_RIDERS; slot++) {
+            const f = (slot * 4 * TEX_W + COL_FLAGS) * 4;
+            let level = -1;
+            if (d[f + 1] > 0.5) {
+                const b = (slot * 4 + 3) * TEX_W * 4;
+                const far = Math.hypot(d[b] - cam.x, d[b + 1] - cam.y + 1, d[b + 2] - cam.z);
+                level = far < NEAR ? 0 : far > FAR ? 1 : this._level[slot] === 0 ? 0 : 1;
+                const code = Math.round(d[f + 3]);
+                if (this._built[slot] !== code) {
+                    this._fill(slot, code);
+                    changed = true;
+                }
+            }
+            if (this._level[slot] !== level) { this._level[slot] = level; changed = true; }
+        }
+        if (!changed) return;
+        let n = 0;
+        this._shown = 0;
+        for (let slot = 0; slot < MAX_RIDERS; slot++) {
+            if (this._level[slot] < 0) continue;
+            const list = this._lists[slot][this._level[slot]];
+            this._order.set(list, n);
+            n += list.length;
+            this._shown++;
+        }
+        this.triangles = n / 3;
+        // Nobody about: one triangle of one point.
+        if (!n) { this._order.fill(0, 0, 3); n = 3; }
+        this.scene.getEngine().updateDynamicIndexBuffer(this.mesh.geometry.getIndexBuffer(), this._order.subarray(0, n), 0);
+        this._draw(n);
     }
 
     release(p) {
@@ -733,6 +755,11 @@ export class Crowd {
         const f = (row0 * TEX_W + COL_FLAGS) * 4;
         d[f] = p.gear === "ski" ? 1 : 0;
         d[f + 1] = 1;
+        d[f + 2] = p.pattern;
+        d[f + 3] = p.code;
+        const a = f + TEX_W * 4, w = a + TEX_W * 4;
+        d[a] = p.air[0]; d[a + 1] = p.air[1]; d[a + 2] = p.air[2];
+        d[w] = p.phase; d[w + 1] = p.flutter;
     }
 
     setVisible(v) {
@@ -747,6 +774,7 @@ export class Crowd {
      */
     update(cameraPos) {
         this.tex.update(this._tex);
+        this._sort(cameraPos);
         this._cameraPos.copyFrom(cameraPos);
         const sky = this.sky, sh = this.shadows, m = this.material;
         this._splits.set(sh.splits[0], sh.splits[1], sh.splits[2], sh.splits[3]);
@@ -771,7 +799,6 @@ export class Crowd {
         const eng = this.scene.getEngine();
         this._screen.set(eng.getRenderWidth(), eng.getRenderHeight());
         m.setVector2("screenSize", this._screen);
-        m.setFloat("weaveDensity", 210);
     }
 
     async warmUp() {

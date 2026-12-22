@@ -1,11 +1,13 @@
-// Depth-prepass vertex shader for the skinned body. Same skinning path as
-// char.vertex.wgsl and charDepth.vertex.wgsl, from the same include.
+// Depth-prepass vertex shader for the rider: the surface of char.vertex.wgsl.
 
 #include<snowCharSkin>
 
 attribute position: vec3f;
+attribute normal: vec3f;
+attribute center: vec3f;
 attribute boneIdx: vec4f;
 attribute boneWt: vec4f;
+attribute sway: vec2f;
 
 uniform viewProjection: mat4x4f;
 
@@ -17,7 +19,8 @@ varying vMask: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-    let world = skinPoint(charTex, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.position);
+    let s = skinBlend(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, vertexInputs.position, vertexInputs.normal);
+    let world = s.pos + drapeOffset(charTex, 4, vertexInputs.sway, vertexInputs.position, s.nrm);
     let clip = uniforms.viewProjection * vec4f(world, 1.0);
     vertexOutputs.vViewZ = clip.w;
     vertexOutputs.vMask = 0.0;

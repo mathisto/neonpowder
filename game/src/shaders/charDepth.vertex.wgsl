@@ -1,14 +1,14 @@
-// Shadow-pass vertex shader for the skinned body.
-//
-// Runs the identical skinning path as char.vertex.wgsl through the shared
-// include, so the surface in the depth map is the surface being drawn. The only
-// difference is which matrix it is projected by.
+// Shadow-pass vertex shader for the rider: the surface of char.vertex.wgsl
+// through the light's matrix.
 
 #include<snowCharSkin>
 
 attribute position: vec3f;
+attribute normal: vec3f;
+attribute center: vec3f;
 attribute boneIdx: vec4f;
 attribute boneWt: vec4f;
+attribute sway: vec2f;
 
 uniform lightViewProjection: mat4x4f;
 
@@ -17,6 +17,7 @@ var charTexSampler: sampler;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-    let world = skinPoint(charTex, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.position);
+    let s = skinBlend(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, vertexInputs.position, vertexInputs.normal);
+    let world = s.pos + drapeOffset(charTex, 4, vertexInputs.sway, vertexInputs.position, s.nrm);
     vertexOutputs.position = uniforms.lightViewProjection * vec4f(world, 1.0);
 }

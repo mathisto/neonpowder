@@ -3,47 +3,33 @@
 //
 // One RGBA32F texture holds every other rider. Rider `slot` owns rows
 // slot*4 .. slot*4+3; column b of those rows is bone b's skinning matrix, one
-// row per matrix column, the same layout charSkin uses for the player. Column
-// 18 is the board's world matrix and column 19, row 0, holds the rider's flags:
-// (gear: 0 board, 1 skis; shown: 0 or 1; 0; 0). Columns 20 and 21 are the
-// left and right ski poles' frames.
+// row per matrix column, the same layout and the same skinning as the player's
+// (charSkin). Column 18 is the board's world matrix, 20 and 21 are the ski
+// poles' frames. Column 19 is the rider's own:
 //
-// Every vertex carries `npc = (slot, part)`. Part 0 is the rider, 1 the
-// snowboard, 2 the skis and poles; a part the rider is not using, and every
-// vertex of an empty slot, is thrown outside the clip volume.
+//   row 0  gear (0 board, 1 skis), shown, pattern on the jacket, look code
+//   row 1  where the wind has the loose cloth, meters, and nothing
+//   row 2  the flutter's phase and depth
+//
+// Vertices come packed (npc/wardrobe.js): positions at 1/2.2, bones and tags
+// as bytes over 255.
 // -----------------------------------------------------------------------------
 
-fn npcCol(tex: texture_2d<f32>, slot: i32, b: i32, c: i32) -> vec4f {
-    return textureLoad(tex, vec2i(b, slot * 4 + c), 0);
-}
+#include<snowCharSkin>
 
-fn npcSkinPoint1(tex: texture_2d<f32>, slot: i32, b: i32, p: vec3f) -> vec3f {
-    return npcCol(tex, slot, b, 0).xyz * p.x + npcCol(tex, slot, b, 1).xyz * p.y
-         + npcCol(tex, slot, b, 2).xyz * p.z + npcCol(tex, slot, b, 3).xyz;
-}
+const NPC_REACH: f32 = 2.2;
 
-fn npcSkinDir1(tex: texture_2d<f32>, slot: i32, b: i32, d: vec3f) -> vec3f {
-    return npcCol(tex, slot, b, 0).xyz * d.x + npcCol(tex, slot, b, 1).xyz * d.y
-         + npcCol(tex, slot, b, 2).xyz * d.z;
-}
-
-fn npcSkinPoint(tex: texture_2d<f32>, slot: i32, idx: vec4f, wt: vec4f, p: vec3f) -> vec3f {
-    var r = npcSkinPoint1(tex, slot, i32(idx.x), p) * wt.x;
-    if (wt.y > 0.0001) { r += npcSkinPoint1(tex, slot, i32(idx.y), p) * wt.y; }
-    return r / max(1e-4, wt.x + wt.y);
-}
-
-fn npcSkinNormal(tex: texture_2d<f32>, slot: i32, idx: vec4f, wt: vec4f, n: vec3f) -> vec3f {
-    var r = npcSkinDir1(tex, slot, i32(idx.x), n) * wt.x;
-    if (wt.y > 0.0001) { r += npcSkinDir1(tex, slot, i32(idx.y), n) * wt.y; }
-    return normalize(r);
-}
-
-/// 1 if this vertex's part is drawn for its rider, else 0.
-fn npcShown(tex: texture_2d<f32>, slot: i32, part: f32) -> f32 {
-    let f = npcCol(tex, slot, 19, 0);
-    var keep = f.y;
-    if (part > 0.5 && part < 1.5 && f.x > 0.5) { keep = 0.0; }
-    if (part > 1.5 && f.x < 0.5) { keep = 0.0; }
-    return keep;
+/// `at` is the packed position, `center` the joint with the sway amount in w,
+/// `tag` = (material, slot, how much of it is sleeve, 0).
+fn npcPose(tex: texture_2d<f32>, tag: vec4f, idx: vec4f, wt: vec4f, center: vec4f, at: vec3f, n: vec3f) -> Skinned {
+    let row = i32(tag.y * 255.0 + 0.5) * 4;
+    var s = skinBlend(tex, row, idx * 255.0, wt, center.xyz * NPC_REACH, at * NPC_REACH, n);
+    if (center.w > 0.003) {
+        let air = textureLoad(tex, vec2i(19, row + 1), 0).xyz;
+        let wind = textureLoad(tex, vec2i(19, row + 2), 0).xy;
+        let p = at * NPC_REACH;
+        let w = sin(dot(p, vec3f(31.0, 23.0, 27.0)) + wind.x) + 0.6 * sin(dot(p, vec3f(-19.0, 41.0, 13.0)) + wind.x * 1.37);
+        s.pos += (air * clothSide(air, s.nrm) + s.nrm * w * wind.y) * center.w;
+    }
+    return s;
 }

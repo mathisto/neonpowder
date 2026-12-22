@@ -272,6 +272,8 @@ def save_image(p, name, quality=90):
 
 # ------------------------------------------------------------------- export
 
+# Streams that fit a byte a number, and the steps in 1 (one for all, or one per item).
+BYTES = {"boneIdx": 1, "boneWt": 255, "slot": 1, "sway": (1, 255)}
 _KIND = {"f32": np.float32, "i16": np.int16, "u16": np.uint16, "u8": np.uint8, "u32": np.uint32}
 
 
@@ -320,6 +322,9 @@ def export(name, parts, meta=None):
             elif k == "normal":
                 kind, a = "i16", np.round(np.clip(a, -1, 1) * 32767)
                 e["scale"] = [1 / 32767] * items
+            elif k in BYTES:
+                kind, b = "u8", np.broadcast_to(BYTES[k], items)
+                a, e["scale"] = np.round(a * b), (1 / b).tolist()
             else:
                 lo, hi = a.min(axis=0), a.max(axis=0)
                 span = np.where(hi > lo, hi - lo, 1)

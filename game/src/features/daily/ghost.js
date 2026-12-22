@@ -2,13 +2,11 @@
  * The ghost: a recorded run ridden again beside the player, as a translucent
  * neon rider. The recording plays through the snapshot interpolation of rooms
  * (playback.js), poses a Puppet like every other rider's (npc/crowd.js), and
- * draws one rider's worth of the crowd's mesh with a shader of its own.
+ * draws one rider from the crowd's wardrobe with a shader of its own.
  *
  * The ghost touches nothing and nothing touches it.
  */
 
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
@@ -17,7 +15,8 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3, Vector3 } from "@babylonjs/core/Maths/math";
 
 import { whenReady } from "../../core/gpuUtil.js";
-import { Crowd, Puppet, newPuppetState } from "../../npc/crowd.js";
+import { Crowd, Puppet, newPuppetState, riderMesh } from "../../npc/crowd.js";
+import { CROWD_STREAMS } from "../../npc/wardrobe.js";
 import { NameTags } from "../../net/nameTags.js";
 import { Playback } from "./playback.js";
 
@@ -53,9 +52,9 @@ export class Ghost {
             Constants.TEXTURE_NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT);
         this.puppet = new Puppet({ _tex: this._tex, _write: Crowd.prototype._write }, 0, game.terrain);
 
-        const mesh = (this.mesh = oneRider(npcs.crowd.mesh, scene));
+        const mesh = (this.mesh = riderMesh("ghost", npcs.crowd.model, {}, "board", scene));
         const mat = (this.material = new ShaderMaterial("ghost", scene, { vertex: "npc", fragment: "ghost" }, {
-            attributes: ["position", "normal", "uv", "aux", "boneIdx", "boneWt", "npc"],
+            attributes: CROWD_STREAMS,
             uniforms: ["viewProjection", "cameraPos", "tint", "light", "opacity", "time"],
             samplers: ["npcTex"],
             shaderLanguage: ShaderLanguage.WGSL,
@@ -69,7 +68,7 @@ export class Ghost {
         mat.setTexture("npcTex", this.tex);
         mesh.material = mat;
         const pre = (this._pre = new ShaderMaterial("ghostPrepass", scene, { vertex: "npcPrepass", fragment: "prepassMoving" }, {
-            attributes: ["position", "boneIdx", "boneWt", "npc"],
+            attributes: CROWD_STREAMS.filter((k) => k !== "uv"),
             uniforms: ["viewProjection"],
             samplers: ["npcTex"],
             shaderLanguage: ShaderLanguage.WGSL,
@@ -78,6 +77,7 @@ export class Ghost {
         pre.setTexture("npcTex", this.tex);
         game.depthPass.registerCaster(mesh, pre);
         mesh.isVisible = false;
+        mesh.renderingGroupId = 2;
 
         this.tags = new NameTags();
         this.tags.root.classList.add("daily-tags");
@@ -158,26 +158,4 @@ export class Ghost {
         m.setFloat("time", this._time % 1000);
         this.tags.place("ghost", _tag.set(s.x, s.y + 2.3, s.z), "", g.scene, g.rig.camera);
     }
-}
-
-/** The first rider's share of the crowd's merged mesh. */
-function oneRider(crowd, scene) {
-    const n = crowd.metadata.verticesPerRider;
-    const take = (kind, size) => new Float32Array(crowd.getVerticesData(kind).slice(0, n * size));
-    const mesh = new Mesh("ghost", scene);
-    const vd = new VertexData();
-    vd.positions = take("position", 3);
-    vd.normals = take("normal", 3);
-    vd.uvs = take("uv", 2);
-    vd.indices = crowd.getIndices().slice(0, crowd.metadata.trianglesPerRider * 3);
-    vd.applyToMesh(mesh, false);
-    for (const [kind, size] of [["aux", 2], ["boneIdx", 4], ["boneWt", 4], ["npc", 2]]) {
-        mesh.setVerticesData(kind, take(kind, size), false, size);
-    }
-    mesh.alwaysSelectAsActiveMesh = true;
-    mesh.doNotSyncBoundingInfo = true;
-    mesh.isPickable = false;
-    mesh.freezeWorldMatrix();
-    mesh.renderingGroupId = 2;
-    return mesh;
 }

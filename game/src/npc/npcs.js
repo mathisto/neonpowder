@@ -108,7 +108,7 @@ export class NpcSystem {
         this.player = o.player;
         if (this.player.mass === undefined) this.player.mass = COLLIDE.playerMass;
         if (this.player.poise === undefined) this.player.poise = COLLIDE.playerPoise;
-        this.crowd = new Crowd(o.scene, o.terrain, o.sky, o.shadows);
+        this.crowd = new Crowd(o.scene, o.terrain, o.sky, o.shadows, o.wardrobe);
         /** @type {NpcRider[]} */
         this.riders = [];
         /**

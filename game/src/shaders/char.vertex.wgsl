@@ -1,13 +1,15 @@
-// The body: linear blend skinning straight out of the transform texture.
+// The player's rider: skinned out of the transform texture, loose cloth on top.
 
 #include<snowCharSkin>
 
-attribute position: vec3f;   // bind-pose world position
-attribute normal: vec3f;     // bind-pose world normal
-attribute uv: vec2f;         // weave coordinates
-attribute aux: vec2f;        // (material id, baked occlusion)
+attribute position: vec3f;   // bind pose
+attribute normal: vec3f;
+attribute uv: vec2f;
+attribute slot: f32;         // material
+attribute center: vec3f;     // the joint this vertex turns about, bind pose
 attribute boneIdx: vec4f;
 attribute boneWt: vec4f;
+attribute sway: vec2f;       // (drape node, how much)
 
 uniform viewProjection: mat4x4f;
 uniform cameraPos: vec3f;
@@ -19,17 +21,20 @@ varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
 varying vAux: vec2f;
+varying vBind: vec3f;
 varying vViewDist: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-    let world = skinPoint(charTex, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.position);
-    let n = skinNormal(charTex, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.normal);
+    let s = skinBlend(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, vertexInputs.position, vertexInputs.normal);
+    let world = s.pos + drapeOffset(charTex, 4, vertexInputs.sway, vertexInputs.position, s.nrm);
 
     vertexOutputs.vWorld = world;
-    vertexOutputs.vNormal = n;
+    vertexOutputs.vNormal = s.nrm;
     vertexOutputs.vUV = vertexInputs.uv;
-    vertexOutputs.vAux = vertexInputs.aux;
+    vertexOutputs.vAux = vec2f(vertexInputs.slot, 0.0);
+    // On the lens `center` is the place on the glass: it turns with one bone, so it is free to use.
+    vertexOutputs.vBind = select(vertexInputs.position, vertexInputs.center, abs(vertexInputs.slot - 8.0) < 0.5);
     vertexOutputs.vViewDist = distance(world, uniforms.cameraPos);
     vertexOutputs.position = uniforms.viewProjection * vec4f(world, 1.0);
 }

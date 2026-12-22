@@ -47,11 +47,7 @@ import skyFrag from "./sky.fragment.wgsl?raw";
 
 import charVert from "./char.vertex.wgsl?raw";
 import charFrag from "./char.fragment.wgsl?raw";
-import clothVert from "./cloth.vertex.wgsl?raw";
 import charDepthVert from "./charDepth.vertex.wgsl?raw";
-import clothDepthVert from "./clothDepth.vertex.wgsl?raw";
-import furVert from "./fur.vertex.wgsl?raw";
-import furFrag from "./fur.fragment.wgsl?raw";
 import sprayVert from "./spray.vertex.wgsl?raw";
 import sprayFrag from "./spray.fragment.wgsl?raw";
 import wakeVert from "./wake.vertex.wgsl?raw";
@@ -69,7 +65,6 @@ import prepassMovingFrag from "./prepassMoving.fragment.wgsl?raw";
 import terrainPrepassVert from "./terrainPrepass.vertex.wgsl?raw";
 import terrainPrepassFrag from "./terrainPrepass.fragment.wgsl?raw";
 import charPrepassVert from "./charPrepass.vertex.wgsl?raw";
-import clothPrepassVert from "./clothPrepass.vertex.wgsl?raw";
 import wakePrepassVert from "./wakePrepass.vertex.wgsl?raw";
 import wakePrepassFrag from "./wakePrepass.fragment.wgsl?raw";
 import crystalPrepassVert from "./crystalPrepass.vertex.wgsl?raw";
@@ -122,11 +117,7 @@ const SHADERS = {
 
     charVertexShader: charVert,
     charPixelShader: charFrag,
-    clothVertexShader: clothVert,
     charDepthVertexShader: charDepthVert,
-    clothDepthVertexShader: clothDepthVert,
-    furVertexShader: furVert,
-    furPixelShader: furFrag,
     sprayVertexShader: sprayVert,
     sprayPixelShader: sprayFrag,
     wakeVertexShader: wakeVert,
@@ -147,7 +138,6 @@ const SHADERS = {
     terrainPrepassVertexShader: terrainPrepassVert,
     terrainPrepassPixelShader: terrainPrepassFrag,
     charPrepassVertexShader: charPrepassVert,
-    clothPrepassVertexShader: clothPrepassVert,
     wakePrepassVertexShader: wakePrepassVert,
     wakePrepassPixelShader: wakePrepassFrag,
     crystalPrepassVertexShader: crystalPrepassVert,
