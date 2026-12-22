@@ -334,7 +334,7 @@ export class BoostFx {
             const e = g.rig.camera.position, q = g.character.position;
             const dx = e.x - q.x, dz = e.z - q.z, d = Math.hypot(dx, dz) || 1;
             lights.add((p.x + q.x) / 2 + (dx / d) * 1.4, (p.y + q.y) / 2 + 0.9, (p.z + q.z) / 2 + (dz / d) * 1.4, 11,
-                c[0] * 0.6 + 0.4, c[1] * 0.6 + 0.4, c[2] * 0.6 + 0.4, sun * LIGHT * 1.6 * this.sig * dim);
+                c[0] * 0.6 + 0.4, c[1] * 0.6 + 0.4, c[2] * 0.6 + 0.4, sun * LIGHT * 2.2 * this.sig * (1 - 0.25 * g.night.amount));
         }
     }
 }
