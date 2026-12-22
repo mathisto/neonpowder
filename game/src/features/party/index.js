@@ -654,7 +654,7 @@ export class Party {
                 this.hud.flash(potato ? "rgba(255, 140, 40, 0.55)" : "rgba(215, 255, 58, 0.5)", 0.9);
                 rig.addTrauma(clean ? 0.12 : 0.3);
                 rumble(0.7, 0.9, 180);
-                hud.logLine(potato ? `The hot potato is yours${from}` : B ? `Tagged by ${name(B)}` : "You are it", "", clean ? "rank" : "bail");
+                hud.logLine(potato ? (from ? `Hot potato${from}` : "You have the hot potato") : B ? `Tagged by ${name(B)}` : "You are it", "", clean ? "rank" : "bail");
             } else if (by) {
                 this.stats.tags++;
                 this.sound.play("itThem");
