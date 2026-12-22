@@ -52,10 +52,11 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
-import { Figure, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
+import { Figure, riderStyle, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
 import { SLOT, SURFACE } from "../character/palette.js";
 import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, STRIDE } from "./wardrobe.js";
 import { STANCE_YAW } from "../character/controller.js";
+import { boardAxes } from "../character/stance.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -303,6 +304,7 @@ export class Puppet {
             m.trickPivot.set(s.x + n.x * ph, s.y + RIDE_LIFT + n.y * ph, s.z + n.z * ph);
         }
 
+        if (this._fresh) this.figure.reset();
         this.figure.update(this._fresh ? 1 / 30 : dt, m);
         if (this._fresh) {
             // Settle the eased pose state straight onto its targets.
@@ -316,8 +318,8 @@ export class Puppet {
         if (this.height !== 1) this._grow();
         this._wind(s, h);
         if (m.ski) {
-            this._placePole(0, B_HAND_L, -1);
-            this._placePole(1, B_HAND_R, 1);
+            this._placePole(0, B_HAND_L);
+            this._placePole(1, B_HAND_R);
         }
         this.crowd._write(this);
     }
@@ -360,14 +362,10 @@ export class Puppet {
     /** The board frame, exactly as Board.update builds the player's. */
     _placeBoard(lift) {
         const m = this.motion;
-        const n = m.boardNormal;
-        _z.set(Math.sin(m.facing), 0, Math.cos(m.facing));
-        const d = Vector3.Dot(_z, n);
-        _z.set(_z.x - n.x * d, _z.y - n.y * d, _z.z - n.z * d).normalize();
-        Vector3.CrossToRef(n, _z, _x).normalize();
-        const c = Math.cos(m.edge), s = Math.sin(m.edge);
-        _y.set(n.x * c + _x.x * s, n.y * c + _x.y * s, n.z * c + _x.z * s);
-        Vector3.CrossToRef(_y, _z, _x).normalize();
+        const n = m.boardNormal, a = boardAxes(m);
+        _x.fromArray(a, 0);
+        _y.fromArray(a, 3);
+        _z.fromArray(a, 6);
         if (m.switch) { _x.scaleInPlace(-1); _z.scaleInPlace(-1); } // turned round, as the player's
         const p = m.position;
         let bx = p.x + n.x * lift, by = p.y + n.y * lift, bz = p.z + n.z * lift;
@@ -387,17 +385,12 @@ export class Puppet {
     }
 }
 
-Puppet.prototype._placePole = function (i, hand, side) {
-    // Down, back and a little out from the body, in the board's frame (which
-    // carries the trick rotation); hung from the mitt's grip.
-    const b = this.boardMat, w = this.figure.world;
-    let dx = -b[4] * 0.86 - b[8] * 0.42 + b[0] * side * 0.12;
-    let dy = -b[5] * 0.86 - b[9] * 0.42 + b[1] * side * 0.12;
-    let dz = -b[6] * 0.86 - b[10] * 0.42 + b[2] * side * 0.12;
-    const l = Math.hypot(dx, dy, dz) || 1;
-    dx /= l; dy /= l; dz /= l;
-    // Local +Y runs up the shaft, so it is minus the pointing direction.
-    const yx = -dx, yy = -dy, yz = -dz;
+Puppet.prototype._placePole = function (i, hand) {
+    const b = this.boardMat, w = this.figure.world, m = this.poleMat, k = i * 16, o = hand * 16 + 8;
+    // A hand with a weapon in it has no pole.
+    if (hand === B_HAND_R && this.weapon) { m.fill(0, k, k + 16); return; }
+    // Through the fist, out on the thumb's side: the pose points the thumb where the pole should go.
+    const l = Math.hypot(w[o], w[o + 1], w[o + 2]) || 1, yx = w[o] / l, yy = w[o + 1] / l, yz = w[o + 2] / l;
     // X: the board's forward crossed into the shaft's plane.
     let xx = b[8], xy = b[9], xz = b[10];
     const d = xx * yx + xy * yy + xz * yz;
@@ -405,7 +398,6 @@ Puppet.prototype._placePole = function (i, hand, side) {
     const xl = Math.hypot(xx, xy, xz) || 1;
     xx /= xl; xy /= xl; xz /= xl;
     const zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
-    const m = this.poleMat, k = i * 16;
     m[k] = xx; m[k + 1] = xy; m[k + 2] = xz; m[k + 3] = 0;
     m[k + 4] = yx; m[k + 5] = yy; m[k + 6] = yz; m[k + 7] = 0;
     m[k + 8] = zx; m[k + 9] = zy; m[k + 10] = zz; m[k + 11] = 0;
@@ -577,6 +569,8 @@ export class Crowd {
         p.height = look.height || 1;
         p.pattern = Math.max(0, PATTERNS.indexOf(look.pattern));
         p.code = lookCode(look, p.gear);
+        // They stand their own way too, and the same way every time they wear this.
+        p.figure.style = riderStyle(p.code * 7919 + Math.round(rows[0][0] * 997 + rows[1][1] * 4999 + rows[2][2] * 9973 + p.height * 1009));
     }
 
     /** Triangles in the draw, for the statistics that count riders. */
