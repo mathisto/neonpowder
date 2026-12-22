@@ -77,6 +77,8 @@ import floodFxVert from "./floodFx.vertex.wgsl?raw";
 import floodFxFrag from "./floodFx.fragment.wgsl?raw";
 import gateVert from "./gate.vertex.wgsl?raw";
 import gateFrag from "./gate.fragment.wgsl?raw";
+import boostVert from "../features/boost/boostFx.vertex.wgsl?raw";
+import boostFrag from "../features/boost/boostFx.fragment.wgsl?raw";
 
 
 const INCLUDES = {
@@ -151,6 +153,8 @@ const SHADERS = {
     floodFxPixelShader: floodFxFrag,
     gateVertexShader: gateVert,
     gatePixelShader: gateFrag,
+    boostFxVertexShader: boostVert,
+    boostFxPixelShader: boostFrag,
 };
 
 let registered = false;

@@ -131,7 +131,7 @@ function composeBasis(yaw, pitch, roll) {
  * leg reads as a stiff peg, and the last centimetre of reach is where all the
  * knee-lock artefacts live.
  */
-function solveTwoBone(rx, ry, rz, tx, ty, tz, px, py, pz, l1, l2, out) {
+export function solveTwoBone(rx, ry, rz, tx, ty, tz, px, py, pz, l1, l2, out) {
     let dx = tx - rx, dy = ty - ry, dz = tz - rz;
     let dist = Math.hypot(dx, dy, dz);
     const maxReach = (l1 + l2) * 0.995;
@@ -362,6 +362,9 @@ export class Figure {
         // -------------------------------------------------------------- legs
         this._poseLeg(0, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
         this._poseLeg(1, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
+
+        // A feature's own pose (features/boost: the signature tricks).
+        ch.pose?.(this, h);
 
         // ----------------------------------------------------------- tricks
         // Spins and flips rotate the whole posed rider rigidly about the

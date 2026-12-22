@@ -27,6 +27,13 @@ const TIPS = {
         ? "Hold A on a rail to charge a pop off the end."
         : "Hold Space on a rail to charge a pop off the end.",
     chain: () => `Land the next trick within ${CHAIN_WINDOW} seconds to chain it. A bail loses the chain.`,
+    boost: (pad) => pad
+        ? "Click L3 on the snow to burn boost, and again to stop. Tricks and close calls fill it."
+        : "Hold Shift on the snow to burn boost. Tricks and close calls fill it.",
+    signature: (pad, scheme) => {
+        const key = !pad ? "press Shift" : scheme === "advanced" ? "click L3 and R3" : "press LB and RB";
+        return `Boost is full. In a big jump, ${key} for a signature trick. The direction held picks which.`;
+    },
     run: (pad) => pad
         ? "D-pad left starts a timed run."
         : "R starts a timed run.",

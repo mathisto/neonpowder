@@ -344,8 +344,8 @@ export function kickerHeight(k, x, z) {
     return k.H * t * w;
 }
 
-/** Most a built kicker may throw a rider above its lip, m. */
-const LAUNCH_RISE_MAX = 14;
+/** Most a built kicker may throw a rider above its lip, m (16.8 needed at a boosted 44 m/s). */
+const LAUNCH_RISE_MAX = 20;
 /** The same when it takes a second tower in one throw, m. */
 const AFTER_RISE_MAX = 22;
 /** An "over" ramp sends slow riders off its lip at this speed at least, m/s. */

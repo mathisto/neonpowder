@@ -17,17 +17,18 @@ const KEYS_HINT =
     "A/D or hold right click and move the mouse to carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake" +
     " &nbsp;·&nbsp; hold Space or left click, release to jump &nbsp;·&nbsp; Q / E nose or tail manual" +
     " &nbsp;·&nbsp; J swing, K shove, L snowball" +
+    " &nbsp;·&nbsp; Shift boost, or a signature trick in the air when full" +
     "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; R starts a timed run" +
     " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track &nbsp;·&nbsp; Esc or P pauses";
 const PAD_HINT_ADV =
     "Left stick carves, up or down for a manual &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake)" +
-    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball" +
-    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 R3 grab &nbsp;·&nbsp; D-pad left starts a run" +
+    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball &nbsp;·&nbsp; L3 boost" +
+    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 R3 grab, L3 + R3 signature trick &nbsp;·&nbsp; D-pad left starts a run" +
     " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; Menu pauses";
 const PAD_HINT =
     "Left stick carves, up or down on the snow for a manual &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake" +
-    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball" +
-    "<br>In the air: left stick spins and flips, X B Y RB LB grab &nbsp;·&nbsp; D-pad left starts a run" +
+    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball &nbsp;·&nbsp; L3 boost" +
+    "<br>In the air: left stick spins and flips, X B Y RB LB grab, LB + RB signature trick &nbsp;·&nbsp; D-pad left starts a run" +
     " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu pauses";
 
 /** First letter up: "a skier" opens a line as "A skier". */
@@ -521,7 +522,7 @@ export class Hud {
     _showBail(ev) {
         const lost = ev.lost > 0
             ? `Lost ${ev.lost.toLocaleString("en-US")} · ${ev.count} trick${ev.count === 1 ? "" : "s"}`
-            : ev.crash ? ev.name : ev.name ? `Under-rotated ${ev.name}` : "";
+            : ev.crash ? ev.name : ev.unfinished ? `Landed before the ${ev.unfinished} was done` : ev.name ? `Under-rotated ${ev.name}` : "";
         // The bill is a joke figure, shown as an estimate.
         const bill = ev.bill > 0 ? ` · est. bill $${ev.bill.toLocaleString("en-US")}` : "";
         this._card_("bail", "Bail", ev.injury + bill, lost, null);

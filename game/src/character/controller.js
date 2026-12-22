@@ -202,6 +202,11 @@ export class CharacterController {
          * facing each frame in place of the physics. End it with `launchFrom`.
          */
         this.captor = null;
+        /**
+         * Set while a trick has the board off the feet (features/boost): it
+         * cannot catch a rail, and touching the snow before it is over is a bail.
+         */
+        this.unfinished = false;
 
         /** Direction of travel and of the board's nose, yaw radians. */
         this.facing = 0;
@@ -841,7 +846,7 @@ export class CharacterController {
         const spinErr = Math.abs(this.spin - spinN * Math.PI);
         const flipErr = Math.abs(this.flip - flipN * Math.PI * 2);
         let grade = "clean";
-        if (spinErr > SKETCH_SPIN || flipErr > SKETCH_FLIP) grade = "bail";
+        if (spinErr > SKETCH_SPIN || flipErr > SKETCH_FLIP || this.unfinished) grade = "bail";
         else if (spinErr > CLEAN_SPIN || flipErr > CLEAN_FLIP || this.grab) grade = "sketchy";
 
         // A hard landing costs a little speed; a sketchy one more; a bail most.
@@ -919,7 +924,7 @@ export class CharacterController {
     // ---------------------------------------------------------------- rails
 
     _tryRail(px, py, pz, rig) {
-        if (this.bail > 0) return false;
+        if (this.bail > 0 || this.unfinished) return false;
         let hit = this.park.railContact(px, py, pz, this.position, this.velocity, this.vy, this.grounded);
         // Other rail sources (the lift cables) answer the same question.
         for (const src of this.railSources || []) {
