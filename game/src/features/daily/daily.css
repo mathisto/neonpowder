@@ -1,0 +1,30 @@
+/* The daily run and challenges (features/daily/). Colors come from index.html. */
+
+.daily-card { border-top: 1px solid rgba(242, 238, 254, 0.14); }
+.daily-card-text {
+    margin: 8px 0; padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 600 16px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color: var(--frost); background: var(--ink); border: 1px solid rgba(34, 243, 255, 0.35); border-radius: 6px;
+}
+.daily-card-legend { font-size: 16px; color: var(--frost-dim); }
+.daily-card-status { min-height: 1.4em; font-size: 16px; font-weight: 700; color: var(--acid); }
+.daily-manual {
+    width: 100%; height: 72px; padding: 8px 10px; resize: none; font: 600 16px/1.4 ui-monospace, Consolas, monospace;
+    color: var(--frost); background: var(--ink); border: 1px solid var(--accent); border-radius: 6px;
+}
+.daily-manual[hidden] { display: none; }
+.daily-offscreen { position: fixed; left: -9999px; top: 0; }
+
+.daily-brief-line { padding: 4px 0; font-size: 18px; line-height: 1.4; color: #e1dbf5; overflow-wrap: anywhere; }
+.daily-brief .pm-actions { padding-top: 14px; }
+
+/* One line over the ride: who is being raced, and where the score stands. */
+.daily-race { font-size: 18px; font-weight: 800; color: var(--frost); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.daily-race-name { color: var(--neon); }
+.daily-race.own .daily-race-name { color: var(--accent); }
+.daily-race-points { margin: 0 10px 0 8px; color: var(--accent); }
+.daily-race.lead .daily-race-gap { color: var(--acid); }
+
+.daily-tags .np-tag { font-size: 16px; }
+
+.daily-where { padding: 6px 0; font-size: 16px; line-height: 1.45; color: #e1dbf5; }
