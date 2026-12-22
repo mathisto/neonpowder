@@ -37,6 +37,7 @@ import { RailMeshes } from "./terrain/railMeshes.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
 import { Drifthound } from "./npc/drifthound.js";
+import { SnowGuns } from "./world/snowGuns.js";
 import { Sfx } from "./audio/sfx.js";
 import { Music } from "./audio/music.js";
 import { SprayField } from "./vfx/particles.js";
@@ -262,6 +263,8 @@ async function boot() {
         obstacles: [trees, lifts], sfx, spray, rig, night,
     });
     night.addConsumers(hound.material);
+    // Snow guns and the whales they build on the groomed runs.
+    const guns = new SnowGuns({ scene, lifts, terrain, shadows, depthPass, spray, night, sfx });
     hud.hound = hound;
     // Fights on the open mountain: stamina, weapons, snowballs, rowdy riders.
     const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts, hound });
@@ -292,6 +295,7 @@ async function boot() {
     await lifts.warmUp();
     await weapons.warmUp();
     await hound.warmUp();
+    await guns.warmUp();
     await trees.warmUp();
     await slalom.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
@@ -412,6 +416,7 @@ async function boot() {
         // render (it fills the light pool every lit material reads).
         night.update(dt, rig.camera, character.position, input.nightPressed);
         lifts.update(dt, rig.camera, character, rig);
+        guns.update(dt, rig.camera, character);
         board.update(rig.camera.position);
         net.draw(rig.camera);
         const tSpells = performance.now();
@@ -470,7 +475,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound, guns,
         S, input, perfStats: stats,
     };
 }

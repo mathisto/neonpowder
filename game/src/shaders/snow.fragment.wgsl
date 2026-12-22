@@ -24,6 +24,8 @@
 #include<snowAtmosphere>
 
 PARK_WGSL_SOURCE
+GROOM_WGSL_SOURCE
+WHALE_WGSL_SOURCE
 
 varying vWorld: vec3f;
 varying vHeightUV: vec2f;
@@ -209,8 +211,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let rockMask = aux.z;
     let exposure = aux.w;
 
+    // Groomed runs and whales are smooth: no sastrugi on either (terrain/groom.js).
+    let groomF = groomField(world.xz);
+    let groomed = 1.0 - smoothstep(-0.6, 0.4, groomF.x);
+    var whaleBody = 0.0;
+    if (groomF.x < 4.0) { whaleBody = whaleField(world.xz).y; }
+    let smoothSnow = max(groomed, whaleBody);
     let fine = terrainFineFiltered(
-        world.xz, uniforms.windAngle, exposure, uniforms.sastrugiAmp, footprint
+        world.xz, uniforms.windAngle, exposure, uniforms.sastrugiAmp * (1.0 - 0.92 * smoothSnow), footprint
     );
     grad += fine.yz;
 
@@ -268,6 +276,43 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         grad += vec2f(sx, sz) / (2.0 * step) * uniforms.deformDepthScale * dWeight;
     }
 
+    // -------------------------------------------------------------- corduroy
+    // The finisher's comb leaves fine ridges along the run, rounded on top with a
+    // sharp groove between, and each cat pass leaves a low seam where it overlaps
+    // the last. Anything that presses or cuts the snow erases both, so every
+    // carve writes itself across the run. Faded on the pixel's extent *across*
+    // the ridges: looking down the fall line they stay sharp far ahead, the way
+    // a fresh run does.
+    var corduroy = 0.0;
+    var passTint = 1.0;
+    if (groomed > 0.001) {
+        let keep = groomed * (1.0 - whaleBody)
+            * (1.0 - smoothstep(0.05, 0.4, compression))
+            * (1.0 - smoothstep(0.004, 0.035, deformDepth));
+        let fpX = max(length(vec2f(ddxW.x, ddyW.x)), 1e-4);
+        let v = groomF.y;
+        let passIdx = floor(v / GROOM_PASS_W); // `pass` is reserved in WGSL
+        let passH = groomHash(i32(passIdx), i32(groomF.z), 67);
+
+        const LAM: f32 = 0.045;
+        const AMP: f32 = 0.0055;
+        let fadeC = 1.0 - smoothstep(LAM * 0.22, LAM * 0.7, fpX);
+        if (fadeC > 0.001) {
+            let s = fract(v / LAM + passH * 7.0);
+            grad.x += -4.0 * AMP * (2.0 * s - 1.0) / LAM * keep * fadeC;
+        }
+        let ds = (fract(v / GROOM_PASS_W + 0.5) - 0.5) * GROOM_PASS_W;
+        let fadeS = 1.0 - smoothstep(0.12, 0.6, fpX);
+        let seam = 0.014 * exp(-(ds * ds) / (0.2 * 0.2));
+        grad.x += -2.0 * ds / (0.2 * 0.2) * seam * keep * fadeS;
+
+        // Far off the ridges are gone, but the passes still read: the cats run
+        // up and down in turn, so neighboring passes catch the light differently.
+        let alt = select(-1.0, 1.0, (i32(passIdx) & 1) == 0);
+        passTint = 1.0 + (0.022 * alt + 0.012 * (passH - 0.5)) * keep;
+        corduroy = keep;
+    }
+
     var N = normalFromGradient(grad);
 
     // The surface the *depth pass* rendered: macro landform, the analytic fine
@@ -321,6 +366,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // that read as "untextured white blob" rather than as snow.
     var albedo = vec3f(0.855, 0.885, 0.945);
     var roughness = 0.62;
+
+    // Groomed snow is a shade duller than wind-packed powder, and striped by pass;
+    // a whale is fresh machine snow, a touch brighter and finer.
+    albedo *= mix(1.0, 0.975, groomed) * passTint;
+    albedo = mix(albedo, vec3f(0.875, 0.9, 0.955), whaleBody * 0.7);
+    roughness = mix(roughness, 0.56, corduroy);
     var f0 = vec3f(0.028);
     var thickness = 1.0; // 1 = deep drift, 0 = thin crust
 

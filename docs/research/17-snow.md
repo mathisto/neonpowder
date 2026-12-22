@@ -143,6 +143,10 @@ it, rather than one you watch grow.
 
 ## 5. What to build, in order
 
+Status, 2026-12-21: items 1 and 2 are built (`docs/GAMEPLAY.md`, "Groomed runs and snow guns"). The guns
+stand 24 m above their whales rather than beside them, so the plume crosses the run at a fan gun's real
+reach.
+
 Times are our working time (P50 / P90), priced with the time-estimation skill; each includes a rendered check
 and docs.
 

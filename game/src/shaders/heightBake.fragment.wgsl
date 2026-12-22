@@ -22,6 +22,10 @@ const SLOPE_GRADE: f32 = SLOPE_GRADE_VALUE;
 // Kickers and rail feed ramps, generated from src/terrain/park.js.
 PARK_WGSL_SOURCE
 
+// Groomed runs and snow-gun whales, generated from src/terrain/groom.js.
+GROOM_WGSL_SOURCE
+WHALE_WGSL_SOURCE
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let p = uniforms.worldOrigin + input.vUV * uniforms.worldSize;
@@ -30,7 +34,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // Rock displaces snow upward; snow then re-accumulates on the flatter faces,
     // which the snow material resolves from the mask in the aux bake.
-    let rock = rockField(p, uniforms.windAngle);
+    // A groomed run has no rock showing: the cats bury it.
+    let groom = groomField(p);
+    let groomed = 1.0 - smoothstep(-2.0, 1.5, groom.x);
+    let rock = rockField(p, uniforms.windAngle) * (1.0 - groomed);
     h += rock.x;
 
     // The endless downhill. A constant grade toward +Z, in absolute world
@@ -67,6 +74,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // and adds them back exactly (see Heightfield.heightAt), so physics sees
     // the sharp lip and the GPU's filtered copy is only for looks.
     h += parkHeight(p);
+
+    // The windrow the blade leaves just outside a run's edge, and the whales.
+    // Both stay in the CPU mirror as terrain, so the board rides them.
+    h += groomWindrow(groom.x);
+    let whale = whaleField(p);
+    h += whale.x + whale.y * 0.07 * noise2(p * 0.8);
 
     fragmentOutputs.color = vec4f(h, rockMask, 0.0, 1.0);
 }

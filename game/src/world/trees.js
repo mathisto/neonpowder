@@ -58,6 +58,7 @@ import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
 import { courseAt, coursesIn } from "./slalom.js";
 import { pylonAt } from "./night.js";
 import { liftAt, COL as LIFT_COL, BLOCK as LIFT_BLOCK } from "./lifts.js";
+import { groomColumn, groomSD } from "../terrain/groom.js";
 import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
@@ -238,6 +239,7 @@ function clearances(park, x0, z0, x1, z1, runs) {
 /** True if a tree at (x, z) would stand somewhere it must not. */
 function blocked(x, z, c) {
     if (Math.abs(x) < 24 && z > -45 && z < 75) return true; // the start
+    if (groomSD(x, z) < 2.5) return true; // groomed runs are cut through the trees
     for (const k of c.features) {
         const dx = x - k.x, dz = z - k.z;
         const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
@@ -576,7 +578,7 @@ export class Trees {
 
     _buildRun(ci, cj) {
         if (cj === 0 && (ci === 0 || ci === -1)) return null;
-        if (cellFeature(ci, cj) || courseAt(ci, cj)) return null;
+        if (cellFeature(ci, cj) || courseAt(ci, cj) || groomColumn(ci)) return null;
         if (hash(ci, cj, 81) >= P_TREERUN) return null;
         const cx = (ci + 0.5 + (hash(ci, cj, 83) - 0.5) * 0.16) * CELL_X;
         const swing = 3.0 + 1.4 * hash(ci, cj, 84);

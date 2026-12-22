@@ -98,6 +98,18 @@ export class Sfx {
         am.connect(amDepth);
         this._loop(am);
 
+        // ---- corduroy: noise chopped at the rate the ridges pass under the
+        // edge (4.5 cm apart, so about 440 Hz at 20 m/s): the zipper buzz of a
+        // fresh groomed run.
+        this.cordGain = gain(ctx, 0, this.master);
+        this.cordAm = gain(ctx, 0.5, this.cordGain);
+        this._loop(filter(ctx, "bandpass", 2200, 1.1, this.cordAm));
+        this.cordOsc = ctx.createOscillator();
+        this.cordOsc.type = "triangle";
+        this.cordOsc.frequency.value = 300;
+        this.cordOsc.connect(gain(ctx, 0.5, this.cordAm.gain));
+        this.cordOsc.start();
+
         // ---- grind: resonant noise plus two detuned saws.
         this.grindGain = gain(ctx, 0, this.master);
         this.grindBp = filter(ctx, "bandpass", 2600, 9, this.grindGain);
@@ -143,6 +155,24 @@ export class Sfx {
     }
 
     /**
+     * A snow gun's fan: a broad roar that rises as the rider nears it, and
+     * muffles to a low rush inside the plume.
+     * @param {number} level 0..1 by distance @param {number} inside 0..1 whiteout
+     */
+    snowGun(level, inside) {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== "running") return;
+        if (!this.gunGain) {
+            this.gunGain = gain(ctx, 0, this.master);
+            this.gunLp = filter(ctx, "lowpass", 1400, 0.6, this.gunGain);
+            this._loop(filter(ctx, "bandpass", 700, 0.5, this.gunLp));
+        }
+        const t = ctx.currentTime;
+        this.gunGain.gain.setTargetAtTime(0.22 * level, t, 0.2);
+        this.gunLp.frequency.setTargetAtTime(1400 - 900 * inside, t, 0.2);
+    }
+
+    /**
      * @param {number} dt
      * @param {import("../character/controller.js").CharacterController} ch
      * @param {import("../character/tricks.js").TrickSystem} tricks
@@ -168,9 +198,15 @@ export class Sfx {
         // Carve: only with the board on the snow.
         const onSnow = ch.grounded && !ch.rail ? 1 : 0;
         const edge = 0.35 + 0.65 * Math.min(1, Math.abs(ch.carve) * 1.4);
-        const packed = ch.tracks && ch.tracks.inTrack ? 1 : 0;
+        const surface = ch.surface || "powder";
+        const groomed = surface === "groomed" ? 1 : 0;
+        const packed = surface === "track" || groomed ? 1 : 0;
+        const whale = surface === "whale" ? 1 : 0;
         this.carveGain.gain.setTargetAtTime(onSnow * Math.min(1, ch.speed / 18) * edge * (packed ? 0.7 : 0.6), t, k);
-        this.carveBp.frequency.setTargetAtTime(packed ? 3200 : 900 + 900 * edge, t, 0.08);
+        // A whale is wet machine snow: a low, heavy hush.
+        this.carveBp.frequency.setTargetAtTime(whale ? 520 : packed ? 3200 : 900 + 900 * edge, t, 0.08);
+        this.cordGain.gain.setTargetAtTime(onSnow * groomed * Math.min(1, ch.speed / 14) * 0.16, t, 0.08);
+        this.cordOsc.frequency.setTargetAtTime(Math.min(900, Math.max(40, ch.speed / 0.045)), t, 0.05);
         this.carveBp.Q.setTargetAtTime(packed ? 1.4 : 0.7, t, 0.1);
 
         // Grind.

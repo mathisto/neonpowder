@@ -232,6 +232,9 @@
 
     /* -------------------------------------------------------------- hud */
     /* HUD: heavy type with a tight dark drop shadow, so it reads on bright snow. */
+    /* Riding through a snow gun's plume (src/world/snowGuns.js sets the opacity). */
+    .whiteout { position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0;
+        background: radial-gradient(ellipse at 50% 55%, rgba(236, 242, 250, 0.82), rgba(226, 234, 246, 0.97)); }
     .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none;
         font-variant-numeric: tabular-nums; text-shadow: 0 2px 3px rgba(10, 4, 22, 0.6), 0 1px 12px rgba(10, 4, 22, 0.35); }
     .hud-score { position: absolute; left: 28px; top: 22px; width: 220px; }

@@ -27,6 +27,7 @@ import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
 import { PipeRide } from "./pipeRide.js";
+import { groomSD, whaleUnder } from "../terrain/groom.js";
 
 /**
  * The controls the rider being updated reads. The player's controller reads
@@ -57,6 +58,9 @@ const RIDE_MAX = 36;
 /** Quadratic drag multiplier: fresh powder, and inside a packed track. */
 const POWDER_DRAG = 1.4;
 const TRACK_DRAG = 0.9;
+/** Groomed corduroy runs fast; a snow-gun whale is heavy, wet and slow (terrain/groom.js). */
+const GROOM_DRAG = 0.85;
+const WHALE_DRAG = 2.3;
 /** Vertical pop from crossing an old track's berm square-on, m/s. */
 const BERM_HOP = 3.2;
 /** Gravity's pull along the slope, scaled up from 9.8 for an arcade feel. */
@@ -320,6 +324,8 @@ export class CharacterController {
         this.tracks = null;
         /** Eased drag multiplier from the snow underfoot. */
         this.snowDrag = POWDER_DRAG;
+        /** The snow underfoot: "powder", "groomed", "track" or "whale". */
+        this.surface = "powder";
         /** Set for one frame when a berm hop fires: 0..1 strength. */
         this.bermHop = 0;
         /** Highest ground speed seen this session, m/s. */
@@ -445,8 +451,22 @@ export class CharacterController {
                 this.wakes.sense(this, px, pz);
                 crossed = Math.max(crossed, this.wakes.crossed);
             }
-            const want = this.tracks.inTrack ? TRACK_DRAG : POWDER_DRAG;
-            this.snowDrag = expDamp(this.snowDrag, want, this.tracks.inTrack ? 6 : 2.5, h);
+            const px0 = this.position.x, pz0 = this.position.z;
+            const surface = whaleUnder(px0, pz0) ? "whale"
+                : this.tracks.inTrack ? "track"
+                : groomSD(px0, pz0) < 0 ? "groomed" : "powder";
+            const want = surface === "whale" ? WHALE_DRAG : surface === "track" ? TRACK_DRAG
+                : surface === "groomed" ? GROOM_DRAG : POWDER_DRAG;
+            this.snowDrag = expDamp(this.snowDrag, want, want < this.snowDrag ? 6 : 2.5, h);
+            if (this.grounded && !this.rail) {
+                // Plowing into a whale: one heavy thump. Fresh corduroy: a fine,
+                // steady buzz from the ridges under the edge.
+                if (surface === "whale" && this.surface !== "whale" && this.speed > 5) rumble(0.5, 0.6, 160);
+                else if (surface === "groomed" && this.speed > 6 && Math.random() < 0.3) {
+                    rumble(0, 0.05 + 0.1 * Math.min(1, this.speed / 25), 40);
+                }
+            }
+            this.surface = surface;
         }
 
         const gy = this.terrain.heightAt(this.position.x, this.position.z);

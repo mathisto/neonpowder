@@ -29,7 +29,7 @@
 export const CELL_X = 34;
 export const CELL_Z = 120;
 const P_KICKER = 0.4;
-const P_RAIL = 0.62; // cumulative
+export const P_RAIL = 0.62; // cumulative
 
 const FEED_L = 3.0;
 const FEED_H = 0.45;
@@ -49,10 +49,10 @@ const RAIL_ALIGN = 0.6;
 
 // ------------------------------------------------------------- halfpipes
 /** Share of cell columns that are pipe lanes, and of a lane's cells that hold a pipe. */
-const P_LANE = 0.16;
-const P_LANE_PIPE = 0.62;
+export const P_LANE = 0.16;
+export const P_LANE_PIPE = 0.62;
 /** Pipes outside the lanes, as a share of all other cells. */
-const P_PIPE = 0.05;
+export const P_PIPE = 0.05;
 /** Half the flat bottom, the transition radius and its top angle (radians). */
 export const PIPE_FLAT = 4.0;
 export const PIPE_R = 5.5;

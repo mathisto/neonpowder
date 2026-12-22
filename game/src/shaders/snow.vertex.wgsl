@@ -3,6 +3,8 @@
 #include<snowDeform>
 #include<snowClipmap>
 
+GROOM_WGSL_SOURCE
+
 // position packs the clipmap addressing: (gridI, ringLevel, gridJ).
 attribute position: vec3f;
 
@@ -82,7 +84,9 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
         let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
-        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade
+        // Groomed snow is smooth: the cats have flattened the sastrugi.
+        let groomed = 1.0 - smoothstep(-0.6, 0.4, groomField(worldXZ).x);
+        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp * (1.0 - 0.92 * groomed)).x * fade
             * smoothstep(0.8, 2.4, distance(worldXZ, uniforms.riderXZ));
     }
 

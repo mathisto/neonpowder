@@ -531,6 +531,33 @@ in its path, and it trips on one already down. Your swings, shoves and snowballs
 makes it flinch, a weapon staggers it for up to 1.4 s, and enough hits (110 points of weapon damage) knock it down
 for 3 s and score 800. The pause menu's **Drifthound** option on the Game page turns it off.
 
+## Groomed runs and snow guns
+
+About a third of the park-cell columns carry a groomed run: a 20 m strip down the middle of the column that
+meanders a few meters either way. The start area is groomed too, 48 m wide, and narrows into the run below it.
+Halfpipe lanes never carry one, and a run fades out over 15 m around a stray pipe.
+
+- **Corduroy.** Inside a run the wind sastrugi is gone and the snow carries fine ridges along the run, 4.5 cm
+  apart, with a low seam every 5 m where one cat pass overlaps the last. Neighboring passes catch the light a
+  little differently, so the stripes still read once the ridges are too fine to see. Any track, a rider's or an
+  old one, erases the corduroy where the snow was pressed or cut (`terrain/groom.js`, `snow.fragment.wgsl`).
+- **Windrows.** Just outside each edge the blade leaves a rounded berm, 24 cm high, baked into the heightfield,
+  so the board rides it. Trees and tree runs keep 2.5 m clear of a run's edge.
+- **Feel.** Groomed snow is fast (drag 0.85 against 1.4 in powder and 0.9 in an old track) and buzzes: a
+  zipper sound chopped at the rate the ridges pass the edge, about 440 Hz at 20 m/s, and a light steady rumble.
+- **Snow guns and whales.** Half the empty cells of a groomed run (no park feature, slalom course or line runout,
+  and 12 m clear of any lift line) hold a whale: an oblong mound of machine snow, 1.6 to 2.6 m high, 14 to 20 m
+  long and 7.6 to 10 m wide, baked into the terrain, so it launches a rider like a soft kicker. A yellow fan
+  gun on a pole stands at the run's edge 24 m above it and throws a plume onto it: a dense jet off the barrel
+  and a cloud that settles over about 7 s. A whale is wet, slow snow (drag 2.3) that sounds low and heavy.
+  Every gun runs, harder at night, and a beacon on top glows after dark.
+- **Riding through a plume.** The screen whites out, up to 72%, easing in fast and out slowly, and the fan's
+  roar drops to a low rush.
+
+Research and what we chose not to build (slow ambient deposition, wind transport): `docs/research/17-snow.md`.
+The 3D snow layer this could grow into (tunnels through whales, cornices) is costed in
+`docs/research/18-sdf-layer.md`.
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
@@ -545,3 +572,6 @@ for 3 s and score 800. The pause menu's **Drifthound** option on the Game page t
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
 - Fights between friends in a room are tested on the wire format only, not played on two machines.
 - The Drifthound hunts only your own rider; friends in a room do not see it.
+- Old fake tracks are stamped across groomed runs as everywhere else, so a fresh run already shows a few lines.
+- The snow guns and whales have been checked in stills and by teleporting the rider; nobody has ridden a whale
+  at speed yet.

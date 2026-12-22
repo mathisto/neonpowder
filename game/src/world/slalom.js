@@ -42,7 +42,7 @@ import { whenReady } from "../core/gpuUtil.js";
 import { GateFlag, FLAG_VERTS, PANEL_W, PANEL_H, makeRider, riderShapes } from "./gateFlags.js";
 
 /** Share of the park's empty cells that hold a course. */
-const P_COURSE = 0.45;
+export const P_COURSE = 0.45;
 const SPACING = 16;
 /** Half the gap between a gate's two panels: pass inside this. */
 const GATE_HALF = 2.3;
