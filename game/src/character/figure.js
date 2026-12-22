@@ -1,16 +1,19 @@
 /**
- * The figure — skeleton, bind pose, and the procedural locomotion that poses it.
+ * The figure: skeleton, bind pose, and the way a rider stands and moves.
  *
- * There is no rig file and no animation data. Everything here is solved from the
- * motion state the controller already produces. The one thing that buys has to
- * be paid for in exchange: **feet plant rather than slide**.
+ * There is no rig file and no animation data. Everything here is solved each
+ * frame from the motion state the controller already produces, in four steps:
  *
- * Planting is not approximated. When a foot enters stance its world position is
- * recorded and then held absolutely fixed while the body travels over it; the
- * leg is solved by two-bone IK to reach that fixed point. A foot in this rig
- * cannot slide, because during stance nothing in the code is capable of moving
- * it. The gait phase itself is driven by distance travelled, not by a clock, so
- * the stride length and the ground speed are the same number by construction.
+ *   read     what the ride is doing: vertical speed and its jolts, carve,
+ *            braking, spin and flip rates, how long until the snow. All of it
+ *            comes from the position, velocity and angles that a crowd rider,
+ *            a friend on the network and a ghost have too, so they move alike.
+ *   aim      a target for each of some twenty numbers that make a stance: hip
+ *            height and offset, lean, twist, where each hand wants to be.
+ *   settle   every number is a damped spring with its own weight. Hips are
+ *            quick, the chest follows, hands come last and overshoot.
+ *   solve    boots go where the bindings are (stance.js), the pelvis where the
+ *            stance has it, and two-bone IK fills in knees and elbows.
  *
  * Bone convention: a bone's local +Y runs from its own joint toward its child,
  * so a hanging arm has +Y pointing at the floor. Geometry is authored in
@@ -22,7 +25,7 @@
 
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { plantFoot } from "./stance.js";
+import { plantFoot, boardAxes, SKI_HALF } from "./stance.js";
 
 const _tv = new Vector3();
 
@@ -83,49 +86,97 @@ const SHIN_LEN = 0.37;
 const UPPER_LEN = 0.28;
 const FORE_LEN = 0.26;
 
-/** Pelvis height above the feet in the bind pose. */
+const ARM_LEN = UPPER_LEN + FORE_LEN;
+
+/** Hips to snow standing straight; what the stance numbers below are measured against. */
 const HIP_HEIGHT = 0.95;
 
-/** Hanging by the hands (`ch.hang01`): their height over the rider's reference point, and half the gap between them. */
+/** Hanging by the hands (`ch.hang01`): the bar's height over the rider's reference point, and half the gap between them. */
 export const HANG_HANDS = 1.93;
 const HANG_GRIP = 0.24;
+/** Wrist to the middle of a closed hand, m. */
+const PALM = 0.075;
+
+/** The ride's own gravity (controller.js), for guessing when the snow comes. */
+const GRAVITY = 17;
+/** Nearest and furthest a hip gets to its ankle: a knee folded to 40 degrees, and one short of locked. */
+const LEG_MIN = 0.285, LEG_MAX = 0.795;
+
+// ------------------------------------------------------------- the stance
+//
+// The numbers a pose is made of. Lengths in meters, angles in radians. Body
+// directions: F the way the hips face (a snowboarder's toe side), R the body's
+// right, U up out of the snow.
+
+const HH = 0;       // hips over the ankles, along the legs' lean
+const FO = 1;       // hips toward F
+const AL = 2;       // hips toward the travel direction (skis: toward R)
+const LEAN = 3;     // the legs' lean toward F (skis: toward R)
+const PP = 4;       // pelvis: pitch, yaw, roll
+const PY = 5;
+const CP = 6;       // chest: pitch, yaw, roll, off the stance and not off the pelvis
+const CY = 7;
+const CR = 8;
+const KNEE = 9;     // knees apart
+const NY = 10;      // head: yaw off the chest, pitch off level
+const NP = 11;
+const HANDS = 12;   // each hand off the middle of the shoulders: out, up, forward
+const N = 18;
+
+/** Spring rate (1/s) and damping of each number. Hips lead, the chest follows, hands are loose. */
+const RATE = [15, 12, 10, 14, 12, 9, 10.5, 8.5, 9, 10, 11, 12, 8.5, 9.5, 8.5, 8.5, 9.5, 8.5];
+const DAMP = [0.68, 0.75, 0.8, 0.85, 0.8, 0.75, 0.7, 0.62, 0.72, 0.9, 0.8, 0.85, 0.6, 0.55, 0.6, 0.6, 0.55, 0.6];
 
 // ------------------------------------------------------- module-scope scratch
-const _axes = new Float32Array(9);   // X, Y, Z of a composed basis
-const _p = new Float32Array(3);
 const _knee = new Float32Array(3);
-const _hip = new Float32Array(3);
-const _sh = new Float32Array(3);
+const _elbow = new Float32Array(3);
+const _want = new Float64Array(N);
+const _rate = new Float64Array(N);
+const _out = [0, 0];
+/** Frames, nine numbers each: right, up, front. */
+const _stance = new Float64Array(9);
+const _pelvis = new Float64Array(9);
+const _spine = new Float64Array(9);
+const _chest = new Float64Array(9);
+const _head = new Float64Array(9);
+const _girdle = new Float64Array(9);
 
 /**
- * Compose an orthonormal basis from yaw, then pitch about its own right axis,
- * then roll about its own forward axis. Writes X, Y, Z into `_axes`.
- *
- * Positive pitch leans forward, positive roll tips the head to the character's
- * right — which is the sign the controller's `lean` already uses.
+ * Turn frame `a` by yaw about its up, then pitch about its own right, then
+ * roll about its own front, into `o`. Positive yaw turns to the right,
+ * positive pitch leans forward, positive roll tips the head to the right.
  */
-function composeBasis(yaw, pitch, roll) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    let xx = cy, xy = 0, xz = -sy;
-    let yx = 0, yy = 1, yz = 0;
-    let zx = sy, zy = 0, zz = cy;
-
-    if (pitch !== 0) {
-        const c = Math.cos(pitch), s = Math.sin(pitch);
-        const nyx = yx * c + zx * s, nyy = yy * c + zy * s, nyz = yz * c + zz * s;
-        const nzx = zx * c - yx * s, nzy = zy * c - yy * s, nzz = zz * c - yz * s;
-        yx = nyx; yy = nyy; yz = nyz; zx = nzx; zy = nzy; zz = nzz;
+function turned(o, a, yaw, pitch, roll) {
+    let c = Math.cos(yaw), s = Math.sin(yaw);
+    for (let i = 0; i < 3; i++) {
+        const r = a[i], f = a[6 + i];
+        o[i] = r * c - f * s; o[3 + i] = a[3 + i]; o[6 + i] = f * c + r * s;
     }
-    if (roll !== 0) {
-        const c = Math.cos(roll), s = Math.sin(roll);
-        const nxx = xx * c - yx * s, nxy = xy * c - yy * s, nxz = xz * c - yz * s;
-        const nyx = yx * c + xx * s, nyy = yy * c + xy * s, nyz = yz * c + xz * s;
-        xx = nxx; xy = nxy; xz = nxz; yx = nyx; yy = nyy; yz = nyz;
+    c = Math.cos(pitch); s = Math.sin(pitch);
+    for (let i = 0; i < 3; i++) {
+        const u = o[3 + i], f = o[6 + i];
+        o[3 + i] = u * c + f * s; o[6 + i] = f * c - u * s;
     }
+    c = Math.cos(roll); s = Math.sin(roll);
+    for (let i = 0; i < 3; i++) {
+        const r = o[i], u = o[3 + i];
+        o[i] = r * c - u * s; o[3 + i] = u * c + r * s;
+    }
+    return o;
+}
 
-    _axes[0] = xx; _axes[1] = xy; _axes[2] = xz;
-    _axes[3] = yx; _axes[4] = yy; _axes[5] = yz;
-    _axes[6] = zx; _axes[7] = zy; _axes[8] = zz;
+/** A frame from an up direction and a front that need not be square to it. */
+function squared(o, ux, uy, uz, fx, fy, fz) {
+    let l = 1 / (Math.hypot(ux, uy, uz) || 1);
+    ux *= l; uy *= l; uz *= l;
+    const d = ux * fx + uy * fy + uz * fz;
+    fx -= ux * d; fy -= uy * d; fz -= uz * d;
+    l = 1 / (Math.hypot(fx, fy, fz) || 1);
+    fx *= l; fy *= l; fz *= l;
+    o[0] = uy * fz - uz * fy; o[1] = uz * fx - ux * fz; o[2] = ux * fy - uy * fx;
+    o[3] = ux; o[4] = uy; o[5] = uz;
+    o[6] = fx; o[7] = fy; o[8] = fz;
+    return o;
 }
 
 /**
@@ -172,6 +223,30 @@ function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+/** 0 at `a`, 1 at `b`, eased; `a` may be the larger. */
+function ramp(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+/** Everyone who is not told otherwise, the player among them. */
+const PLAIN = { low: 0, loose: 0, open: 0, wide: 0, arms: 0, beat: 0 };
+
+/**
+ * How one rider stands, out of a seed: each number -1 to 1, but for `beat`,
+ * where in their own small movements they are.
+ */
+export function riderStyle(seed) {
+    let s = (seed >>> 0) || 1;
+    const next = () => {
+        s = Math.imul(s ^ (s >>> 15), 2246822519) >>> 0;
+        s = Math.imul(s ^ (s >>> 13), 3266489917) >>> 0;
+        s = (s ^ (s >>> 16)) >>> 0;
+        return s / 2147483648 - 1;
+    };
+    return { low: next(), loose: next(), open: next(), wide: next(), arms: next(), beat: next() * 20 };
+}
+
 export class Figure {
     /**
      * @param {{heightAt(x:number,z:number):number, normalAt(x:number,z:number,out:any):any}} terrain
@@ -185,7 +260,7 @@ export class Figure {
         this.bind = new Float32Array(BONE_COUNT * 16);
         /** Inverse of the above. */
         this.invBind = new Float32Array(BONE_COUNT * 16);
-        /** `world * invBind` — the matrix geometry is actually skinned by. */
+        /** `world * invBind`: the matrix geometry is actually skinned by. */
         this.skin = new Float32Array(BONE_COUNT * 16);
 
         /** World joint positions, three floats per bone. Cloth collision reads these. */
@@ -202,37 +277,62 @@ export class Figure {
             invertRigid(this.invBind, b * 16, this.bind, b * 16);
         }
 
-        // ------------------------------------------------------------- gait
-        /** Where each foot is planted, world. Frozen for the whole stance phase. */
+        /** How closed each hand is, left and right: 0 open, 1 a fist around something. */
+        this.grip = new Float32Array(2);
+        /** How far a skier's poles are swept back along the skis, 0..1 (npc/crowd.js). */
+        this.poleBack = 0;
+        this.style = PLAIN;
+
+        // The boots never leave the board, so nothing here steps; the contact
+        // system asks all the same.
         this.plant = new Float32Array(6);
-        /** Live foot position (equals `plant` during stance). */
-        this.footPos = new Float32Array(6);
-        /** Ground normal under each planted foot. */
-        this.footNormal = new Float32Array([0, 1, 0, 0, 1, 0]);
-        /** 1 while the foot carries weight, 0 mid-swing. Eased. */
-        this.footWeight = new Float32Array([1, 1]);
-        /** On the board: each foot's ankle, toes and up from its binding, and how far that counts. */
-        this._planted = [new Float64Array(9), new Float64Array(9)];
-        this._strapped = 0;
-        this._wasStance = [true, true];
-        /** Set for one frame when a foot touches down. Drives spray and splats. */
         this.touchdown = [false, false];
 
-        // ------------------------------------------------- smoothed pose state
-        this.hipY = HIP_HEIGHT;
-        this.pitch = 0;
-        this.roll = 0;
-        this.bob = 0;
-        this.headYaw = 0;
-        this.headPitch = 0;
-        this.hoodYaw = 0;
-        this.hoodPitch = 0;
-        this.armPhase = 0;
-        /** How far the figure has settled into the snow, metres. */
+        /** How far the figure has settled into the snow, meters. */
         this.sink = -0.11;
 
+        /** Each foot's ankle, toes and up, from its binding. */
+        this._feet = [new Float64Array(9), new Float64Array(9)];
+        /** The stance and its speed. */
+        this._x = new Float64Array(N);
+        this._v = new Float64Array(N);
+        /** The body's height against where the board would carry it, and its speed. */
+        this._sag = 0;
+        this._sagV = 0;
+        /** Each hand's hold on the board, 0..1, and the grab it is for. */
+        this._hold = new Float64Array(2);
+        this._grab = 0;
+
         this._t = 0;
-        this._prevGait = 0;
+        this._fresh = true;
+        this._lead = -1;
+        this._px = this._py = this._pz = 0;
+        this._vy = 0;
+        this._ax = this._az = 0;
+        this._air = 0;
+        this._fly = false;
+        this._time = 9;
+        this._soon = 0;
+        this._spin = this._flip = 0;
+        this._spinV = this._flipV = 0;
+        this._pop = 0;
+        this._brake = 0;
+        this._turnV = 0;
+        this._lean = 0;
+        this._rail = 0;
+        this._down = 0;
+        this._tuck = 0;
+        this._jolt = 0;
+        this._first = true;
+        /** The travel direction in the frame the pose is solved in. */
+        this._tx = this._ty = 0;
+        this._tz = 1;
+        /** Pelvis and chest joints; what each hand has hold of, the way its fingers go, the way its palm faces. */
+        this._root = new Float64Array(3);
+        this._at = new Float64Array(3);
+        this._mark = new Float64Array(6);
+        this._way = new Float64Array(6);
+        this._palm = new Float64Array(6);
     }
 
     /**
@@ -241,143 +341,29 @@ export class Figure {
      * @param {import("./controller.js").CharacterController} ch
      */
     update(dt, ch) {
-        const h = Math.min(dt, 1 / 30);
+        const h = Math.min(dt, 0.1);
         this._t += h;
+        // The drawn snow sits a little above the physics height, so the rider
+        // stands a few centimeters up; deep powder still swallows some of it.
+        this.sink = damp(this.sink, -0.08, 4, h);
 
-        const surf = ch.surf;
-        const speed = ch.speed;
-        const run = Math.min(1, speed / 5.4);
-
-        // ---------------------------------------------------------- footfalls
-        // Stance/swing is derived from the same distance-driven phase the
-        // controller uses to fire footfall events, so the visual plant and the
-        // snow splat are the same instant by construction.
-        this._updateFeet(h, ch);
-
-        // -------------------------------------------------------- body attitude
-        // Lean forward with speed, and *into* acceleration — the classic read
-        // that a figure is pushing rather than being dragged.
-        const fwdAcc =
-            ch.acceleration.x * Math.sin(ch.facing) + ch.acceleration.z * Math.cos(ch.facing);
-        // Clamped, because the accelerations at either end of a surf run are an
-        // order of magnitude larger than anything walking produces: letting go at
-        // top speed decelerates at 30 m/s^2, which unclamped throws the torso
-        // twenty degrees backwards and reads as a fall rather than as a scrub.
-        // Side-on to the board, the carve lean is toe-side or heel-side, which
-        // in the body's own frame is pitch; braking and pushing tilt the body
-        // toward tail or nose, which is roll.
-        const air = ch.air01 || 0;
-        const grab = ch.grab01 || 0;
-        const hang = ch.hang01 || 0;
-        const pitchWant = (1 - hang) * (
-            0.14 + 0.06 * ch.speed01
-            + ch.lean * 0.55 * (1 - air)
-            + grab * 0.32 + (ch.bail > 0 ? 0.5 : 0)) - 0.12 * hang;
-        this.pitch = damp(this.pitch, pitchWant, 7, h);
-
-        // A tweak rolls the body over the grab, so the pushed board reads.
-        const rollWant = -0.012 * clamp(fwdAcc, -12, 12) * (1 - air) + 0.38 * (ch.tweak01 || 0) * grab;
-        this.roll = damp(this.roll, rollWant, 8, h);
-
-        // Vertical bob: the pelvis drops through each stance and rises over the
-        // supporting leg, twice per stride. Suppressed while surfing, where the
-        // stance is a static crouch.
-        const bobWant =
-            (1 - surf) * (-0.028 * run * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
-        this.bob = damp(this.bob, bobWant, 18, h);
-
-        // Crouch: a lot on the board, a tuck in the air, deeper still loading
-        // a jump or reaching for a grab.
-        const crouch = (1 - hang) * (surf * (0.13 + 0.05 * ch.speed01) + air * 0.16
-            + (ch.crouch01 || 0) * 0.2 + grab * 0.3 + (ch.bail > 0 ? 0.25 : 0)) + 0.06 * hang;
-        this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 9, h);
-
-        // The figure settles into the snow it is standing on. Reading the real
-        // depth would mean a GPU readback; this is the same number the contact
-        // brushes are writing, held on the CPU.
-        // Corduroy: a board rides on the snow. The sink is negative, so the
-        // rider stands a few centimeters up: the drawn snow sits a little
-        // above the physics height, and SNOWFLOW's wading figure (up to 10 cm
-        // down) buried the board. Deep powder still swallows a little of it.
-        this.sink = damp(this.sink, -0.11 + surf * 0.03, 4, h);
-
-        // ------------------------------------------------------------- spine
-        const gx = ch.position.x;
-        const gz = ch.position.z;
-        // The rider's reference point: on the snow it is the snow, in the air
-        // it is wherever the jump has put them.
-        const groundY = ch.position.y;
-
-        const rootY = groundY - this.sink + this.hipY + this.bob;
-        const yaw = ch.bodyYaw;
-
-        composeBasis(yaw, this.pitch, this.roll);
-        const rX = _axes[0], rY = _axes[1], rZ = _axes[2];
-        const uX = _axes[3], uY = _axes[4], uZ = _axes[5];
-        const fX = _axes[6], fY = _axes[7], fZ = _axes[8];
-
-        // Pelvis. Its yaw counter-rotates against the shoulders during a stride,
-        // which is most of what stops a procedural walk reading as a shop dummy.
-        const twist = (1 - surf) * 0.13 * run * Math.sin(2 * Math.PI * ch.gaitPhase);
-        composeBasis(yaw + twist, this.pitch, this.roll);
-        this._setBone(B_ROOT, gx, rootY, gz, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
-
-        // Spine and chest lift along the pelvis up-axis, with the chest twisting
-        // the opposite way and leaning a little further forward.
-        const spineY = rootY + uY * 0.11;
-        this._setBone(
-            B_SPINE, gx + uX * 0.11, spineY, gz + uZ * 0.11,
-            uX, uY, uZ, fX, fY, fZ
-        );
-
-        // A side swing turns the shoulders with it (see swingTwist).
-        const atkTw = swingTwist(ch);
-        const chestTwist = -twist * 1.5 + atkTw;
-        const chestPitch = this.pitch + 0.05 * run + surf * 0.10;
-        composeBasis(yaw + chestTwist, chestPitch, this.roll * 1.15);
-        const cUx = _axes[3], cUy = _axes[4], cUz = _axes[5];
-        const cFx = _axes[6], cFy = _axes[7], cFz = _axes[8];
-        const cRx = _axes[0], cRy = _axes[1], cRz = _axes[2];
-
-        const chestX = gx + uX * 0.31, chestY = rootY + uY * 0.31, chestZ = gz + uZ * 0.31;
-        this._setBone(B_CHEST, chestX, chestY, chestZ, cUx, cUy, cUz, cFx, cFy, cFz);
-
-        const neckX = chestX + cUx * 0.20, neckY = chestY + cUy * 0.20, neckZ = chestZ + cUz * 0.20;
-        this._setBone(B_NECK, neckX, neckY, neckZ, cUx, cUy, cUz, cFx, cFy, cFz);
-
-        // ------------------------------------------------------------- head
-        // Head stabilisation: the head stays much closer to level than the chest
-        // it sits on. Real necks do this and it is very obvious when missing.
-        this.headPitch = damp(this.headPitch, -chestPitch * 0.62 + surf * 0.10, 9, h);
-        // The head turns back over the leading shoulder to look down the nose.
-        // Riding switch the body has turned round, so it is the other shoulder.
-        // A skier (an AI rider with `ch.ski`) faces down the hill already.
-        this.headYaw = damp(this.headYaw, (ch.ski ? 0 : ch.switch ? 1.15 : -1.15) * (1 - hang) + ch.lean * -0.22, 6, h);
-        // Through a swing the head stays on the target rather than turning with the shoulders.
-        composeBasis(yaw + chestTwist - atkTw * 0.8 + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
-        const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
-        this._setBone(B_HEAD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
-
-        // The hood is a lagged copy. A hood that tracks the skull exactly reads
-        // as a helmet; a few frames of lag reads as fabric.
-        this.hoodYaw = damp(this.hoodYaw, yaw + chestTwist - atkTw * 0.8 + this.headYaw, 11, h);
-        this.hoodPitch = damp(this.hoodPitch, chestPitch + this.headPitch + 0.05, 9, h);
-        composeBasis(this.hoodYaw, this.hoodPitch, this.roll * 0.5);
-        this._setBone(B_HOOD, headX, headY, headZ, _axes[3], _axes[4], _axes[5], _axes[6], _axes[7], _axes[8]);
-
-        // -------------------------------------------------------------- arms
-        this._poseArms(h, ch, chestX, chestY, chestZ, cRx, cRy, cRz, cUx, cUy, cUz, cFx, cFy, cFz);
-
-        // -------------------------------------------------------------- legs
-        this._poseLeg(0, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
-        this._poseLeg(1, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
+        this._read(h, ch);
+        for (let f = 0; f < 2; f++) {
+            const q = plantFoot(ch, f, -this.sink - 0.06, this._feet[f]);
+            for (let i = 0; i < 3; i++) this.plant[f * 3 + i] = q[i];
+        }
+        this._aim(ch);
+        this._settle(h, ch);
+        this._torso(h, ch);
+        for (let a = 0; a < 2; a++) this._arm(a, h, ch);
+        for (let f = 0; f < 2; f++) this._leg(f);
 
         // A feature's own pose (features/boost: the signature tricks).
         ch.pose?.(this, h);
 
         // ----------------------------------------------------------- tricks
         // Spins and flips rotate the whole posed rider rigidly about the
-        // centre of mass; the board gets the same rotation (see Board).
+        // center of mass; the board gets the same rotation (see Board).
         if (ch.trickActive) {
             const m = ch.trickMatrix, p = ch.trickPivot, w = this.world;
             for (let b = 0; b < BONE_COUNT; b++) {
@@ -400,348 +386,588 @@ export class Figure {
         }
     }
 
+    // ----------------------------------------------------------------- read
+
+    /** What the ride is doing, from what every kind of rider has. */
+    _read(h, ch) {
+        const p = ch.position, air = ch.air01 || 0;
+        const jump = Math.hypot(p.x - this._px, p.z - this._pz) + Math.abs(p.y - this._py);
+        if (this._fresh || jump > 5 + (ch.speed || 0) * 0.2) {
+            this._fresh = true;
+            this._vy = this._ax = this._az = this._spinV = this._flipV = this._sag = this._sagV = 0;
+            this._fly = air > 0.5;
+            this._air = air;
+            this._time = 9;
+            this._lead = ch.switch ? 1 : -1;
+            this._px = p.x; this._py = p.y; this._pz = p.z;
+            this._spin = ch.spin || 0; this._flip = ch.flip || 0;
+            this._tricks(ch);
+        }
+        if (h < 1e-3) return;
+
+        // Rising, `air01` means the board is off the snow; falling, that it is back.
+        const was = this._fly;
+        if (air > this._air + 1e-7) this._fly = true;
+        else if (air < this._air - 1e-7) this._fly = false;
+        this._air = air;
+        this._time = was === this._fly ? this._time + h : 0;
+        const fly = this._fly, bail = ch.bail > 0;
+
+        // Vertical: the board's jolts are what the legs take up. In the air
+        // rider and board fall together.
+        const vy = (p.y - this._py) / h, dv = clamp(vy - this._vy, -24, 24);
+        this._vy = vy;
+        if (!fly) this._sagV -= dv * (bail ? 0.3 : 0.8);
+        else if (!was) this._sagV += (this._pop = Math.max(0, dv)) * 0.16;
+        this._pop *= Math.exp(-5 * h);
+        const w = fly ? 8 : 10.5;
+        this._sag = spring(this._sag, this._sagV, 0, w, fly ? 0.85 : 0.6, h);
+        this._sagV = _out[1];
+        if (this._sag < -0.55) { this._sag = -0.55; this._sagV = Math.max(0, this._sagV); }
+        this._jolt = fly && was ? 0 : dv;
+
+        // Push and pull along the hill, without the spikes a landing makes.
+        const a = ch.acceleration, k = 1 - Math.exp(-9 * h);
+        this._ax += (clamp(a.x, -45, 45) - this._ax) * k;
+        this._az += (clamp(a.z, -45, 45) - this._az) * k;
+
+        this._tricks(ch, h);
+
+        const sf = Math.sin(ch.facing), cf = Math.cos(ch.facing);
+        const pull = -(this._ax * sf + this._az * cf);
+        this._brake = damp(this._brake, fly || bail || ch.speed < 1 ? 0 : ramp(4, 10, pull), 7, h);
+        const lean = ch.lean || 0;
+        this._turnV = damp(this._turnV, (lean - this._lean) / h, 10, h);
+        this._lean = lean;
+
+        // Over the snow without being in the air: a rail, a rope, a machine's back.
+        const over = p.y - this.terrain.heightAt(p.x, p.z);
+        this._rail = damp(this._rail, !fly && !bail && (ch.rail || over > 0.35) ? 1 : 0, 9, h);
+        // Seconds until the snow, as falling goes: 1 when it is about to arrive.
+        const t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAVITY * Math.max(0, over)))) / GRAVITY;
+        this._soon = fly && !bail && this._time > 0.12 ? ramp(0.34, 0.1, t) : 0;
+        // Fallen and not tumbling: sitting or kneeling in the snow, then getting up.
+        const still = bail && !fly && Math.abs(this._spinV) + Math.abs(this._flipV) < 3 && ch.speed < 4;
+        this._down = damp(this._down, still ? 1 : 0, still ? 5 : 9, h);
+        this._px = p.x; this._py = p.y; this._pz = p.z;
+    }
+
+    /** Spin and flip rates, and which way the ride goes past the body. */
+    _tricks(ch, h = 0) {
+        if (h > 0) {
+            const ds = (ch.spin || 0) - this._spin, df = (ch.flip || 0) - this._flip, k = 1 - Math.exp(-22 * h);
+            // A landing takes whole turns off at once; that is no motion.
+            if (Math.abs(ds) < 1.3) this._spinV += (ds / h - this._spinV) * k;
+            if (Math.abs(df) < 1.3) this._flipV += (df / h - this._flipV) * k;
+            this._spin = ch.spin || 0; this._flip = ch.flip || 0;
+        }
+        // The travel direction as the body sees it: which shoulder leads. It
+        // holds through a spin and is right again as the spin ends.
+        const yaw = ch.bodyYaw, sf = Math.sin(ch.facing), cf = Math.cos(ch.facing);
+        let x = sf, y = 0, z = cf;
+        if (ch.trickActive) {
+            const m = ch.trickMatrix.m;
+            x = sf * m[0] + cf * m[2]; y = sf * m[4] + cf * m[6]; z = sf * m[8] + cf * m[10];
+        }
+        this._tx = x; this._ty = y; this._tz = z;
+        if (ch.ski) this._lead = 0;
+        else if (h === 0) this._lead = ch.switch ? 1 : -1;
+        else if (Math.abs(this._spinV) < 5 && !(ch.bail > 0)) {
+            const r = x * Math.cos(yaw) - z * Math.sin(yaw);
+            if (Math.abs(r) > 0.5) this._lead = damp(this._lead, Math.sign(r), 7, h);
+        }
+    }
+
+    // ------------------------------------------------------------------ aim
+
+    /** Where every number of the stance wants to be. */
+    _aim(ch) {
+        const w = _want, st = this.style, fly = this._fly, bail = ch.bail > 0;
+        for (let i = 0; i < N; i++) _rate[i] = RATE[i];
+        const speed = ch.speed || 0, lead = this._lead, t = this._t + st.beat;
+        const idle = 1 - ramp(0.6, 5, speed);
+        const ground = fly || bail ? 0 : 1 - this._rail;
+        const charge = ch.crouch01 || 0;
+        // Toe side is +, whichever way round the rider stands.
+        const lean = (ch.lean || 0) * (fly ? 0.3 : 1);
+        const L = ch.ski ? lean : lean * (ch.switch ? -1 : 1);
+        const toe = Math.max(0, L), heel = Math.max(0, -L), turn = Math.abs(L);
+        const tuck = ground * ramp(17, 26, speed) * (1 - Math.min(1, turn * 1.6)) * (1 - this._brake) * (1 - charge);
+        const breath = Math.sin(t * 1.5) * 0.012, sway = Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.37 + 1);
+        this._tuck = tuck;
+
+        // Arm `s` (-1 left, 1 right) and how much it is the leading one.
+        const hand = (s, out, up, fwd) => { const o = s < 0 ? HANDS : HANDS + 3; w[o] = out; w[o + 1] = up; w[o + 2] = fwd; };
+        const mix = (s, a, b) => { const q = 0.5 + 0.5 * s * lead; return b + (a - b) * q; };
+
+        if (ch.ski) {
+            // Hips over the boots, shins on the tongues, hands ahead where they can be seen.
+            w[HH] = 0.68 + 0.05 * idle - 0.16 * tuck - 0.05 * turn + breath * idle;
+            w[FO] = -0.10 - 0.07 * tuck - 0.05 * this._brake;
+            w[AL] = -0.05 * L;
+            w[LEAN] = 0.46 * L;
+            w[PP] = 0.32 + 0.35 * tuck;
+            w[PY] = -0.12 * L;
+            w[CP] = 0.62 - 0.22 * idle + 0.62 * tuck + 0.12 * turn - 0.2 * this._brake;
+            // The chest faces down the hill and stays over the outside ski.
+            w[CY] = -0.3 * L;
+            w[CR] = 0.1 * L;
+            w[KNEE] = 0.1 + 0.08 * st.wide;
+            const plantL = Math.max(0, -this._turnV) * 0.035, plantR = Math.max(0, this._turnV) * 0.035;
+            for (const s of [-1, 1]) {
+                const inside = s * L;
+                hand(s,
+                    0.33 + 0.03 * st.arms - 0.2 * tuck - 0.02 * s * sway,
+                    -0.27 - 0.05 * idle + 0.12 * tuck + 0.07 * inside + 0.012 * sway * s + (s < 0 ? plantL : plantR) * 0.6,
+                    0.33 - 0.06 * idle + 0.1 * tuck + (s < 0 ? plantL : plantR) - 0.05 * Math.max(0, -inside) + 0.03 * s * st.loose);
+            }
+        } else {
+            // Hips back over the heels, chest folded over the thighs, shoulders open to the nose.
+            w[HH] = 0.65 + 0.07 * idle - 0.03 * toe - 0.10 * heel - 0.13 * tuck + breath * idle;
+            w[FO] = -0.13 + 0.05 * idle + 0.15 * toe - 0.05 * heel - 0.04 * tuck;
+            w[AL] = 0.02 + 0.05 * tuck - 0.13 * this._brake;
+            w[LEAN] = 0.48 * L;
+            w[PP] = 0.32 - 0.18 * toe + 0.12 * heel + 0.2 * tuck - 0.1 * idle;
+            w[PY] = lead * (0.22 + 0.1 * tuck) + 0.10 * lead * (heel - toe);
+            // Toe side the chest stays up over driving knees; heel side it folds over a seat.
+            w[CP] = 0.60 - 0.18 * idle - 0.16 * toe + 0.26 * heel + 0.42 * tuck - 0.1 * this._brake;
+            w[CY] = lead * (0.50 + 0.1 * st.open + 0.22 * tuck + 0.22 * heel - 0.34 * toe);
+            w[CR] = lead * (0.02 - 0.1 * this._brake);
+            w[KNEE] = 0.34 + 0.12 * st.wide + 0.1 * heel;
+            for (const s of [-1, 1]) {
+                const beat = 0.012 * (sway * s + st.loose * Math.sin(t * 2.3 + s));
+                hand(s,
+                    mix(s, 0.36, 0.40) + 0.04 * st.arms - 0.08 * tuck - mix(s, 0.05, 0.02) * heel + mix(s, 0, 0.05) * toe,
+                    mix(s, -0.36, -0.30) + 0.03 * st.arms + beat + mix(s, -0.04, 0.17) * toe + mix(s, 0.16, 0.04) * heel
+                        + 0.09 * this._brake + 0.04 * tuck - 0.05 * idle,
+                    mix(s, 0.20, 0.10) + beat + mix(s, 0.07, -0.16) * toe + mix(s, 0.13, 0.19) * heel + mix(s, 0.1, -0.22) * tuck - 0.06 * idle);
+            }
+        }
+
+        // Loading a jump: down, chest over the knees, arms back; a held turn coils the shoulders against it.
+        if (charge > 0.01) {
+            const c = charge * (1 - 0.6 * (fly ? 1 : 0));
+            w[HH] -= 0.20 * c; w[FO] -= 0.05 * c; w[CP] += 0.24 * c; w[PP] += 0.12 * c;
+            w[CY] -= 0.55 * lean * c; w[PY] -= 0.15 * lean * c;
+            for (const s of [-1, 1]) {
+                const o = s < 0 ? HANDS : HANDS + 3;
+                w[o + 1] -= 0.05 * c; w[o + 2] -= mix(s, 0.12, 0.30) * c;
+            }
+        }
+        if (this._rail > 0.01) this._aimRail(ch, this._rail);
+        if (ch.press01) this._aimPress(ch, ch.press01);
+        if (fly && !bail) this._aimAir(ch);
+        if (this._hold[0] + this._hold[1] > 0.001 || ch.grab) this._aimGrab(ch, clamp(ch.grab01 || 0, 0, 1));
+        if (bail) this._aimBail(ch);
+        const hang = ch.hang01 || 0;
+        if (hang > 0.001) this._aimHang(hang);
+
+        w[HH] -= 0.035 * st.low * (1 - idle);
+        // Sagging legs send the hips back and fold the chest, as squatting does.
+        const sag = soft(this._sag);
+        if (sag < 0) { w[FO] += 0.22 * sag; w[CP] -= 1.1 * sag; w[PP] -= 0.5 * sag; }
+    }
+
+    /** Low and loose over a rail, arms out, giving way to the side the balance falls to. */
+    _aimRail(ch, k) {
+        const w = _want, lead = this._lead, b = (ch.railBal || 0) * (ch.switch ? -1 : 1), t = this._t * 3.1 + this.style.beat;
+        const wob = b + 0.12 * Math.sin(t) + 0.08 * Math.sin(t * 1.7 + 1);
+        w[HH] -= 0.07 * k; w[LEAN] += 0.12 * b * k; w[FO] -= 0.05 * b * k;
+        w[CP] += (0.02 - 0.3 * b) * k; w[KNEE] += 0.12 * k;
+        for (const s of [-1, 1]) {
+            const o = s < 0 ? HANDS : HANDS + 3, front = s * lead;
+            w[o] += 0.07 * k; w[o + 1] += (0.15 - 0.05 * front + 0.16 * wob * front) * k; w[o + 2] += (-0.02 - 0.14 * wob) * k;
+        }
+    }
+
+    /** On one end: hips over that foot, that knee loaded, the far leg reaching, arms spread to hold it. */
+    _aimPress(ch, p) {
+        const w = _want, k = Math.min(1, Math.abs(p)), lead = this._lead;
+        const b = (ch.balance || 0) * (ch.switch ? -1 : 1), end = p > 0 ? 1 : -1;
+        w[AL] += 0.2 * p; w[HH] -= 0.03 * k; w[LEAN] += 0.1 * b * k;
+        w[CR] -= lead * 0.18 * p; w[CP] += (-0.12 - 0.25 * b) * k;
+        for (const s of [-1, 1]) {
+            const o = s < 0 ? HANDS : HANDS + 3, over = s * lead * end;
+            w[o] += 0.05 * k; w[o + 1] += (0.12 - 0.12 * over + 0.1 * b * over) * k; w[o + 2] -= 0.05 * k;
+        }
+    }
+
+    /** Off the lip long, then small, then reaching for the snow. */
+    _aimAir(ch) {
+        const w = _want, lead = this._lead, T = this._time, up = ramp(0.02, 0.24, T);
+        const spin = clamp(this._spinV / 12, -1, 1), flip = clamp(this._flipV / 9, -1, 1), turning = Math.min(1, Math.abs(spin) + Math.abs(flip));
+        const soon = this._soon * (1 - 0.8 * Math.abs(flip)), high = (1 - up) * Math.min(1, this._pop / 5 + 0.3), ball = Math.abs(flip);
+        // Knees come up under a quiet head; a flip folds the rider small.
+        const small = up * (1 - soon);
+        w[HH] = 0.62 + 0.16 * high - 0.13 * small - 0.12 * ball * (1 - soon) + 0.07 * soon;
+        w[FO] = -0.10 + 0.04 * high - 0.03 * small;
+        w[AL] = 0.02 * lead;
+        w[LEAN] *= 0.4;
+        w[PP] = 0.25 + 0.15 * small + 0.25 * ball;
+        w[CP] = 0.42 - 0.22 * high + 0.2 * small + 0.1 * soon + 0.4 * ball - 0.3 * Math.max(0, flip) * (1 - ramp(0.1, 0.35, T));
+        // Shoulders pull the spin along and the hips follow; when it stops they swing past.
+        w[CY] = (ch.ski ? 0 : lead * 0.42) + 0.55 * spin;
+        w[PY] = (ch.ski ? 0 : lead * 0.12) + 0.12 * spin;
+        w[CR] = 0.12 * spin;
+        w[KNEE] += 0.12 * small;
+        const loose = 0.03 * Math.sin(this._t * 3 + this.style.beat);
+        for (const s of [-1, 1]) {
+            const o = s < 0 ? HANDS : HANDS + 3, front = 0.5 + 0.5 * s * lead, into = Math.max(0, -s * spin);
+            // Thrown up by the pop, easing down, spread again for the landing; drawn in to turn.
+            w[o] = 0.40 + 0.03 * front + 0.05 * soon - 0.16 * turning * (1 - soon);
+            w[o + 1] = -0.24 + 0.22 * high + 0.05 * (1 - front) + 0.07 * soon + 0.1 * Math.abs(spin) - 0.08 * ball + loose * s;
+            w[o + 2] = 0.16 + 0.08 * front + 0.08 * soon + 0.14 * into - 0.05 * high + 0.1 * ball;
+        }
+        if (ch.ski) for (const o of [HANDS, HANDS + 3]) { w[o] -= 0.06; w[o + 2] += 0.08; }
+    }
+
+    /** What the rest of the body does for the hand to reach the board, and the other arm's style. */
+    _aimGrab(ch, k) {
+        const g = GRAB_POSE[this._grab];
+        if (!g || k <= 0) return;
+        const w = _want, q = ch.switch ? 1 : -1, e = Math.min(1, k * 1.15), tw = (ch.tweak01 || 0) * e;
+        const to = (i, v) => { w[i] += (v - w[i]) * e; };
+        to(HH, g.hh - 0.03 * tw); to(FO, g.fo * (1 + 0.25 * tw)); to(AL, (ch.ski ? 0 : 1) * g.al * (1 + 0.4 * tw)); to(LEAN, 0);
+        to(PP, g.cp * 0.5); to(PY, q * g.cy * 0.4);
+        to(CP, g.cp); to(CY, q * (g.cy + 0.15 * tw) + 0.2 * clamp(this._spinV / 12, -1, 1)); to(CR, q * (g.cr + 0.16 * tw * Math.sign(g.cr || 1)));
+        to(KNEE, 0.5);
+        for (let i = 0; i < HANDS; i++) _rate[i] += 5 * e;
+        // The free arm, up and out behind it all.
+        const free = g.hand === "both" ? -1 : (g.hand === "front") === (q < 0) ? 1 : 0;
+        if (free >= 0) {
+            const o = HANDS + free * 3;
+            to(o, g.free[0] + 0.03 * tw); to(o + 1, g.free[1] + 0.05 * tw); to(o + 2, g.free[2]);
+        }
+    }
+
+    /** Tumbling, limbs go where they are thrown; then sitting up or kneeling, then a push off the snow. */
+    _aimBail(ch) {
+        const w = _want, t = this._t * 7.3 + this.style.beat, k = 1 - this._down;
+        const wild = Math.min(1, (Math.abs(this._spinV) + Math.abs(this._flipV)) / 9) * k;
+        w[HH] = 0.58 + 0.1 * Math.sin(t * 0.7) * wild; w[FO] = 0.02 + 0.08 * Math.sin(t * 0.9 + 1) * wild; w[AL] = 0.06 * Math.sin(t * 0.6) * wild; w[LEAN] = 0;
+        w[PP] = 0.2; w[PY] = 0; w[CP] = 0.35 + 0.4 * Math.sin(t * 0.8 + 2) * wild; w[CY] = 0.45 * Math.sin(t * 0.63) * wild; w[CR] = 0.3 * Math.sin(t * 0.71 + 4) * wild;
+        w[KNEE] = 0.35;
+        for (const s of [-1, 1]) {
+            const o = s < 0 ? HANDS : HANDS + 3;
+            w[o] = 0.36 + 0.1 * Math.sin(t + s) * wild; w[o + 1] = -0.02 + 0.28 * Math.sin(t * 0.86 + 2.4 * s) * wild; w[o + 2] = 0.24 + 0.2 * Math.sin(t * 1.13 + 1.7 * s) * wild;
+        }
+        const d = this._down;
+        if (d < 0.01) return;
+        // Which way is up, to a body lying on its side: the chest comes toward it.
+        let f = 0, u = 1;
+        if (ch.trickActive) {
+            const m = ch.trickMatrix.m, y = ch.bodyYaw;
+            f = m[1] * Math.sin(y) + m[9] * Math.cos(y); u = m[5];
+        }
+        const lie = Math.atan2(f, u), sit = Math.max(0, Math.sin(lie)), kneel = Math.max(0, -Math.sin(lie)), rise = ramp(0.9, 0.3, ch.bail) * (1 - sit) * (1 - kneel);
+        const to = (i, v) => { w[i] += (v - w[i]) * d; };
+        to(HH, 0.50 + 0.12 * sit - 0.02 * kneel + 0.1 * rise); to(FO, -0.12 + 0.05 * sit + 0.24 * kneel);
+        to(PP, 0.4 + 0.5 * sit - 0.5 * kneel); to(CP, 0.85 + 0.45 * sit - 1.25 * kneel - 0.2 * rise);
+        to(NP, 0.2);
+        for (const s of [-1, 1]) {
+            const o = s < 0 ? HANDS : HANDS + 3;
+            // Sitting, one hand on a knee and one behind in the snow; getting up, both on the knees.
+            const prop = s * (this.style.loose < 0 ? -1 : 1) > 0 ? sit : 0;
+            to(o, 0.30 + 0.12 * prop + 0.06 * kneel); to(o + 1, -0.38 - 0.02 * prop + 0.04 * kneel); to(o + 2, 0.26 - 0.42 * prop - 0.02 * sit + 0.08 * kneel);
+        }
+    }
+
+    /** Hung by the hands: long, legs a beat behind the swing. */
+    _aimHang(k) {
+        const w = _want, r = clamp(this._flipV, -3.5, 3.5), to = (i, v) => { w[i] += (v - w[i]) * k; };
+        to(HH, 0.72 - 0.03 * Math.abs(r)); to(FO, -0.03); to(AL, 0.035 * r); to(LEAN, 0);
+        to(PP, 0.12); to(PY, 0); to(CP, 0.02); to(CY, 0); to(CR, 0.04 * r); to(KNEE, 0.3);
+    }
+
+    // --------------------------------------------------------------- settle
+
+    _settle(h, ch) {
+        const x = this._x, v = this._v, w = _want;
+        if (this._fresh) {
+            for (let i = 0; i < N; i++) { x[i] = w[i]; v[i] = 0; }
+            this._fresh = false;
+            this._first = true;
+            this._sag = this._sagV = 0;
+            this.sink = -0.08;
+            for (let a = 0; a < 2; a++) { this._hold[a] = 0; }
+            return;
+        }
+        if (h < 1e-4) return;
+        // Hands have weight: they drop on through a landing, float off a lip,
+        // and trail when the body is pushed.
+        const loose = 1 + 0.35 * this.style.loose, j = (this._jolt || 0) * (ch.ski ? 0.12 : 0.17) * loose;
+        v[HANDS + 1] -= j * 0.9; v[HANDS + 4] -= j * 1.1;
+        this._jolt = 0;
+        const b = ch.bodyYaw, push = h * 0.05 * loose, r = this._ax * Math.cos(b) - this._az * Math.sin(b), f = this._ax * Math.sin(b) + this._az * Math.cos(b);
+        v[HANDS] += r * push; v[HANDS + 3] -= r * push; v[HANDS + 2] -= f * push; v[HANDS + 5] -= f * push;
+        for (let i = 0; i < NY; i++) { x[i] = spring(x[i], v[i], w[i], _rate[i], DAMP[i], h); v[i] = _out[1]; }
+        for (let i = HANDS; i < N; i++) { x[i] = spring(x[i], v[i], w[i], _rate[i] * (1 - 0.12 * this.style.loose), DAMP[i], h); v[i] = _out[1]; }
+    }
+
+    // ---------------------------------------------------------------- torso
+
+    _torso(h, ch) {
+        const x = this._x, S = _stance, P = _pelvis, C = _chest, feet = this._feet;
+        // ---- the stance frame: up between the sky and out of the snow -----
+        // Down the hill the rider stands square to the slope, which is what
+        // keeps the weight on both feet; across it, nearer upright.
+        const n = ch.boardNormal, sf = Math.sin(ch.facing), cf = Math.cos(ch.facing);
+        const along = n.x * sf + n.z * cf, side = n.x * cf - n.z * sf, hang = ch.hang01 || 0;
+        const ka = (0.15 + 0.5 * ramp(0.5, 5, ch.speed || 0)) * (1 - hang), ks = 0.2 * (1 - hang);
+        let ux = sf * along * ka + cf * side * ks, uy = Math.max(0.3, n.y), uz = cf * along * ka - sf * side * ks;
+        // A board tipped on one end, or not yet back flat after a landing,
+        // turns the rider with it: stand back up out of that.
+        if (!this._fly && !(ch.bail > 0) && ch.trickActive && !ch.rail && Math.abs(this._flip) < 0.8 && !(Math.abs(ch.pipeRide?.tilt || 0) > 0.02)) {
+            const m = ch.trickMatrix.m, vx = m[1], vz = m[9], tip = vx * sf + vz * cf;
+            ux += sf * tip * 0.85; uz += cf * tip * 0.85;
+        }
+        // Switch, the hips are a little past square to the board; the same both ways reads better.
+        const yaw = ch.bodyYaw + (ch.ski || !ch.switch ? 0 : 0.25 * (1 - hang));
+        squared(S, ux, uy, uz, Math.sin(yaw), 0, Math.cos(yaw));
+
+        // ---- pelvis -------------------------------------------------------
+        const sag = soft(this._sag), low = Math.max(0.3, x[HH] + sag), lean = x[LEAN];
+        const lead = ch.ski ? 1 : this._lead || -1;
+        const cl = Math.cos(lean) * low, sl = Math.sin(lean) * low;
+        const f = x[FO] + (ch.ski ? 0 : sl), r = lead * x[AL] + (ch.ski ? sl : 0);
+        turned(P, S, x[PY], x[PP] + (ch.ski ? 0 : 0.35 * lean), ch.ski ? 0.6 * lean : 0);
+        const root = this._root;
+        for (let i = 0; i < 3; i++) root[i] = (feet[0][i] + feet[1][i]) * 0.5 + S[3 + i] * cl + S[6 + i] * f + S[i] * r;
+
+        // ---- chest --------------------------------------------------------
+        // A swing turns the shoulders with it (see swingTwist).
+        const ak = clamp(ch.atk01 || 0, 0, 1), tw = swingTwist(ch);
+        const cy = x[CY] * (1 - (ch.atkKind === 1 ? ak : 0)) + tw;
+        turned(C, S, cy, x[CP] + (ch.ski ? 0 : 0.3 * lean), x[CR] + (ch.ski ? 0.35 * lean : 0));
+        this._fit(ch);
+
+        this._bone(B_ROOT, root[0], root[1], root[2], P);
+        for (let i = 0; i < 9; i++) _spine[i] = P[i] * 0.45 + C[i] * 0.55;
+        squared(_spine, _spine[3], _spine[4], _spine[5], _spine[6], _spine[7], _spine[8]);
+        const c = this._at;
+        this._bone(B_SPINE, root[0] + P[3] * 0.11, root[1] + P[4] * 0.11, root[2] + P[5] * 0.11, _spine);
+        this._bone(B_CHEST, c[0], c[1], c[2], C);
+
+        // ---- head ---------------------------------------------------------
+        // Down the line, or at what is coming; turned as far as a neck goes,
+        // and in a spin over the shoulder that will see it first.
+        const tight = this._fly ? 0.35 : 0.75 * (1 - this._down * 0.5);
+        let vx = 0, vy = 1, vz = 0;
+        if (ch.trickActive && !this._fly) { const m = ch.trickMatrix.m; vx = m[1]; vy = m[5]; vz = m[9]; }
+        if (this._fly || vy < 0.3) { vx = S[3]; vy = S[4]; vz = S[5]; }
+        squared(_girdle, C[3] + (vx - C[3]) * tight, C[4] + (vy - C[4]) * tight, C[5] + (vz - C[5]) * tight, C[6], C[7], C[8]);
+        const G = _girdle, lx = this._tx, ly = this._ty - 0.14 - 0.2 * (this._fly ? 1 : 0), lz = this._tz;
+        const lr = lx * G[0] + ly * G[1] + lz * G[2], lu = lx * G[3] + ly * G[4] + lz * G[5], lf = lx * G[6] + ly * G[7] + lz * G[8];
+        let ny = Math.atan2(lr, lf), np = -Math.atan2(lu, Math.hypot(lr, lf));
+        const sp = this._spinV;
+        if (Math.abs(sp) > 3 && Math.abs(ny) > 1.2) ny = Math.sign(sp) * 1.2;
+        // Straight behind is either shoulder: stay with the one it was on.
+        if (Math.abs(ny) > 2.3 && ny * x[NY] < 0) ny = -ny;
+        ny = clamp(ny + 0.25 * (ch.lean || 0), -1.25, 1.25) * (1 - 0.8 * this._down);
+        np = clamp(np, -0.55, 0.6);
+        if (hang > 0) np += (0.1 - np) * hang;
+        if (ak > 0 && ch.atkKind === 1) ny = clamp(ny - tw * 0.3 * ak, -1.3, 1.3);
+        if (this._first) { x[NY] = ny; x[NP] = np; this._first = false; }
+        this._nod(NY, ny, h); this._nod(NP, np, h);
+        turned(_head, G, x[NY], x[NP], 0);
+        const H = _head, bx = C[3] + H[3] * 0.6, by = C[4] + H[4] * 0.6, bz = C[5] + H[5] * 0.6, bl = 0.09 / (Math.hypot(bx, by, bz) || 1);
+        const nx = c[0] + C[3] * 0.2, nyy = c[1] + C[4] * 0.2, nz = c[2] + C[5] * 0.2;
+        this._setBone(B_NECK, nx, nyy, nz, bx, by, bz, C[6] + H[6], C[7] + H[7], C[8] + H[8]);
+        const hx = nx + bx * bl, hy = nyy + by * bl, hz = nz + bz * bl;
+        this._bone(B_HEAD, hx, hy, hz, H);
+        // The hood rides between the head and the shoulders it is sewn to.
+        this._setBone(B_HOOD, hx, hy, hz, H[3] + C[3] * 0.35, H[4] + C[4] * 0.35, H[5] + C[5] * 0.35, H[6] + C[6] * 0.35, H[7] + C[7] * 0.35, H[8] + C[8] * 0.35);
+    }
+
+    _nod(i, to, h) {
+        if (h < 1e-4) return;
+        this._x[i] = spring(this._x[i], this._v[i], to, RATE[i], DAMP[i], h);
+        this._v[i] = _out[1];
+    }
+
+    /** Where the chest joint is, from the pelvis. */
+    _seat() {
+        const P = _pelvis, C = _chest, root = this._root, c = this._at;
+        for (let i = 0; i < 3; i++) c[i] = root[i] + P[3 + i] * 0.2 + C[3 + i] * 0.11;
+    }
+
+    /**
+     * Keep the hips where both legs can stand under them, and bring the
+     * shoulders to whatever a hand has hold of: the board in a grab, the bar
+     * of a chairlift.
+     */
+    _fit(ch) {
+        const P = _pelvis, C = _chest, root = this._root, hang = ch.hang01 || 0;
+        this._holds(ch);
+        for (let n = 0; n < 4; n++) {
+            this._seat();
+            for (let a = 0; a < 2; a++) {
+                const k = Math.max(this._hold[a], hang);
+                if (k < 0.01) continue;
+                const s = a ? 1 : -1, t = this._mark, o = a * 3;
+                let dx = t[o] - this._at[0] - C[0] * s * 0.185 - C[3] * 0.14, dy = t[o + 1] - this._at[1] - C[1] * s * 0.185 - C[4] * 0.14, dz = t[o + 2] - this._at[2] - C[2] * s * 0.185 - C[5] * 0.14;
+                const d = Math.hypot(dx, dy, dz), far = (d - ARM_LEN * 0.955) * k;
+                if (far > 0) { dx *= far / d; dy *= far / d; dz *= far / d; root[0] += dx; root[1] += dy; root[2] += dz; }
+            }
+            for (let f = 0; f < 2; f++) {
+                const s = f ? 0.1 : -0.1, q = this._feet[f];
+                const dx = root[0] + P[0] * s - P[3] * 0.05 - q[0], dy = root[1] + P[1] * s - P[4] * 0.05 - q[1], dz = root[2] + P[2] * s - P[5] * 0.05 - q[2];
+                const d = Math.hypot(dx, dy, dz) || 1, e = d > LEG_MAX ? LEG_MAX - d : d < LEG_MIN ? LEG_MIN - d : 0;
+                if (e) { root[0] += dx / d * e; root[1] += dy / d * e; root[2] += dz / d * e; }
+            }
+        }
+        this._seat();
+    }
+
+    // ----------------------------------------------------------------- arms
+
+    /** Where a hand that has hold of something has it: wrist and the way the fingers go, world. */
+    _holds(ch) {
+        const g = ch.grab | 0, hang = ch.hang01 || 0, S = _stance, mark = this._mark, way = this._way;
+        if (g && GRAB_POSE[g]) this._grab = g;
+        const pose = GRAB_POSE[this._grab], k = clamp(ch.grab01 || 0, 0, 1);
+        const A = boardAxes(ch), p = ch.position, n = ch.boardNormal, lift = -this.sink - 0.06, q = ch.switch ? -1 : 1;
+        for (let a = 0; a < 2; a++) {
+            const o = a * 3, front = a === (ch.switch ? 1 : 0);
+            const mine = pose && k > 0.001 && (pose.hand === "both" || (pose.hand === "front") === front);
+            this._hold[a] = mine ? k : 0;
+            if (mine) {
+                // Board frame: x across, y up, z to the nose. Out from the edge there, and the board's half width.
+                const both = pose.hand === "both", z = pose.along - (both && !front ? 0.03 : 0), end = Math.abs(z) > 0.66;
+                const half = (ch.ski ? SKI_HALF + 0.05 : 0.127 + 0.024 * Math.min(1, (z / 0.6) ** 2));
+                // Around the tip the edge faces the nose or the tail.
+                const turn = end ? (both ? (front ? -0.55 : 0.55) : 0.25 * Math.sign(pose.side || 1)) : 0;
+                const ex = end ? Math.sin(turn) * q : Math.sign(pose.side) * q, ez = end ? Math.cos(turn) * Math.sign(z) : 0;
+                const px = end ? ex * 0.15 : ex * half, pz = end ? Math.sign(z) * (0.63 + 0.15 * Math.cos(turn)) : z, py = end ? 0.055 : 0.012;
+                // The fingers go down past the edge and in under it.
+                const down = 0.94, inn = 0.34, rise = PALM * down + 0.004, out = PALM * inn + 0.016;
+                for (let i = 0; i < 3; i++) {
+                    const e = A[i] * ex + A[6 + i] * ez, u = A[3 + i], b = (i === 0 ? p.x + n.x * lift : i === 1 ? p.y + n.y * lift : p.z + n.z * lift);
+                    mark[o + i] = b + A[i] * px + u * (py + rise) + A[6 + i] * pz + e * out;
+                    way[o + i] = -u * down - e * inn;
+                    this._palm[o + i] = -e;
+                }
+            } else if (hang > 0.001) {
+                const s = a ? 1 : -1;
+                mark[o] = p.x + S[0] * s * HANG_GRIP; mark[o + 1] = p.y + HANG_HANDS - PALM; mark[o + 2] = p.z + S[2] * s * HANG_GRIP;
+                way[o] = 0; way[o + 1] = 1; way[o + 2] = 0;
+                this._palm[o] = S[6]; this._palm[o + 1] = 0; this._palm[o + 2] = S[8];
+            }
+        }
+    }
+
+    _arm(a, h, ch) {
+        const x = this._x, C = _chest, S = _stance, c = this._at, s = a ? 1 : -1, o = HANDS + a * 3;
+        const upperB = a ? B_UPPER_R : B_UPPER_L, foreB = a ? B_FORE_R : B_FORE_L, handB = a ? B_HAND_R : B_HAND_L;
+        const sx = c[0] + C[0] * s * 0.185 + C[3] * 0.14, sy = c[1] + C[1] * s * 0.185 + C[4] * 0.14, sz = c[2] + C[2] * s * 0.185 + C[5] * 0.14;
+
+        // The shoulders' own heading, but only half their fold and tilt: hands
+        // hang and balance against the hill more than against the ribs.
+        const G = squared(_girdle, S[3] + C[3], S[4] + C[4], S[5] + C[5], C[6], C[7], C[8]);
+        const mx = c[0] + C[3] * 0.14, my = c[1] + C[4] * 0.14, mz = c[2] + C[5] * 0.14;
+        let tx = mx + G[0] * s * x[o] + G[3] * x[o + 1] + G[6] * x[o + 2] - sx;
+        let ty = my + G[1] * s * x[o] + G[4] * x[o + 1] + G[7] * x[o + 2] - sy;
+        let tz = mz + G[2] * s * x[o] + G[5] * x[o + 1] + G[8] * x[o + 2] - sz;
+        // Between folded up and nearly straight, an arm stays an arm.
+        let d = Math.hypot(tx, ty, tz) || 1;
+        const reach = ARM_LEN * 0.93, near = 0.2, k0 = d > reach ? reach / d : d < near ? near / d : 1;
+        tx = sx + tx * k0; ty = sy + ty * k0; tz = sz + tz * k0;
+
+        let grip = ch.ski ? 1 : 0.3, limp = 1;
+        if (a === 1 && ch.weapon > 0) grip = 1;
+
+        // ---- attack: a swing, a two-handed shove or a throw (combat/combat.js)
+        // A swing is a flat sweep at chest height: the hand winds up back and
+        // out on the swing's side, then sweeps across in front through the
+        // target (see swingPath). A weapon stays in the right hand, so a swing
+        // to the left side is a backhand; a fist hooks with the arm on the
+        // wind-up's side. A shove uses both hands, a snowball the right, overhand.
+        const ak = clamp(ch.atk01 || 0, 0, 1);
+        if (ak > 0.001) {
+            const kind = ch.atkKind | 0, dx = ch.atkDirX || 0, dz = ch.atkDirZ || 0;
+            if (kind === 1) {
+                if (a === swingArm(ch)) {
+                    swingPath(ch, _sw);
+                    // Around the chest at shoulder height, kept inside this arm's reach.
+                    let hx = c[0] + C[3] * 0.14 + _sw[0] - sx, hy = c[1] + C[4] * 0.14 + _sw[1] - sy, hz = c[2] + C[5] * 0.14 + _sw[2] - sz;
+                    const hl = Math.hypot(hx, hy, hz);
+                    if (hl > SWING_REACH) { const k = SWING_REACH / hl; hx *= k; hy *= k; hz *= k; }
+                    tx += (sx + hx - tx) * ak; ty += (sy + hy - ty) * ak; tz += (sz + hz - tz) * ak;
+                    grip = Math.max(grip, ak); limp = 1 - ak;
+                }
+            } else if (kind === 2 || a === 1) {
+                // Wind-up (w) and strike (s) offsets: along the aim, up, and out to this side.
+                let wa, wu, wo, sa, su, so;
+                if (kind === 3) { wa = -0.22; wu = 0.36; wo = 0.1; sa = 0.44; su = 0.2; so = 0.02; }
+                else { wa = 0.1; wu = 0.04; wo = 0.1; sa = 0.48; su = 0.02; so = 0.08; }
+                const ph = ch.atkPhase || 0, e = ramp(0.22, 0.47, ph);
+                const al = wa + (sa - wa) * e, up = wu + (su - wu) * e, ou = (wo + (so - wo) * e) * s;
+                tx += (sx + dx * al + C[0] * ou - tx) * ak; ty += (sy + up + C[1] * ou - ty) * ak; tz += (sz + dz * al + C[2] * ou - tz) * ak;
+                grip += ((kind === 3 && ph < 0.34 ? 1 : 0) - grip) * ak; limp = 1 - ak;
+            }
+        }
+
+        // ---- holding on: the board's edge, or the bar overhead ------------
+        const hold = Math.max(this._hold[a], ch.hang01 || 0);
+        if (hold > 0.001) {
+            const m = this._mark, q = a * 3;
+            // By way of outside the knee, so the hand never goes through it.
+            const arc = Math.sin(Math.PI * hold) * 0.12 * (ch.hang01 ? 0 : 1);
+            tx += (m[q] - tx) * hold - this._palm[q] * arc; ty += (m[q + 1] - ty) * hold - this._palm[q + 1] * arc; tz += (m[q + 2] - tz) * hold - this._palm[q + 2] * arc;
+            grip += (1 - grip) * ramp(0.7, 1, hold);
+        }
+        if (ch.bail > 0) grip = ch.ski ? 0.7 : 0.15;
+        this.grip[a] = damp(this.grip[a], grip, 18, h);
+
+        // Elbows hang back and out; hanging, or reaching down for the board, they point out.
+        const ho = hold, ex = -G[6] * 0.55 * (1 - ho) + G[0] * s * (0.5 + 0.5 * ho) - G[3] * (0.6 - 0.4 * ho);
+        const ey = -G[7] * 0.55 * (1 - ho) + G[1] * s * (0.5 + 0.5 * ho) - G[4] * (0.6 - 0.4 * ho);
+        const ez = -G[8] * 0.55 * (1 - ho) + G[2] * s * (0.5 + 0.5 * ho) - G[5] * (0.6 - 0.4 * ho);
+        solveTwoBone(sx, sy, sz, tx, ty, tz, ex, ey, ez, UPPER_LEN, FORE_LEN, _elbow);
+        // What the reach left short, the hand is short too: it stays on the wrist.
+        let fx = tx - _elbow[0], fy = ty - _elbow[1], fz = tz - _elbow[2];
+        d = Math.hypot(fx, fy, fz) || 1;
+        fx /= d; fy /= d; fz /= d;
+        tx = _elbow[0] + fx * FORE_LEN; ty = _elbow[1] + fy * FORE_LEN; tz = _elbow[2] + fz * FORE_LEN;
+
+        // Thumbs up and in, as hands carry themselves.
+        const rx = G[3] * 0.8 + G[6] * 0.6 - G[0] * s * 0.35, ry = G[4] * 0.8 + G[7] * 0.6 - G[1] * s * 0.35, rz = G[5] * 0.8 + G[8] * 0.6 - G[2] * s * 0.35;
+        const qx = C[6] + rx * 0.5, qy = C[7] + ry * 0.5, qz = C[8] + rz * 0.5;
+        this._setBone(upperB, sx, sy, sz, _elbow[0] - sx, _elbow[1] - sy, _elbow[2] - sz, qx, qy, qz);
+        this._setBone(foreB, _elbow[0], _elbow[1], _elbow[2], fx, fy, fz, rx, ry, rz);
+        // A loose hand droops off the wrist; one that has hold turns its palm to it.
+        let wx = fx - G[3] * 0.28 * limp, wy = fy - G[4] * 0.28 * limp, wz = fz - G[5] * 0.28 * limp;
+        let zx = rx, zy = ry, zz = rz;
+        if (hold > 0.001) {
+            const q = a * 3, v = this._way, m = this._palm;
+            wx += (v[q] - wx) * hold; wy += (v[q + 1] - wy) * hold; wz += (v[q + 2] - wz) * hold;
+            // Thumb side: square to the fingers and the palm.
+            const ux = (m[q + 1] * v[q + 2] - m[q + 2] * v[q + 1]) * -s, uy = (m[q + 2] * v[q] - m[q] * v[q + 2]) * -s, uz = (m[q] * v[q + 1] - m[q + 1] * v[q]) * -s;
+            zx += (ux - zx) * hold; zy += (uy - zy) * hold; zz += (uz - zz) * hold;
+        }
+        this._setBone(handB, tx, ty, tz, wx, wy, wz, zx, zy, zz);
+    }
+
+    // ----------------------------------------------------------------- legs
+
+    /** Knees go over the toes and apart; the sole lies in its binding. */
+    _leg(f) {
+        const P = _pelvis, S = _stance, root = this._root, q = this._feet[f], s = f ? 1 : -1, k = this._x[KNEE] * s;
+        const hx = root[0] + P[0] * s * 0.1 - P[3] * 0.05, hy = root[1] + P[1] * s * 0.1 - P[4] * 0.05, hz = root[2] + P[2] * s * 0.1 - P[5] * 0.05;
+        const px = P[6] * 0.5 + q[3] * 0.6 + S[0] * k + S[3] * 0.12, py = P[7] * 0.5 + q[4] * 0.6 + S[1] * k + S[4] * 0.12, pz = P[8] * 0.5 + q[5] * 0.6 + S[2] * k + S[5] * 0.12;
+        solveTwoBone(hx, hy, hz, q[0], q[1], q[2], px, py, pz, THIGH_LEN, SHIN_LEN, _knee);
+        this._setBone(f ? B_THIGH_R : B_THIGH_L, hx, hy, hz, _knee[0] - hx, _knee[1] - hy, _knee[2] - hz, px + P[6] * 0.6, py + P[7] * 0.6, pz + P[8] * 0.6);
+        this._setBone(f ? B_SHIN_R : B_SHIN_L, _knee[0], _knee[1], _knee[2], q[0] - _knee[0], q[1] - _knee[1], q[2] - _knee[2], px + q[3] * 0.6, py + q[4] * 0.6, pz + q[5] * 0.6);
+        this._setBone(f ? B_FOOT_R : B_FOOT_L, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8]);
+    }
+
     _setBone(b, px, py, pz, yx, yy, yz, zx, zy, zz) {
-        // X = Y x Z, completing the frame from the bone axis and its front
-        // reference. Both are already orthonormal at every call site.
         setFrameFromDir(this.world, b * 16, px, py, pz, yx, yy, yz, zx, zy, zz);
     }
 
-    /**
-     * Advance the stance/swing state machine and place both ankles.
-     *
-     * Stance is the whole point. `plant` is written exactly once, on touchdown,
-     * and read unchanged for the rest of the stance — so no amount of body
-     * motion, camera motion or frame-rate variation can move a planted foot.
-     */
-    _updateFeet(h, ch) {
-        const surf = ch.surf;
-        const speed = ch.speed;
-        const run = Math.min(1, speed / 5.4);
-        // Duty factor: a walk keeps both feet down for a moment, a run has a
-        // flight phase. Interpolating between them is what makes the transition
-        // from walk to run read as a gait change and not a speed change.
-        const duty = 0.66 - 0.20 * run;
-
-        const fwdX = Math.sin(ch.facing), fwdZ = Math.cos(ch.facing);
-        const rgtX = Math.cos(ch.facing), rgtZ = -Math.sin(ch.facing);
-
-        // Half a stride ahead, scaled by speed — this is the step length, and it
-        // has to match the controller's stride or the feet skate.
-        const half = 0.34 + 0.42 * run;
-        // The controller owns this decision — see `stepping` there. Re-deriving
-        // it from `surf` here is how the feet and the footprints end up
-        // disagreeing about whether the character is walking.
-        const moving = speed > 0.2 && ch.stepping;
-
-        for (let f = 0; f < 2; f++) {
-            const side = f === 0 ? -0.105 : 0.105;
-            // Left foot leads; the right is half a cycle behind.
-            const ph = (ch.gaitPhase + (f === 0 ? 0 : 0.5)) % 1;
-            const stance = !moving || ph < duty;
-
-            // Where this foot would land if it touched down right now.
-            const nx = ch.position.x + fwdX * half + rgtX * side;
-            const nz = ch.position.z + fwdZ * half + rgtZ * side;
-
-            if (stance) {
-                if (!this._wasStance[f]) {
-                    // Touchdown. This is the only line in the file that writes a
-                    // plant position.
-                    this.plant[f * 3] = nx;
-                    this.plant[f * 3 + 1] = this.terrain.heightAt(nx, nz) - this.sink * 0.7;
-                    this.plant[f * 3 + 2] = nz;
-                    this.touchdown[f] = true;
-                } else {
-                    this.touchdown[f] = false;
-                }
-                if (!moving) {
-                    // Standing: ease the feet back under the hips rather than
-                    // leaving them wherever the last stride dropped them.
-                    const sx = ch.position.x + rgtX * side + fwdX * 0.02;
-                    const sz = ch.position.z + rgtZ * side + fwdZ * 0.02;
-                    this.plant[f * 3] = damp(this.plant[f * 3], sx, 7, h);
-                    this.plant[f * 3 + 2] = damp(this.plant[f * 3 + 2], sz, 7, h);
-                    this.plant[f * 3 + 1] = damp(
-                        this.plant[f * 3 + 1],
-                        this.terrain.heightAt(this.plant[f * 3], this.plant[f * 3 + 2]) - this.sink * 0.7,
-                        7, h
-                    );
-                }
-                this.footPos[f * 3] = this.plant[f * 3];
-                this.footPos[f * 3 + 1] = this.plant[f * 3 + 1];
-                this.footPos[f * 3 + 2] = this.plant[f * 3 + 2];
-                this.footWeight[f] = damp(this.footWeight[f], 1, 22, h);
-            } else {
-                this.touchdown[f] = false;
-                // Swing: from the plant it is leaving to the plant it is heading
-                // for, on an arc. `nx/nz` keeps updating as the body moves, so
-                // the foot is always aimed at where the body will actually be.
-                const s = (ph - duty) / (1 - duty);
-                const e = s * s * (3 - 2 * s);
-                const ny = this.terrain.heightAt(nx, nz) - this.sink * 0.7;
-                const px = this.plant[f * 3], py = this.plant[f * 3 + 1], pz = this.plant[f * 3 + 2];
-                this.footPos[f * 3] = px + (nx - px) * e;
-                this.footPos[f * 3 + 2] = pz + (nz - pz) * e;
-                this.footPos[f * 3 + 1] =
-                    py + (ny - py) * e + Math.sin(Math.PI * s) * (0.055 + 0.12 * run);
-                this.footWeight[f] = damp(this.footWeight[f], 0, 22, h);
-            }
-
-            this._wasStance[f] = stance;
-        }
-
-        // On the board: each foot where its binding is (stance.js), so it stays
-        // there through carves, presses and jumps. Blended in, never snapped.
-        this._strapped = surf;
-        if (surf > 0.001) {
-            for (let f = 0; f < 2; f++) {
-                const o = f * 3;
-                // Strapped in: the ankle where the binding has it, whatever the board does.
-                const q = plantFoot(ch, f, -this.sink - 0.06, this._planted[f]);
-                this.footPos[o] += (q[0] - this.footPos[o]) * surf;
-                this.footPos[o + 1] += (q[1] - 0.09 - this.footPos[o + 1]) * surf;
-                this.footPos[o + 2] += (q[2] - this.footPos[o + 2]) * surf;
-                this.footWeight[f] = Math.max(this.footWeight[f], surf);
-            }
-        }
-    }
-
-    /**
-     * Solve one leg. `f` is 0 for left, 1 for right.
-     *
-     * The knee pole tilts outward as well as forward, because a knee that bends
-     * in a perfectly sagittal plane looks mechanical — real legs track slightly
-     * wide of the hip.
-     */
-    _poseLeg(f, rootX, rootY, rootZ, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ) {
-        const side = f === 0 ? -0.10 : 0.10;
-        const hipB = f === 0 ? B_THIGH_L : B_THIGH_R;
-        const shinB = f === 0 ? B_SHIN_L : B_SHIN_R;
-        const footB = f === 0 ? B_FOOT_L : B_FOOT_R;
-
-        // Hip joint, carried by the pelvis frame.
-        _hip[0] = rootX + rX * side - uX * 0.05;
-        _hip[1] = rootY + rY * side - uY * 0.05;
-        _hip[2] = rootZ + rZ * side - uZ * 0.05;
-
-        const ax = this.footPos[f * 3];
-        const ay = this.footPos[f * 3 + 1] + 0.09; // ankle sits above the sole
-        const az = this.footPos[f * 3 + 2];
-
-        const outward = f === 0 ? -0.22 : 0.22;
-        solveTwoBone(
-            _hip[0], _hip[1], _hip[2], ax, ay, az,
-            fX + rX * outward, fY + rY * outward, fZ + rZ * outward,
-            THIGH_LEN, SHIN_LEN, _knee
-        );
-
-        this._setBone(
-            hipB, _hip[0], _hip[1], _hip[2],
-            _knee[0] - _hip[0], _knee[1] - _hip[1], _knee[2] - _hip[2],
-            fX, fY, fZ
-        );
-        this._setBone(
-            shinB, _knee[0], _knee[1], _knee[2],
-            ax - _knee[0], ay - _knee[1], az - _knee[2],
-            fX, fY, fZ
-        );
-
-        // The foot rolls: flat while loaded, toe-down through the swing. The
-        // ground normal is folded in so a foot on a dune face lies along it.
-        const w = this.footWeight[f];
-        const toeDown = (1 - w) * 0.55;
-        const c = Math.cos(toeDown), s = Math.sin(toeDown);
-        // Rotate the foot's forward axis down about the body's right axis.
-        let dx = fX * c - uX * s, dy = fY * c - uY * s, dz = fZ * c - uZ * s;
-        // Strapped in, the sole lies on the board, not under the body.
-        const k = this._strapped;
-        if (k > 0.001) {
-            const q = this._planted[f];
-            dx += (q[3] - dx) * k; dy += (q[4] - dy) * k; dz += (q[5] - dz) * k;
-            uX += (q[6] - uX) * k; uY += (q[7] - uY) * k; uZ += (q[8] - uZ) * k;
-            const l = Math.hypot(dx, dy, dz) || 1;
-            dx /= l; dy /= l; dz /= l;
-            const e = uX * dx + uY * dy + uZ * dz;
-            uX -= dx * e; uY -= dy * e; uZ -= dz * e;
-            const m = Math.hypot(uX, uY, uZ) || 1;
-            uX /= m; uY /= m; uZ /= m;
-        }
-        this._setBone(footB, ax, ay, az, dx, dy, dz, uX, uY, uZ);
-    }
-
-    /**
-     * Arms. Counter-swing against the legs while walking, and a wide, low
-     * bending stance while surfing — hands out and forward, which is the
-     * Water Tribe pose in the reference and also just what a person does at
-     * twenty metres a second.
-     */
-    _poseArms(h, ch, cx, cy, cz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ) {
-        const surf = ch.surf;
-        const run = Math.min(1, ch.speed / 5.4);
-        const swing = Math.sin(2 * Math.PI * ch.gaitPhase) * (0.20 + 0.42 * run) * (1 - surf);
-        // Slow idle drift so a standing figure is never perfectly still.
-        const idle = Math.sin(this._t * 0.9) * 0.02 + Math.sin(this._t * 1.7 + 1.3) * 0.012;
-
-        for (let a = 0; a < 2; a++) {
-            const sgn = a === 0 ? -1 : 1;
-            const upperB = a === 0 ? B_UPPER_L : B_UPPER_R;
-            const foreB = a === 0 ? B_FORE_L : B_FORE_R;
-            const handB = a === 0 ? B_HAND_L : B_HAND_R;
-
-            // Shoulder, on the chest frame.
-            _sh[0] = cx + rX * (sgn * 0.185) + uX * 0.14;
-            _sh[1] = cy + rY * (sgn * 0.185) + uY * 0.14;
-            _sh[2] = cz + rZ * (sgn * 0.185) + uZ * 0.14;
-
-            // ---- walk target: hand swings fore and aft below the hip --------
-            //
-            // Every offset here is kept comfortably inside the arm's 0.54 m
-            // reach. Put the target at or past full extension and the IK solver
-            // does exactly what it is told — locks the elbow — and the figure
-            // walks around with two straight poles for arms.
-            const sw = swing * -sgn;
-            let tx = _sh[0] + fX * (sw * 0.38) - uX * 0.43 + rX * (sgn * 0.11);
-            let ty = _sh[1] + fY * (sw * 0.38) - uY * 0.43 + rY * (sgn * 0.11);
-            let tz = _sh[2] + fZ * (sw * 0.38) - uZ * 0.43 + rZ * (sgn * 0.11);
-            ty += idle * sgn;
-
-            // ---- cast target: both hands up and out along the aim -----------
-            //
-            // A wide base, the leading hand extended along the flow and the
-            // trailing hand drawn back across the body, so the arms describe the
-            // arc the water is about to take. The right hand leads because that
-            // is the hand the ribbon is emitted from.
-            //
-            // Blended, not switched, and it composes with the walk swing rather
-            // than replacing it — a character casting while walking still walks.
-            const cast = ch.cast;
-            if (cast > 0.001) {
-                const ax = ch.castAimX, ay = ch.castAimY, az = ch.castAimZ;
-                // The leading hand reaches along the aim; the trailing one sits
-                // low and inboard, cocked back.
-                const lead = a === 1 ? 1 : 0;
-                const outward = lead ? 0.30 : -0.16;
-                const along = lead ? 0.52 : 0.16;
-                const lift = lead ? 0.26 : 0.02;
-                const cx = _sh[0] + rX * (sgn * 0.30 + outward * sgn) + ax * along + uX * lift;
-                const cy = _sh[1] + rY * (sgn * 0.30) + ay * along + uY * lift + lift * 0.6;
-                const cz = _sh[2] + rZ * (sgn * 0.30 + outward * sgn) + az * along + uZ * lift;
-                tx += (cx - tx) * cast;
-                ty += (cy - ty) * cast;
-                tz += (cz - tz) * cast;
-            }
-
-            // ---- surf target: out, forward and a little down ----------------
-            if (surf > 0.001) {
-                const carve = ch.carve;
-                // Trailing arm rises, leading arm drops into the turn — the
-                // same asymmetry a snowboarder holds through a carve.
-                const rise = 0.02 + carve * sgn * 0.22;
-                const sx = _sh[0] + rX * (sgn * 0.33) + fX * 0.24 + uX * rise;
-                const sy = _sh[1] + rY * (sgn * 0.33) + fY * 0.24 + uY * rise;
-                const sz = _sh[2] + rZ * (sgn * 0.33) + fZ * 0.24 + uZ * rise;
-                tx += (sx - tx) * surf;
-                ty += (sy - ty) * surf;
-                tz += (sz - tz) * surf;
-            }
-
-            // ---- grab target: a hand on the board ----------------------------
-            // See GRAB_POSE: which hand, how far along the board (+ toward the
-            // nose) and to which edge (+ toe, the chest side).
-            const g = ch.grab;
-            const gk = ch.grab01 || 0;
-            const gp = GRAB_POSE[g];
-            if (g && gk > 0.001 && gp) {
-                const front = ch.switch ? 1 : 0; // left arm leads riding regular
-                const want = gp.hand === "back" ? 1 - front : front;
-                if (gp.hand === "both" || a === want) {
-                    const tf = Math.sin(ch.facing), tz2 = Math.cos(ch.facing);
-                    const cxd = Math.sin(ch.bodyYaw), czd = Math.cos(ch.bodyYaw); // chest side = toe edge
-                    const along = gp.along;
-                    // Two hands on one spot sit either side of it.
-                    const side = gp.hand === "both" ? (a === front ? 0.07 : -0.07) : gp.side;
-                    const bx = ch.position.x + tf * along + cxd * side;
-                    const bz = ch.position.z + tz2 * along + czd * side;
-                    const by = ch.position.y + 0.06;
-                    tx += (bx - tx) * gk;
-                    ty += (by - ty) * gk;
-                    tz += (bz - tz) * gk;
-                }
-            }
-
-            // ---- attack target: a swing, a two-handed shove or a throw -------
-            // (combat/combat.js). A swing is a flat sweep at chest height: the
-            // hand winds up back and out on the swing's side, then sweeps
-            // across in front through the target (see swingPath). A weapon
-            // stays in the right hand, so a swing to the left side is a
-            // backhand; a fist hooks with the arm on the wind-up's side. A
-            // shove uses both hands, a snowball the right, overhand.
-            const ak = ch.atk01 || 0;
-            if (ak > 0.001) {
-                const kind = ch.atkKind | 0;
-                const dx = ch.atkDirX || 0, dz = ch.atkDirZ || 0;
-                if (kind === 1) {
-                    if (a === swingArm(ch)) {
-                        swingPath(ch, _sw);
-                        // Around the chest at shoulder height, kept inside this arm's reach.
-                        let hx = cx + uX * 0.14 + _sw[0] - _sh[0];
-                        let hy = cy + uY * 0.14 + _sw[1] - _sh[1];
-                        let hz = cz + uZ * 0.14 + _sw[2] - _sh[2];
-                        const hl = Math.hypot(hx, hy, hz);
-                        if (hl > SWING_REACH) { const k = SWING_REACH / hl; hx *= k; hy *= k; hz *= k; }
-                        tx += (_sh[0] + hx - tx) * ak;
-                        ty += (_sh[1] + hy - ty) * ak;
-                        tz += (_sh[2] + hz - tz) * ak;
-                    }
-                } else if (kind === 2 || a === 1) {
-                    // Wind-up (w) and strike (s) offsets: along the aim, up, and out to this side.
-                    let wa, wu, wo, sa, su, so;
-                    if (kind === 3) { wa = -0.22; wu = 0.36; wo = 0.1; sa = 0.44; su = 0.2; so = 0.02; }
-                    else { wa = 0.1; wu = 0.04; wo = 0.1; sa = 0.48; su = 0.02; so = 0.08; }
-                    const ph = ch.atkPhase || 0;
-                    const k = ph < 0.22 ? 0 : ph > 0.47 ? 1 : (ph - 0.22) / 0.25;
-                    const e = k * k * (3 - 2 * k);
-                    const al = wa + (sa - wa) * e, up = wu + (su - wu) * e, ou = (wo + (so - wo) * e) * sgn;
-                    const hx = _sh[0] + dx * al + rX * ou;
-                    const hy = _sh[1] + up + rY * ou;
-                    const hz = _sh[2] + dz * al + rZ * ou;
-                    tx += (hx - tx) * ak;
-                    ty += (hy - ty) * ak;
-                    tz += (hz - tz) * ak;
-                }
-            }
-
-            // ---- hanging: both hands overhead on the bar ---------------------
-            const hk = ch.hang01 || 0;
-            if (hk > 0.001) {
-                tx += (ch.position.x + rX * sgn * HANG_GRIP - tx) * hk;
-                ty += (ch.position.y + HANG_HANDS - ty) * hk;
-                tz += (ch.position.z + rZ * sgn * HANG_GRIP - tz) * hk;
-            }
-
-            // Elbows point back and out.
-            const px = -fX + rX * (sgn * 0.55), py = -fY + rY * (sgn * 0.55) - 0.35, pz = -fZ + rZ * (sgn * 0.55);
-            solveTwoBone(
-                _sh[0], _sh[1], _sh[2], tx, ty, tz, px, py, pz,
-                UPPER_LEN, FORE_LEN, _p
-            );
-
-            this._setBone(
-                upperB, _sh[0], _sh[1], _sh[2],
-                _p[0] - _sh[0], _p[1] - _sh[1], _p[2] - _sh[2],
-                fX, fY, fZ
-            );
-            this._setBone(
-                foreB, _p[0], _p[1], _p[2],
-                tx - _p[0], ty - _p[1], tz - _p[2],
-                fX, fY, fZ
-            );
-            // The hand continues the forearm, rolled palm-inward.
-            let hx = tx - _p[0], hy = ty - _p[1], hz = tz - _p[2];
-            const hl = Math.hypot(hx, hy, hz) || 1;
-            hx /= hl; hy /= hl; hz /= hl;
-            this._setBone(handB, tx, ty, tz, hx, hy, hz, fX, fY, fZ);
-        }
+    /** A bone that stands up in frame `F`. */
+    _bone(b, x, y, z, F) {
+        setFrameFromDir(this.world, b * 16, x, y, z, F[3], F[4], F[5], F[6], F[7], F[8]);
     }
 
     /** World position of a hand, for spell emitters. Writes 3 floats to `out`. */
@@ -749,6 +975,22 @@ export class Figure {
         const b = which === 0 ? B_HAND_L : B_HAND_R;
         xformPoint(this.world, b * 16, 0, 0.09, 0, out, od);
     }
+}
+
+/**
+ * One step of a damped spring toward `to`, exact for any step length, so 30
+ * and 144 frames a second settle alike. Returns the place; the speed is in
+ * `_out[1]`.
+ */
+function spring(x, v, to, w, z, h) {
+    const e = Math.exp(-z * w * h), d = w * Math.sqrt(1 - z * z), c = Math.cos(d * h), s = Math.sin(d * h) / d, x0 = x - to;
+    _out[1] = e * (v * (c - z * w * s) - x0 * w * w * s);
+    return to + e * (x0 * (c + z * w * s) + v * s);
+}
+
+/** What the legs give of a jolt: a drop's worth of bend at most, and a short stretch the other way. */
+function soft(x) {
+    return x < 0 ? -0.33 * Math.tanh(-x / 0.33) : 0.1 * Math.tanh(x / 0.1);
 }
 
 // ------------------------------------------------------------ side swings
@@ -839,20 +1081,32 @@ function swingTwist(ch) {
 }
 
 /**
- * Where each grab puts a hand (ids as in GRABS): which hand, metres along the
- * board toward the nose, and metres toward the toe edge (negative: heel).
+ * Each grab, by its id in GRABS: the hand, meters along the board toward the
+ * nose, and the edge (+1 toe, -1 heel). Then what the body does for it: hip
+ * height, hips toward the toes and toward the nose, chest fold, chest turn
+ * toward the nose, chest tilt toward the nose; and the free hand, out, up and
+ * forward of the shoulders.
  */
 const GRAB_POSE = [
     null,
-    { hand: "back", along: 0.02, side: 0.14 },   // Indy: back hand, toe edge
-    { hand: "front", along: 0.02, side: -0.14 }, // Melon: front hand, heel edge
-    { hand: "front", along: -0.05, side: -0.14 },// Method: front hand, heel edge, board pulled up behind
-    { hand: "front", along: 0.62, side: 0 },     // Nose
-    { hand: "back", along: -0.62, side: 0 },     // Tail
-    { hand: "back", along: -0.15, side: -0.14 }, // Stalefish: back hand round the back leg, heel edge
-    { hand: "front", along: 0.12, side: 0.14 },  // Mute: front hand, toe edge
-    { hand: "front", along: 0.35, side: 0.14 },  // Japan: front hand, toe edge toward the nose
-    { hand: "both", along: 0.6, side: 0 },       // Rocket: both hands on the nose
+    // Indy: back hand between the feet on the toe edge.
+    { hand: "back", along: -0.04, side: 1, hh: 0.40, fo: -0.10, al: -0.02, cp: 0.95, cy: 0.35, cr: -0.25, free: [0.46, 0.10, 0.0] },
+    // Melon: front hand between the feet on the heel edge, back arm high.
+    { hand: "front", along: 0.04, side: -1, hh: 0.34, fo: 0.06, al: 0.02, cp: 0.35, cy: -0.1, cr: 0.5, free: [0.44, 0.22, 0.02] },
+    // Method: the same edge by the front foot, hips thrown forward, back arched, knees bent behind.
+    { hand: "front", along: 0.1, side: -1, hh: 0.27, fo: 0.2, al: 0.03, cp: -0.05, cy: 0.1, cr: 0.6, free: [0.40, 0.36, -0.08] },
+    // Nose: over the front foot, back leg long.
+    { hand: "front", along: 0.76, side: 1, hh: 0.42, fo: -0.08, al: 0.2, cp: 0.7, cy: 0.75, cr: 0.35, free: [0.46, 0.14, -0.12] },
+    // Tail: the other way about.
+    { hand: "back", along: -0.76, side: 1, hh: 0.42, fo: -0.08, al: -0.2, cp: 0.6, cy: -0.55, cr: -0.4, free: [0.46, 0.12, 0.08] },
+    // Stalefish: back hand round behind the back knee.
+    { hand: "back", along: -0.06, side: -1, hh: 0.33, fo: 0.07, al: -0.03, cp: 0.35, cy: 0.35, cr: -0.5, free: [0.46, 0.16, 0.06] },
+    // Mute: front hand on the toe edge by the front foot.
+    { hand: "front", along: 0.05, side: 1, hh: 0.39, fo: -0.10, al: 0.02, cp: 1.0, cy: 0.0, cr: 0.25, free: [0.46, 0.18, -0.12] },
+    // Japan: front hand ahead of the front foot, knees dropped, board pulled up behind.
+    { hand: "front", along: 0.40, side: 1, hh: 0.29, fo: 0.14, al: 0.08, cp: 0.35, cy: 0.35, cr: 0.6, free: [0.38, 0.36, -0.08] },
+    // Rocket: both hands on the nose, back leg long.
+    { hand: "both", along: 0.76, side: 1, hh: 0.40, fo: -0.06, al: 0.2, cp: 0.95, cy: 1.2, cr: 0.15, free: [0.4, 0, 0] },
 ];
 
 export { HIP_HEIGHT };
