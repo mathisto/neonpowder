@@ -14,6 +14,8 @@ import { CELL_X, CELL_Z } from "../../terrain/park.js";
 /** The launch strip: where it pulls (m down the in-run), how hard (m/s^2), and its own speed cap (m/s). */
 const STRIP = [48, 150];
 const STRIP_PULL = 7;
+/** Near the lip it pulls harder on a rider slower than this (m/s), who would stop on the kicker. */
+const STRIP_SLOW = 15, SLOW_PULL = 9;
 const STRIP_CAP = 40;
 /** Gravity off the lip, as a share of the game's, and the fastest a flyer falls (m/s). */
 const AIR_GRAVITY = 0.48;
@@ -49,12 +51,13 @@ export class JumpFlight {
         if (!(dt > 0)) return;
         const e = ch.ext;
         if (this.site && this.u > LAUNCH_FROM && this.u < JUMP.LIP + 2) e.jump *= LIP_POP;
-        if (this.site && ch.grounded && ch.bail <= 0 && !ch.captor && this.u > STRIP[0] && this.u < STRIP[1]
-            && Math.abs(this.v) < 10 && ch.velocity.z > 1 && Math.cos(ch.facing) > 0.5) {
+        if (this.site && ch.grounded && ch.bail <= 0 && !ch.captor && this.u > STRIP[0] && this.u < (ch.speed < STRIP_SLOW ? JUMP.LIP : STRIP[1])
+            && Math.abs(this.v) < 10 && ch.velocity.z > -3 && Math.cos(ch.facing) > 0.3) {
             this.pull = Math.min(1, (this.u - STRIP[0]) / 8);
             e.cap = Math.max(e.cap, STRIP_CAP);
             // The pull eases off as the rider reaches the strip's own speed.
             e.thrust += STRIP_PULL * this.pull * Math.min(1, Math.max(0, (STRIP_CAP - ch.speed) / 5));
+            if (this.u > 100) e.thrust += SLOW_PULL * Math.max(0, 1 - ch.speed / STRIP_SLOW);
         }
         if (this.flight) {
             const fall = Math.max(0, -ch.vy) / GLIDE_FALL;
