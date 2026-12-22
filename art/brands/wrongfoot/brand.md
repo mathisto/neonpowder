@@ -39,7 +39,7 @@ came last at the spring jam, and competition for last has become fierce.
 
 ## Who rides for them
 
-Wen Abara only spins when startled. Bram Teasdale has never landed the trick he was going for and has landed eleven
+Wen Abara only spins when startled. Corin Teasdale has never landed the trick he was going for and has landed eleven
 others. Old Mr. Ruiz from the library rides on Thursdays and services the copier. The team van reverses well.
 
 Other board makers find them hard to complain about. A rival sent a letter saying the bases were on the wrong side.

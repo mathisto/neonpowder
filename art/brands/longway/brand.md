@@ -24,7 +24,7 @@ In the name, the L runs out along the ground and the T comes back overhead. The 
 
 ## Who rides for it
 
-People who look up. Longabout's riders take the far ridge, hang a grab long enough to read a sign, and come in late with a good reason. The contract asks for one handwritten postcard from every mountain they are flown to. Ida Quill in Reservations keeps the cards in mail sacks, sorted by handwriting.
+People who look up. Longabout's riders take the far ridge, hang a grab long enough to read a sign, and come in late with a good reason. The contract asks for one handwritten postcard from every mountain they are flown to. Ida Larkspur in Reservations keeps the cards in mail sacks, sorted by handwriting.
 
 ## What the others say
 

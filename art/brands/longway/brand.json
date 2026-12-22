@@ -48,7 +48,7 @@
     "wants": "Riders who take the far ridge when the near one is quicker: long lines, big airs with time to look around, new ground on every run.",
     "gives": "Lift access first, then a seat on the mail plane, then the helicopter at four.",
     "quirk": "The rider will send one handwritten postcard from every mountain we fly them to. We have kept all of them, including the rude ones.",
-    "contact": { "name": "Ida Quill", "line": "Reservations. Calls from a hangar and asks what is outside your window before she says who she is." }
+    "contact": { "name": "Ida Larkspur", "line": "Reservations. Calls from a hangar and asks what is outside your window before she says who she is." }
   },
   "tiers": [
     { "id": "near-side", "name": "Near Side", "opens": "The village lifts and every run below the halfway tower.", "line": "The half of the mountain you can see from breakfast.", "color": "#62bfa5" },

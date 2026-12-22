@@ -1,8 +1,8 @@
 # Sunday Racket
 
-Hushwater is a ski village with a Quiet Sunday bylaw. From Saturday supper to Monday breakfast nobody may hammer, mow, honk or practice the tuba. In March 1984 Odette Brill, who printed curtains in a room above the bakery, finished a ski jacket late on a Saturday and pegged it on the line to dry. At twenty to eight the next morning her neighbor, Mr. Aldercott, reported the noise.
+Hushwater is a ski village with a Quiet Sunday bylaw. From Saturday supper to Monday breakfast nobody may hammer, mow, honk or practice the tuba. In March 1984 Lotte Brill, who printed curtains in a room above the bakery, finished a ski jacket late on a Saturday and pegged it on the line to dry. At twenty to eight the next morning her neighbor, Mr. Aldercott, reported the noise.
 
-The village constable came and stood in front of the jacket for some time. Then he wrote a ticket. Under "source of disturbance" it says *jacket, excessive*. The fine was forty crowns. Odette paid it, framed the ticket, and took eleven orders from people who had come out to see what the fuss was about. The ticket hangs in the shop, and the shop is named after the offense.
+The village constable came and stood in front of the jacket for some time. Then he wrote a ticket. Under "source of disturbance" it says *jacket, excessive*. The fine was forty crowns. Lotte paid it, framed the ticket, and took eleven orders from people who had come out to see what the fuss was about. The ticket hangs in the shop, and the shop is named after the offense.
 
 ## What we believe
 

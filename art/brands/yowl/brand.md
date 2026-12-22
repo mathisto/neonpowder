@@ -28,6 +28,6 @@ People who whoop. Juno Tack, the first signing, screams on greens and goes silen
 
 ## What the others say
 
-Third Thermos has a sign by the till: NO YOWL INDOORS. Yowl paid for the sign and asked for it to be larger. Halflight has asked for a hundred yards of quiet around its first chair, and Yowl agreed, and Hollis lasted four seconds. Last Run Mutual lists the drink under Weather.
+Spare Mug has a sign by the till: NO YOWL INDOORS. Yowl paid for the sign and asked for it to be larger. Halflight has asked for a hundred yards of quiet around its first chair, and Yowl agreed, and Hollis lasted four seconds. Last Run Mutual lists the drink under Weather.
 
 Otti still works nights. If you're on the hill at 3 a.m. and hear a number shouted out of the dark, shout one back. It's good manners.

@@ -2,10 +2,10 @@
 
 Goggles, made by people who would like you to look at something else.
 
-Odile Renn silvered mirrors for traveling fairs, including the one that takes your legs away. She
+Ottoline Renn silvered mirrors for traveling fairs, including the one that takes your legs away. She
 stood beside them for eleven seasons, holding up samples, and in that time hardly anyone could have told you what she
 looked like. Give a person their own reflection and they will straighten their hat, check their teeth and walk off
-happy. The woman holding the glass might as well be a post. Odile, who was shy to the point of taking the stairs,
+happy. The woman holding the glass might as well be a post. Ottoline, who was shy to the point of taking the stairs,
 thought this was the best thing she had ever learned.
 
 She skied at the end of the day, when the lifts were nearly empty. One spring she cut a lens from a curved offcut,
@@ -49,6 +49,6 @@ mark as a kind of shouting indoors.
 
 ## What the others say
 
-Clacker says the frames are properly made and would like to know who to send the compliment to. Sunday Riot calls it a
+Kachunk says the frames are properly made and would like to know who to send the compliment to. Sunday Racket calls it a
 waste of a perfectly good entrance. Last Run Mutual reports that claims from Whom customers are always neatly filled in,
 apart from the name.
