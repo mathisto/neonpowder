@@ -98,8 +98,8 @@ fn agxLook(color: vec3f, sat: f32) -> vec3f {
 /// exposure only flattens it: the slope of the curve up there is falling. A plain
 /// gain moves snow to where paper white is and steepens its texture by as much.
 /// Above `KNEE` it bends over, so what is brighter still keeps its edges.
-const PAPER: f32 = 1.35;
-const KNEE: f32 = 0.70;
+const PAPER: f32 = 1.45;
+const KNEE: f32 = 0.80;
 fn paperWhite(c: vec3f) -> vec3f {
     let m = c * PAPER;
     return select(m, KNEE + (1.0 - KNEE) * (1.0 - exp(-(m - KNEE) / (1.0 - KNEE))), m > vec3f(KNEE));

@@ -323,6 +323,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let up = shIrradiance(vec3f(0.0, 1.0, 0.0), uniforms.shR);
     let irradiance = (shIrradiance(N, uniforms.shR) + up * 0.40 * clamp(0.5 - 0.5 * N.y, 0.0, 1.0)) * uniforms.ambientIntensity;
     col += diffuse * INV_PI * irradiance * ao;
+    col += moonRim(N, NdotV, sun, uniforms.shR) * uniforms.ambientIntensity * ao;
     let R = reflect(-V, N);
     // A print seen nearly edge on, as from the chase camera, would mirror the sky and nothing else.
     let facing = select(NdotV, max(NdotV, 0.42), slot < 2);

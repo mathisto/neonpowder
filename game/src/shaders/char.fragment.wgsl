@@ -358,6 +358,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let rim = pow(1.0 - NdotV, 4.0);
         color += shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity * INV_PI * rim * sheenAmt * 0.5 * ao;
 
+        color += moonRim(N, NdotV, sun, uniforms.shR) * uniforms.ambientIntensity * ao;
+
         let R = reflect(-V, N);
         let mip = sqrt(roughness) * 6.0;
         let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), mip).rgb;

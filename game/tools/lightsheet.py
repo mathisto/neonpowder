@@ -11,7 +11,7 @@ import argparse, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-ORDER = "piste forest park lift pipe sunny back shade crowd cat beast kill low storm results lamps dark aurora beastnight".split()
+ORDER = "piste forest park lift pipe sunny cloth back straight shade crowd cat beast kill low storm results lamps dark aurora beastnight".split()
 p = argparse.ArgumentParser()
 p.add_argument("out"); p.add_argument("dirs", nargs="+")
 p.add_argument("--only", default=""); p.add_argument("--cols", type=int, default=0); p.add_argument("--w", type=int, default=960)

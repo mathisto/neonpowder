@@ -493,7 +493,7 @@ const _aurora = new Vector4(0, 0, 0, 0);
 const MOON = [0.60, 0.80, 1.16];
 const WHITE = [1, 1, 1];
 /** What moonlit snow sends up at night, on top of the baked sky's lower half. */
-const MOON_BOUNCE = [0.18, 0.21, 0.30];
+const MOON_BOUNCE = [0.32, 0.31, 0.36];
 /** Mean radiance of the aurora's fill on the snow, at strength 1. */
 const AURORA_FILL = 0.004;
 /** The aurora hour: strength added to the sky's, and the three lights it lays on the snow. */

@@ -161,7 +161,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         alb4 = vec4f(alb4.rgb * select(1.0, 0.32, q.x < 0.16) * select(1.0, 0.32, q.y < 0.16), alb4.a);
     }
     let albedo = alb4.rgb;
-    let rough = select(alb4.a, 0.34, gear);
+    // Cloth is matte, as in char.fragment.wgsl.
+    let cloth = !gear && uniforms.matParams[slot].w > 0.5 && uniforms.matParams[slot].w < 2.5;
+    let rough = select(select(alb4.a, max(alb4.a, 0.80), cloth), 0.34, gear);
     let par = uniforms.matParams[slot];
     const INV_PI: f32 = 0.31830988618;
     let sun = uniforms.sunRadiance;
@@ -169,7 +171,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Folds and seams.
     let map = textureSample(detailTex, detailTexSampler, input.vUV).rgb;
     let TB = uvFrame(N, dp1, dp2, dpdx(input.vUV), dpdy(input.vUV));
-    let nxy = map.xy * 2.0 - 1.0;
+    let nxy = (map.xy * 2.0 - 1.0) * select(1.0, 1.35, cloth);
     N = normalize(N * sqrt(max(1.0 - dot(nxy, nxy), 0.04)) + TB[0] * nxy.x + TB[1] * nxy.y);
     let ao = map.b;
 
@@ -198,7 +200,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
                 uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount);
         }
     } else {
-        col = albedo * INV_PI * sun * wrapDiffuse(NdL, 0.12) * shadow * mix(1.0, ao, 0.35);
+        col = albedo * INV_PI * sun * wrapDiffuse(NdL, 0.12) * shadow * mix(1.0, ao, select(0.35, 0.6, cloth));
         let f0 = vec3f(0.04 * par.y);
         if (NdL > 0.0) {
             let H = normalize(V + L);
@@ -206,7 +208,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             col += sun * D * visSmithGGXCorrelated(NdV, max(NdL, 1e-4), rough) * fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), f0) * NdL * shadow * ao;
         }
         // Sheen: light caught by fibers at the edge.
-        let rim = pow(1.0 - NdV, 3.0) * par.x;
+        let rim = pow(1.0 - NdV, 4.0) * par.x;
+        col += moonRim(N, NdV, sun, uniforms.shR) * uniforms.ambientIntensity * ao;
         col += (irr * 0.5 + sun * shadow * max(NdL, 0.0) * 0.6) * mix(vec3f(1.0), normalize(albedo + 1e-4), 0.5) * INV_PI * rim * ao;
         col += albedo * INV_PI * irr * ao;
         let sky = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(reflect(-V, N)), sqrt(rough) * 6.0).rgb;

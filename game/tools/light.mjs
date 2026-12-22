@@ -1,4 +1,4 @@
-// The game's light, in the same nineteen views every time.
+// The game's light, in the same twenty-one views every time.
 //
 //   node tools/probe.mjs tools/light.mjs --size 960x540 --timeout 600
 //
@@ -156,6 +156,15 @@ export default async ({ page, run, log }) => {
                 await fresh(6); await SNOWFLOW.ride(1.5, { drive: still });
                 aim(rider(1.0), [2.9, 0.5, 1.6], 0.62); await SNOWFLOW.ride(0.2, { drive: still });
             });
+        },
+        async cloth() {
+            await run(async () => {
+                await fresh(6, { facing: 5.5 }); await SNOWFLOW.ride(1.5, { drive: still });
+                aim(rider(1.12), [1.5, 0.1, 0.5], 0.5); await SNOWFLOW.ride(0.2, { drive: still });
+            });
+        },
+        async straight() {
+            await run(async () => { await fresh(18, { x: 2, z: 90, speed: 16 }); await SNOWFLOW.ride(1.6, { drive: tuck }); });
         },
         async back() {
             await run(async () => {
