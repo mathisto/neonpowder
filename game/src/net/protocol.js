@@ -78,6 +78,8 @@ export const OUTFITS = [
 ];
 
 export function outfitRgb(key) {
+    // An earned jacket travels as its color; a build that does not know it shows the first outfit.
+    if (/^#[0-9a-f]{6}$/.test(key)) return [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16) / 255);
     const o = OUTFITS.find((x) => x[0] === key) || OUTFITS[0];
     return o[2];
 }

@@ -61,6 +61,8 @@ export class NetSession {
         this.log = deps.log || (() => {});
         this.groundAt = deps.groundAt || null;
         this.prefs = loadPrefs();
+        /** An earned jacket's color, "#rrggbb", shown to friends in place of the picked one. */
+        this.jacket = "";
         this.id = newPlayerId();
         /** "off" | "joining" | "in" | "error" */
         this.state = "off";
@@ -225,7 +227,7 @@ export class NetSession {
 
     _hello(reply, update = false) {
         this._send({
-            t: "hello", id: this.id, v: VERSION, name: this.prefs.name, color: this.prefs.color,
+            t: "hello", id: this.id, v: VERSION, name: this.prefs.name, color: this.jacket || this.prefs.color,
             reply, update,
         });
     }

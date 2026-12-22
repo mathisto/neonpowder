@@ -14,6 +14,7 @@ import { S } from "../core/settings.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { whenReady } from "../core/gpuUtil.js";
 
 const LENGTH = 1.56;
@@ -141,9 +142,12 @@ export class Board {
                 uniforms: [
                     "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
                     "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
-                    "edgeColor", "edgeGlow",
+                    "edgeColor", "edgeGlow", "graphicOn",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
+                // A drawn design for the deck (features/goals/); off, the stock chevrons show.
+                samplers: ["graphicTex"],
+                defines: ["BOARD_GRAPHIC"],
                 shaderLanguage: ShaderLanguage.WGSL,
             }
         );
@@ -155,6 +159,8 @@ export class Board {
         this.material.setColor3("topColor", new Color3(0.018, 0.019, 0.022));
         this.material.setColor3("stripeColor", new Color3(0.02, 0.62, 0.78)); // cyan graphic
         this.material.setFloat("propMode", 0);
+        this.material.setFloat("graphicOn", 0);
+        this.material.setTexture("graphicTex", RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene, false, false));
         this.mesh.material = this.material;
 
         shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(

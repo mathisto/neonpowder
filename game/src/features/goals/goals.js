@@ -1,0 +1,142 @@
+/**
+ * The three open goals: draws them, counts them, saves them, and starts the
+ * next, harder set when all three are done. No DOM and no engine in here.
+ */
+
+import { BY_ID, GOALS, TIERS, amount, drawable } from "./goalData.js";
+
+const KEY = "neonpowder.goals.v1";
+/** A goal does not come back within this many draws. */
+const RECENT = 15;
+
+export class GoalBoard {
+    /** @param {any} game @param {any} storage */
+    constructor(game, storage = globalThis.localStorage) {
+        this.game = game;
+        this.storage = storage;
+        /** Sets finished so far. */
+        this.sets = 0;
+        /** The open goals, one per tier: { id, n, v, m, p, done }. */
+        this.open = [];
+        this.recent = [];
+        /** Goals finished since the last `take()`. */
+        this._fresh = [];
+        this._dirty = false;
+        try {
+            const s = JSON.parse(storage.getItem(KEY) || "{}") || {};
+            this.sets = Math.max(0, s.sets | 0);
+            this.recent = (s.recent || []).filter((id) => BY_ID.has(id));
+            this.open = (s.open || []).filter((o) => BY_ID.has(o?.id) && Number.isFinite(o.n) && o.n > 0 && BY_ID.get(o.id).text(o.n, o.p))
+                .map((o) => ({ id: o.id, n: o.n, v: +o.v || 0, m: o.m || {}, p: o.p, done: !!o.done }));
+        } catch { /* storage blocked: this session only */ }
+    }
+
+    /** Fill what is missing or can no longer be done. Call when the game is up. */
+    settle() {
+        if (this.open.length === TIERS.length && this.open.every((o) => o.done)) this.open = [];
+        const kept = TIERS.map(([tier]) => this.open.find((o) => BY_ID.get(o.id).tier === tier
+            && (o.done || drawable({ ...BY_ID.get(o.id), from: 0, until: undefined }, this.sets, this.game))));
+        this.open = kept;
+        for (let i = 0; i < TIERS.length; i++) if (!this.open[i]) this.open[i] = this._draw(i);
+        this.save();
+    }
+
+    /** A new goal for tier `i`, unlike the other two and unlike recent ones. */
+    _draw(i) {
+        const tier = TIERS[i][0];
+        const fams = new Set(this.open.filter((o, k) => o && k !== i).map((o) => BY_ID.get(o.id).fam));
+        const all = GOALS.filter((g) => g.tier === tier && !fams.has(g.fam) && drawable(g, this.sets, this.game));
+        const pool = all.filter((g) => !this.recent.includes(g.id));
+        const list = pool.length ? pool : all;
+        const g = list[(Math.random() * list.length) | 0];
+        this.recent.push(g.id);
+        if (this.recent.length > RECENT) this.recent.shift();
+        return { id: g.id, n: amount(g, this.sets), v: 0, m: {}, p: g.pick?.(this.game), done: false };
+    }
+
+    /** Swap goal `i` for another of its tier. */
+    swap(i) {
+        if (!this.open[i] || this.open[i].done) return;
+        this.open[i] = this._draw(i);
+        this.save();
+    }
+
+    /** The next set, after the last one has been celebrated. */
+    next() {
+        this.open = [];
+        this.settle();
+    }
+
+    get complete() {
+        return this.open.length === TIERS.length && this.open.every((o) => o.done);
+    }
+
+    text(o) {
+        return BY_ID.get(o.id).text(o.n, o.p);
+    }
+
+    /** "2 of 3", "61 of 80 m", or "" for a goal with nothing to count. */
+    progress(o) {
+        const g = BY_ID.get(o.id);
+        if (!g.n || g.hide || o.done) return "";
+        const v = Math.min(o.v, o.n);
+        if (!g.fmt) return o.n > 1 ? `${Math.floor(v)} of ${o.n}` : "";
+        return `${g.fmt(v)} of ${g.fmt(o.n)}`;
+    }
+
+    /** How far along, 0..1. */
+    part(o) {
+        return o.done ? 1 : BY_ID.get(o.id).hide ? 0 : Math.min(1, o.v / o.n);
+    }
+
+    /**
+     * Something happened: `kind` is a handler name in goalData.js.
+     * @param {string} kind @param {any} arg @param {any} [frame] @param {boolean} [inRun]
+     */
+    feed(kind, arg, frame, inRun = false) {
+        for (const o of this.open) {
+            if (o.done) continue;
+            const g = BY_ID.get(o.id);
+            const fn = g[kind];
+            if (!fn || (g.within === "run" && !inRun)) continue;
+            const v = o.v;
+            fn(arg, o, frame);
+            if (o.v !== v) this._dirty = true;
+            if (o.v >= o.n - 1e-6) {
+                o.done = true;
+                o.v = o.n;
+                this._fresh.push(o);
+                if (this.complete) this.sets++;
+                this.save();
+            }
+        }
+    }
+
+    /** The chain closed ("chain"), or a run began ("run"): those goals start over. */
+    reset(within) {
+        for (const o of this.open) {
+            if (o.done || BY_ID.get(o.id).within !== within) continue;
+            o.v = 0;
+            o.m = {};
+        }
+    }
+
+    /** Goals finished since last asked, or null. */
+    take() {
+        if (!this._fresh.length) return null;
+        const f = this._fresh;
+        this._fresh = [];
+        return f;
+    }
+
+    saveIfChanged() {
+        if (this._dirty) this.save();
+    }
+
+    save() {
+        this._dirty = false;
+        try {
+            this.storage.setItem(KEY, JSON.stringify({ sets: this.sets, open: this.open, recent: this.recent }));
+        } catch { /* storage full or blocked */ }
+    }
+}
