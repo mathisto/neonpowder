@@ -32,6 +32,7 @@
  * halves the bandwidth of a target that is written once and read a dozen times.
  */
 
+import { onlyShown } from "./shown.js";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
@@ -81,6 +82,7 @@ export class DepthPass {
         this.rtt.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
         this.rtt.renderList = [];
         this.rtt.skipInitialClear = false;
+        onlyShown(this.rtt);
         this.size.set(w, h);
 
         // Before the main pass and after the shadow cascades, which is where the

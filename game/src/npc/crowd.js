@@ -54,7 +54,7 @@ import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { Figure, riderStyle, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
 import { SLOT, SURFACE } from "../character/palette.js";
-import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, STRIDE } from "./wardrobe.js";
+import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, SLOT_BYTE, STRIDE } from "./wardrobe.js";
 import { STANCE_YAW } from "../character/controller.js";
 import { boardAxes } from "../character/stance.js";
 import { S } from "../core/settings.js";
@@ -113,12 +113,27 @@ function addRigid(out, part, mat, bone) {
     return out;
 }
 
-/** One rider, both levels, kept once made: looks repeat. */
-const _built = new Map();
-export function riderStreams(model, code, lod) {
-    const k = code * 2 + lod;
-    if (!_built.has(k)) _built.set(k, assemble(model, code, lod));
-    return _built.get(k);
+/** Looks repeat, so the last few made are kept, packed: as loose numbers one is several MB. */
+const KEPT = 24;
+const _looks = new Map();
+
+/** A look at both levels, ready for the GPU: [{ bytes, idx, count }]. `slot` goes in every vertex. */
+function packedLook(model, code, slot) {
+    let look = _looks.get(code);
+    if (!look) {
+        look = [0, 1].map((lod) => {
+            const s = assemble(model, code, lod), bytes = new Uint8Array(s.count * STRIDE);
+            pack(s, new DataView(bytes.buffer), 0, slot);
+            return { bytes, idx: Uint32Array.from(s.idx), count: s.count };
+        });
+        if (_looks.size >= KEPT) _looks.delete(_looks.keys().next().value);
+    } else {
+        for (const { bytes } of look) for (let o = SLOT_BYTE; o < bytes.length; o += STRIDE) bytes[o] = slot;
+        _looks.delete(code);
+    }
+    // Last in is last out.
+    _looks.set(code, look);
+    return look;
 }
 
 /** One rider as a mesh of its own, reading row 0 of a crowd texture (the ghost). */
@@ -584,15 +599,14 @@ export class Crowd {
 
     /** Both levels of a look, written into a slot's room. */
     _fill(slot, code) {
-        const base = slot * this._room.vertices;
+        const base = slot * this._room.vertices, look = packedLook(this.model, code, slot);
         let at = 0;
         for (let lod = 0; lod < 2; lod++) {
-            const s = riderStreams(this.model, code, lod), bytes = new Uint8Array(s.count * STRIDE);
-            pack(s, new DataView(bytes.buffer), 0, slot);
-            this._buffer.updateDirectly(bytes, (base + at) * STRIDE, s.count, true);
-            const list = (this._lists[slot][lod] = new Uint32Array(s.idx.length));
-            for (let i = 0; i < list.length; i++) list[i] = base + at + s.idx[i];
-            at += s.count;
+            const { bytes, idx, count } = look[lod];
+            this._buffer.updateDirectly(bytes, (base + at) * STRIDE, count, true);
+            const list = (this._lists[slot][lod] = new Uint32Array(idx.length));
+            for (let i = 0; i < list.length; i++) list[i] = base + at + idx[i];
+            at += count;
         }
         this._built[slot] = code;
     }

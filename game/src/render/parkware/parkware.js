@@ -151,6 +151,72 @@ export class ParkMesh {
         this.triangles = kit ? k.ni / 3 : 0;
     }
 
+    /**
+     * Show these kits and no others. Each keeps a place of its own in buffers
+     * with room to spare, so only what is new is sent: use this and not `fill`
+     * where pieces come and go one at a time.
+     * @param {Iterable<Kit>} kits
+     */
+    swap(kits) {
+        const want = new Set(kits), at = (this._at ||= new Map()), gone = [];
+        for (const [k, p] of at) if (!want.has(k)) { at.delete(k); gone.push(p); }
+        const fresh = [...want].filter((k) => k.ni && !at.has(k));
+        if (!gone.length && !fresh.length) return;
+        const e = this.scene.getEngine(), g = this.mesh.geometry;
+        const zero = (i, n) => e.updateDynamicIndexBuffer(g.getIndexBuffer(), new Uint32Array(n), i * 4);
+        // What was drawn there is now triangles of one point.
+        if (this._space) for (const p of gone) zero(p.i, p.ni);
+        for (const k of fresh) {
+            const v = this._space ? gap(at, "v", "nv", k.nv, this._space.v) : -1, i = v < 0 ? -1 : gap(at, "i", "ni", k.ni, this._space.i);
+            if (i < 0) { this._respace(want); break; }
+            const p = { v, i, nv: k.nv, ni: k.ni };
+            at.set(k, p);
+            this._send(k, p);
+        }
+        let end = 3, tris = 0;
+        for (const p of at.values()) { end = Math.max(end, p.i + p.ni); tris += p.ni / 3; }
+        const sub = this.mesh.subMeshes[0];
+        sub.indexStart = 0;
+        sub.indexCount = end;
+        this.triangles = tris;
+    }
+
+    /** One kit into its place. */
+    _send(k, p) {
+        for (const [kind, from, size, bytes] of [["position", k.pos, 3, 4], ["normal", k.nrm, 3, 4], ["uv", k.uv, 2, 4], ["mat", k.mat, 4, 1], ["tint", k.tint, 4, 1]]) {
+            this.mesh.getVertexBuffer(kind).updateDirectly(from.subarray(0, p.nv * size), p.v * size * bytes, true);
+        }
+        const idx = new Uint32Array(p.ni);
+        for (let j = 0; j < p.ni; j++) idx[j] = k.idx[j] + p.v;
+        this.scene.getEngine().updateDynamicIndexBuffer(this.mesh.geometry.getIndexBuffer(), idx, p.i * 4);
+    }
+
+    /** New buffers with room for half as much again, and everything into them. */
+    _respace(want) {
+        let v = 0, i = 0;
+        for (const k of want) { v += k.nv; i += k.ni; }
+        const s = this._space = { v: Math.ceil(v * 1.5) + 4096, i: Math.ceil(i * 1.5) + 12288 };
+        const m = this.mesh, e = this.scene.getEngine();
+        for (const [kind, size] of [["position", 3], ["normal", 3], ["uv", 2]]) {
+            m.setVerticesBuffer(new VertexBuffer(e, new Float32Array(s.v * size), kind, { size, updatable: true }));
+        }
+        for (const kind of ["mat", "tint"]) {
+            m.setVerticesBuffer(new VertexBuffer(e, new Uint8Array(s.v * 4), kind, {
+                size: 4, type: VertexBuffer.UNSIGNED_BYTE, normalized: true, stride: 4, useBytes: true, updatable: true,
+            }));
+        }
+        m.setIndices(new Uint32Array(s.i), s.v, true);
+        this._at.clear();
+        v = i = 0;
+        for (const k of want) {
+            if (!k.ni) continue;
+            const p = { v, i, nv: k.nv, ni: k.ni };
+            this._at.set(k, p);
+            this._send(k, p);
+            v += k.nv; i += k.ni;
+        }
+    }
+
     /** Sun, sky, haze and shadow maps for this frame. */
     push(cameraPos, m = this.material) {
         const { sky, shadows: sh } = this;
@@ -186,6 +252,16 @@ export class ParkMesh {
         this.mesh.setEnabled(on);
         this.mesh.isVisible = seen;
     }
+}
+
+/** The first run of `need` free places between the ones taken, or -1. */
+function gap(at, from, len, need, room) {
+    let free = 0;
+    for (const p of [...at.values()].sort((a, b) => a[from] - b[from])) {
+        if (p[from] - free >= need) return free;
+        free = p[from] + p[len];
+    }
+    return room - free >= need ? free : -1;
 }
 
 // ------------------------------------------------------------------- the kit

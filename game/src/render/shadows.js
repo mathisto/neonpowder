@@ -21,6 +21,7 @@
 
 import { Vector3, Vector4, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
+import { onlyShown } from "./shown.js";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -105,6 +106,7 @@ export class ShadowSystem {
             rtt.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
             rtt.renderList = [];
             rtt.skipInitialClear = false;
+            onlyShown(rtt);
 
             scene.customRenderTargets.push(rtt);
             this.maps.push(rtt);

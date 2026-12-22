@@ -1,11 +1,10 @@
 /**
  * Draws what stands in the park to be ridden: rails and boxes, the kickers'
- * edges, and the ramps the lifts and trees put up. One merged mesh, rebuilt
- * when the set of nearby pieces changes (every few seconds at speed); each
- * piece is made once and kept while it is near. See render/parkware.
+ * edges, and the ramps the lifts and trees put up. One merged mesh; each
+ * piece is made once, sent once and kept while it is near. See render/parkware.
  */
 
-import { loadParkware, ParkMesh, Kit, parkware } from "../render/parkware/parkware.js";
+import { loadParkware, ParkMesh, parkware } from "../render/parkware/parkware.js";
 import { railKit } from "../render/parkware/rails.js";
 import { rampKit } from "../render/parkware/ramps.js";
 
@@ -13,10 +12,8 @@ import { rampKit } from "../render/parkware/ramps.js";
 const SIDE = 120, BEHIND = 70, AHEAD = 260;
 /** Nearer than this a piece has all its parts, m. */
 const CLOSE = 60;
-/** Frames between two uploads while more pieces are still to be made. */
-const BATCH = 20;
 /** Far pieces made in a frame at most. */
-const A_FRAME = 2;
+const A_FRAME = 1;
 
 export class RailMeshes {
     /**
@@ -33,8 +30,6 @@ export class RailMeshes {
         this.material = this.ware.material;
         /** Finished pieces by key: { sig, kit }. */
         this._made = new Map();
-        this._shown = "";
-        this._wait = 0;
         this._x = this._z = 1e9;
         loadParkware(scene);
     }
@@ -85,26 +80,17 @@ export class RailMeshes {
 
     _rebuild() {
         const keep = new Set();
-        let left = A_FRAME, shown = "", now = !this._made.size;
+        let left = A_FRAME;
         this._more = false;
         for (const [key, sig, make] of this._near()) {
             keep.add(key);
             const old = this._made.get(key);
-            if (!old || old.sig !== sig) {
-                // One that is near and not there yet (a ramp just put up, a rider just put down) cannot wait.
-                const due = !old && !sig.endsWith("far");
-                if (due) now = true;
-                if (due || left-- > 0) this._made.set(key, { sig, kit: make() });
-                else { this._more = true; if (!old) continue; }
-            }
-            shown += key + this._made.get(key).sig + ";";
+            if (old?.sig === sig) continue;
+            // One that is near and not there yet (a ramp just put up, a rider just put down) cannot wait.
+            if ((!old && !sig.endsWith("far")) || left-- > 0) this._made.set(key, { sig, kit: make() });
+            else this._more = true;
         }
         for (const key of this._made.keys()) if (!keep.has(key)) this._made.delete(key);
-        if (shown === this._shown || (this._more && !now && ++this._wait < BATCH)) return;
-        this._wait = 0;
-        this._shown = shown;
-        const all = (this._all ||= new Kit(60000)).clear();
-        for (const { kit } of this._made.values()) all.add(kit);
-        this.ware.fill(all);
+        this.ware.swap(Array.from(this._made.values(), (m) => m.kit));
     }
 }

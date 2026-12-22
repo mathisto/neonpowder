@@ -21,6 +21,8 @@ export const PATTERNS = ["yoke", "plain", "halves", "sleeves", "band", "diagonal
 
 /** Bytes a vertex. */
 export const STRIDE = 36;
+/** Where in a vertex its rider's number is. */
+export const SLOT_BYTE = 33;
 /** Meters at full scale of the packed positions. */
 const REACH = 2.2;
 /** A texel of the crowd's page with no relief and full light. */
@@ -149,7 +151,7 @@ export function pack(s, view, at, slot) {
         view.setUint16(o + 20, Math.round(s.uv[i * 2] * 65535), true);
         view.setUint16(o + 22, Math.round(s.uv[i * 2 + 1] * 65535), true);
         view.setUint8(o + 32, s.slot[i]);
-        view.setUint8(o + 33, slot);
+        view.setUint8(o + SLOT_BYTE, slot);
         view.setUint8(o + 34, Math.round(Math.min(1, arm) * 255));
         view.setUint8(o + 35, 0);
     }
