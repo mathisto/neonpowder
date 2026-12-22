@@ -92,7 +92,7 @@ export class AvalancheSound {
         if (!this._build()) return;
         const ctx = this.ctx, t0 = ctx.currentTime + 0.01;
         const out = ctx.createGain();
-        out.gain.value = 0.85 * near;
+        out.gain.value = 0.56 * near;
         out.connect(this.bus);
         const wet = ctx.createDelay(1.5);
         wet.delayTime.value = 0.37;
@@ -141,7 +141,7 @@ export class AvalancheSound {
         o.frequency.setValueAtTime(90, t);
         o.frequency.exponentialRampToValueAtTime(26, t + 0.9);
         g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(0.9, t + 0.03);
+        g.gain.linearRampToValueAtTime(0.5, t + 0.03);
         g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
         o.connect(g).connect(this.bus);
         o.start(t);

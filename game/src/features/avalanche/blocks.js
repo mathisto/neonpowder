@@ -214,7 +214,7 @@ export class Blocks {
     /** @returns {Slab | null} */
     addSlab(x, z, vz) {
         if (this.slabList.length >= SLABS) return null;
-        const s = { x, y: this.game.terrain.heightAt(x, z), z, vx: 0, vz, yaw: (Math.random() - 0.5) * 0.3, age: 0, life: 8, held: false, dead: false };
+        const s = { x, y: this.game.terrain.heightAt(x, z), z, vx: 0, vz, yaw: (Math.random() - 0.5) * 0.3, age: 0, life: 14, ahead: false, held: false, dead: false };
         this.slabList.push(s);
         return s;
     }
@@ -224,13 +224,13 @@ export class Blocks {
         this.graveAt = { x, y, z, yaw };
     }
 
-    /** Leave broken snow lying around a spot, clear of its middle. */
-    settle(x, z, r0, r1, n) {
+    /** Leave broken snow lying around a spot, clear of its middle; `arc` keeps it to the uphill side. */
+    settle(x, z, r0, r1, n, arc = false) {
         const t = this.game.terrain;
         for (let i = 0; i < n; i++) {
-            const a = Math.random() * Math.PI * 2, r = r0 + (r1 - r0) * Math.sqrt(Math.random());
+            const a = arc ? Math.PI * (1 + Math.random()) : Math.random() * Math.PI * 2, r = r0 + (r1 - r0) * Math.sqrt(Math.random());
             const bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r;
-            const s = 0.12 + 0.75 * Math.random() ** 3;
+            const s = 0.10 + 0.55 * Math.random() ** 3;
             this.rest.push({ x: bx, y: t.heightAt(bx, bz) + s * 0.18, z: bz, a: Math.random() * 6, b: Math.random() * 6, c: Math.random() * 6, s });
         }
         const over = this.rest.length - RESTING;
@@ -276,7 +276,7 @@ export class Blocks {
 
 /**
  * @typedef {{ x: number, y: number, z: number, vx: number, vz: number, yaw: number,
- *   age: number, life: number, held: boolean, dead: boolean }} Slab
+ *   age: number, life: number, ahead: boolean, held: boolean, dead: boolean }} Slab
  */
 
 function still(m) {
@@ -302,23 +302,40 @@ function face(g, pts, c, a, cx = 0, cy = 0, cz = 0) {
     for (let i = 2; i < pts.length; i++) g.idx.push(base, base + i - 1, base + i);
 }
 
-/** A broken lump: twenty faces with every corner pushed in or out. */
+/** A broken lump: a ball of 80 faces dented all over, its edges a little worn. */
 function blockGeo() {
     const g = geo();
-    const f = (1 + Math.sqrt(5)) / 2, v = [];
-    const push = [0.92, 0.70, 1.10, 0.84, 1.16, 0.78, 1.02, 0.72, 1.08, 0.90, 0.80, 1.14];
-    for (const [x, y, z] of [
+    const f = (1 + Math.sqrt(5)) / 2, l0 = Math.hypot(1, f);
+    const v = [
         [-1, f, 0], [1, f, 0], [-1, -f, 0], [1, -f, 0], [0, -1, f], [0, 1, f],
         [0, -1, -f], [0, 1, -f], [f, 0, -1], [f, 0, 1], [-f, 0, -1], [-f, 0, 1],
-    ]) {
-        const k = (0.62 * push[v.length]) / Math.hypot(1, f);
-        v.push([x * k, y * k, z * k]);
-    }
+    ].map((p) => p.map((q) => q / l0));
     const tri = [
         [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
         [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
     ];
-    tri.forEach(([a, b, c], i) => face(g, [v[a], v[b], v[c]], SNOW.map((q) => q * (0.86 + 0.14 * ((i * 7) % 5) / 4)), 0));
+    // Dents by direction, so corners shared by faces stay shared.
+    const out = ([x, y, z]) => {
+        const k = 0.52 * (1 + 0.20 * Math.sin(x * 3.1 + 1.3) * Math.cos(z * 2.7) + 0.13 * Math.sin(y * 6.3 + x * 4.1)
+            + 0.09 * Math.sin(z * 11.3 + y * 7.7 + 0.5));
+        return [x * k * 1.05, y * k * 0.9, z * k];
+    };
+    const mid = (p, q) => {
+        const m = [p[0] + q[0], p[1] + q[1], p[2] + q[2]], l = Math.hypot(...m);
+        return m.map((e) => e / l);
+    };
+    let i = 0;
+    for (const [a, b, c] of tri) {
+        const ab = mid(v[a], v[b]), bc = mid(v[b], v[c]), ca = mid(v[c], v[a]);
+        for (const t of [[v[a], ab, ca], [ab, v[b], bc], [ca, bc, v[c]], [ab, bc, ca]]) {
+            const at = g.nrm.length;
+            face(g, t.map(out), SNOW.map((q) => q * (0.90 + 0.025 * (i++ * 7 % 5))), 0);
+            for (let n = 0; n < 3; n++) {
+                const o = at + n * 3, w = [0, 1, 2].map((e) => g.nrm[o + e] * 0.55 + t[n][e] * 0.45), l = Math.hypot(...w);
+                for (let e = 0; e < 3; e++) g.nrm[o + e] = w[e] / l;
+            }
+        }
+    }
     return g;
 }
 
@@ -373,36 +390,41 @@ function slabGeo() {
     return g;
 }
 
-/** A glove reaching out of the snow, and an arm's length away the board's tip. */
+/**
+ * A glove reaching out of the snow, and behind it the board's tip, flat toward
+ * the camera that finds them (index.js, `camera`).
+ */
 function graveGeo() {
     const g = geo();
-    const GLOVE = [0.022, 0.022, 0.025], SLEEVE = [0.56, 0.018, 0.30], TRIM = [0.01, 0.42, 0.56];
-    // Forearm, cuff, palm, thumb and four fingers half curled.
-    tube(g, 0, -0.3, 0, 0.05, 0.27, 0.03, 0.068, 0.056, 12, SLEEVE);
-    tube(g, 0.05, 0.25, 0.03, 0.058, 0.32, 0.035, 0.068, 0.07, 12, TRIM, 0, true);
-    tube(g, 0.058, 0.31, 0.035, 0.066, 0.42, 0.04, 0.05, 0.058, 10, GLOVE, 0, true);
+    const GLOVE = [0.035, 0.034, 0.042], SLEEVE = [0.56, 0.018, 0.30], TRIM = [0.01, 0.42, 0.56];
+    // Forearm, cuff, palm, then the fingers, spread and a little curled.
+    tube(g, -0.05, -1.1, -0.04, 0.02, 0.17, 0.01, 0.085, 0.066, 14, SLEEVE);
+    tube(g, 0.018, 0.13, 0.01, 0.026, 0.215, 0.013, 0.078, 0.082, 14, TRIM, 0, true);
+    tube(g, 0.026, 0.2, 0.013, 0.034, 0.30, 0.016, 0.052, 0.066, 12, GLOVE, 0, true);
+    tube(g, 0.034, 0.30, 0.016, 0.036, 0.335, 0.017, 0.066, 0.058, 12, GLOVE, 0, true);
     for (let i = 0; i < 4; i++) {
-        const o = (i - 1.5) * 0.029, up = 0.075 - Math.abs(i - 1.3) * 0.010;
-        const x = 0.066 + o, z = 0.04;
-        tube(g, x, 0.41, z, x + o * 0.35, 0.41 + up, z + 0.012, 0.0165, 0.015, 8, GLOVE, 0, true);
-        tube(g, x + o * 0.35, 0.41 + up, z + 0.012, x + o * 0.45, 0.445 + up, z + 0.055, 0.015, 0.012, 8, GLOVE, 0, true);
+        const o = (i - 1.5) * 0.034, up = [0.085, 0.105, 0.10, 0.075][i];
+        const x = 0.036 + o, y = 0.32, x1 = x + o * 0.75, y1 = y + up;
+        tube(g, x, y, 0.017, x1, y1, 0.03, 0.022, 0.0195, 9, GLOVE, 0, true);
+        tube(g, x1, y1, 0.03, x1 + o * 0.35, y1 + 0.045, 0.062, 0.0195, 0.015, 9, GLOVE, 0, true);
     }
-    tube(g, 0.02, 0.34, 0.045, -0.045, 0.40, 0.075, 0.02, 0.016, 8, GLOVE, 0, true);
-    // The board, nose up and leaning, black with a cyan stripe.
-    const bx = 0.95, bz = -0.35, lx = 0.34, lz = 0.12;
-    const at = (h, s, d) => [bx + lx * h + s * 0.94, h, bz + lz * h + s * -0.34 + d];
-    const prof = [[-0.3, 0.145], [0.42, 0.142], [0.56, 0.125], [0.66, 0.085], [0.70, 0.03]];
+    tube(g, -0.02, 0.25, 0.03, -0.085, 0.31, 0.05, 0.026, 0.022, 9, GLOVE, 0, true);
+    tube(g, -0.085, 0.31, 0.05, -0.105, 0.355, 0.07, 0.022, 0.016, 9, GLOVE, 0, true);
+    // The board, tip up and leaning, black with a cyan stripe.
+    const bx = 0.75, bz = -0.35;
+    const at = (h, s, d) => [bx + 0.30 * h + s * 0.96, h - 0.18 * s, bz - 0.22 * h + s * 0.2 + d];
+    const prof = [[-0.8, 0.145], [0.34, 0.142], [0.50, 0.125], [0.60, 0.085], [0.645, 0.03]];
     for (let i = 0; i + 1 < prof.length; i++) {
         const [h0, w0] = prof[i], [h1, w1] = prof[i + 1];
-        for (const d of [0, 0.022]) {
-            face(g, [at(h0, -w0, d), at(h0, w0, d), at(h1, w1, d), at(h1, -w1, d)], [0.018, 0.019, 0.022], 0, bx, 0.2, bz + 0.05 + (d ? -9 : 9));
+        for (const d of [0, 0.024]) {
+            face(g, [at(h0, -w0, d), at(h0, w0, d), at(h1, w1, d), at(h1, -w1, d)], [0.022, 0.023, 0.028], 0, bx, 0.2, bz + (d ? -9 : 9));
         }
         for (const s of [-1, 1]) {
-            face(g, [at(h0, s * w0, 0), at(h0, s * w0, 0.022), at(h1, s * w1, 0.022), at(h1, s * w1, 0)], [0.03, 0.03, 0.035], 0, bx, 0.2, bz);
+            face(g, [at(h0, s * w0, 0), at(h0, s * w0, 0.024), at(h1, s * w1, 0.024), at(h1, s * w1, 0)], [0.02, 0.62, 0.78], 1, bx, 0.2, bz);
         }
-        const k = 0.28;
-        for (const d of [-0.002, 0.024]) {
-            face(g, [at(h0, -w0 * k, d), at(h0, w0 * k, d), at(h1, w1 * k, d), at(h1, -w1 * k, d)], [0.02, 0.62, 0.78], 1, bx, 0.2, bz + 0.05 + (d > 0 ? -9 : 9));
+        const k = 0.3;
+        for (const d of [-0.002, 0.026]) {
+            face(g, [at(h0, -w0 * k, d), at(h0, w0 * k, d), at(h1, w1 * k, d), at(h1, -w1 * k, d)], [0.02, 0.62, 0.78], 1, bx, 0.2, bz + (d > 0 ? -9 : 9));
         }
     }
     return g;

@@ -96,9 +96,9 @@ class Avalanche {
             value: () => Math.round(this.dist),
             format: (v) => `${num(v)} m`,
             title: (ev) => ev.cause || "Run over",
-            rows: () => [
+            rows: (runs) => [
+                ["Score", num(runs.tricks.score)],
                 ["Time ahead of it", `${this.ahead.toFixed(1)} s`],
-                ["Closest", Number.isFinite(this.closest) ? `${Math.max(0, this.closest).toFixed(1)} m` : "–"],
                 ["Time on the edge", `${this.edgeTime.toFixed(1)} s`],
                 ["Slab surfs", String(this.surfs)],
             ],
@@ -119,7 +119,6 @@ class Avalanche {
         this.z0 = null;
         this.dist = 0;
         this.ahead = 0;
-        this.closest = Infinity;
         this.edgeTime = 0;
         this.surfs = 0;
         this.lead = 0;
@@ -327,7 +326,6 @@ class Avalanche {
         }
         if (f.power > 0.4) {
             if (gap > 0) this.ahead += dt;
-            this.closest = Math.min(this.closest, Math.max(0, gap));
         }
 
         // Above it, on a lift's rope: it goes by underneath.
@@ -409,20 +407,23 @@ class Avalanche {
     _slabs(dt, ch, gap) {
         const f = this.front, b = this.blocks, p = ch.position;
         this._slabWait -= dt;
-        if (this.kind === "run" && this._slabWait <= 0 && gap > 6 && gap < 60 && f.t > 6 && ch.speed > 12) {
+        if (this.kind === "run" && this._slabWait <= 0 && gap > 6 && gap < 115 && f.t > 6 && ch.speed > 12) {
             const side = Math.random() < 0.5 ? -1 : 1;
             const x = p.x + side * (4.5 + Math.random() * 4);
-            if (b.addSlab(x, f.toeAt(x) + 2, f.v + 8)) this._slabWait = 6 + Math.random() * 5;
+            // With a long lead it joins closer up, still out of sight behind.
+            const z = Math.max(f.toeAt(x) + 2, p.z - 30);
+            if (b.addSlab(x, z, Math.max(f.v, ch.velocity.z) + 8)) this._slabWait = 6 + Math.random() * 5;
         }
         for (const s of b.slabList) {
             if (s.held) continue;
             const dz = s.z - p.z, dx = p.x - s.x;
             // It runs past the rider, swings in front, then lets them come up on it.
-            const want = dz < 10 ? Math.max(f.v + 7, ch.velocity.z + 11) : ch.velocity.z - 3.2;
+            if (dz > 13) s.ahead = true;
+            const want = !s.ahead ? Math.max(f.v + 7, ch.velocity.z + 11) : ch.velocity.z - 3.2;
             s.vz += (want - s.vz) * (1 - Math.exp(-2.2 * dt));
             const swing = dz > 6 ? Math.max(-6, Math.min(6, dx * 1.2)) : 0;
             s.vx += (swing + (dz > 6 ? ch.velocity.x * 0.8 : 0) - s.vx) * (1 - Math.exp(-3 * dt));
-            if (dz < 1 && s.age > 5) s.life -= dt * 3;
+            if (s.ahead && dz < -3) s.life -= dt * 3;
             this._slabPowder(s, dt);
             if (Math.abs(dx) > SLAB_W * 0.5 + 0.35 || Math.abs(dz) > SLAB_L * 0.5 + 0.45 || s.age < 0.4) continue;
             const top = s.y + SLAB_H;
@@ -432,7 +433,7 @@ class Avalanche {
                 if (ch.bail > 0) continue;
                 s.held = true;
                 s.vz = Math.max(s.vz, ch.velocity.z);
-                s.life = Math.max(s.life, 5.5);
+                s.life = 6.4;
                 this._slab = s;
                 this._surfT = 0;
                 ch.captor = this._surfer;
@@ -590,8 +591,9 @@ class Avalanche {
             g.figure.setVisible(false);
             g.board.setVisible(false);
             this.blocks.clear();
-            this.blocks.bury(p.x, p.y, p.z, 0.5);
-            this.blocks.settle(p.x, p.z, 1.6, 17, 90);
+            this.blocks.bury(p.x, p.y, p.z, -0.35);
+            this.blocks.settle(p.x, p.z, 3, 17, 70);
+            this.blocks.settle(p.x, p.z, 0.8, 4, 20, true);
             this._stamp = 14;
             this.camYaw = null;
             return;
@@ -722,11 +724,11 @@ class Avalanche {
         const g = this.game, a = this.blocks.graveAt, cam = g.rig.camera;
         if (!a) return;
         const t = Math.min(6, this.t);
-        const d = 2.75 - 0.10 * t;
+        const d = 2.2 - 0.08 * t;
         const x = a.x - d * 0.42, z = a.z + d * 0.9;
-        const y = Math.max(a.y + 0.62, g.terrain.heightAt(x, z) + 0.42);
+        const y = Math.max(a.y + 0.5, g.terrain.heightAt(x, z) + 0.42);
         cam.position.set(x, y, z);
-        const tx = a.x + 0.42 - x, ty = a.y + 0.33 - y, tz = a.z - 0.1 - z;
+        const tx = a.x + 0.3 - x, ty = a.y + 0.3 - y, tz = a.z - 0.1 - z;
         cam.rotation.set(-Math.atan2(ty, Math.hypot(tx, tz)), Math.atan2(tx, tz), 0.03);
         cam.fov = 0.82;
     }
@@ -738,7 +740,7 @@ class Avalanche {
             this._dust(dt);
         }
         const inside = this.phase === "caught";
-        this.cloud.update(dt, f, { clear: inside ? 5 : 7 });
+        this.cloud.update(dt, f, { clear: inside ? 5 : this._passing ? 11 : 7 });
         if (this.phase !== "off" || this._drawn) this.blocks.draw();
         this._drawn = this.phase !== "off";
         const night = this.game.night;
@@ -754,7 +756,7 @@ class Avalanche {
             if (this._stamp > 0) {
                 this._stamp--;
                 for (let i = 0; i < 26; i++) {
-                    const a = Math.random() * 6.283, r = 0.9 + Math.sqrt(Math.random()) * 15;
+                    const a = Math.random() * 6.283, r = 2.3 + Math.sqrt(Math.random()) * 14;
                     d.brush(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 0.25 + Math.random() * 0.9, 0.12 + Math.random() * 0.2, 0.22, 0.4, 0, a, 1 + Math.random(), 1);
                 }
             }
@@ -874,7 +876,7 @@ class Avalanche {
         let veil = 0;
         if (chase && f.active) {
             const inside = this._passing ? 0.8 : 0;
-            veil = Math.max(inside, 0.85 * smooth(30, 1, this.lead)) * f.power * Math.min(1, f.p.height / 30);
+            veil = Math.max(inside, (0.85 - 0.25 * (this.game.night?.amount || 0)) * smooth(30, 1, this.lead)) * f.power * Math.min(1, f.p.height / 30);
         } else if (this.phase === "caught") veil = 1;
         this._veil += (veil - this._veil) * (1 - Math.exp(-7 * dt));
         if (this.phase === "off" || this.phase === "buried") this._veil = 0;

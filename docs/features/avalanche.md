@@ -10,7 +10,7 @@ The slope behind the rider lets go, and a wall of snow 42 m high and 400 m wide 
 - **Tuck to gain.** A straight tuck outruns the front for about the first minute. Gliding loses ground from the start of the chase.
 - **Landed tricks push.** A clean landing adds up to 1.6 s of extra thrust and 8 m/s of top speed. A sketchy one gives half.
 - **Riding the edge pays.** Inside 40 m, points build up beside the lead, slowly at first and 260 a second at the closest. They are paid when the rider pulls away, and on being caught.
-- **Slabs** slide out of the front, pass the rider and slow down ahead. Jump onto one and it carries the rider for up to 3.5 seconds. Steer it with left and right, and jump off before it breaks up. A "Slab Surf" scores 400 points and 350 more a second, and adds a push. Riding into a slab on the ground breaks it and costs speed.
+- **Slabs** slide out of the front, pass the rider and slow down ahead. Jump onto one and it carries the rider for up to 4 seconds. Steer it with left and right, and jump off before it breaks up. A "Slab Surf" scores 400 points and 350 more a second, and adds a push. Riding into a slab on the ground breaks it and costs speed.
 - **Lift ropes** are above the snow. A rider grinding one when the front arrives sees it pass underneath, which pays 1,500 points. A few seconds later the slope lets go again, as fast as before.
 - **Caught** means lifted, turned over and buried. The screen goes white, the sound goes dull, and a glove and the tip of the board stick out of the snow. The results follow after 4 seconds; jump skips the wait.
 

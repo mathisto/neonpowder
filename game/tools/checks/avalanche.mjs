@@ -103,6 +103,7 @@ export function installPilot() {
 export async function install(run) {
     await run(installPilot);
     await run(async () => {
+        SNOWFLOW.sfx._start(); // no key press here to start the sound
         globalThis.avCenter = (await import("/src/world/trees.js")).pisteCenter;
     });
 }
@@ -123,14 +124,14 @@ export default async ({ run, log }) => {
     const end = await run(async () => {
         const g = SNOWFLOW, av = g.features.by.avalanche;
         await g.ride(1, { fps: 60 });
-        const mid = { hidden: av._hidden, captor: !!g.character.captor };
+        const mid = { captor: !!g.character.captor };
         await g.ride(1.2, { fps: 60 });
         const buried = av.phase;
         await g.ride(4, { fps: 60, each: () => g.results.isOpen });
         const h = g.runs.history.at(-1);
-        return { mid, buried, open: g.results.isOpen, cause: h?.cause, mode: h?.mode, value: h?.value };
+        return { mid, buried, muffled: av.sound._muffled, open: g.results.isOpen, cause: h?.cause, mode: h?.mode, value: h?.value };
     });
-    ok("the burial ends the run", end.buried === "buried" && end.open && end.mode === "avalanche" && /Caught/.test(end.cause || ""), end);
+    ok("the burial ends the run", end.mid.captor && end.buried === "buried" && end.muffled === 1 && end.open && end.mode === "avalanche" && /Caught/.test(end.cause || ""), end);
     const after = await run(async () => {
         SNOWFLOW.results.close();
         await SNOWFLOW.ride(1, { fps: 60 });

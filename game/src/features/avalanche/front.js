@@ -27,7 +27,7 @@ export const HALF_W = 200;
 export const PROFILES = {
     run: {
         gap: 54, height: 42, halfW: HALF_W, tongues: 125,
-        v0: 22.5, rise: 0.17, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 72, leashEnd: 34, life: Infinity,
+        v0: 22.5, rise: 0.17, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 58, leashEnd: 34, life: Infinity,
     },
     free: {
         gap: 105, height: 19, halfW: 85, tongues: 0,
