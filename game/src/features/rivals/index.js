@@ -19,6 +19,7 @@ export function create(game) {
     const race = new RaceMode(game);
     const jam = new JamMode(game);
     const sound = new RivalSound(game);
+    let wasOpen = false;
     return {
         materials: [...race.meshes.materials, ...jam.stage.materials],
         async warmUp() {
@@ -27,6 +28,10 @@ export function create(game) {
         },
         idle() {
             race.idle();
+            // The results open scrolled to their buttons: on a short window the places would be out of sight.
+            const r = game.results, open = !!r?.isOpen;
+            if (open && !wasOpen && /^(race|jam)$/.test(game.runs.mode.id)) r.dialog.querySelector(".pm-body").scrollTop = 0;
+            wasOpen = open;
         },
         pre(dt) {
             race.pre(dt);

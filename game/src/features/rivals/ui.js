@@ -59,8 +59,19 @@ export class Tags {
         const on = Math.abs(d) < reach && project(this.game, p.x, p.y + 2.35, p.z, o) && o.x > -80 && o.x < o.w + 80 && o.y > 0 && o.y < o.h;
         if (on !== t.shown) { t.shown = on; t.e.style.display = on ? "" : "none"; }
         if (!on) return;
+        t.x = o.x; t.y = o.y; t.d = Math.abs(d);
         t.e.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -100%)`;
         say(t.far, Math.abs(d) > 14 ? Math.round(Math.abs(d)) + " m" : "");
+    }
+
+    /** Where two tags would print over each other, only the nearer rider's shows. */
+    untangle() {
+        const all = [...this.of.values()].filter((t) => t.shown).sort((a, b) => a.d - b.d);
+        all.forEach((t, i) => {
+            const under = all.slice(0, i).some((q) => !q.under && Math.abs(q.x - t.x) < 92 && Math.abs(q.y - t.y) < 26);
+            if (under !== !!t.under) t.e.style.visibility = under ? "hidden" : "";
+            t.under = under;
+        });
     }
 }
 

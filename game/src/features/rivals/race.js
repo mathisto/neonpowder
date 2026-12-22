@@ -331,6 +331,7 @@ export class RaceMode {
         this.meshes.update(dt, race.you.next);
         this.hud.update(dt, race);
         for (const e of race.entries) if (e.r) this.tags.place(e, e.ch.position, e.ch.position.z - p.z, e.ch.captor?.far ? 0 : 110);
+        this.tags.untangle();
     }
 
     // ------------------------------------------- rivals out of the known world
