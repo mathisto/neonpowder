@@ -69,7 +69,8 @@ Everything is in `game/src/features/hunt/`.
 | `bloodField.js`, `bloodSim.fragment.wgsl`, `bloodSnow.wgsl` | The simulation, and what the snow material reads |
 | `droplets.js`, `drops.*.wgsl` | Blood in the air |
 | `tape.js` | The kill written down, and shown again in a replay |
-| `houndBody.js`, `flesh.js`, `flesh.*.wgsl` | The Drifthound's body, legs and gait; the material of it and the remains |
+| `houndBody.js`, `coat.js`, `beast*.wgsl` | The Drifthound's bones, gait and coat; its material ([the model](../models/beast.md)) |
+| `flesh.js`, `flesh.*.wgsl`, `shapes.js` | The materials of the beast and the remains; torn ends, bone and spikes |
 | `sounds.js` | The hit, tearing, bone, chewing, the howl |
 
 How it runs and is hurt stays in `npc/drifthound.js`. `game.features.by.hunt` has `kill`, `field`, `remains`, `drops`,

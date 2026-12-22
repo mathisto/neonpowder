@@ -19,7 +19,7 @@ skull with torn lips and bare bone at the nose, brow and cheek.
 | `art/beast/build.py` | Runs all of it and writes the three files below |
 | `game/public/models/beast.npm` | Three levels of detail, 755 KB |
 | `game/public/models/beast.webp`, `beast-fur.webp` | Relief and occlusion of the skin; the locks. 260 KB together |
-| `features/hunt/houndBody.js` | The rig: 35 bones, the gait, the lunge, what swings |
+| `features/hunt/houndBody.js` | The rig: 32 bones and a node that carries the wind, the gait, the lunge, what swings |
 | `features/hunt/coat.js` | Lays the locks over the skin when the game loads |
 | `features/hunt/beast.*.wgsl`, `beastDepth.fragment.wgsl`, `flesh.js` | Its material, and its shadow and depth materials |
 
@@ -50,18 +50,18 @@ numbers. A replay records the bones, the wind in the coat among them.
 
 | Distance | Skin | Teeth, claws, ice | Coat | Total triangles |
 |---|---|---|---|---|
-| Under 25 m | 12,800 | 7,649 | @C0 | @T0 |
-| 25 to 70 m | 4,600 | 2,335 | @C1 | @T1 |
-| Beyond 70 m | 1,900 | 529 | @C2 | @T2 |
+| Under 25 m | 12,800 | 7,649 | 33,620 | 54,069 |
+| 25 to 70 m | 4,600 | 2,335 | 7,202 | 14,137 |
+| Beyond 70 m | 1,900 | 529 | 1,032 | 3,461 |
 
 @COST
 
 ## Building it again
 
-From the worktree root, with Blender 4 or later on the path as `blender`:
+From the worktree root, with the path to Blender 5.3 in `BLENDER`:
 
 ```sh
-for s in fur body sculpt mesh; do blender -b -t 3 --factory-startup -P art/beast/build.py -- $s; done
+for s in fur body sculpt mesh; do "$BLENDER" -b -t 3 --factory-startup -P art/beast/build.py -- $s; done
 ```
 
 Each stage takes 5 seconds to 2 minutes. The sculpts are kept in `.scratch/beast` until `shape.py` or `head.py`
