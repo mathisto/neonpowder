@@ -55,22 +55,20 @@ export function loadModel(name) {
     return loaded.get(name);
 }
 
-/**
- * Babylon draws the smaller levels in the frame's own command buffer. Behind the
- * loading screen that buffer is refused (its canvas texture has expired), and the
- * levels stay empty: draw them again in a buffer of their own.
- */
-function mips(t) {
-    const hw = t.getInternalTexture()._hardwareTexture;
-    t.getScene().getEngine()._textureHelper?.generateMipmaps(hw, hw.underlyingResource.mipLevelCount);
-}
-
 /** The model's packed map, mipmapped. Resolves once it is on the GPU. */
 export function loadMaps(name, scene) {
     return new Promise((ok, fail) => {
         const t = new Texture(`${import.meta.env.BASE_URL}models/${name}.webp`, scene, {
             samplingMode: Texture.TRILINEAR_SAMPLINGMODE, gammaSpace: false,
-            onLoad: () => { mips(t); ok(t); }, onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
+            // Babylon 9.40 leaves the smaller mips of a file loaded behind the loading
+            // screen black, so the map would vanish with distance: make them again.
+            onLoad: () => {
+                const e = scene.getEngine();
+                e.generateMipmaps(t.getInternalTexture());
+                e.flushFramebuffer();
+                ok(t);
+            },
+            onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
         });
         t.anisotropicFilteringLevel = 8;
     });

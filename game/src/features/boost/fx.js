@@ -236,7 +236,7 @@ export class BoostFx {
                 at(0, 0.8, 0); at(0, 0.42, 3); at(0, -0.8, 6); at(0, -0.42, 9);
             } else {
                 // On the snow: one from each edge, trailing behind the tail.
-                const back = Math.cos(ch.spin || 0) >= 0 ? -0.74 : 0.74;
+                const back = Math.cos(ch.spin || 0) >= 0 === !ch.switch ? -0.74 : 0.74;
                 at(-0.3, back, 0); at(-0.05, back, 3); at(0.3, back, 6); at(0.05, back, 9);
                 // Clear of the snow the board throws, so the trail reads from behind.
                 for (let j = 1; j < 12; j += 3) _pt[j] += 0.16;

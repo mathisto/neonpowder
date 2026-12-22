@@ -25,7 +25,8 @@ import { GAPS, GapBook, gapsIn, paidGaps } from "./gaps.js";
 import { GoalBoard } from "./goals.js";
 import { BY_ID } from "./goalData.js";
 import { GEAR, Wardrobe, called, earned, nextBySets } from "./gear.js";
-import { drawBoard, W, H } from "./boardArt.js";
+import { fillMips } from "../../character/gearMaterial.js";
+import { drawBoard } from "./boardArt.js";
 import { GoalHud, resultsBlock } from "./hud.js";
 import { goalsPage, gapsPage } from "./page.js";
 
@@ -33,6 +34,8 @@ import { goalsPage, gapsPage } from "./page.js";
 const SET_PAUSE = 3.5;
 /** What is left on a card, of its 2.6 s, when the next may take its place. */
 const CARD_LEFT = 1.4;
+/** Pixels across one side of the board: 2 per millimeter near enough, so a design is sharp in a grab. */
+const PRINT = 512;
 /** Seconds between saves of goals that only crept forward. */
 const SAVE_EVERY = 5;
 
@@ -51,7 +54,7 @@ export function create(game) {
     /** Cards waiting for the middle of the screen: [tone, name, points, stats]. */
     const cards = [];
     const inRun = { goals: [], gaps: new Map() };
-    let resultsEl = null, boardTex = null;
+    let resultsEl = null, boardTex = null, printed = "";
     const frame = { game, ch, runs, tricks, speed: 0 };
 
     // ------------------------------------------------------------- gear
@@ -70,19 +73,24 @@ export function create(game) {
         m.setColor3("edgeColor", new Color3(...g.rgb));
         // Boost turns it up for a while: a new color starts from the board's own.
         m.setFloat("edgeGlow", glow);
-        const own = b.id !== "chevron";
-        if (own) {
-            const px = drawBoard(b.id).getContext("2d").getImageData(0, 0, W, H).data;
-            const data = new Uint8Array(px.buffer);
+        if (b.id !== printed) {
+            // Both sides in one picture: topsheet left, base right (gear.fragment.wgsl).
+            printed = b.id;
+            const [top, base] = ["top", "base"].map((side) => drawBoard(b.id, side, PRINT));
+            const w = PRINT * 2, h = top.height, data = new Uint8Array(w * h * 4);
+            for (const [x, side] of [[0, top], [PRINT, base]]) {
+                const px = side.getContext("2d").getImageData(0, 0, PRINT, h).data;
+                for (let y = 0; y < h; y++) data.set(px.subarray(y * PRINT * 4, (y + 1) * PRINT * 4), (y * w + x) * 4);
+            }
             if (boardTex) boardTex.update(data);
             else {
-                boardTex = RawTexture.CreateRGBATexture(data, W, H, game.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+                boardTex = RawTexture.CreateRGBATexture(data, w, h, game.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
                 boardTex.wrapU = boardTex.wrapV = Texture.CLAMP_ADDRESSMODE;
                 boardTex.anisotropicFilteringLevel = 8;
                 m.setTexture("graphicTex", boardTex);
             }
+            fillMips(boardTex);
         }
-        m.setFloat("graphicOn", own ? 1 : 0);
         if (game.net && game.net.jacket !== j.net) {
             game.net.jacket = j.net;
             // Tell the room, if we are in one.
