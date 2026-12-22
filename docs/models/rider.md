@@ -137,7 +137,9 @@ crowd's boards, skis and poles, which used to be part of the crowd's one mesh.
 ## Not done
 
 - The arms hold a stiff wide pose when the rider stands still. That comes from `figure.js`.
-- Until `figure.js` writes `grip`, the player's hands and those of other snowboarders stay loose, on weapons too.
+- Until `figure.js` writes `grip`, the player's hands and those of other snowboarders stay loose, on weapons too. The
+  pose rewrite on `feat/m-motion` writes it, and in a trial with that file the hands closed on a board's edge, on poles
+  and on a weapon.
 - A hand closes on a bar three centimeters thick, so a rope or a board's edge leaves a gap or cuts in a little.
 - A weapon points along the arm more than across the palm, so its handle leaves the fist at a slant.
 - Other riders have no drawcords, laces or bandana ends, and their loose cloth moves as one.
