@@ -94,9 +94,9 @@ def piece(n, lod, g=None, crowd=False):
     a["position"] = a["position"].astype(float)
     if n == "helmet":
         a["tri"] = np.full(len(a["tri"]), LID)
-    for slot, f, *within in CUTS.get(n, []):
+    for slot, f, *within in CROWD_HELMET if crowd and n == "helmet" else CUTS.get(n, []):
         # The crowd does without the thin lines, and from afar with all but the big shapes.
-        if crowd and (within or n == "helmet") or lod == 2 and not (f is yoke or n in ("vest", "beanie")):
+        if crowd and within or lod == 2 and not (f is yoke or n in ("vest", "beanie", "hoodup", "hood", "helmet")):
             continue
         a = lines(a, f, within[0], slot, *within[1:]) if within else cut(a, f, slot)
     if n == "pants":
@@ -109,6 +109,9 @@ def piece(n, lod, g=None, crowd=False):
     if n == "pants":
         # Where the jacket hangs over them they draw in, so they never show through it.
         P = P - N * (.034 * K.step(.70, .80, P[:, 1]) + .030 * K.step(.80, .90, P[:, 1]))[:, None]
+    if n == "bits" and crowd:
+        # A helmet of few triangles is not where the strap was laid: lift it clear.
+        P = P + N * .0045 * (np.abs(a["slot"] - STRAP) < .5)[:, None]
     if n == "gaiter" and crowd:
         # Coarser cloth over it: keep the hem inside the collar.
         P = P - N * (.016 * K.step(1.52, 1.47, P[:, 1]))[:, None]
@@ -341,7 +344,7 @@ CALLED = {"bits": "goggles", "bits_soft": "goggles_soft"}
 
 
 def export_crowd():
-    L = {n: light(n) for n in CROWD}
+    L = {n: light("coat" if n == "jacket" else n) for n in CROWD}
     parts_ = {}
     for n, (x, y, s) in CROWD.items():
         for lod in (0, 1):

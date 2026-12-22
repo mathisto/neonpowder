@@ -17,6 +17,7 @@ import { B_HAND_R } from "../../character/figure.js";
 import { MODES, registerMode } from "../../game/runs.js";
 import { addOption } from "../../ui/options.js";
 import { PartyGame, PHASE, BALL, POTATO, TAG, HOWS, aimAt, ballHits, ballRadius } from "./rules.js";
+import { MAX_RIDERS } from "../../npc/crowd.js";
 import { packState, readState, readClaim, applyState, judge, successors } from "./wire.js";
 import { Bot, CAST } from "./bots.js";
 import { Marks, LIME, CYAN } from "./marks.js";
@@ -166,7 +167,7 @@ export class Party {
         const { npcs, character } = this.g, p = character.position;
         const far = (r) => (r.ch.position.x - p.x) ** 2 + (r.ch.position.z - p.z) ** 2;
         const spare = [...npcs.riders].sort((x, y) => far(y) - far(x));
-        while (spare.length && npcs.crowd.puppets.filter((q) => !q.active).length < cast.length) npcs._remove(spare.shift());
+        while (spare.length && npcs.crowd.puppets.filter((q) => !q.active && q.slot < MAX_RIDERS).length < cast.length) npcs._remove(spare.shift());
         for (const b of this.bots) {
             this.play.add(b.id, b.name, true);
             b.place(true);
@@ -183,7 +184,7 @@ export class Party {
         } else if (!ours && this.saved) {
             const s = this.saved;
             this.saved = null;
-            npcs.count = Math.min(s.count, npcs.crowd.puppets.length);
+            npcs.count = Math.min(s.count, MAX_RIDERS);
             // Back in from outside the picture, not in front of the rider.
             npcs._started = true;
             while (npcs.riders.length > npcs.count) npcs._remove(npcs.riders[npcs.riders.length - 1]);

@@ -22,8 +22,6 @@ import { SKI_HALF, SKI_LEAD } from "../character/stance.js";
 /** Past this the light meshes are drawn, m. */
 const FAR = 15;
 const KINDS = ["board", "ski", "pole"];
-/** Boards lent to people outside the crowd (net/crowdKit.js), at most: a full room. */
-const LOANS = 8;
 const DESIGNS = 8, TILE_W = 64, TILE_H = 512;
 
 /**
@@ -83,8 +81,6 @@ export class CrowdGear {
         this.material.setTexture("designTex", t);
         /** kind, "board" or "boardFar" and so on -> { mesh, m, a, b, n } */
         this.kinds = {};
-        /** Boards carried by someone the crowd has no slot for. */
-        this.loans = new Set();
         /** Triangles drawn this frame. */
         this.triangles = 0;
         this._model = loadModel("gear");
@@ -110,7 +106,7 @@ export class CrowdGear {
         for (const kind of KINDS) {
             for (const far of ["", "Far"]) {
                 const mesh = modelMesh("npcGear_" + kind + far, parts[kind + far], scene);
-                const cap = kind === "board" ? this.at.max + LOANS : this.at.max * 2;
+                const cap = kind === "board" ? this.at.max : this.at.max * 2;
                 const k = { mesh, m: new Float32Array(16 * cap), a: new Float32Array(4 * cap), b: new Float32Array(4 * cap), n: 0 };
                 mesh.renderingGroupId = 1;
                 mesh.alwaysSelectAsActiveMesh = true;
@@ -142,20 +138,6 @@ export class CrowdGear {
         k.b[q + 3] = KINDS.indexOf(kind);
     }
 
-    /**
-     * A board for a figure of its own, colored from `outfit` as a crowd rider's
-     * would be. The borrower writes its world matrix to `m` and `visible`, and
-     * calls `dispose`.
-     * @param {number[][]} outfit npc/outfits.js
-     */
-    lend(outfit) {
-        const l = { m: new Float32Array(16), visible: false, palette: null, dress: null, dispose: () => this.loans.delete(l) };
-        l.dress = (o) => { l.palette = o.flatMap((c) => c.slice(0, 4)); };
-        l.dress(outfit);
-        if (this.loans.size < LOANS) this.loans.add(l);
-        return l;
-    }
-
     /** This frame's boards, skis and poles, from the crowd's texture. */
     update(cameraPos) {
         const { board, flags, pole, width, max } = this.at, w = this.crowd._tex, stride = width * 4;
@@ -172,11 +154,6 @@ export class CrowdGear {
                 this._add("pole", far, w, row + (pole + (e < 0 ? 0 : 1)) * 4, stride, 0, 0, c, false);
             }
         }
-        for (const l of this.loans) {
-            if (!l.visible) continue;
-            const far = Math.hypot(l.m[12] - cameraPos.x, l.m[13] - cameraPos.y, l.m[14] - cameraPos.z) > FAR ? "Far" : "";
-            this._add("board", far, l.m, 0, 4, 0, 0, this._colors(0, l.palette), false);
-        }
         this.triangles = 0;
         for (const n in this.kinds) {
             const k = this.kinds[n];
@@ -190,8 +167,8 @@ export class CrowdGear {
     }
 
     /** Slot `s`: [first color and design, second color], from its palette rows. */
-    _colors(s, p = this.crowd._albedo) {
-        const o = s * 32, at = (r) => [p[o + r * 4], p[o + r * 4 + 1], p[o + r * 4 + 2]];
+    _colors(s) {
+        const p = this.crowd._albedo, o = s * 32, at = (r) => [p[o + r * 4], p[o + r * 4 + 1], p[o + r * 4 + 2]];
         const a = at(6);
         // The second color: whichever of the trim and the jacket stands off the first the most.
         const off = (c) => Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1]) + Math.abs(c[2] - a[2]);
