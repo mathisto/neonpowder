@@ -38,6 +38,7 @@ import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
 import { Drifthound } from "./npc/drifthound.js";
 import { SnowGuns } from "./world/snowGuns.js";
+import { Overs } from "./character/overs.js";
 import { Sfx } from "./audio/sfx.js";
 import { Music } from "./audio/music.js";
 import { SprayField } from "./vfx/particles.js";
@@ -266,6 +267,12 @@ async function boot() {
     // Snow guns and the whales they build on the groomed runs.
     const guns = new SnowGuns({ scene, lifts, terrain, shadows, depthPass, spray, night, sfx });
     hud.hound = hound;
+    // The ramps before light towers and stands of trees are built by the lifts.
+    lifts.rampSources.push(trees);
+    // What the rider flies over, for the landing's points.
+    const overs = new Overs({ lifts, night, trees, npcs, guns });
+    hud.overs = overs;
+    sfx.overs = overs;
     // Fights on the open mountain: stamina, weapons, snowballs, rowdy riders.
     const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts, hound });
     hud.combat = combat;
@@ -360,6 +367,7 @@ async function boot() {
         for (const r of npcs.riders) thudPuff(spray, r.ch);
         hound.update(dt);
         combat.update(dt);
+        overs.update(character);
         tricks.update(dt, character);
         combat.report(tricks);
         hound.report(tricks);
@@ -475,7 +483,7 @@ async function boot() {
 
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound, guns,
+        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound, guns, overs,
         S, input, perfStats: stats,
     };
 }

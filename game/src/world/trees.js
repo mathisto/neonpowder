@@ -57,7 +57,10 @@ import { CASCADE_COUNT } from "../render/shadows.js";
 import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
 import { courseAt, coursesIn } from "./slalom.js";
 import { pylonAt } from "./night.js";
-import { liftAt, COL as LIFT_COL, BLOCK as LIFT_BLOCK } from "./lifts.js";
+import {
+    liftAt, overClear, COL as LIFT_COL, BLOCK as LIFT_BLOCK,
+    OVER_L, OVER_GAP, OVER_RUNIN, OVER_LANDING,
+} from "./lifts.js";
 import { groomColumn, groomSD } from "../terrain/groom.js";
 import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
 
@@ -96,6 +99,24 @@ const RUN_SPACING = 15;
 /** Half the trunk-to-trunk gap of a gate; ride inside GATE_PASS of its center. */
 const GATE_HALF = 3.3;
 const GATE_PASS = 2.95;
+
+// --------------------------------------------------- ramps over obstacles
+/** Share of the light towers that get a ramp before them, where one fits. */
+const P_TOWER_RAMP = 0.6;
+/** Trees keep off this far past a light tower with a ramp, for fast riders (m). */
+const TOWER_LANE = OVER_LANDING + 36;
+/** Half the width of the lane kept clear of trees along a ramp's line. */
+const LANE = 5;
+/**
+ * Tree hops: a ramp in front of a small stand of pines, between two columns of
+ * the park, wherever a strip long enough is open. Rows of trees, meters past
+ * the ramp's lip; the board passes HOP_OVER above each.
+ */
+const HOP_ROWS = [13, 17, 21];
+const HOP_SIDE = 2.7;
+const HOP_OVER = 1.7;
+/** Checked clear past the last tree, to land on (m). */
+const HOP_LANDING = 34;
 
 // --------------------------------------------------------------- drawing
 /** Camera distance (m) at which each level of detail ends. */
@@ -219,7 +240,7 @@ function clearances(park, x0, z0, x1, z1, runs) {
     const features = [...park.featuresIn(x0 - 30, z0 - 70, x1 + 30, z1 + 70)];
     const courses = coursesIn(x0 - 8, z0 - 8, x1 + 8, z1 + 8);
     const pylons = [];
-    for (let cj = Math.floor((z0 - 6) / PYLON_Z); cj <= Math.floor((z1 + 6) / PYLON_Z); cj++) {
+    for (let cj = Math.floor((z0 - TOWER_LANE) / PYLON_Z); cj <= Math.floor((z1 + 40) / PYLON_Z); cj++) {
         for (let ci = Math.floor((x0 - 6) / PYLON_X); ci <= Math.floor((x1 + 6) / PYLON_X); ci++) {
             const p = runs.pylon(ci, cj);
             if (p) pylons.push(p);
@@ -230,7 +251,14 @@ function clearances(park, x0, z0, x1, z1, runs) {
     for (let k = Math.round((x0 - 12) / LIFT_COL); k <= Math.round((x1 + 12) / LIFT_COL); k++) {
         for (let j = Math.floor((z0 - 40) / LIFT_BLOCK); j <= Math.floor((z1 + 40) / LIFT_BLOCK); j++) {
             const L = liftCached(k, j, park);
-            if (L) lifts.push({ x: L.x, w: L.half + 7, z0: L.sites[0] - 14, z1: L.sites[L.sites.length - 1] + 14 });
+            if (!L) continue;
+            // Longer at an end that has a ramp over its terminal.
+            const last = L.sites.length - 1;
+            const top = L.overs.some((o) => o.site === 0), end = L.overs.some((o) => o.site === last);
+            lifts.push({
+                x: L.x, w: L.half + 7,
+                z0: L.sites[0] - (top ? OVER_GAP + OVER_L + OVER_RUNIN : 14), z1: L.sites[last] + (end ? OVER_LANDING : 14),
+            });
         }
     }
     return { features, courses, pylons, lifts };
@@ -255,6 +283,7 @@ function blocked(x, z, c) {
     for (const p of c.pylons) {
         const dx = x - p.x, dz = z - p.z;
         if (dx * dx + dz * dz < 4.5 * 4.5) return true;
+        if (p.ramp && Math.abs(dx) < LANE && dz > -(OVER_GAP + OVER_L + OVER_RUNIN) && dz < TOWER_LANE) return true;
     }
     for (const l of c.lifts) {
         if (Math.abs(x - l.x) < l.w && z > l.z0 && z < l.z1) return true;
@@ -316,6 +345,8 @@ export class Trees {
         /** Generated chunks by key: { ci, cj, trees, data }. */
         this.chunks = new Map();
         this._runs = new Map();
+        /** Tree hops by place, null where there is none. */
+        this._hops = new Map();
         this._pylons = new Map();
         /** Tree runs being judged, by key. */
         this.active = new Map();
@@ -561,9 +592,40 @@ export class Trees {
         let p = this._pylons.get(key);
         if (p === undefined) {
             p = pylonAt(ci, cj, this.park);
+            if (p) p.ramp = this._towerRamp(ci, cj, p);
             this._pylons.set(key, p);
         }
         return p;
+    }
+
+    /** The ramp over a light tower: { z } where it starts, or null. */
+    _towerRamp(ci, cj, p) {
+        if (hash(ci, cj, 87) >= P_TOWER_RAMP) return null;
+        const z = p.z - OVER_GAP - OVER_L, z0 = z - OVER_RUNIN, z1 = p.z + OVER_LANDING;
+        if (Math.abs(p.x) < 24 && z0 < 75 && z1 > -45) return null; // the start
+        for (let s = z0; s <= z1; s += 4) if (groomSD(p.x, s) < 4) return null;
+        // The next towers up and down the hill must not stand in its line.
+        for (const dj of [-1, 1]) {
+            const q = pylonAt(ci, cj + dj, this.park);
+            if (q && Math.abs(q.x - p.x) < 4 && q.z > z0 && q.z < z1) return null;
+        }
+        return overClear(this.park, p.x, z0, z1) ? { z } : null;
+    }
+
+    /**
+     * Ramps over light towers and stands of pines whose start lies in the
+     * rectangle, for the lifts to build (`Lifts.rampSources`).
+     */
+    overRamps(x0, z0, x1, z1) {
+        const out = [];
+        for (let cj = Math.floor(z0 / PYLON_Z); cj <= Math.floor((z1 + 40) / PYLON_Z); cj++) {
+            for (let ci = Math.floor(x0 / PYLON_X); ci <= Math.floor(x1 / PYLON_X); ci++) {
+                const p = this.pylon(ci, cj);
+                if (p?.ramp) out.push({ key: "p" + ci + "," + cj, x: p.x, z: p.ramp.z, over: [{ x: p.x, z: p.z, h: p.h + HOP_OVER }] });
+            }
+        }
+        for (const hop of this.hopsIn(x0, z0, x1, z1)) out.push(hop.ramp);
+        return out;
     }
 
     /** The tree run in park cell (ci, cj), or null. Cached. */
@@ -629,6 +691,64 @@ export class Trees {
         return { key: "t" + ci + "," + cj, ci, cj, gates, trees, box, z0: gates[0].z, z1 };
     }
 
+    /**
+     * The tree hop at column boundary hi (between two park columns, where the
+     * snow is open) in block hj: a ramp, a gap and three rows of pines to fly
+     * over, or null where no strip long enough is clear. Cached.
+     */
+    hopAt(hi, hj) {
+        const key = ckey(hi, hj);
+        let hop = this._hops.get(key);
+        if (hop === undefined) {
+            hop = this._buildHop(hi, hj);
+            this._hops.set(key, hop);
+        }
+        return hop;
+    }
+
+    _buildHop(hi, hj) {
+        const cx = hi * CELL_X + (hash(hi, hj, 88) - 0.5) * 3;
+        const last = OVER_L + HOP_ROWS[HOP_ROWS.length - 1];
+        const zs = hj * CELL_Z, span = OVER_RUNIN + last + HOP_LANDING;
+        const clear = clearances(this.park, cx - 8, zs, cx + 8, zs + CELL_Z + 12, this);
+        const runs = this.runsIn(cx - LANE - 1, zs, cx + LANE + 1, zs + CELL_Z + 12);
+        const free = (z0, z1) => {
+            if (runs.some((t) => t.box.z1 > z0 && t.box.z0 < z1)) return false;
+            for (let z = z0; z <= z1; z += 3) for (const v of [-4.5, 0, 4.5]) if (blocked(cx + v, z, clear)) return false;
+            return true;
+        };
+        let z0 = null;
+        for (let z = zs; z0 === null && z + span < zs + CELL_Z + 8; z += 6) if (free(z, z + span)) z0 = z;
+        if (z0 === null) return null;
+        const r = rng(hi, hj, 89);
+        const rz = z0 + OVER_RUNIN, lip = rz + OVER_L;
+        const trees = [], over = [];
+        HOP_ROWS.forEach((d, i) => {
+            const z = lip + d;
+            const h = 7 + 2.5 * r();
+            trees.push(tree(cx + (r() - 0.5) * 0.8, z, h, 0.8 + 0.12 * r(), r));
+            // Shorter ones either side of the middle row fill the stand out.
+            if (i === 1) for (const s of [-1, 1]) trees.push(tree(cx + s * HOP_SIDE, z + r() - 0.5, 0.8 * h, 0.85, r));
+            over.push({ x: cx, z, h: h + HOP_OVER });
+        });
+        // The forest keeps out for a while past the checked landing too, for fast riders.
+        const box = { x0: cx - LANE - 1, x1: cx + LANE + 1, z0, z1: z0 + span + 20 };
+        const key = "h" + hi + "," + hj;
+        return { key, trees, box, ramp: { key, x: cx, z: rz, over } };
+    }
+
+    /** Tree hops whose box overlaps the rectangle. */
+    hopsIn(x0, z0, x1, z1) {
+        const out = [];
+        for (let hj = Math.floor(z0 / CELL_Z) - 1; hj <= Math.floor(z1 / CELL_Z); hj++) {
+            for (let hi = Math.floor(x0 / CELL_X); hi <= Math.ceil(x1 / CELL_X); hi++) {
+                const t = this.hopAt(hi, hj);
+                if (t && t.box.x1 > x0 && t.box.x0 < x1 && t.box.z1 > z0 && t.box.z0 < z1) out.push(t);
+            }
+        }
+        return out;
+    }
+
     /** Tree runs whose box overlaps the rectangle. */
     runsIn(x0, z0, x1, z1) {
         const out = [];
@@ -645,7 +765,7 @@ export class Trees {
     _chunk(ci, cj) {
         const x0 = ci * CHUNK, z0 = cj * CHUNK, x1 = x0 + CHUNK, z1 = z0 + CHUNK;
         const clear = clearances(this.park, x0, z0, x1, z1, this);
-        const runs = this.runsIn(x0, z0, x1, z1);
+        const runs = [...this.runsIn(x0, z0, x1, z1), ...this.hopsIn(x0, z0, x1, z1)];
         const trees = [];
         const n = CHUNK / CAND;
         for (let j = 0; j < n; j++) {
@@ -728,6 +848,7 @@ export class Trees {
             }
             // Caches of runs and towers only grow while riding; trim them.
             if (this._runs.size > 6000) this._runs.clear();
+            if (this._hops.size > 6000) this._hops.clear();
             if (this._pylons.size > 6000) this._pylons.clear();
         }
         const t0 = performance.now();

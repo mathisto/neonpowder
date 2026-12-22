@@ -485,7 +485,8 @@ export class CharacterController {
             // On a kicker look only half a metre ahead, so the board leaves
             // from the lip at the lip's angle instead of a few metres early.
             const onKick = this.park && this.park.kickerAt(this.position.x, this.position.z);
-            const T = onKick ? Math.min(LOOK_T, 0.5 / Math.max(this.speed, 1)) : LOOK_T;
+            // Never less than one step, or a fast board steps right across the lip.
+            const T = onKick ? Math.min(LOOK_T, Math.max(0.5 / Math.max(this.speed, 1), 1.1 * h)) : LOOK_T;
             const ax = this.position.x + this.velocity.x * T;
             const az = this.position.z + this.velocity.z * T;
             const ballistic = gy + gvy * T - 0.5 * GRAVITY * T * T;
@@ -497,7 +498,7 @@ export class CharacterController {
                 this.vy = gvy;
                 const k = this.park?.kickerAt(this.position.x, this.position.z);
                 this._takeOff(k ? "kicker" : "crest");
-            } else if (crossed > 0 && this.speed > 6) {
+            } else if (crossed > 0 && this.speed > 6 && !onKick) {
                 // Hitting a berm: a little hop and a little speed lost.
                 const k = crossed * Math.min(1, this.speed / 18);
                 this.vy = gvy + BERM_HOP * k;
@@ -654,12 +655,11 @@ export class CharacterController {
             this._charge = 0;
         }
         this.launch = why;
-        // A launch kicker (the lifts' cable kickers) sets the height it throws to.
+        // A launch kicker (a cable kicker, a ramp before a tower or a stand of
+        // trees) sets its own throw; null on any other kicker.
         if (why === "kicker") {
-            // null when this is not a launch kicker. Never 0: the snow sits
-            // below y = 0 down the mountain, so 0 is a height 350 m up.
-            const apex = this.park?.launchAt?.(this.position.x, this.position.z, this.position.y) ?? null;
-            if (apex !== null && apex > this.position.y) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVITY * (apex - this.position.y)));
+            const vy = this.park?.launch?.(this.position, this.velocity, GRAVITY, this.vy) ?? null;
+            if (vy !== null) this.vy = Math.max(this.vy, vy);
         }
         this.spinRate = 0;
         this.flipRate = 0;

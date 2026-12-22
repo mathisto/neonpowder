@@ -74,6 +74,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let far = 1.0 / (1.0 + distance(uniforms.cameraPos, input.vWorld) * 0.004);
         if (mask < 1.5) {
             col += uniforms.glowColor * uniforms.glow * (0.6 + 0.4 * far);
+        } else if (mask > 2.5) {
+            // Edges of a ramp that goes over something: magenta, at the ropes' strength.
+            col += uniforms.beaconColor * uniforms.glow * 1.6 * (0.6 + 0.4 * far);
         } else {
             col += uniforms.beaconColor * uniforms.glow * 6.0 * (0.5 + 0.5 * far);
         }

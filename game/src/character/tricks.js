@@ -26,6 +26,7 @@
  */
 
 import { GRABS } from "../core/input.js";
+import { countOf } from "./overs.js";
 
 const RECORDS_KEY = "corduroy.records.v1";
 
@@ -109,6 +110,13 @@ export const RECORD_FIELDS = [
 /** Seconds of air below which nothing done in the air is scored. */
 const MIN_TRICK_AIR = 0.2;
 
+/** Clearing something with a trick in the same air is worth this many times more. */
+const OVER_TRICK = 2;
+/** Each further one of the same kind in one air adds this share of its points again. */
+const OVER_ROW = 0.5;
+/** A repeat of the same kind within the last few clears keeps this share. */
+const OVER_REPEAT = 0.8;
+
 const MULT = ["", "", "Double ", "Triple ", "Quad "];
 
 /** Name of one trick: a rotation, its grabs, or both. "" if nothing was done. */
@@ -177,6 +185,7 @@ export class TrickSystem {
         this.rank = 0;
         this._flowHold = 0;
         this._recent = [];
+        this._recentOvers = [];
         /** Slalom gates passed in a row, across courses; a miss or a bail resets it. */
         this.gateStreak = 0;
         /** The gate run being ridden, for the HUD: { passed, total } or null. */
@@ -315,9 +324,35 @@ export class TrickSystem {
         this.flow = 0;
         this._flowHold = 0;
         this._recent = [];
+        this._recentOvers = [];
         this.gateStreak = 0;
         this.gateRun = null;
         this._updateRank();
+    }
+
+    /**
+     * What an air passed over, as moves for the chain: one per kind, "Over a
+     * lift tower" or "Over 3 trees". Doubled when the air held a trick.
+     */
+    _overMoves(overs, tricked) {
+        const kinds = new Map();
+        for (const o of overs || []) {
+            const k = kinds.get(o.what);
+            if (k) k.n++;
+            else kinds.set(o.what, { n: 1, points: o.points });
+        }
+        const moves = [];
+        for (const [what, { n, points }] of kinds) {
+            const seen = this._recentOvers.filter((w) => w === what).length;
+            this._recentOvers.push(what);
+            if (this._recentOvers.length > 6) this._recentOvers.shift();
+            const row = n * (1 + OVER_ROW * (n - 1));
+            moves.push({
+                name: `Over ${countOf(what, n)}`,
+                points: points * row * (tricked ? OVER_TRICK : 1) * OVER_REPEAT ** seen,
+            });
+        }
+        return moves;
     }
 
     /** Bank the open chain now (the run clock ran out). */
@@ -493,6 +528,7 @@ export class TrickSystem {
             if (!name) continue;
             moves.push({ name, points: partPoints(p) * this._freshness(name) });
         }
+        const tricked = moves.length > 0;
         // Halfpipe airs are named for how they come down: straight up and back
         // is an Air to Fakie, one carried along the pipe a Frontside or
         // Backside Air (by the wall the chest faced). A grab alone takes the same.
@@ -532,11 +568,14 @@ export class TrickSystem {
         // A hop or crest with nothing done in it stays quiet, and so does a
         // bump on a lumpy run-out that a held grab or stick turned into a
         // zero-point "trick".
-        if (!moves.length) return;
+        const overs = this._overMoves(r.overs, tricked);
+        if (!moves.length && !overs.length) return;
+        if (!moves.length) moves.push({ name: "Straight Air", points: 0 });
         if (r.airTime < MIN_TRICK_AIR && !r.perfect && !r.ontoRail) return;
 
         // The air's own points ride on its last trick; a sketchy landing halves all of it.
         moves[moves.length - 1].points += airPoints(r);
+        moves.push(...overs);
         const gradeK = r.grade === "clean" ? 1 : 0.5;
         let airTotal = 0;
         for (const m of moves) {
@@ -567,7 +606,8 @@ export class TrickSystem {
         better("trick", airTotal);
         if (newRecords.length) this._dirty = true;
 
-        const stats = `${r.airTime.toFixed(2)} s air · ${r.distance.toFixed(1)} m · ${r.height.toFixed(1)} m high`;
+        const stats = `${r.airTime.toFixed(2)} s air · ${r.distance.toFixed(1)} m · ${r.height.toFixed(1)} m high` +
+            (overs.length && tricked ? " · trick over ×" + OVER_TRICK : "");
         this.events.push({
             kind: "land", name: moves.map((m) => m.name).join(" + "), grade: r.grade,
             points: airTotal, stats, records: newRecords, count: moves.length, ontoRail: !!r.ontoRail,

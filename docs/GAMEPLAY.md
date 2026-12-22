@@ -558,6 +558,49 @@ Research and what we chose not to build (slow ambient deposition, wind transport
 The 3D snow layer this could grow into (tunnels through whales, cornices) is costed in
 `docs/research/18-sdf-layer.md`.
 
+## Ramps over towers and trees
+
+A built ramp with magenta edges throws the rider over whatever stands behind it. (Cyan edges still mean a cable
+kicker, which throws to the rope.) There are three kinds:
+
+- **Chairlifts.** A ramp stands before a lift's terminals and towers wherever the strip is clear: no park feature,
+  slalom or spotlight tower on it, and at least 45 m below the tower before. In a sample of 66 lifts, 323 of 574
+  terminals and towers had one, so a lift line can be ridden as a string of ramps.
+- **Light towers.** About a third have one. The towers stand only at night; by day the ramp is a plain kicker.
+- **Tree hops.** A stand of five pines, 5.6 to 9.5 m tall, 13 to 21 m past the lip. They sit between two columns of
+  the park, where the snow is open: 108 in a sample 2 km wide and 3 km long.
+
+The ramp solves the launch for the rider's own speed, so slow and fast riders both pass about 1.7 m over the top. A
+rider under 12 m/s is sped up to that at the lip. One fast enough to come down right in front of the next tower is
+thrown higher and clears that one too. We flew every ramp near the start (41 of them) at 10 to 38 m/s, on the center
+line and 1 m off it, at 30, 60 and 144 steps a second. Of 1,722 flights, 1,715 cleared the obstacle and landed. The
+other seven, all at 31 m/s or more, hit trees 72 to 89 m past it.
+
+**Points for going over.** Anything the board passes above in one air joins the landing as its own trick, "Over a
+lift tower" or "Over 3 trees", and so adds to the chain's multiplier. It works from any jump, not only these ramps.
+
+| Cleared | Points |
+|---|---|
+| Lift tower or terminal | 400 |
+| Light tower (at night) | 350 |
+| Chairlift, across both ropes | 300 |
+| Another rider | 250 |
+| Lift hut or snow gun | 200 |
+| Tree | 120 |
+
+A trick in the same air doubles it. Several of a kind in one air add half their points again for each one after the
+first, so three trees are worth 720. A repeat keeps 80% for each of the same kind in the last six clears. A sketchy
+landing halves the points, as it does for any trick, and a bail loses them. While the rider is up, the air readout
+names what was just cleared and two rising notes play. Example from a test: a backflip over a tree hop at 20 m/s paid
+2,690, and the same air with no trick paid 1,520.
+
+Two physics fixes came with the ramps. A board at 30 m/s or more could step across a ramp's lip between two frames
+and miss the launch; the check now always looks at least one step ahead, which covers the park's own kickers as well.
+Old tracks no longer pop the board into a small hop partway up a ramp.
+
+Code: `world/lifts.js` (ramps), `world/trees.js` (light towers and tree hops), `terrain/park.js` (`launch`) and
+`character/overs.js` (what was cleared).
+
 ## Not done yet
 
 - Goggles, and a real helmet or beanie; the hood is the SNOWFLOW one in jacket orange.
@@ -575,3 +618,5 @@ The 3D snow layer this could grow into (tunnels through whales, cornices) is cos
 - Old fake tracks are stamped across groomed runs as everywhere else, so a fresh run already shows a few lines.
 - The snow guns and whales have been checked in stills and by teleporting the rider; nobody has ridden a whale
   at speed yet.
+- The ramps over towers and trees are tested by stepping the physics and in stills; nobody has ridden them live, and
+  the points are a first guess to tune by play.

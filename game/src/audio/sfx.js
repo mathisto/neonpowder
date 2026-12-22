@@ -254,6 +254,9 @@ export class Sfx {
             this._thump(0.45 * ch.thud, 75, 0.2);
         }
 
+        // Cleared something in the air: a quick upward pair.
+        if (this.overs?.fresh) [784, 1175].forEach((f, i) => this._tone(f, 0.12, 0.09, "triangle", i * 0.06));
+
         // One-shots from the trick system.
         for (const ev of tricks.events) {
             if (ev.kind === "land") {

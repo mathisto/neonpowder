@@ -26,6 +26,8 @@
  * smooth flattening and adds the sharp profile exactly, as it does kickers.
  */
 
+import { SLOPE_GRADE } from "../core/world.js";
+
 export const CELL_X = 34;
 export const CELL_Z = 120;
 const P_KICKER = 0.4;
@@ -342,8 +344,17 @@ export function kickerHeight(k, x, z) {
     return k.H * t * w;
 }
 
-/** Most a cable kicker may throw a rider above its lip, m. */
+/** Most a built kicker may throw a rider above its lip, m. */
 const LAUNCH_RISE_MAX = 14;
+/** The same when it takes a second tower in one throw, m. */
+const AFTER_RISE_MAX = 22;
+/** An "over" ramp sends slow riders off its lip at this speed at least, m/s. */
+const OVER_MIN_SPEED = 12;
+/** Lookup cells for the built kickers (m). */
+const BUILT_X = 8;
+const BUILT_Z = 16;
+const NONE = [];
+const builtKey = (x, z) => (Math.floor(x / BUILT_X) + 32768) * 65536 + (Math.floor(z / BUILT_Z) + 32768);
 
 /** Is (x, z) on kicker k's top stretch, 55% of the way up to just past the lip? */
 function inLip(k, x, z) {
@@ -705,10 +716,34 @@ export class Park {
         this.terrain = null;
         /**
          * Kickers other systems build and draw as meshes (the lifts' cable
-         * kickers). They are not in the GPU bake, so they stay out of
-         * `featuresIn`: only the CPU height and the lip zone see them.
+         * kickers and the ramps before towers and trees). They are not in the
+         * GPU bake, so they stay out of `featuresIn`: only the CPU height, the
+         * lip zone and the launch see them. Set with `setBuilt`.
          */
         this.built = [];
+        this._builtCells = new Map();
+    }
+
+    /** Replace the built kickers, and index them: `heightAt` asks many times a frame. */
+    setBuilt(list) {
+        this.built = list;
+        this._builtCells.clear();
+        for (const k of list) {
+            const r = k.W * 0.5 + 1, z1 = k.z + k.L + Math.max(0.8, 0.7 * k.H) + 1;
+            for (let i = Math.floor((k.x - r) / BUILT_X); i <= Math.floor((k.x + r) / BUILT_X); i++) {
+                for (let j = Math.floor((k.z - 1) / BUILT_Z); j <= Math.floor(z1 / BUILT_Z); j++) {
+                    const key = (i + 32768) * 65536 + (j + 32768);
+                    const cell = this._builtCells.get(key);
+                    if (cell) cell.push(k);
+                    else this._builtCells.set(key, [k]);
+                }
+            }
+        }
+    }
+
+    /** The built kickers that may touch (x, z). */
+    builtNear(x, z) {
+        return this._builtCells.get(builtKey(x, z)) || NONE;
     }
 
     /** Height of the park features alone at (x, z). */
@@ -721,11 +756,8 @@ export class Park {
                 for (let n = 0; n < f.length; n++) h = Math.max(h, kickerHeight(f[n], x, z));
             }
         }
-        const b = this.built;
-        for (let i = 0; i < b.length; i++) {
-            const k = b[i];
-            if (Math.abs(x - k.x) < k.W + 1 && z > k.z - 1 && z < k.z + k.L + 4) h = Math.max(h, kickerHeight(k, x, z));
-        }
+        const b = this.builtNear(x, z);
+        for (let i = 0; i < b.length; i++) h = Math.max(h, kickerHeight(b[i], x, z));
         return h;
     }
 
@@ -762,28 +794,68 @@ export class Park {
      */
     lipZone(x, z) {
         for (const k of this.featuresIn(x - 2, z - 2, x + 2, z + 2)) if (inLip(k, x, z)) return true;
-        for (let i = 0; i < this.built.length; i++) if (inLip(this.built[i], x, z)) return true;
+        for (const k of this.builtNear(x, z)) if (inLip(k, x, z)) return true;
         return false;
     }
 
     /**
-     * A built kicker that sets its own launch: the apex height (world y) a
-     * rider leaving its lip at (x, z) should reach, or null (y: the rider's height, for a sanity check). The lifts' cable
-     * kickers use it to put a rider over the rope at any sensible speed.
+     * A built kicker that sets its own launch: the upward speed a rider at
+     * `p` leaves it with, or null for an ordinary kicker.
+     *
+     * A cable kicker (`apex`, a world height) throws to that height at any
+     * speed. An "over" ramp (`over`, a list of { z, y } to pass above) solves
+     * for the rider's own speed, so a slow rider and a fast one both clear the
+     * tower or the trees; one under OVER_MIN_SPEED is sped up to it first.
+     * A fast rider can fly far enough to come down right in front of the next
+     * tower. `after` lists those: { from, z, y }, no landing between `from` and
+     * z. A throw that would land there is raised to clear that tower as well.
+     * @param {{x:number,y:number,z:number}} p
+     * @param {{x:number,z:number}} vel horizontal velocity, sped up in place
+     * @param {number} g gravity, m/s^2
+     * @param {number} vy0 upward speed the rider already has
      */
-    launchAt(x, z, y) {
-        const b = this.built;
+    launch(p, vel, g, vy0 = 0) {
+        const { x, y, z } = p;
+        const b = this.builtNear(x, z);
         for (let i = 0; i < b.length; i++) {
             const k = b[i];
-            if (!k.apex) continue;
             const u = z - k.z, v = x - k.x;
-            if (Math.abs(v) < k.W * 0.5 + 0.5 && u > k.L - 2 && u < k.L + 1.5) {
+            if (Math.abs(v) >= k.W * 0.5 + 0.5) continue;
+            if (k.over && u > k.L * 0.3 && u < k.L + 1.5 && vel.z > 1) {
+                const sp = Math.hypot(vel.x, vel.z);
+                const boost = Math.max(1, OVER_MIN_SPEED / sp);
+                const vz = Math.max(vel.z * boost, OVER_MIN_SPEED * 0.7);
+                let vy = 0;
+                for (const o of k.over) {
+                    const t = (o.z - z) / vz;
+                    if (t > 0.05) vy = Math.max(vy, (o.y - y) / t + 0.5 * g * t);
+                }
+                // Heights off the edge of the CPU mirror can read wrong for a
+                // frame: an absurd throw is no launch at all.
+                if (!(vy > 0) || (vy * vy) / (2 * g) > LAUNCH_RISE_MAX) return null;
+                vy = Math.max(vy, vy0);
+                for (const o of k.after || []) {
+                    // Touchdown on the slope below, taken as a plane.
+                    const c = vy + SLOPE_GRADE * vz;
+                    const land = z + (vz * (c + Math.sqrt(c * c + 2 * g * k.H))) / g;
+                    if (land < o.from) break;
+                    const t = (o.z - z) / vz;
+                    if (y + vy * t - 0.5 * g * t * t > o.y) continue;
+                    const up = (o.y - y) / t + 0.5 * g * t;
+                    if ((up * up) / (2 * g) > AFTER_RISE_MAX) break;
+                    vy = up;
+                }
+                vel.x *= boost;
+                vel.z *= boost;
+                return vy;
+            }
+            if (k.apex && u > k.L - 2 && u < k.L + 1.5) {
                 // A rope a sane height over the lip, or no launch at all. The
                 // lift's heights come from the CPU mirror, and a stretch it has
                 // only just started to cover can read as 0 for a frame or two:
                 // that once put the apex 350 m over the rider.
                 const rise = k.apex - y;
-                return rise > 0 && rise < LAUNCH_RISE_MAX ? k.apex : null;
+                return rise > 0 && rise < LAUNCH_RISE_MAX ? Math.sqrt(2 * g * rise) : null;
             }
         }
         return null;

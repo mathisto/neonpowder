@@ -8,6 +8,7 @@
 import { input, GRABS } from "../core/input.js";
 import { S } from "../core/settings.js";
 import { RECORD_FIELDS, RANKS, CHAIN_WINDOW } from "../character/tricks.js";
+import { countOf } from "../character/overs.js";
 
 const CARD_TIME = 2.6;
 const NEW_TIME = 3.5;
@@ -306,6 +307,8 @@ export class Hud {
             if (deg >= 90) bits.push(deg + "°");
             if (flips >= 0.25) bits.push(flips.toFixed(1) + " flip");
             if (ch.grab) bits.push(GRABS[ch.grab]);
+            const over = this.overs?.list;
+            if (over?.length) bits.push("over " + countOf(over[over.length - 1].what, over.filter((o) => o.what === over[over.length - 1].what).length));
             this.airSub.textContent = bits.join(" · ");
             this._showAir(true);
         } else {

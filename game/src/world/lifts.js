@@ -108,6 +108,34 @@ const RAMP_W = 3.2;
 const RAMP_AFTER = 10;
 const RAMP_DECK = [0.7, 0.73, 0.78];
 
+/**
+ * "Over" ramps: a built ramp uphill of something solid, that throws the rider
+ * over it. Before a lift's terminals and towers here; `rampSources` (the
+ * trees) adds the ones before light towers and stands of pines. Length, height
+ * and width (m), and how far short of a tower the lip stands.
+ */
+export const OVER_L = 7.5;
+export const OVER_H = 2.6;
+export const OVER_W = 4;
+export const OVER_GAP = 17;
+/** Clear snow an over ramp needs uphill of it, and past the tower to land on. */
+export const OVER_RUNIN = 12;
+export const OVER_LANDING = 36;
+/** A tower needs this much room below the one before it to have a ramp. */
+const OVER_SPAN = 45;
+/** The board passes this far over the top of a tower. */
+const OVER_CLEAR = 1.7;
+/** A landing this close above a tower leaves no time to turn away from it (m). */
+const OVER_DODGE = 24;
+/** No ramp where it would have to throw the rider higher than this over its lip. */
+const OVER_RISE = 9;
+/** How far from the rider ramps from `rampSources` are built (m). */
+const SRC_X = 220;
+const SRC_BACK = 120;
+const SRC_AHEAD = 380;
+/** They are gathered again once the rider has moved this far (m): each change is a rebuild. */
+const SRC_STEP = 80;
+
 // ------------------------------------------------------------- palette (linear)
 const STEEL = [0.16, 0.17, 0.2];
 const STEEL_LT = [0.36, 0.38, 0.42];
@@ -168,6 +196,19 @@ function rampClear(park, x, z0, z1) {
         }
     }
     return coursesIn(x - 6, z0, x + 6, z1).length === 0;
+}
+
+/**
+ * Is a straight strip down the hill clear for an over ramp: no park feature or
+ * slalom on it, and no spotlight tower standing in it?
+ */
+export function overClear(park, x, z0, z1) {
+    if (!rampClear(park, x, z0, z1)) return false;
+    for (const f of park.featuresIn(x - 30, z0 - 30, x + 30, z1 + 30)) {
+        const s = spotFor(f);
+        if (Math.abs(s.x - x) < 3.5 && s.z > z0 && s.z < z1) return false;
+    }
+    return true;
 }
 
 /**
@@ -252,8 +293,15 @@ export function liftAt(k, j, park) {
         if (!rampClear(park, rx, z - 10, sites[i + 1])) continue;
         ramps.push({ span: i, x: rx, z });
     }
+    // Ramps over the terminals and towers, on the lift's center line.
+    const overs = [];
+    for (let i = 0; i < sites.length; i++) {
+        if (i > 0 && sites[i] - sites[i - 1] < OVER_SPAN) continue;
+        const z = sites[i] - OVER_GAP - OVER_L;
+        if (overClear(park, x, z - OVER_RUNIN, sites[i] + OVER_LANDING)) overs.push({ site: i, x, z });
+    }
     return {
-        key: k + "," + j, k, j, x, half, quad, sites, ramps,
+        key: k + "," + j, k, j, x, half, quad, sites, ramps, overs,
         /** Which rope carries chairs uphill: +1 the +x rope, -1 the -x rope. */
         upSide,
         phase: hash(k, j, 78) * CHAIR_GAP,
@@ -435,6 +483,14 @@ export function tube(g, ax, ay, az, bx, by, bz, r0, r1, sides, c, a = 0, caps = 
     }
 }
 
+/** The growing arrays of `geo()` as typed arrays, to cache. */
+function packGeo(g) {
+    return {
+        pos: new Float32Array(g.pos), nrm: new Float32Array(g.nrm),
+        col: new Float32Array(g.col), idx: new Uint32Array(g.idx),
+    };
+}
+
 /** One support tower: footing, tapered pole with a ladder, crossarm, braces, two sheave trains, beacon. */
 function towerGeo(g, x, z, gy, yr, half) {
     const arm = yr - 0.78;
@@ -578,6 +634,14 @@ export class Lifts {
         this.rails = [];
         /** Solid parts: { c: true, x, z, r, y0, y1, what } or { x0, x1, z0, z1, y0, y1, what }. */
         this.solids = [];
+        /**
+         * More over ramps, from other systems: objects with
+         * `overRamps(x0, z0, x1, z1)` returning { key, x, z, over: [{ x, z, h }] },
+         * h the height over the snow the board must pass at.
+         */
+        this.rampSources = [];
+        this._srcRamps = new Map();
+        this._srcX = this._srcZ = NaN;
         this.time = 0;
         this._cpuVersion = -1;
         this._dirty = true;
@@ -743,8 +807,12 @@ export class Lifts {
                 this._dirty = true;
             }
         }
+        if (!(Math.abs(p.x - this._srcX) < SRC_STEP && Math.abs(p.z - this._srcZ) < SRC_STEP)) this._gatherRamps(p);
         if (this._dirty) {
             this._dirty = false;
+            // Rope heights are measured from the bare hill: with the built
+            // ramps left in, a ramp under a rope would raise it on a re-solve.
+            this.park.setBuilt([]);
             for (const L of this.active.values()) if (L.cpu !== this._cpuVersion) this._solve(L);
             this._rebuild();
         }
@@ -762,6 +830,37 @@ export class Lifts {
             m.setFloat("fogStart", S.fogStart);
             m.setFloat("aerialStrength", S.aerialStrength);
         }
+    }
+
+    /** The over ramps other systems place near the rider. */
+    _gatherRamps(p) {
+        this._srcX = p.x;
+        this._srcZ = p.z;
+        const keep = new Set();
+        for (const src of this.rampSources) {
+            for (const r of src.overRamps(p.x - SRC_X, p.z - SRC_BACK, p.x + SRC_X, p.z + SRC_AHEAD)) {
+                keep.add(r.key);
+                if (this._srcRamps.has(r.key)) continue;
+                this._srcRamps.set(r.key, { ...r, _sig: "", _geo: null });
+                this._dirty = true;
+            }
+        }
+        for (const key of this._srcRamps.keys()) {
+            if (!keep.has(key)) { this._srcRamps.delete(key); this._dirty = true; }
+        }
+    }
+
+    /**
+     * The kicker for an over ramp at (x, z) that must pass above `over`
+     * ({ z, y } in world heights), or null where the CPU mirror does not cover
+     * it or the throw would be too high.
+     */
+    _overKicker(x, z, over, after = null) {
+        const hf = this.hf;
+        if (!hf.covers(x, z - 2, 6) || !hf.covers(x, z + OVER_L + 4, 6)) return null;
+        const lip = hf.baseAt(x, z + OVER_L) + OVER_H;
+        if (over.some((o) => !(o.y - lip < OVER_RISE))) return null;
+        return { built: true, rail: false, pipe: false, x, z, yaw: 0, L: OVER_L, H: OVER_H, W: OVER_W, railLen: 0, over, after };
     }
 
     /** Ground and tower heights for one lift, where the CPU mirror covers it. */
@@ -828,8 +927,19 @@ export class Lifts {
             const ramps = L.ramps.filter((r) =>
                 this.hf.covers(r.x, r.z - 2, 6) && this.hf.covers(r.x, r.z + RAMP_L + 4, 6) &&
                 !Number.isNaN(L.H[r.span]) && !Number.isNaN(L.H[r.span + 1]));
+            const overs = [];
+            const tops = L.sites.map((z, i) => ({
+                from: z - OVER_DODGE, z,
+                y: L.g[i] + L.H[i] + (i === 0 || i === L.sites.length - 1 ? 1.5 : 0) + OVER_CLEAR,
+            }));
+            for (const o of L.overs) {
+                if (Number.isNaN(L.H[o.site])) continue;
+                const k = this._overKicker(o.x, o.z, [tops[o.site]],
+                    tops.slice(o.site + 1, o.site + 4).filter((t) => !Number.isNaN(t.y)));
+                if (k) overs.push(k);
+            }
             const sig = L.H.map((h, i) => (Number.isNaN(h) ? "x" : (L.g[i] + h).toFixed(2))).join(" ") +
-                " r" + ramps.map((r) => r.span).join(",");
+                " r" + ramps.map((r) => r.span).join(",") + " o" + overs.map((k) => k.z.toFixed(1)).join(",");
             const fresh = L._sig !== sig;
             if (fresh) L._sig = sig;
             const g = fresh ? geo() : null;
@@ -888,13 +998,27 @@ export class Lifts {
                 built.push(k);
                 if (g) this._rampGeo(g, k);
             }
-            if (g) {
-                L._geo = {
-                    pos: new Float32Array(g.pos), nrm: new Float32Array(g.nrm),
-                    col: new Float32Array(g.col), idx: new Uint32Array(g.idx),
-                };
+            for (const k of overs) {
+                built.push(k);
+                if (g) this._rampGeo(g, k, SEAT_QUAD, 7);
             }
+            if (g) L._geo = packGeo(g);
             parts.push(L._geo);
+        }
+        // Over ramps from the other systems, each cached the same way.
+        for (const r of this._srcRamps.values()) {
+            if (r.over.some((o) => !this.hf.covers(o.x, o.z, 4))) continue;
+            const k = this._overKicker(r.x, r.z, r.over.map((o) => ({ z: o.z, y: this.hf.baseAt(o.x, o.z) + o.h })));
+            if (!k) continue;
+            built.push(k);
+            const sig = this.hf.baseAt(k.x, k.z).toFixed(2) + " " + this.hf.baseAt(k.x, k.z + k.L).toFixed(2);
+            if (r._sig !== sig) {
+                r._sig = sig;
+                const g = geo();
+                this._rampGeo(g, k, SEAT_QUAD, 7);
+                r._geo = packGeo(g);
+            }
+            parts.push(r._geo);
         }
         // Splice the lifts into one mesh.
         let nv = 0, ni = 0;
@@ -913,18 +1037,19 @@ export class Lifts {
             k += q.idx.length;
         }
         apply(this.mesh, out);
-        this.park.built = built;
+        this.park.setBuilt(built);
     }
 
     /**
      * A built kicker: a packed-snow deck on the park's kicker profile, its back
      * slope included, steel skirts down to the snow, and LED strips along both
-     * edges and the lip.
+     * edges and the lip: cyan for a ramp to a cable, magenta for one that goes
+     * over something.
      */
-    _rampGeo(g, k) {
+    _rampGeo(g, k, led = SEAT_DOUBLE, NU = 14) {
         const hf = this.hf;
         const back = Math.max(0.8, 0.7 * k.H);
-        const NU = 14, hw = k.W * 0.5;
+        const hw = k.W * 0.5;
         const ground = (x, z) => hf.baseAt(x, z);
         const deck = (u) => (u <= k.L ? k.H * (u / k.L) ** 2 : k.H * (1 - (u - k.L) / back));
         const us = [];
@@ -960,12 +1085,12 @@ export class Lifts {
             // The LED strip along the top of the skirt, up to the lip.
             for (let i = 0; i < NU; i++) {
                 const za = k.z + us[i], zb = k.z + us[i + 1];
-                seg(g, x, ground(x, za) + deck(us[i]) + 0.04, za, x, ground(x, zb) + deck(us[i + 1]) + 0.04, zb, 0.05, 0.04, SEAT_DOUBLE, 1);
+                seg(g, x, ground(x, za) + deck(us[i]) + 0.04, za, x, ground(x, zb) + deck(us[i + 1]) + 0.04, zb, 0.05, 0.04, led, led === SEAT_QUAD ? 3 : 1);
             }
         }
-        // The lip: a cyan coping bar across the top.
+        // The lip: a coping bar across the top.
         const zl = k.z + k.L;
-        seg(g, k.x - hw, ground(k.x - hw, zl) + k.H + 0.04, zl, k.x + hw, ground(k.x + hw, zl) + k.H + 0.04, zl, 0.06, 0.05, SEAT_DOUBLE, 1);
+        seg(g, k.x - hw, ground(k.x - hw, zl) + k.H + 0.04, zl, k.x + hw, ground(k.x + hw, zl) + k.H + 0.04, zl, 0.06, 0.05, led, led === SEAT_QUAD ? 3 : 1);
     }
 
     /**
