@@ -18,6 +18,7 @@ import { Color3, Vector3 } from "@babylonjs/core/Maths/math";
 
 import { whenReady } from "../../core/gpuUtil.js";
 import { Crowd, Puppet, newPuppetState } from "../../npc/crowd.js";
+import { loadModel } from "../../core/model.js";
 import { NameTags } from "../../net/nameTags.js";
 import { Playback } from "./playback.js";
 
@@ -86,6 +87,7 @@ export class Ghost {
     }
 
     async warmUp() {
+        addBoard(this.mesh, (await loadModel("gear")).parts.board);
         await whenReady(this.material, "ghost", [this.mesh, false]);
         await whenReady(this._pre, "ghost prepass", [this.mesh, false]);
     }
@@ -158,6 +160,21 @@ export class Ghost {
         m.setFloat("time", this._time % 1000);
         this.tags.place("ghost", _tag.set(s.x, s.y + 2.3, s.z), "", g.scene, g.rig.camera);
     }
+}
+
+/** A crowd board, bindings and all, on the ghost's board bone (column 18 of the crowd's texture; npcSkin.wgsl). */
+function addBoard(mesh, part) {
+    const n = part.position.length / 3, from = mesh.getTotalVertices();
+    const each = (...v) => Float32Array.from({ length: n * v.length }, (_, i) => v[i % v.length]);
+    const more = { position: part.position, normal: part.normal, uv: part.uv, aux: each(6, 0.9), boneIdx: each(18, 0, 0, 0), boneWt: each(1, 0, 0, 0), npc: each(0, 1) };
+    const index = [...mesh.getIndices(), ...Array.from(part.index, (i) => i + from)];
+    for (const [k, v] of Object.entries(more)) {
+        const was = mesh.getVerticesData(k), all = new Float32Array(was.length + v.length);
+        all.set(was);
+        all.set(v, was.length);
+        mesh.setVerticesData(k, all, false, v.length / n);
+    }
+    mesh.setIndices(index);
 }
 
 /** The first rider's share of the crowd's merged mesh. */

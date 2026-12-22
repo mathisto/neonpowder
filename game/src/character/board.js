@@ -1,114 +1,98 @@
 /**
- * The snowboard: a procedural mesh placed under the rider's feet each frame.
+ * The snowboard and its bindings: a model (art/gear/) placed under the
+ * rider's feet each frame.
  *
- * Geometry is built once at load: a top and a base surface over a sidecut
- * outline with rounded ends, nose and tail kicked up, joined by a thin side
- * wall. The controller owns the board's attitude (`boardNormal`, `facing`,
- * `edge`); this file only turns that into a world matrix.
+ * The controller owns the board's attitude (`boardNormal`, `facing`, `edge`);
+ * `update` turns that into a world matrix, and features may move the mesh
+ * afterwards (a signature trick, a lost board). `fit` runs last: each binding
+ * is strapped shut while an ankle stands in it and hangs open when none does.
+ *
+ * One mesh and one draw. The deck comes from the model's `deck` part and the
+ * two bindings from its right one, the left mirrored, set where stance.js says
+ * the boots are.
  */
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Matrix, Vector3, Color3, Quaternion } from "@babylonjs/core/Maths/math";
-import { S } from "../core/settings.js";
-import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { Matrix, Vector2, Vector3, Color3, Quaternion } from "@babylonjs/core/Maths/math";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { whenReady } from "../core/gpuUtil.js";
+import { loadModel, loadMaps } from "../core/model.js";
+import { gearMaterial, lightGear } from "./gearMaterial.js";
+import { ALONG, SPLAY, BOOT_AHEAD, ANKLE_UP, SOLE } from "./stance.js";
+import { B_FOOT_L, B_FOOT_R } from "./figure.js";
 
-const LENGTH = 1.56;
-const WIDTH = 0.27; // at nose and tail; the waist is narrower (sidecut)
-const WAIST = 0.245;
-const THICK = 0.018;
-const KICK = 0.06; // nose and tail rise, metres
-const KICK_LEN = 0.17;
-const SEG_U = 64;
-/** Where the tip curve starts, as a fraction of the half length: the contact point. */
-const TIP = 0.8;
-const SEG_V = 6;
+/** An ankle this close to its place is strapped in; past FAR the straps are fully open, m. */
+const NEAR = 0.05, FAR = 0.13;
+/** How fast straps open and close, 1/s. */
+const STRAP_RATE = 9;
+const SHARED = ["position", "slot", "extra", "openPos"];
 
-/** Half-width at a point along the board, u in [-1, 1]. */
-function halfWidth(u) {
-    const a = Math.abs(u);
-    // Sidecut: a shallow arc from tip width to waist width.
-    const side = WAIST + (WIDTH - WAIST) * a * a;
-    // A real board's tip: past the contact point the outline closes on an
-    // elliptical curve over the last fifth of each half, so the end reads
-    // round instead of cut (the old 6% rounding drew a hexagon).
-    if (a <= TIP) return side / 2;
-    const t = (a - TIP) / (1 - TIP);
-    return (side / 2) * Math.sqrt(Math.max(0, 1 - t * t));
-}
-
-/** Station i of SEG_U along the board, u in [-1, 1], packed toward the tips. */
-function uAt(i) {
-    const s = (i / SEG_U) * 2 - 1;
-    return Math.sign(s) * (1 - (1 - Math.abs(s)) ** 1.6);
-}
-
-/** Rise of the base at a point along the board. */
-function kick(u) {
-    const z = Math.abs(u) * (LENGTH / 2);
-    const start = LENGTH / 2 - KICK_LEN;
-    if (z <= start) return 0;
-    const t = (z - start) / KICK_LEN;
-    return KICK * t * t;
-}
-
-function buildGeometry(mesh) {
-    const pos = [];
-    const idx = [];
-
-    // Top (y = +THICK) and base (y = 0) grids, then the side wall.
-    for (const top of [true, false]) {
-        const base = pos.length / 3;
-        for (let i = 0; i <= SEG_U; i++) {
-            const u = uAt(i);
-            const hw = halfWidth(u);
-            const y = kick(u) + (top ? THICK : 0);
-            for (let j = 0; j <= SEG_V; j++) {
-                const v = (j / SEG_V) * 2 - 1;
-                pos.push(v * hw, y, u * (LENGTH / 2));
-            }
+/** Meters from each print vertex in to the deck's outline, for the light line, chips and snow. */
+function insets(deck) {
+    const p = deck.position, n = p.length / 3, out = new Float32Array(n), rim = [];
+    // The outline, right side: the widest point at each station, nose to tail.
+    const at = new Map();
+    for (let i = 0; i < n; i++) {
+        const z = Math.round(p[i * 3 + 2] * 5e3);
+        if (!(at.get(z)?.[0] >= p[i * 3])) at.set(z, [p[i * 3], p[i * 3 + 2]]);
+    }
+    for (const q of [...at.values()].sort((a, b) => a[1] - b[1])) rim.push(q);
+    for (let i = 0; i < n; i++) {
+        if (deck.slot[i] > 1.5) continue;
+        const x = Math.abs(p[i * 3]), z = p[i * 3 + 2];
+        let best = 1;
+        for (let k = 1; k < rim.length; k++) {
+            const [ax, az] = rim[k - 1], dx = rim[k][0] - ax, dz = rim[k][1] - az;
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+            best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
         }
-        const row = SEG_V + 1;
-        for (let i = 0; i < SEG_U; i++) {
-            for (let j = 0; j < SEG_V; j++) {
-                const a = base + i * row + j;
-                const b = a + row;
-                if (top) idx.push(a, a + 1, b, b, a + 1, b + 1);
-                else idx.push(a, b, a + 1, b, b + 1, a + 1);
+        out[i] = best;
+    }
+    return out;
+}
+
+/** Deck and both bindings in one set of streams. */
+function assemble({ deck, binding }) {
+    const nd = deck.position.length / 3, nb = binding.position.length / 3, n = nd + nb * 2;
+    const out = {
+        position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2), slot: new Float32Array(n),
+        extra: new Float32Array(n), openPos: new Float32Array(n * 3), openNrm: new Float32Array(n * 3),
+    };
+    const index = new Uint32Array(deck.index.length + binding.index.length * 2);
+    out.position.set(deck.position); out.openPos.set(deck.position);
+    out.normal.set(deck.normal); out.openNrm.set(deck.normal);
+    out.uv.set(deck.uv); out.slot.set(deck.slot); out.extra.set(insets(deck));
+    index.set(deck.index);
+    for (let f = 0; f < 2; f++) {
+        const side = f ? -1 : 1, from = nd + f * nb;
+        // The boot's axes on the board: toes, and the outer side (toward the near tip).
+        const tx = Math.cos(SPLAY), tz = Math.sin(SPLAY) * side, ox = -Math.sin(SPLAY), oz = Math.cos(SPLAY) * side;
+        const cx = -tx * BOOT_AHEAD, cz = ALONG * side - tz * BOOT_AHEAD;
+        const put = (src, dst, x, y, z) => {
+            for (let i = 0; i < nb; i++) {
+                const q = i * 3, o = (from + i) * 3;
+                dst[o] = x + ox * src[q] + tx * src[q + 2];
+                dst[o + 1] = y + src[q + 1];
+                dst[o + 2] = z + oz * src[q] + tz * src[q + 2];
             }
+        };
+        put(binding.position, out.position, cx, SOLE, cz);
+        put(binding.openPos, out.openPos, cx, SOLE, cz);
+        put(binding.normal, out.normal, 0, 0, 0);
+        put(binding.openNrm, out.openNrm, 0, 0, 0);
+        out.uv.set(binding.uv, from * 2);
+        out.slot.set(binding.slot, from);
+        for (let i = 0; i < nb; i++) out.extra[from + i] = binding.strap[i] > 0.5 ? Math.round(binding.strap[i]) + f * 10 : 0;
+        // Built as the right boot's: the left is its mirror image, wound the other way.
+        for (let i = 0, o = deck.index.length + f * binding.index.length; i < binding.index.length; i += 3) {
+            index[o + i] = from + binding.index[i];
+            index[o + i + 1] = from + binding.index[i + (f ? 1 : 2)];
+            index[o + i + 2] = from + binding.index[i + (f ? 2 : 1)];
         }
     }
-
-    // Side wall around the outline: left edge, right edge, both ends closed by
-    // the rounded outline collapsing to zero width.
-    const wallBase = pos.length / 3;
-    for (let i = 0; i <= SEG_U; i++) {
-        const u = uAt(i);
-        const hw = halfWidth(u);
-        const y = kick(u);
-        const z = u * (LENGTH / 2);
-        pos.push(-hw, y, z, -hw, y + THICK, z, hw, y, z, hw, y + THICK, z);
-    }
-    for (let i = 0; i < SEG_U; i++) {
-        const a = wallBase + i * 4;
-        const b = a + 4;
-        // left wall (x < 0), facing -x
-        idx.push(a, b, a + 1, a + 1, b, b + 1);
-        // right wall (x > 0), facing +x
-        idx.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
-    }
-
-    const vd = new VertexData();
-    vd.positions = pos;
-    vd.indices = idx;
-    const normals = [];
-    VertexData.ComputeNormals(pos, idx, normals);
-    vd.normals = normals;
-    vd.applyToMesh(mesh);
+    return { out, index };
 }
 
 const _m = new Matrix();
@@ -127,68 +111,55 @@ export class Board {
     constructor(scene, sky, shadows, rider) {
         this.scene = scene;
         this.sky = sky;
+        this.shadows = shadows;
         this.rider = rider;
 
         this.mesh = new Mesh("snowboard", scene);
-        buildGeometry(this.mesh);
         this.mesh.renderingGroupId = 1;
         this.mesh.alwaysSelectAsActiveMesh = true;
         this.mesh.doNotSyncBoundingInfo = true;
+        this.mesh.rotationQuaternion = new Quaternion();
 
-        this.material = new ShaderMaterial(
-            "board", scene, { vertex: "board", fragment: "board" },
-            {
-                attributes: ["position", "normal"],
-                uniforms: [
-                    "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance",
-                    "shR", "ambientIntensity", "topColor", "stripeColor", "propMode", "glow", "glowColor",
-                    "edgeColor", "edgeGlow", "graphicOn",
-                    ...SPELL_LIGHT_UNIFORMS,
-                ],
-                // A drawn design for the deck (features/goals/); off, the stock chevrons show.
-                samplers: ["graphicTex"],
-                defines: ["BOARD_GRAPHIC"],
-                shaderLanguage: ShaderLanguage.WGSL,
-            }
-        );
+        this.material = gearMaterial("board", scene, sky, shadows, ["GEAR_DECK", "GEAR_STRAPS", "GEAR_MAP"]);
         this.material.backFaceCulling = true;
-        // A neon rim around the board's outline, bright enough to bloom.
+        // The light set into the board's outline, bright enough to bloom, and the
+        // accent the bindings take their color from (features/goals/ dresses it).
         this.material.setColor3("edgeColor", new Color3(1.0, 0.17, 0.82));
         this.material.setFloat("edgeGlow", 2.8);
-        // Black topsheet, orange and yellow chevrons (research 09).
-        this.material.setColor3("topColor", new Color3(0.018, 0.019, 0.022));
-        this.material.setColor3("stripeColor", new Color3(0.02, 0.62, 0.78)); // cyan graphic
-        this.material.setFloat("propMode", 0);
-        this.material.setFloat("graphicOn", 0);
         this.material.setTexture("graphicTex", RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene, false, false));
         this.mesh.material = this.material;
 
-        shadows.registerCaster(this.mesh, (c) => new ShaderMaterial(
-            "boardDepth" + c, scene, { vertex: "boardDepth", fragment: "terrainDepth" },
-            {
-                attributes: ["position"],
-                uniforms: ["world", "lightViewProjection"],
-                shaderLanguage: ShaderLanguage.WGSL,
-                defines: ["BOARD_CASCADE " + c],
-            }
-        ));
+        /** How far each binding's straps hang open: nose, tail. */
+        this.straps = new Vector2(0, 0);
+        this._masked = [this.material];
+        this.material.setVector2("strapsOpen", this.straps);
+        shadows.registerCaster(this.mesh, (c) => this._passMaterial("gearDepth" + c, "gearDepth", "terrainDepth", "lightViewProjection", ["BOARD_CASCADE " + c]));
+        this._model = Promise.all([loadModel("gear"), loadMaps("gear", scene)]);
+        this._model.catch(() => {}); // reported by warmUp, which waits for it
+    }
+
+    _passMaterial(name, vertex, fragment, view, defines = []) {
+        const m = new ShaderMaterial(name, this.scene, { vertex, fragment }, {
+            attributes: SHARED, uniforms: ["world", view, "strapsOpen"], shaderLanguage: ShaderLanguage.WGSL, defines: ["GEAR_STRAPS", ...defines],
+        });
+        m.setVector2("strapsOpen", this.straps);
+        this._masked.push(m);
+        return m;
     }
 
     /** @param {import("../render/depthPass.js").DepthPass} depth */
     registerPrepass(depth) {
-        this.prepassMat = new ShaderMaterial(
-            "boardPrepass", this.scene, { vertex: "boardPrepass", fragment: "prepass" },
-            {
-                attributes: ["position"],
-                uniforms: ["world", "viewProjection"],
-                shaderLanguage: ShaderLanguage.WGSL,
-            }
-        );
+        this.prepassMat = this._passMaterial("boardPrepass", "gearPrepass", "prepass", "viewProjection");
         depth.registerCaster(this.mesh, this.prepassMat);
     }
 
     async warmUp() {
-        await whenReady(this.material, "board", [this.mesh, false]);
+        const [model, map] = await this._model;
+        const { out, index } = assemble(model.parts);
+        for (const [k, v] of Object.entries(out)) this.mesh.setVerticesData(k, v, false, v.length / (out.position.length / 3));
+        this.mesh.setIndices(index);
+        this.material.setTexture("gearTex", map);
+        for (const m of this._masked) await whenReady(m, m.name, [this.mesh, false]);
     }
 
     /**
@@ -209,6 +180,8 @@ export class Board {
         const c = Math.cos(r.edge), s = Math.sin(r.edge);
         _y.set(n.x * c + _x.x * s, n.y * c + _x.y * s, n.z * c + _x.z * s);
         Vector3.CrossToRef(_y, _z, _x).normalize();
+        // Riding switch the tail leads: rider and board have turned round together.
+        if (r.switch) { _x.scaleInPlace(-1); _z.scaleInPlace(-1); }
 
         const p = r.position;
         const lift = r.boardLift;
@@ -229,16 +202,27 @@ export class Board {
             0, 0, 0, 1,
             _m
         );
-        if (!this.mesh.rotationQuaternion) this.mesh.rotationQuaternion = new Quaternion();
         Quaternion.FromRotationMatrixToRef(_m, this.mesh.rotationQuaternion);
         this.mesh.position.set(bx, by, bz);
+        lightGear(this.material, cameraPos, this.sky, this.shadows);
+    }
 
-        const m = this.material;
-        m.setVector3("cameraPos", cameraPos);
-        m.setVector3("sunDir", this.sky.sunDir);
-        m.setColor3("sunRadiance", this.sky.sunRadiance);
-        m.setArray4("shR", this.sky.sh);
-        m.setFloat("ambientIntensity", S.ambientIntensity);
+    /**
+     * Straps, once the board and the bones are where they will be drawn.
+     * @param {ArrayLike<number>} bones the figure's world matrices
+     * @param {number} dt
+     */
+    fit(bones, dt) {
+        const w = this.mesh.computeWorldMatrix(true).m, k = 1 - Math.exp(-STRAP_RATE * dt), y = SOLE + ANKLE_UP;
+        for (let b = 0; b < 2; b++) {
+            const side = b ? -1 : 1, x = -Math.cos(SPLAY) * BOOT_AHEAD, z = (ALONG - Math.sin(SPLAY) * BOOT_AHEAD) * side;
+            const px = w[12] + w[0] * x + w[4] * y + w[8] * z, py = w[13] + w[1] * x + w[5] * y + w[9] * z, pz = w[14] + w[2] * x + w[6] * y + w[10] * z;
+            let gap = 1;
+            for (const o of [B_FOOT_L * 16, B_FOOT_R * 16]) gap = Math.min(gap, Math.hypot(bones[o + 12] - px, bones[o + 13] - py, bones[o + 14] - pz));
+            const open = Math.max(0, Math.min(1, (gap - NEAR) / (FAR - NEAR))), key = b ? "y" : "x";
+            this.straps[key] += (open - this.straps[key]) * k;
+        }
+        for (const m of this._masked) m.setVector2("strapsOpen", this.straps);
     }
 
     setVisible(v) {
