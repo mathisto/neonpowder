@@ -13,6 +13,8 @@
  *   - surges and slacks take turns, so there is a rhythm to ride against;
  *   - far behind, it runs at least as fast as the rider, so a lead never grows
  *     past LEASH and it is always there to look back at;
+ *   - early on, a rider who goes down gets a moment: the front holds back while
+ *     they are down and just after, less and less until about a minute in;
  *   - close behind, it comes in no faster than CLOSING over the rider's speed,
  *     so the last meters are ridden out and not cut short.
  */
@@ -27,7 +29,7 @@ export const HALF_W = 200;
 export const PROFILES = {
     run: {
         gap: 54, height: 42, halfW: HALF_W, tongues: 125,
-        v0: 22.5, rise: 0.17, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 58, leashEnd: 34, life: Infinity,
+        v0: 21.2, rise: 0.187, riseT: 80, late: 0.05, max: 43, surge: 5, leash: 58, leashEnd: 34, life: Infinity,
     },
     free: {
         gap: 105, height: 19, halfW: 85, tongues: 0,
@@ -41,6 +43,9 @@ const SURGE_T = 3.6;
 const SLACK_T = 4.2;
 const EVEN_T = 6.5;
 const CLOSING = 3.5;
+/** Share of its speed the front keeps for a rider who went down in the first seconds. */
+const MERCY = 0.45;
+const MERCY_GAP = 14;
 const CLOSE_GAP = 16;
 /** Never slower than this once it is moving, m/s: a stopped rider is caught at once. */
 const FLOOR = 19;
@@ -72,6 +77,8 @@ export class Front {
         this.beat = "even";
         this._beatT = 0;
         this._add = 0;
+        /** 1 while the rider is down, easing to 0 over the seconds after. */
+        this.down = 0;
         /** Told to settle: it has gone past and is done. */
         this.fading = false;
         /** Extra base speed carried over from an earlier front in the same run, s. */
@@ -91,6 +98,7 @@ export class Front {
         this.grow = 0;
         this.power = 1;
         this.fading = false;
+        this.down = 0;
         this.ph = (x * 0.13 + z0 * 0.07) % 6.283;
         this.beat = "even";
         this._beatT = EVEN_T + 2;
@@ -106,7 +114,7 @@ export class Front {
 
     /**
      * @param {number} dt
-     * @param {{ x: number, z: number, vz: number, speed: number, grade: number }} r
+     * @param {{ x: number, z: number, vz: number, speed: number, grade: number, down?: boolean }} r
      *   the rider, and the hill's steepness under the front against the usual (1)
      */
     update(dt, r) {
@@ -130,6 +138,8 @@ export class Front {
         const leash = p.leash + (p.leashEnd - p.leash) * smooth(50, 170, this.t + this.head);
         const far = Math.min(1, Math.max(0, (gap - leash) / 40));
         if (far > 0) v = Math.max(v, v + (r.vz + 2 - v) * far);
+        this.down = r.down ? 1 : Math.max(0, this.down - dt / 4);
+        if (gap > MERCY_GAP) v *= 1 - this.down * (1 - MERCY) * (1 - smooth(18, 60, this.t + this.head));
         if (gap > -4 && gap < CLOSE_GAP) v = Math.min(v, Math.max(FLOOR, r.vz + CLOSING));
         v *= smooth(0.4, SPOOL, this.t);
 

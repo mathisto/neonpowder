@@ -311,7 +311,7 @@ class Avalanche {
         const t = this.game.terrain, p = ch.position, f = this.front;
         const z = f.toeAt(p.x);
         const fall = (t.heightAt(p.x, z - 20) - t.heightAt(p.x, z + 20)) / 40 / 0.27;
-        return { x: p.x, z: p.z, vz: ch.velocity.z, speed: ch.speed, grade: Number.isFinite(fall) ? fall : 1 };
+        return { x: p.x, z: p.z, vz: ch.velocity.z, speed: ch.speed, down: ch.bail > 0, grade: Number.isFinite(fall) ? fall : 1 };
     }
 
     _chase(dt, ch) {

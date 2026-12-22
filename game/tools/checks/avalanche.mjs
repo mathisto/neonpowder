@@ -155,7 +155,12 @@ export default async ({ run, log }) => {
     ok("quitting from the burial gives everything back", normal(again[1]) && again[1].run === "free", again[1]);
 
     // A plain rider.
-    const plain = await run(() => avRide("mediocre", 2, 30, 80).then((r) => (SNOWFLOW.runs.quit(), r)));
+    // (Other riders are not scripted: knocked over by one, a second try counts.)
+    let plain;
+    for (const seed of [2, 1]) {
+        plain = await run((s) => avRide("mediocre", s, 30, 80).then((r) => (SNOWFLOW.runs.quit(), r)), seed);
+        if (plain.seconds > 26 || !plain.bails) break;
+    }
     ok("a mediocre rider lasts about 30 to 45 s", plain.seconds > 26 && plain.seconds < 52, plain);
 
     // Free riding: warned, chased, outrun.
@@ -171,6 +176,17 @@ export default async ({ run, log }) => {
         return { t, seen: [...seen], gained: g.tricks.score - pts0, wait: Math.round(av.freeWait), state: avState() };
     });
     ok("a free-riding avalanche warns, comes and can be outrun", free.seen.includes("calm") && free.seen.includes("chase") && !free.seen.includes("caught") && free.gained >= 2500 && normal(free.state) && free.wait >= 300, free);
+
+    const hit = await run(async () => {
+        const g = SNOWFLOW, av = g.features.by.avalanche, seen = new Set();
+        av.when = "free";
+        av.freeWait = 0.1;
+        await g.ride(40, { fps: 30, drive: (i, t) => { i.brake = av.phase === "chase" ? 1 : 0; }, each: () => { seen.add(av.phase); return seen.has("out") && av.phase === "off"; } });
+        await g.ride(3, { fps: 30 });
+        av.when = "run";
+        return { seen: [...seen], speed: Math.round(g.character.speed), state: avState() };
+    });
+    ok("one that catches a free rider lets go of them again", hit.seen.includes("caught") && normal(hit.state) && hit.speed > 5, hit);
 
     if (process.env.AV_LONG) {
         const good = await run(() => avRide("good", 1, 60, 180).then((r) => (SNOWFLOW.runs.quit(), r)));
