@@ -8,6 +8,7 @@
  */
 
 import { input } from "../core/input.js";
+import { worth } from "../game/runs.js";
 
 const ORDINAL = (n) => {
     const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
@@ -38,7 +39,8 @@ export class RunResults {
         d.setAttribute("aria-labelledby", "pr-title");
         this.dialog = d;
         const head = el("div", "pm-head", d);
-        el("h1", "", head, "Run over").id = "pr-title";
+        this.titleEl = el("h1", "", head, "Run over");
+        this.titleEl.id = "pr-title";
         const body = el("div", "pm-body", d);
 
         const top = el("div", "pr-top", body);
@@ -51,7 +53,9 @@ export class RunResults {
         this.histTitle = el("h2", "", hist);
         this.histList = el("ol", "pr-list", hist);
 
-        const actions = el("div", "pm-actions pr-actions", body);
+        /** Features put their own block here (a card to copy): cleared by them, shown above the buttons. */
+        this.extra = el("div", "pr-extra", body);
+        const actions = (this.actions = el("div", "pm-actions pr-actions", body));
         this.againBtn = el("button", "pm-primary", actions, "Ride again");
         this.againBtn.type = "button";
         this.freeBtn = el("button", "", actions, "Free ride");
@@ -70,14 +74,19 @@ export class RunResults {
     }
 
     show(ev) {
-        const r = ev.run;
-        this.scoreEl.textContent = NUM(r.score);
+        const r = ev.run, mode = ev.mode;
+        const fmt = mode.format || NUM;
+        // "2-minute run" for the plain timed run, the mode's name for the rest.
+        const kind = mode.id === "score" ? `${LENGTH(r.seconds)} run` : mode.name;
+        this.titleEl.textContent = ev.title;
+        this.scoreEl.textContent = fmt(worth(r));
         this.placeEl.textContent = ev.record
-            ? `New best ${LENGTH(r.seconds)} run`
-            : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} ${LENGTH(r.seconds)} runs` : `First ${LENGTH(r.seconds)} run`;
+            ? `New best ${kind}`
+            : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} · ${kind}` : `First ${kind}`;
         this.placeEl.classList.toggle("pr-record", !!ev.record);
 
         const rows = [
+            ...ev.rows,
             ["Best trick", r.best ? `${r.best}, ${NUM(r.bestPts)}` : "None landed"],
             ["Biggest chain", r.longestChain ? `${r.longestChain} tricks, ${NUM(r.bestChain)}` : "None banked"],
             ["Tricks landed", NUM(r.tricks)],
@@ -94,14 +103,14 @@ export class RunResults {
         }
 
         // The best runs of this length, this one marked.
-        const same = this.runs.history.filter((h) => h.seconds === r.seconds)
-            .sort((a, b) => b.score - a.score).slice(0, 5);
-        this.histTitle.textContent = `Best ${LENGTH(r.seconds)} runs`;
+        const same = [r, ...this.runs.peers(r)]
+            .sort((a, b) => (mode.lowWins ? worth(a) - worth(b) : worth(b) - worth(a))).slice(0, 5);
+        this.histTitle.textContent = `Best ${kind}${mode.id === "score" ? "s" : ""}`;
         this.histList.replaceChildren();
         const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
         for (const h of same) {
             const li = el("li", h === r ? "pr-this" : "", this.histList);
-            el("span", "pr-list-score", li, NUM(h.score));
+            el("span", "pr-list-score", li, fmt(worth(h)));
             el("span", "pr-list-when", li, h === r ? "This run" : fmtDate.format(new Date(h.at)));
         }
         this.open();
@@ -151,8 +160,10 @@ export class RunResults {
             now.b = now.b || b(1);
         }
         if (this._armed <= 0) {
-            if ((now.left && !this._prev.left) || (now.right && !this._prev.right)) {
-                (document.activeElement === this.againBtn ? this.freeBtn : this.againBtn).focus();
+            const step = (now.right && !this._prev.right ? 1 : 0) - (now.left && !this._prev.left ? 1 : 0);
+            if (step) {
+                const all = [...this.dialog.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetParent !== null);
+                all[(all.indexOf(/** @type {any} */ (document.activeElement)) + step + all.length) % all.length]?.focus();
             }
             if (now.a && !this._prev.a && document.activeElement instanceof HTMLButtonElement) {
                 document.activeElement.click();

@@ -63,8 +63,10 @@ export class Hud {
 
         this.hurt = el("div", "hud-hurt", root);
 
+        // The left column: the score block, what features add, then the log.
+        const left = el("div", "hud-left", root);
         // Score and the style rank.
-        const score = el("div", "hud-score", root);
+        const score = el("div", "hud-score", left);
         this.scoreValue = el("div", "hud-score-value", score);
         this.rankEl = el("div", "hud-rank", score);
         this.rankName = el("span", "hud-rank-name", this.rankEl);
@@ -77,17 +79,25 @@ export class Hud {
         // The run clock, under the meter while a timed run is on.
         this.timer = el("div", "hud-timer", score);
         // How far behind the Drifthound is, while it hunts: top center.
-        this.houndEl = el("div", "hud-hound", root);
+        // The center column: warnings on top, then the airtime and trick card.
+        const center = el("div", "hud-center", root);
+        const top = el("div", "hud-top", center);
+        this.houndEl = el("div", "hud-hound", top);
         this._houndShown = -1;
+        this._regions = {
+            left: el("div", "hud-ext hud-ext-left", left),
+            top: el("div", "hud-ext hud-ext-top", top),
+            right: null, bottom: el("div", "hud-ext hud-ext-bottom", root),
+        };
 
         // The trick log: a chat-log of what was landed, newest at the bottom.
-        this.log = el("ol", "hud-log", root);
+        this.log = el("ol", "hud-log", left);
         this.log.setAttribute("aria-label", "Trick log");
 
         // The center slot: airtime live, the trick card on landing.
         // One column, so nothing in it can overlap: the live readout and the
         // trick card share the top cell, and the chain sits under them.
-        const slot = el("div", "hud-slot", root);
+        const slot = el("div", "hud-slot", center);
         const stack = el("div", "hud-stack", slot);
         this.air = el("div", "hud-air", stack);
         this.airValue = el("div", "hud-air-value", this.air);
@@ -133,7 +143,9 @@ export class Hud {
         this.balanceNeedle = el("i", "", el("div", "hud-balance-track", this.balanceEl));
 
         // Records.
-        const rec = el("div", "hud-records", root);
+        const right = el("div", "hud-right", root);
+        const rec = el("div", "hud-records", right);
+        this._regions.right = el("div", "hud-ext hud-ext-right", right);
         el("div", "hud-records-title", rec).textContent = "Records";
         this.recRows = {};
         for (const f of RECORD_FIELDS) {
@@ -155,6 +167,26 @@ export class Hud {
         this._chainKey = "";
         this._hurt = 0;
         this._refreshRecords();
+    }
+
+    /**
+     * A place for a feature's own readout: "left" (under the score), "top"
+     * (over the airtime, one line), "right" (under the records) or "bottom"
+     * (over the jump bar). Append your element; keep it empty when idle.
+     * @param {"left"|"top"|"right"|"bottom"} name
+     */
+    region(name) {
+        return this._regions[name];
+    }
+
+    /** The big center card: tone "bank", "clean", "bail" or "gap". */
+    card(tone, name, points = "", stats = "") {
+        this._card_(tone, name, points, stats, null);
+    }
+
+    /** A line in the trick log: kind "", "rank", "bank", "bail" or "muted". */
+    logLine(text, pts = "", kind = "") {
+        this._logLine(text, pts, kind);
     }
 
     update(dt) {
@@ -227,7 +259,8 @@ export class Hud {
             const on = runs.state !== "free";
             this.timer.classList.toggle("on", on);
             if (on) {
-                const s = Math.ceil(runs.left);
+                // No clock: count up.
+                const s = Number.isFinite(runs.left) ? Math.ceil(runs.left) : Math.floor(runs.elapsed);
                 const txt = runs.state === "ending" ? "Time" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
                 if (txt !== this._timerTxt) {
                     this._timerTxt = txt;
@@ -432,14 +465,15 @@ export class Hud {
     _runEvent(ev) {
         if (ev.kind === "runStart") {
             const m = ev.seconds / 60;
-            this._logLine(`Run started: ${Number.isInteger(m) ? m + " min" : ev.seconds + " s"}`, "", "rank");
-            this.padNote.textContent = "Run started. R or D-pad left restarts";
+            const len = !ev.seconds ? "" : Number.isInteger(m) ? `, ${m} min` : `, ${ev.seconds} s`;
+            this._logLine(`${ev.mode.name}${len}`, "", "rank");
+            this.padNote.textContent = `${ev.mode.name} started. R or D-pad left restarts`;
             this.padNote.classList.add("on");
             this._padNote = 3;
         } else if (ev.kind === "runEnd") {
             // The results screen shows the rest.
             const place = ev.record ? "New best run" : `Run ${ev.place} of ${ev.of}`;
-            this._logLine(`Run over · ${place}`, ev.run.score.toLocaleString("en-US"), "bank");
+            this._logLine(`${ev.cause || "Run over"} · ${place}`, (ev.mode.format || ((v) => Math.round(v).toLocaleString("en-US")))(ev.run.value), "bank");
         }
     }
 
@@ -480,7 +514,7 @@ export class Hud {
     _showCard(ev) {
         const grade = ev.grade === "clean" ? "Clean" : "Sketchy";
         const count = ev.count > 1 ? ` · ${ev.count} tricks` : "";
-        this._card_(ev.grade, ev.name, `+${ev.points.toLocaleString("en-US")} · ${grade}${count}`,
+        this._card_(ev.tone || ev.grade, ev.name, `+${ev.points.toLocaleString("en-US")} · ${grade}${count}`,
             ev.stats || "", ev.records);
     }
 

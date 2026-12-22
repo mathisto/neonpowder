@@ -21,7 +21,7 @@ export default [
         },
     },
     {
-        files: ["src/**/*.test.mjs"],
+        files: ["src/**/*.test.mjs", "tools/**/*.mjs"],
         languageOptions: { globals: { ...globals.node } },
     },
 ];

@@ -190,6 +190,19 @@ export class CharacterController {
         this.prevVelocity = new Vector3(0, 0, 0);
         this.acceleration = new Vector3(0, 0, 0);
 
+        /**
+         * What features add to the riding (features/): extra push along the
+         * board (m/s^2), the board's top speed (m/s), and shares of the normal
+         * gravity in the air and of the jump. Whoever sets one puts it back.
+         */
+        this.ext = { thrust: 0, cap: RIDE_MAX, gravity: 1, jump: 1 };
+        /**
+         * Something that holds the rider and moves them itself (a chairlift
+         * they hang from): `{ step(h, ch, rig) }` sets position, velocity and
+         * facing each frame in place of the physics. End it with `launchFrom`.
+         */
+        this.captor = null;
+
         /** Direction of travel and of the board's nose, yaw radians. */
         this.facing = 0;
         /** Yaw the body faces: side-on to the board. */
@@ -362,6 +375,16 @@ export class CharacterController {
         if (this.bail > 0) this.bail = Math.max(0, this.bail - h);
         const bailing = this.bail > 0;
 
+        if (this.captor) {
+            if (this.pressDir) this._endPress(false);
+            this.perfect = false;
+            this.lipZone = false;
+            this.charge01 = 0;
+            this.captor.step(h, this, rig);
+            this._finish(h);
+            return;
+        }
+
         // ------------------------------------------------------- steering
         // Keys or stick steer on the snow and spin in the air (see _airStep).
         // The mouse only looks around (see CameraRig), it never steers.
@@ -410,7 +433,7 @@ export class CharacterController {
                     this.velocity.x += (this.velocity.x / s) * hop;
                     this.velocity.z += (this.velocity.z / s) * hop;
                 }
-                this.vy = (this._groundVy + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * (perfect ? PERFECT_LIFT : 1);
+                this.vy = (this._groundVy + (JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * this.ext.jump) * (perfect ? PERFECT_LIFT : 1);
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
                 this.jump.perfect = perfect;
                 this.perfect = perfect;
@@ -489,7 +512,7 @@ export class CharacterController {
             const T = onKick ? Math.min(LOOK_T, Math.max(0.5 / Math.max(this.speed, 1), 1.1 * h)) : LOOK_T;
             const ax = this.position.x + this.velocity.x * T;
             const az = this.position.z + this.velocity.z * T;
-            const ballistic = gy + gvy * T - 0.5 * GRAVITY * T * T;
+            const ballistic = gy + gvy * T - 0.5 * GRAVITY * this.ext.gravity * T * T;
             const ahead = this.terrain.heightAt(ax, az);
             this.position.y = gy;
             this._groundVy = gvy;
@@ -517,7 +540,7 @@ export class CharacterController {
 
         if (!this.grounded) {
             this.airTime += h;
-            this.vy -= GRAVITY * h;
+            this.vy -= GRAVITY * this.ext.gravity * h;
             this.position.y += this.vy * h;
             this._airStep(h);
             this.pipeRide.airStep(h);
@@ -658,7 +681,7 @@ export class CharacterController {
         // A launch kicker (a cable kicker, a ramp before a tower or a stand of
         // trees) sets its own throw; null on any other kicker.
         if (why === "kicker") {
-            const vy = this.park?.launch?.(this.position, this.velocity, GRAVITY, this.vy) ?? null;
+            const vy = this.park?.launch?.(this.position, this.velocity, GRAVITY * this.ext.gravity, this.vy) ?? null;
             if (vy !== null) this.vy = Math.max(this.vy, vy);
         }
         this.spinRate = 0;
@@ -678,6 +701,21 @@ export class CharacterController {
         this._latchZ = Math.abs(rotZ()) > ROT_IN;
         this.jump.parts.push(newPart(this.switch));
         this.jump.nollie = nollie;
+    }
+
+    /**
+     * Into the air from here at this velocity, letting go of whatever held the
+     * rider. `why` names the launch in the report ("jump", "kicker", "lift").
+     */
+    launchFrom(why, vx, vy, vz) {
+        this.captor = null;
+        this.rail = null;
+        this.bail = 0;
+        this.velocity.set(vx, 0, vz);
+        this.speed = Math.hypot(vx, vz);
+        if (this.speed > 1) this.facing = Math.atan2(vx, vz);
+        this._takeOff(why);
+        this.vy = vy;
     }
 
     _airStep(h) {
@@ -1161,7 +1199,7 @@ export class CharacterController {
         const boost = this._boost > 0 && !bailing ? BOOST * (this._boost / BOOST_T) : 0;
         this._boost = Math.max(0, (this._boost || 0) - h);
         this.boosting = boost > 0;
-        const thrust = CRUISE + pull + TUCK * tuck + boost;
+        const thrust = CRUISE + pull + TUCK * tuck + boost + (bailing ? 0 : this.ext.thrust);
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
@@ -1192,8 +1230,8 @@ export class CharacterController {
             this.velocity.x *= k;
             this.velocity.z *= k;
         }
-        if (s > RIDE_MAX) {
-            const k = RIDE_MAX / s;
+        if (s > this.ext.cap) {
+            const k = this.ext.cap / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
         }

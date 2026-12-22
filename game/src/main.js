@@ -52,6 +52,7 @@ import { Lifts } from "./world/lifts.js";
 import { Trees } from "./world/trees.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
+import { Features } from "./features/index.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
 import { ShadowSystem } from "./render/shadows.js";
@@ -243,6 +244,39 @@ async function boot() {
     npcs.registerPrepass(depthPass);
     night.addConsumers(npcs.material);
 
+    /**
+     * Put the rider somewhere else, standing on the snow and moving: a start
+     * line, a respawn. The ground there has to be read back from the GPU, so it
+     * resolves a few frames later; until then the world stands still.
+     */
+    let moving = null;
+    const placeRider = (x, z, { facing = 0, speed = 8 } = {}) => new Promise((done) => {
+        const ch = character;
+        ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
+        ch.facing = facing;
+        ch.grounded = true;
+        ch.airTime = 0;
+        ch.switch = false;
+        ch.position.x = x;
+        ch.position.z = z;
+        moving = { x, z, done, n: 0 };
+    });
+    const settle = () => {
+        const { x, z, done } = moving, ch = character;
+        terrain.update(rig.camera.position, ch.position, 0);
+        if (!terrain.heightfield.covers(x, z) && moving.n++ < 600) return;
+        moving = null;
+        const y = terrain.heightAt(x, z);
+        const dy = y - ch.position.y;
+        ch.position.y = ch.groundY = y;
+        rig.pivot.set(x, y + rig.pivotHeight, z);
+        rig.pivotVel.set(0, 0, 0);
+        rig.yaw = rig.chaseYaw = ch.facing;
+        rig.resetView();
+        if (Math.abs(dy) > 0) night._place?.(ch.position);
+        done();
+    };
+
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
 
@@ -277,9 +311,21 @@ async function boot() {
     const combat = new Combat({ player: character, npcs, sfx, spray, terrain, rig, net, park, trees, lifts, hound });
     hud.combat = combat;
     const weapons = new WeaponMeshes(scene, lifts, shadows, depthPass);
+    // Everything built on top of the riding (src/features/). Made before the
+    // menu, which lists the options and pages the features register.
+    const game = {
+        engine, scene, rig, character, figure, placeRider, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
+        overlay, terrain, sky, shadows, post, depthPass, youtube, coach, net, npcs, combat, weapons, hound, guns, overs, park, rails,
+        S, input,
+    };
+    runs.game = game;
+    const features = new Features(game);
+    night.addConsumers(...features.materials);
     const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat, hound });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
+    game.menu = menu;
+    game.results = results;
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ------------------------------------------------------------- warm-up
@@ -303,6 +349,7 @@ async function boot() {
     await weapons.warmUp();
     await hound.warmUp();
     await guns.warmUp();
+    await features.warmUp();
     await trees.warmUp();
     await slalom.warmUp();
     await whenReady(sky.material, "sky material", [sky.mesh, false]);
@@ -330,9 +377,11 @@ async function boot() {
     // One frame of the game. An exception thrown here would end Babylon's
     // render loop for good, which reads to the player as the game freezing, so
     // the loop below catches it, reports it, and carries on with the next frame.
-    const frame = () => {
+    // `fixed` (ms) steps it by hand, for tests: see `ride` below.
+    let drive = null;
+    const frame = (fixed = 0, render = true) => {
         const now = performance.now();
-        let dtMs = now - prev;
+        let dtMs = fixed || now - prev;
         prev = now;
         if (dtMs > 100) dtMs = 100;
         let dt = S.freezeTime ? 0 : dtMs / 1000;
@@ -343,9 +392,16 @@ async function boot() {
         time += dt;
 
         pollInput();
+        drive?.(input);
+        // A feature may stop the world too (a replay on screen).
+        let held = features.run("idle", dtMs / 1000);
+        if (moving) {
+            settle();
+            held = true;
+        }
         // The results screen and the pause menu stop the world and take the
         // controls. The menu cannot open over the results.
-        if (results.update(dtMs / 1000) || menu.update(dtMs / 1000)) {
+        if (results.update(dtMs / 1000) || menu.update(dtMs / 1000) || held) {
             suppressInput();
             dt = 0;
         }
@@ -356,10 +412,13 @@ async function boot() {
         // of it — the overlay labels them `cpu` for that reason.
         const tFrame = performance.now();
 
+        features.run("pre", dt);
         character.update(dt, rig);
-        night.collide(character, rig);
-        lifts.collide(character, rig);
-        trees.collide(character, rig);
+        if (!character.captor) {
+            night.collide(character, rig);
+            lifts.collide(character, rig);
+            trees.collide(character, rig);
+        }
         npcs.update(dt, rig);
         wakes.update(dt);
         chargeSpray.update(dt);
@@ -367,6 +426,7 @@ async function boot() {
         for (const r of npcs.riders) thudPuff(spray, r.ch);
         hound.update(dt);
         combat.update(dt);
+        features.run("step", dt);
         overs.update(character);
         tricks.update(dt, character);
         combat.report(tricks);
@@ -375,6 +435,7 @@ async function boot() {
         // sound and the HUD this frame.
         slalom.update(dt, character, tricks, rig.camera, sky);
         trees.update(dt, character, tricks, rig.camera);
+        features.run("score", dt);
         net.update(tricks.events);
         runs.update(dt, character, input.runPressed);
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
@@ -408,6 +469,7 @@ async function boot() {
         // R3 or C: the default view. In Advanced, R3 is the Tail grab in the air.
         if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) rig.resetView();
         rig.update(dt, character.position, _vel, character.lean, character.speed01);
+        features.run("camera", dt);
 
         // Jitters the projection and republishes everything the screen-space
         // passes derive from the camera. Must be after the rig has moved and
@@ -427,6 +489,7 @@ async function boot() {
         guns.update(dt, rig.camera, character);
         board.update(rig.camera.position);
         net.draw(rig.camera);
+        features.run("draw", dt);
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
         const tTerrain = performance.now();
@@ -441,8 +504,10 @@ async function boot() {
         spray.update(dt, rig.camera.position);
         const tVfx = performance.now();
 
-        scene.render();
-        post.endFrame();
+        if (render) {
+            scene.render();
+            post.endFrame();
+        }
         const tRender = performance.now();
 
         mark("cpu character", tChar - tFrame);
@@ -468,7 +533,7 @@ async function boot() {
         endFrame();
     };
     let frameErrors = 0;
-    engine.runRenderLoop(() => {
+    const loop = () => {
         try {
             frame();
         } catch (err) {
@@ -476,16 +541,51 @@ async function boot() {
             // fires every frame cannot flood the console.
             if (frameErrors++ < 5 || frameErrors % 100 === 0) console.error(`Frame error ${frameErrors}:`, err);
         }
-    });
+    };
+    engine.runRenderLoop(loop);
+
+    /** Stop the clock: time then moves only through `ride`. */
+    const stop = () => engine.stopRenderLoop(loop);
+    const resume = () => {
+        prev = performance.now();
+        engine.runRenderLoop(loop);
+    };
+    /**
+     * Ride for `seconds` of game time in fixed steps, as fast as the machine
+     * allows, with everything the real frame does. For tests, after `stop()`.
+     * `drive(input, t)` sets the controls each step after the pad and keys are
+     * read; `each(t)` runs after each step and ends the ride by returning true;
+     * `render` draws every step (otherwise one in six, for the GPU's readbacks).
+     */
+    const ride = async (seconds, { fps = 60, drive: hands = null, each = null, render = false } = {}) => {
+        const n = Math.max(1, Math.round(seconds * fps));
+        let i = 0;
+        for (; i < n; i++) {
+            drive = hands ? (inp) => hands(inp, i / fps) : null;
+            const draw = render || i % 6 === 0;
+            if (draw) engine.beginFrame();
+            try {
+                frame(1000 / fps, draw);
+            } finally {
+                if (draw) engine.endFrame();
+            }
+            if (draw) await new Promise((r) => setTimeout(r, 0));
+            // The ground under a fast rider arrives by GPU readback: wait for it.
+            const p = character.position, hf = terrain.heightfield;
+            for (let k = 0; k < 200 && !hf.covers(p.x, p.z); k++) {
+                terrain.update(rig.camera.position, p, 0);
+                await new Promise((r) => setTimeout(r, 5));
+            }
+            if (each?.((i + 1) / fps)) break;
+        }
+        drive = null;
+        return i / fps;
+    };
 
     await loading.done();
     setTimeout(() => overlay.resetSpikes(), 800);
 
-    globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
-        overlay, terrain, sky, shadows, post, depthPass, menu, youtube, results, coach, net, npcs, combat, weapons, hound, guns, overs,
-        S, input, perfStats: stats,
-    };
+    globalThis.SNOWFLOW = Object.assign(game, { perfStats: stats, stop, resume, ride });
 }
 
 /** A ring of powder kicked up around the board: jumps, landings, bails. */

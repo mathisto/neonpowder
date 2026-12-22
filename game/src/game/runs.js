@@ -1,5 +1,12 @@
 /**
- * Timed runs and the stats that build up over time.
+ * Runs, the modes they can be ridden in, and the stats that build up over time.
+ *
+ * A mode is registered with `registerMode` and ridden with `start(id)`; the run
+ * button starts the last one picked again. Every mode shares the clock, the
+ * run's stats, the saved history (kept apart per mode and board) and the
+ * results screen, and adds its own rules in `start`, `update` and `end`.
+ * "score" is the plain timed run described next. A mode, or anything in the
+ * game, can end a run at once with `finish(cause)`: the rider was caught.
  *
  * A run is S.runSeconds (two minutes by default) to score as much as possible,
  * Tony Hawk style: R or D-pad left starts one, or restarts it. When the clock
@@ -19,31 +26,99 @@ const HISTORY_MAX = 100;
 /** Seconds after the buzzer to finish a trick in progress. */
 const GRACE = 8;
 
+/**
+ * @typedef {{
+ *   id: string, name: string, blurb: string,
+ *   seconds?: number | (() => number) | null,   the clock; null counts up until `finish`
+ *   order?: number,                             place in the menu
+ *   value?: (runs: Runs) => number,             what is ranked; the score by default
+ *   format?: (v: number) => string,             how that reads on the results screen
+ *   lowWins?: boolean,                          a race: the smallest value is the best
+ *   board?: () => string,                       a separate history (the day, the course)
+ *   title?: (ev: any) => string,                heading of the results screen
+ *   rows?: (runs: Runs, ev: any) => [string, string][],  its own lines, above the usual stats
+ *   start?: (runs: Runs) => void,
+ *   update?: (dt: number, runs: Runs) => void,
+ *   end?: (runs: Runs, ev: any) => void,        always called when the run stops, also on a restart
+ * }} Mode
+ */
+
+/** @type {Map<string, Mode>} */
+export const MODES = new Map();
+
+/** @param {Mode} m */
+export function registerMode(m) {
+    MODES.set(m.id, m);
+}
+
+registerMode({
+    id: "score", name: "Timed run", order: 0,
+    blurb: "Score as much as you can before the clock runs out.",
+    seconds: () => S.runSeconds,
+});
+
 export class Runs {
     /** @param {import("../character/tricks.js").TrickSystem} tricks */
     constructor(tricks) {
         this.tricks = tricks;
         /** "free", "run" or "ending" (time is up, finishing the last trick). */
         this.state = "free";
-        /** Seconds left in the run. */
+        /** The mode being ridden, or the last one picked. */
+        this.mode = MODES.get("score");
+        /** Seconds left in the run (Infinity without a clock) and seconds ridden. */
         this.left = 0;
+        this.elapsed = 0;
+        /** The game's parts (main.js), for modes. @type {any} */
+        this.game = null;
         this.stats = null;
         this.history = load(HISTORY_KEY, []);
         this.lifetime = load(LIFETIME_KEY, { runs: 0, tricks: 0, bails: 0, gates: 0, distance: 0, bestRun: 0 });
         /** This frame's events for the HUD and sound: start, end. */
         this.events = [];
+        /** Events raised between updates, delivered with the next one. */
+        this._next = [];
         this._save = 0;
     }
 
-    start() {
+    /** Start (or restart) a mode; without an id, the one ridden last. */
+    start(id = this.mode.id) {
+        if (this.state !== "free") this.mode.end?.(this, null);
+        this.mode = MODES.get(id) || MODES.get("score");
+        const sec = typeof this.mode.seconds === "function" ? this.mode.seconds() : this.mode.seconds;
+        this.seconds = sec ?? 0;
         this.tricks.resetForRun();
         this.state = "run";
-        this.left = S.runSeconds;
+        this.left = sec ?? Infinity;
+        this.elapsed = 0;
         this.stats = {
             tricks: 0, bails: 0, gates: 0, distance: 0, best: "", bestPts: 0,
             perfects: 0, longestChain: 0, bestChain: 0, topSpeed: 0, maxAir: 0,
         };
-        this.events.push({ kind: "runStart", seconds: S.runSeconds });
+        this._emit({ kind: "runStart", seconds: this.seconds, mode: this.mode });
+        this.mode.start?.(this);
+    }
+
+    /** Leave the run without a result, back to free riding. */
+    quit() {
+        if (this.state === "free") return;
+        this.state = "free";
+        this.mode.end?.(this, null);
+    }
+
+    /**
+     * End the run now, whatever the rider is doing. The score stands; the open
+     * chain is lost unless `bank` says otherwise.
+     * @param {string} cause for the results screen ("Caught by the Drifthound"), or ""
+     */
+    finish(cause = "", { bank = false } = {}) {
+        if (this.state === "free") return;
+        if (!bank) this.tricks.chain = null;
+        this._finish(cause);
+    }
+
+    /** What this run is worth in its mode. */
+    get value() {
+        return this.mode.value ? this.mode.value(this) : this.tricks.score;
     }
 
     /**
@@ -52,7 +127,9 @@ export class Runs {
      * @param {boolean} pressed the start/restart button this frame
      */
     update(dt, ch, pressed) {
-        this.events.length = 0;
+        this.events = this._next;
+        this._next = [];
+        this._in = true;
         if (pressed) this.start();
 
         const life = this.lifetime;
@@ -86,13 +163,17 @@ export class Runs {
             }
         }
 
+        if (this.state !== "free") {
+            this.elapsed += dt;
+            this.mode.update?.(dt, this);
+        }
         if (this.state === "run") {
             this.left -= dt;
             if (this.left <= 0) {
                 this.left = 0;
                 this.state = "ending";
                 this._grace = GRACE;
-                this.events.push({ kind: "buzzer" });
+                this._emit({ kind: "buzzer" });
             }
         } else if (this.state === "ending") {
             this._grace -= dt;
@@ -101,6 +182,7 @@ export class Runs {
             if ((settled && !this.tricks.chain) || this._grace <= 0) this._finish();
         }
 
+        this._in = false;
         this._save -= dt;
         if (this._save <= 0) {
             this._save = 5;
@@ -108,20 +190,21 @@ export class Runs {
         }
     }
 
-    _finish() {
+    _finish(cause = "") {
         if (this.tricks.chain) this.tricks.bankNow();
         const st = this.stats;
         const score = this.tricks.score;
         const run = {
-            at: Date.now(), seconds: S.runSeconds, score, tricks: st.tricks, bails: st.bails,
+            at: Date.now(), mode: this.mode.id, board: this.mode.board?.() || "", seconds: this.seconds, value: this.value,
+            elapsed: Math.round(this.elapsed * 10) / 10, cause, score, tricks: st.tricks, bails: st.bails,
             gates: st.gates, distance: Math.round(st.distance), best: st.best, bestPts: st.bestPts,
             perfects: st.perfects, longestChain: st.longestChain, bestChain: st.bestChain,
             topSpeed: Math.round(st.topSpeed * 10) / 10,
         };
-        // Place among runs of the same length.
-        const same = this.history.filter((r) => r.seconds === run.seconds);
-        const place = 1 + same.filter((r) => r.score > score).length;
-        const prevBest = same.reduce((m, r) => Math.max(m, r.score), 0);
+        // Place among runs of the same mode, board and length.
+        const same = this.peers(run);
+        const low = this.mode.lowWins;
+        const place = 1 + same.filter((r) => (low ? worth(r) < run.value : worth(r) > run.value)).length;
         this.history.push(run);
         if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
         this.lifetime.runs++;
@@ -129,9 +212,27 @@ export class Runs {
         store(HISTORY_KEY, this.history);
         store(LIFETIME_KEY, this.lifetime);
         this.state = "free";
-        this.events.push({ kind: "runEnd", run, place, of: same.length + 1, record: score > prevBest && same.length > 0 });
+        const ev = { kind: "runEnd", run, mode: this.mode, cause, place, of: same.length + 1, record: place === 1 && same.length > 0 };
+        ev.title = this.mode.title?.(ev) || cause || "Run over";
+        ev.rows = this.mode.rows?.(this, ev) || [];
+        this.mode.end?.(this, ev);
+        this._emit(ev);
+    }
+
+    /** Inside `update` an event goes out this frame, outside it with the next. */
+    _emit(ev) {
+        (this._in ? this.events : this._next).push(ev);
+    }
+
+    /** Earlier runs that a run is ranked against. */
+    peers(run) {
+        return this.history.filter((r) => r !== run && (r.mode || "score") === run.mode
+            && (r.board || "") === run.board && r.seconds === run.seconds);
     }
 }
+
+/** A saved run's ranked value; runs from before modes were ranked by score. */
+export const worth = (r) => r.value ?? r.score;
 
 function load(key, fallback) {
     try {

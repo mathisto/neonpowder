@@ -14,6 +14,8 @@
 import { S, set, applyPreset } from "../core/settings.js";
 import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
+import { extraOptions, extraPages } from "./options.js";
+import { MODES } from "../game/runs.js";
 
 const STORE = "neonpowder.options.v1";
 /** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
@@ -27,11 +29,13 @@ const DEFAULTS = {
 
 function load() {
     try {
-        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE) || "{}") };
+        return { ...DEFAULTS, ...extraDefaults(), ...JSON.parse(localStorage.getItem(STORE) || "{}") };
     } catch {
-        return { ...DEFAULTS };
+        return { ...DEFAULTS, ...extraDefaults() };
     }
 }
+
+const extraDefaults = () => Object.fromEntries(extraOptions.map((o) => [o.key, o.def]));
 
 /** Build a labelled row: <label> text + control. */
 function row(label, control, id) {
@@ -105,6 +109,7 @@ export class PauseMenu {
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
+        for (const x of extraOptions) x.apply(o[x.key]);
     }
 
     _build() {
@@ -122,10 +127,17 @@ export class PauseMenu {
         resume.onclick = () => this.close();
         const run = el("button", { textContent: "Start a timed run", type: "button" });
         run.onclick = () => {
+            this.runs.mode = MODES.get("score");
             this.close();
             this._wantRun = true;
         };
-        const actions = el("div", { className: "pm-actions" }, [resume, run]);
+        // In a run: back to free riding without a result.
+        const quit = (this.quitBtn = el("button", { textContent: "Leave the run", type: "button" }));
+        quit.onclick = () => {
+            this.runs.quit();
+            this.close();
+        };
+        const actions = el("div", { className: "pm-actions" }, [resume, run, quit]);
 
         // ---- music
         const url = el("input", {
@@ -225,7 +237,17 @@ export class PauseMenu {
             el("div", { className: "pm-buttons" }, [all]),
         ]);
 
-        const pages = [["Game", game], ["Music", music], ["Graphics", gfx]];
+        // What the features registered (ui/options.js).
+        const host = { Game: game, Music: music, Graphics: gfx };
+        for (const o of extraOptions) {
+            const r = o.kind === "select" ? this._select(o.label, o.key, o.options, o.apply)
+                : o.kind === "check" ? this._check(o.label, o.key, o.apply)
+                : this._range(o.label, o.key, o.min, o.max, o.step, o.apply, o.fmt || String);
+            host[o.page].append(r);
+        }
+
+        const pages = [["Modes", this._buildModes()], ["Game", game], ["Music", music], ["Graphics", gfx]];
+        for (const p of extraPages) pages.push([p.name, p.build(this)]);
         if (this.net) pages.push(["Multiplayer", this._buildNet()]);
         const tabs = el("div", { className: "pm-tabs" });
         tabs.setAttribute("role", "tablist");
@@ -276,6 +298,23 @@ export class PauseMenu {
     _turn(step) {
         this._page(this.pageIndex + step);
         this.pages[this.pageIndex].tab.focus();
+    }
+
+    /** Every way to ride, each a button with a line on what it is. */
+    _buildModes() {
+        const list = [...MODES.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+        return el("section", { className: "pm-modes" }, list.map((m) => {
+            const b = el("button", { type: "button", className: "pm-mode" }, [
+                el("span", { className: "pm-mode-name", textContent: m.name }),
+                el("span", { className: "pm-mode-blurb", textContent: m.blurb }),
+            ]);
+            b.onclick = () => {
+                this.runs.mode = m;
+                this.close();
+                this._wantRun = true;
+            };
+            return b;
+        }));
     }
 
     // ---- multiplayer
@@ -441,6 +480,8 @@ export class PauseMenu {
         }
         this._syncMusic();
         this._syncNet();
+        this.quitBtn.hidden = this.runs.state === "free";
+        for (const p of extraPages) p.sync?.();
     }
 
     _syncMusic() {

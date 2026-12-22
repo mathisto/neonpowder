@@ -193,6 +193,8 @@ export class TrickSystem {
         this.records = loadRecords();
         /** This frame's events, for the HUD and the sound. */
         this.events = [];
+        /** Multipliers features set: on every chain banked, and on clears. */
+        this.gain = { all: 1, over: 1 };
     }
 
     /** The gate streak's multiplier: x1 for the first gates, one more every few. */
@@ -349,10 +351,32 @@ export class TrickSystem {
             const row = n * (1 + OVER_ROW * (n - 1));
             moves.push({
                 name: `Over ${countOf(what, n)}`,
-                points: points * row * (tricked ? OVER_TRICK : 1) * OVER_REPEAT ** seen,
+                points: points * row * (tricked ? OVER_TRICK : 1) * OVER_REPEAT ** seen * this.gain.over,
             });
         }
         return moves;
+    }
+
+    /**
+     * A trick from outside the rider's own moves (a named gap, a chair let go
+     * of): joins the chain and shows on the card. `fresh` false keeps its full
+     * value however often it is repeated.
+     * @param {string} name @param {number} points
+     * @param {{ stats?: string, fresh?: boolean, tone?: string, quiet?: boolean }} [o]
+     */
+    addTrick(name, points, o = {}) {
+        const pts = round10(points * (o.fresh === false ? 1 : this._freshness(name)));
+        if (pts <= 0) return 0;
+        this._addMoves([{ name, points: pts }]);
+        this._gainFlow(pts * 0.07);
+        this._updateRank();
+        if (!o.quiet) {
+            this.events.push({
+                kind: "land", name, grade: "clean", points: pts, count: 1,
+                stats: o.stats || "", records: [], tone: o.tone || "", extra: true,
+            });
+        }
+        return pts;
     }
 
     /** Bank the open chain now (the run clock ran out). */
@@ -366,7 +390,7 @@ export class TrickSystem {
         if (!c || c.base <= 0) return;
         const n = c.moves.length;
         const mult = Math.min(CHAIN_MULT_MAX, n);
-        const total = Math.round(c.base * mult * this.rankMult);
+        const total = Math.round(c.base * mult * this.rankMult * this.gain.all);
         this.score += total;
         const recs = [];
         if (n > 1 && total > (this.records.chain || 0)) {
