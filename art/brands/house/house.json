@@ -1,0 +1,13 @@
+{
+  "id": "house",
+  "name": "Neon Powder",
+  "tagline": "",
+  "colors": {
+    "cloth": "#42266c",
+    "ink": "#f2eefe",
+    "accent": "#ff2bd1",
+    "cyan": "#22f3ff",
+    "acid": "#d7ff3a",
+    "night": "#150c26"
+  }
+}

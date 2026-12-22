@@ -83,6 +83,7 @@ import gateVert from "./gate.vertex.wgsl?raw";
 import gateFrag from "./gate.fragment.wgsl?raw";
 import boostVert from "../features/boost/boostFx.vertex.wgsl?raw";
 import boostFrag from "../features/boost/boostFx.fragment.wgsl?raw";
+import brandMarkLib from "../brands/brandMark.wgsl?raw";
 
 
 const INCLUDES = {
@@ -102,6 +103,7 @@ const INCLUDES = {
     snowPostCommon: postCommonLib,
     snowRidge: ridgeLib,
     snowBlood: bloodLib,
+    brandMark: brandMarkLib,
 };
 
 const SHADERS = {

@@ -23,5 +23,6 @@ Thumbs.db
 *.gif
 *.webp
 !public/models/*.webp
+!public/brands/*.webp
 *.mp4
 *.webm
