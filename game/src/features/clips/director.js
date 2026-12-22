@@ -333,20 +333,25 @@ export class Film {
     _ride(P, a, t0, t1, z) {
         const n = Math.max(2, Math.round((z - a) / 2.6)), d = (z - a) / n;
         const kinds = [
-            (o, x, y) => side(P, x, y, { ...o, dist: o.dist ?? 5.5, lead0: 3.5, lead1: 0 }),
-            (o, x, y) => front(P, x, y, { ...o, dist: 6.5, off: 1.8 }),
-            (o, x, y) => drone(P, x, y, { ...o, dist: 7, over: 4.5 }),
-            (o, x, y) => follow(P, x, y, { ...o, dist: 4.5, off: 1.2 }),
+            [(o, x, y) => side(P, x, y, { lead0: 3.5, lead1: 0, ...o }),
+                [...both({ dist: 5.5 }), ...both({ dist: 4 }), ...both({ dist: 5, lead0: 1, lead1: 2.5 }), ...both({ dist: 7, height: 2.4 })]],
+            [(o, x, y) => front(P, x, y, o), [...both({ dist: 6.5, off: 1.8 }), ...both({ dist: 4.5, off: 1.2 }), ...both({ dist: 6, off: 3, height: 2 })]],
+            [(o, x, y) => drone(P, x, y, o), [...both({ dist: 7, over: 4.5 }), ...both({ dist: 4.5, over: 3.5 }), ...both({ dist: 5, over: 7 })]],
+            [(o, x, y) => follow(P, x, y, o), [...both({ dist: 4.5, off: 1.2 }), ...both({ dist: 3.4, off: 0.7 }), ...both({ dist: 4.5, off: 0.4, height: 2 })]],
         ];
         for (let k = 0; k < n; k++) {
-            const x = a + d * k, y = a + d * (k + 1), make = kinds[k % kinds.length];
-            this._best("ride", (o) => make(o, x, y), [...both({}), ...both({ height: 2.2 })]);
+            const x = a + d * k, y = a + d * (k + 1), of = (j) => {
+                const [make, opts] = kinds[(k + j) % kinds.length];
+                return [(o) => make(o, x, y), opts];
+            };
+            // The next kind in turn, or another if trees crowd that one out.
+            this._best("ride", ...of(0), of(2), of(3), of(1));
         }
         if (t1 > t0 + 0.3) this.slow.push({ a: t1 - 0.6, b: t1, rate: 0.4 });
     }
 
     /** Try every option of each maker; keep the shot with the clearest view. */
-    _best(role, make, opts, other) {
+    _best(role, make, opts, ...others) {
         let best = null, score = Infinity;
         const consider = (m, list, extra) => {
             for (let i = 0; i < list.length; i++) {
@@ -360,7 +365,7 @@ export class Film {
             }
         };
         consider(make, opts, 0);
-        if (other) consider(other[0], other[1], 0.08);
+        for (const [m, list] of others) consider(m, list, 0.08);
         if (!best) return;
         best.role = role;
         best.cost = score;
@@ -379,7 +384,7 @@ export class Film {
         this.solids = [];
         const add = (r, h) => (x, z, rad) => this.solids.push({ x, z, r: rad + r, h });
         const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, reach = Math.max(x1 - x0, z1 - z0) / 2 + 24;
-        for (const t of g.trees.near(cx, cz, reach)) this.solids.push({ x: t.x, z: t.z, r: 0.16 * t.h * t.w, h: t.h });
+        for (const t of g.trees.near(cx, cz, reach)) this.solids.push({ x: t.x, z: t.z, r: 0.235 * t.h * t.w, h: t.h, tree: true });
         g.lifts.forEachSolidNear(x0 - 24, z0 - 24, x1 + 24, z1 + 24, add(0.1, 14));
         if (g.night.amount > 0.5) for (const p of g.night.pylons.values()) this.solids.push({ x: p.x, z: p.z, r: 0.3, h: 12 });
     }
@@ -402,6 +407,8 @@ export class Film {
                 if (lens < q.r + 0.8) { hit = 1.5; break; }
                 if (d2 < 0.01) continue;
                 const u = (ex * dx + ez * dz) / d2;
+                // Boughs close to the lens fill the frame, beside the rider or not.
+                if (q.tree && lens < q.r + 3 && u * Math.sqrt(d2) > lens * 0.6 && o.y < (q.g ??= g.heightAt(q.x, q.z)) + q.h) hit = Math.max(hit, 0.35);
                 if (u <= 0 || u >= 1) continue;
                 // A tree narrows to its tip: how wide it is where the line crosses.
                 const gy = (q.g ??= g.heightAt(q.x, q.z)), y = o.y + dy * u - gy;
@@ -413,7 +420,10 @@ export class Film {
                 const u = k / 9.5;
                 if (g.heightAt(o.x + dx * u, o.z + dz * u) > o.y + dy * u - 0.08) hit = 1;
             }
-            bad += hit;
+            // The film rests on its last frame, so that one has to be good.
+            const w = t > this.end - 0.5 ? 4 : 1;
+            bad += hit * w;
+            n += w - 1;
         }
         return n ? bad / n : 0;
     }

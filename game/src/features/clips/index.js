@@ -247,6 +247,8 @@ class Clips {
             r.flush();
             if (this._new) this._filed();
             this._syncButton();
+            // The results have a button for it.
+            this._promptT = 0;
         }
         if (this._new && !r._job) this._filed();
         if (this._promptT > 0) this._promptT -= dt;

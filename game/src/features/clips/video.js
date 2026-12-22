@@ -180,6 +180,7 @@ export class VideoMaker {
         this.recording = true;
         this.sound.start();
         this._run.recorder?.start();
+        this._run.from = performance.now();
     }
 
     /** The picture on screen, `count` steps of the grid long; `cut` on a new shot. */
@@ -209,6 +210,8 @@ export class VideoMaker {
         const { width, height } = this.canvas, seconds = run.n / run.fps;
         const done = { ext: "mp4", seconds, width, height, dropped: run.dropped };
         if (run.recorder) {
+            // This way the file runs on the clock, not on the grid.
+            done.seconds = (performance.now() - run.from) / 1000;
             await new Promise((res) => { run.recorder.onstop = res; run.recorder.stop(); });
             run.dest?.disconnect();
             const blob = new Blob(run.parts, { type: run.type });

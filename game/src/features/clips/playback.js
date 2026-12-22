@@ -217,7 +217,7 @@ export class Playback {
         if (!(n.amount > 0.01)) return;
         const dx = cam.x - a.x, dz = cam.z - a.z, d = Math.hypot(dx, dz) || 1, r = Math.min(LAMP, d * 0.6) / d;
         n.lights.count = Math.min(n.lights.count, MAX_SPELL_LIGHTS - 1);
-        n.lights.add(a.x + dx * r + dz * r * 0.35, a.y + 2.1, a.z + dz * r - dx * r * 0.35, LAMP * 3.4,
+        n.lights.add(a.x + dx * r + dz * r * 0.35, a.y + 2.9, a.z + dz * r - dx * r * 0.35, LAMP * 3.4,
             1, 0.93, 0.9, n._daySun * LAMP_POWER * n.amount);
         for (const m of n.consumers) n.lights.apply(m);
     }
