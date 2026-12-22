@@ -27,7 +27,7 @@ export const FEATURES = [
     { id: "down", name: "Down rail", v: -7, u: 32, len: 13, prof: [[0, 0.55], [1, 0.55]], tag: "" },
     { id: "box", name: "Box", v: 0, u: 32, len: 11, prof: [[0, 0.45], [1, 0.45]], tag: "Box", box: true },
     { id: "kink", name: "Kinked rail", v: 7, u: 32, len: 13, prof: [[0, 0.55], [0.32, 1.0], [0.64, 0.5], [1, 0.8]], tag: "Kink" },
-    { id: "gap", name: "Gap rail", v: -5, u: 71, len: 18, gap: 6, kicker: { L: 5.5, H: 1.4, W: 3.6 }, prof: [[0, 1.3], [1, 0.8]], tag: "Gap" },
+    { id: "gap", name: "Gap rail", v: -5, u: 71, len: 22, gap: 6, kicker: { L: 5.5, H: 1.4, W: 3.6 }, prof: [[0, 1.3], [1, 0.8]], tag: "Gap" },
     { id: "rainbow", name: "Rainbow", v: 5.5, u: 74, len: 15, prof: [[0, 0.55], [0.2, 1.2], [0.4, 1.45], [0.6, 1.45], [0.8, 1.2], [1, 0.7]], tag: "Rainbow" },
 ];
 const FEED = { L: 3, H: 0.45, W: 2.4 };
@@ -113,7 +113,7 @@ export class Stage {
             }
             const r = new Rail(xs, ys, zs, { heightAt: y });
             r.box = !!f.box;
-            r.reach = f.box ? 1.1 : f.gap ? 1.05 : 0.85;
+            r.reach = f.box ? 1.1 : f.gap || f.id === "rainbow" ? 1.05 : 0.85;
             if (f.tag) r.styleTag = f.tag;
             r.jam = f.id;
             this.set.rails.set(f.id, r);
@@ -134,7 +134,7 @@ export class Stage {
         this.steel.setEnabled(true);
         this._crowd(y);
         const lamp = (v, u, tv, tu, tH = 0.6, h = 9.5) => ({
-            key: "jam" + v + "," + u, spot: true, x: site.x + v, z: site.z + u, h, tx: site.x + tv, tz: site.z + tu, tH,
+            key: "jam" + v + "," + u, spot: true, power: 2.6, x: site.x + v, z: site.z + u, h, tx: site.x + tv, tz: site.z + tu, tH,
         });
         const e = HALF_W + 3.4;
         this.night.only = [

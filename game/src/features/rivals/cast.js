@@ -54,12 +54,12 @@ export const CAST = [
     {
         id: "paloma", name: "Paloma", does: "Takes every ramp and lands faster.", color: "#ff9ae0", gear: "board",
         outfit: outfit([0.46, 0.06, 0.24], [0.44, 0.3, 0.02], [0.44, 0.3, 0.02], [0.03, 0.03, 0.09], [0.44, 0.3, 0.02], [0.135, 0.095, 0.072]),
-        style: { pace: 0.98, groom: 0.3, trees: 0.7, ramps: 1.6, start: 0.6, shove: 0 },
+        style: { pace: 1.02, groom: 0.3, trees: 0.7, ramps: 1.6, start: 0.6, shove: 0 },
         lines: {
-            before: ["Four ramps on this one. I counted.", "Watch the third jump."],
+            before: ["I counted the ramps.", "Look up now and then."],
             knock: ["You hit me mid-air. Really?", "I had that landed."],
             close: ["I should have skipped the grab.", "One more ramp and I had you."],
-            won: ["Did you see the second one?", "Style is faster."],
+            won: ["Did you see the second one?", "The air was worth it."],
             lost: ["I still landed everything.", "Boring line. Good time."],
         },
     },

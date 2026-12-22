@@ -415,7 +415,7 @@ export class Night {
             const a = p.spot ? 2 : 1;
             const o = p.spot ? 0.5 : 0.4;
             this.lights.add(p.x + p.dir[0] * o, p.ly + p.dir[1] * o, p.z + p.dir[2] * o, p.spot ? SPOT_REACH : REACH,
-                p.dir[0] * a, p.dir[1] * a, p.dir[2] * a, -I * w);
+                p.dir[0] * a, p.dir[1] * a, p.dir[2] * a, -I * w * (p.power || 1));
             this._snow(i, dt, p, w);
         }
     }

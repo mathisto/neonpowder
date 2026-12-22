@@ -19,7 +19,7 @@ import { DECK_H, FEATURES, HALF_W, PASS_END, Stage } from "./stage.js";
 const DROP_SPEED = 11.5;
 const NIGHT_KEY = "corduroy.night.v1";
 /** Hype, 0 to 100. */
-const HYPE = { start: 15, fresh: 15, feature: 9, second: 3, repeat: -7, sketchy: 0.5, bail: -24, set: 22, decay: 1.4 };
+const HYPE = { start: 15, fresh: 12, feature: 8, second: 3, repeat: -7, sketchy: 0.5, bail: -24, set: 22, decay: 2 };
 /** Points multiplier at full hype, on top of 1. */
 const MULT = 3;
 
@@ -128,6 +128,9 @@ export class JamMode {
         } else if (ch.rail && ch.rail.jam) this._feature = ch.rail.jam;
         this._down = ch.bail > 0 ? this._down + dt : 0;
         this._slow = ch.speed < 1.5 && ch.grounded ? this._slow + dt : 0;
+        // The drop off the deck is the way in, not a trick, unless something is done in it.
+        const r = ch.report;
+        if (r && r.launch === "drop-in" && r.grade !== "bail" && !r.spin && !r.flips && !r.grabs.length && !r.perfect) ch.report = null;
         const free = ch.grounded && !ch.rail;
         if (this.game.runs.state === "run" && (this._down > 0.95 || this._slow > 1.2
             || (free && ch.bail <= 0 && (u > PASS_END || Math.abs(v) > HALF_W - 0.6)) || u > PASS_END + 7)) this._again();
@@ -203,9 +206,10 @@ export class JamMode {
         hound.setEnabled(false);
         npcs.setCount(0);
         if (!night.enabled) {
+            const saved = remembered();
             night.setEnabled(true);
             // Only for the jam: a page closed in the middle of it opens in daylight again.
-            try { localStorage.setItem(NIGHT_KEY, "0"); } catch { /* storage blocked */ }
+            remember(this.kept.saved = saved);
         }
         music.setVolume(Math.min(1.5, (this.game.menu?.opts.music ?? 1) * 1.4));
     }
@@ -219,7 +223,10 @@ export class JamMode {
         this.watchers.close();
         this.hud.close();
         tricks.gain.all = this.kept.gain;
-        if (night.enabled !== this.kept.night) night.setEnabled(this.kept.night);
+        if (night.enabled !== this.kept.night) {
+            night.setEnabled(this.kept.night);
+            remember(this.kept.saved);
+        }
         npcs.setCount(menu?.opts.riders ?? this.kept.count);
         hound.setEnabled(menu?.opts.hound ? menu.opts.hound === "on" : this.kept.hound);
         music.setVolume(menu?.opts.music ?? 1);
@@ -233,4 +240,15 @@ export class JamMode {
             ["Passes", String(this.passes)],
         ];
     }
+}
+
+/** The night switch as saved, and putting it back as it was. */
+function remembered() {
+    try { return localStorage.getItem(NIGHT_KEY); } catch { return null; }
+}
+function remember(v) {
+    try {
+        if (v === null) localStorage.removeItem(NIGHT_KEY);
+        else localStorage.setItem(NIGHT_KEY, v);
+    } catch { /* storage blocked */ }
 }

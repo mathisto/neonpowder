@@ -10,7 +10,7 @@
 .rv-place b.pop { animation: rv-pop 380ms ease-out; }
 .rv-place b.up { color: var(--accent); }
 .rv-place b.down { color: var(--amber); }
-@keyframes rv-pop { 0% { transform: scale(1.5); } 100% { transform: none; } }
+@keyframes rv-pop { 0% { transform: scale(1.25) translateX(-10%); } 100% { transform: none; } }
 .rv-gap { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-gap-ahead { text-align: right; }
 .rv-gap-behind { text-align: left; }

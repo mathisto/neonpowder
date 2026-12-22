@@ -10,9 +10,9 @@
  * a tuck (m/s^2), and falls a minute on open snow.
  */
 export const LEVELS = {
-    easy: { name: "Easy", speed: 25, band: 0.08, push: 0, falls: 0.8 },
+    easy: { name: "Easy", speed: 26, band: 0.08, push: 0, falls: 0.8 },
     even: { name: "Even", speed: 28, band: 0.07, push: 0, falls: 0.35 },
-    hard: { name: "Hard", speed: 33, band: 0.04, push: 2.5, falls: 0.1 },
+    hard: { name: "Hard", speed: 32, band: 0.04, push: 2.5, falls: 0.1 },
 };
 const BAND_AT = 160;
 /** Added to the time for a checkpoint ridden past outside its posts. */
