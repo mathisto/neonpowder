@@ -1,0 +1,23 @@
+/* The avalanche's line on the HUD and the white that closes in from the edges. */
+.av-line { display: none; font-size: 18px; font-weight: 800; color: var(--amber); white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+.av-line.on { display: block; }
+.av-line.near { color: var(--hazard); font-size: 22px; }
+.av-line.calm { color: var(--frost); }
+.av-line b { margin-left: 10px; color: var(--accent); font-weight: 800; }
+.av-line b:empty { display: none; }
+.av-bar { display: none; width: 220px; height: 6px; margin: 5px auto 14px; border-radius: 3px;
+    background: rgba(18, 9, 34, 0.55); overflow: hidden; }
+.av-line.on + .av-bar.on { display: block; }
+.av-bar i { display: block; height: 100%; width: 100%; background: var(--amber); transform-origin: left; }
+.av-line.near + .av-bar i { background: var(--hazard); }
+
+.av-veil { position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at 50% 46%, rgba(232, 239, 249, 0) 34%, rgba(230, 238, 249, 0.55) 72%, rgba(226, 235, 248, 0.95) 108%); }
+.av-white { position: fixed; inset: 0; z-index: 31; pointer-events: none; opacity: 0; background: #e6edf7; }
+
+@media (max-width: 760px) {
+    .av-line { font-size: 16px; }
+    .av-line.near { font-size: 18px; }
+    .av-bar { width: 150px; }
+}

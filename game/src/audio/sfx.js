@@ -69,10 +69,13 @@ export class Sfx {
         comp.release.value = 0.2;
         this.master = ctx.createGain();
         this.master.gain.value = this.muted ? 0 : MASTER * this.volume;
-        // What still gets past it is rounded off below full scale: never clipped.
+        // Wide open, but for a rider under the snow (features/avalanche).
+        this.muffle = filter(ctx, "lowpass", 22000, 0.5, comp);
+        this.master.connect(this.muffle);
+        // What still gets past the compressor is rounded off below full scale: never clipped.
         const round = ctx.createWaveShaper();
         round.curve = roundCurve();
-        this.master.connect(comp).connect(gain(ctx, 0.5, round));
+        comp.connect(gain(ctx, 0.5, round));
         round.connect(ctx.destination);
 
         // Two seconds of white noise feeds every noisy voice.
