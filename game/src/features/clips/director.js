@@ -282,7 +282,7 @@ export class Film {
     }
 
     _bail(P, a, t0, t1, z) {
-        const cut = Math.max(a + 0.4, Math.min(t1 - 0.45, t0 + (t1 - t0) * 0.5));
+        const cut = Math.max(a + 0.4, Math.min(t1 - 0.4, t0 + (t1 - t0) * 0.6));
         const down = Math.min(z - 0.8, t1 + 1.15);
         this._best("in", (o) => side(P, a, cut, { ...o, lead0: 3.5, lead1: 1 }), [...both({ dist: 5 }), ...both({ dist: 7.5 })],
             [(o) => front(P, a, cut, { ...o, dist: 6.5 }), both({ off: 1.8 })]);
@@ -327,7 +327,7 @@ export class Film {
         }
         this._best("catch", (o) => side(P, cut, up, { ...o, lead0: 2, lead1: 1, share: 0.3 }), [...both({ dist: 5.5 }), ...both({ dist: 7.5 })]);
         this._best("up", (o) => drone(P, up, z, { ...o, pull: 0.6, share: 0.22 }), [...both({ dist: 5, over: 3 }), ...both({ dist: 6, over: 6 })]);
-        this.slow.push({ a: t1 - 0.25, b: t1 + 0.45, rate: 0.3 });
+        this.slow.push({ a: t1 - 0.35, b: t1 + 0.45, rate: 0.27 });
     }
 
     _ride(P, a, t0, t1, z) {

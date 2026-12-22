@@ -19,6 +19,7 @@
 
 import { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { DeformationField } from "../../terrain/deformation.js";
+import { MAX_SPELL_LIGHTS } from "../../spells/spellLights.js";
 import { S } from "../../core/settings.js";
 import { CROWD_RATE, F, NF, NODE_F, Recorder, SURFACES } from "./recorder.js";
 
@@ -57,6 +58,9 @@ const NO_CROWD = { visible: false, puppets: [] };
 const QUIET = { events: [], chain: null };
 const RAIL = { replay: true }; // a stand-in: only "is there a rail" is read
 const _qa = new Quaternion(), _qb = new Quaternion();
+
+/** The film lamp at night: how far from the rider, m, and its strength. */
+const LAMP = 2.6, LAMP_POWER = 4;
 
 export class Playback {
     /** @param {any} game */
@@ -184,7 +188,10 @@ export class Playback {
         this._cover(g.tracks, "update", () => {});
         this._cover(g.wake, "update", () => {});
         this._cover(sp, "update", (dt, cam) => proto(sp).update.call(sp, this.dt, cam));
-        this._cover(g.night, "update", (dt, cam, who, toggle) => proto(g.night).update.call(g.night, this.dt, cam, who, false));
+        this._cover(g.night, "update", (dt, cam, who) => {
+            proto(g.night).update.call(g.night, this.dt, cam, who, false);
+            this._filmLamp(cam.position);
+        });
         this._cover(g.guns, "update", (dt, cam, who) => proto(g.guns).update.call(g.guns, this.dt, cam, who));
         this._cover(g.park, "update", (x, z, t) => proto(g.park).update.call(g.park, at.x, at.z, t));
         this._cover(g.slalom, "_judge", () => {});
@@ -199,6 +206,20 @@ export class Playback {
         g.contact._prevX = at.x;
         g.contact._prevZ = at.z;
         this._loading = 0;
+    }
+
+    /**
+     * At night whoever films brings a lamp. It hangs near the rider on the
+     * camera's side: between the floodlights they are a black shape otherwise.
+     */
+    _filmLamp(cam) {
+        const n = this.game.night, a = this.at;
+        if (!(n.amount > 0.01)) return;
+        const dx = cam.x - a.x, dz = cam.z - a.z, d = Math.hypot(dx, dz) || 1, r = Math.min(LAMP, d * 0.6) / d;
+        n.lights.count = Math.min(n.lights.count, MAX_SPELL_LIGHTS - 1);
+        n.lights.add(a.x + dx * r + dz * r * 0.35, a.y + 2.1, a.z + dz * r - dx * r * 0.35, LAMP * 3.4,
+            1, 0.93, 0.9, n._daySun * LAMP_POWER * n.amount);
+        for (const m of n.consumers) n.lights.apply(m);
     }
 
     /**
