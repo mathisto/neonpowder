@@ -56,6 +56,7 @@ import { Figure, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../char
 import { SLOT, SURFACE } from "../character/palette.js";
 import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, STRIDE } from "./wardrobe.js";
 import { STANCE_YAW } from "../character/controller.js";
+import { boardAxes } from "../character/stance.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -337,14 +338,10 @@ export class Puppet {
     /** The board frame, exactly as Board.update builds the player's. */
     _placeBoard(lift) {
         const m = this.motion;
-        const n = m.boardNormal;
-        _z.set(Math.sin(m.facing), 0, Math.cos(m.facing));
-        const d = Vector3.Dot(_z, n);
-        _z.set(_z.x - n.x * d, _z.y - n.y * d, _z.z - n.z * d).normalize();
-        Vector3.CrossToRef(n, _z, _x).normalize();
-        const c = Math.cos(m.edge), s = Math.sin(m.edge);
-        _y.set(n.x * c + _x.x * s, n.y * c + _x.y * s, n.z * c + _x.z * s);
-        Vector3.CrossToRef(_y, _z, _x).normalize();
+        const n = m.boardNormal, a = boardAxes(m);
+        _x.fromArray(a, 0);
+        _y.fromArray(a, 3);
+        _z.fromArray(a, 6);
         if (m.switch) { _x.scaleInPlace(-1); _z.scaleInPlace(-1); } // turned round, as the player's
         const p = m.position;
         let bx = p.x + n.x * lift, by = p.y + n.y * lift, bz = p.z + n.z * lift;
