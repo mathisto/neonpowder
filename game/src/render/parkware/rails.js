@@ -65,7 +65,8 @@ export function railKit(r, far = false, color = PAINT.cyan) {
         // is there, and a patch of it would stand out from the slope.
         const foot = (px, py, pz, a) => {
             const m = seat(snow, 0, 0, a);
-            kit.put("foot" + F, px, py, pz, m);
+            // The snow bends there too: deep enough that no corner of the flange comes out of it.
+            kit.put("foot" + F, px, py - (post > 1 ? 0 : 0.06), pz, m);
             if (post > 1 && Math.abs(tilt) < 0.45) kit.put("packed" + F, px, py, pz, m);
         };
         // The way the bar runs over this leg.
