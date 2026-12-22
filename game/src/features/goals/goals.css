@@ -1,6 +1,7 @@
 /* Goals on the HUD, and the Goals and Gaps pages of the pause menu. */
 
 /* ------------------------------------------------------------------- HUD */
+.hud-card[data-grade="gap"] .hud-card-name { text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 20px rgba(34, 243, 255, 0.55); }
 .gl { display: grid; gap: 7px; transition: opacity 500ms ease; }
 .gl.quiet { opacity: 0.72; }
 .gl-title { font-size: 16px; font-weight: 800; color: var(--frost); }
@@ -68,7 +69,7 @@
 .pm .gl-gap-row:focus { outline-offset: -2px; }
 .gl-gap-main, .gl-gap-side { display: grid; align-content: start; }
 .gl-gap-side { justify-items: end; color: var(--frost-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gl-gap-name { color: var(--frost-dim); }
+.gl-gap-name:empty { display: none; }
 .gl-gap-hint { font-weight: 600; color: #e1dbf5; }
 .gl-gap-row.found .gl-gap-name { font-size: 18px; font-weight: 800; color: var(--accent); }
 .gl-gap-row.found .gl-gap-best { color: var(--frost); }

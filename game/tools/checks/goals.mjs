@@ -1,5 +1,5 @@
 // Named gaps, goals and gear in the real game: flies over a lift tower, across
-// a halfpipe and rope to rope, bails one, pauses on a landing, finishes a set,
+// a halfpipe, bails one, pauses on a landing, finishes a set,
 // wears what it earned and reads the menu and the results.
 //   node tools/probe.mjs tools/checks/goals.mjs        SHOTS=dir also saves pictures
 export default async ({ run, shot, log }) => {
@@ -118,16 +118,18 @@ export default async ({ run, shot, log }) => {
         g.tricks.score = 60;
         const news = [];
         await g.ride(1.2, { each: () => { news.push(...G.events.map((e) => e.kind)); } });
+        const cards = new Set();
         const done = G.goals.map((x) => x.done);
-        await g.ride(3.5);
+        await g.ride(7, { each: () => { cards.add(document.querySelector(".hud-card.on .hud-card-name")?.textContent); } });
         const fresh = G.goals.map((x) => x.done);
         g.runs.finish("Check");
         await g.ride(0.1);
         const results = g.results.extra.innerText;
-        return { sets: [sets, G.sets], news, done, fresh, results };
+        return { sets: [sets, G.sets], news, done, fresh, results, cards: [...cards] };
     });
     ok(set.sets[1] === set.sets[0] + 1 && set.done.every(Boolean) && !set.fresh.some(Boolean), "a set is finished and replaced: " + JSON.stringify(set));
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
+    ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
     if (out) await shot(out + "/results.png");
 

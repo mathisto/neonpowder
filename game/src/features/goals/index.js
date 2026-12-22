@@ -31,6 +31,8 @@ import { goalsPage, gapsPage } from "./page.js";
 
 /** Seconds a finished set stays on screen before the next one. */
 const SET_PAUSE = 3.5;
+/** What is left on a card, of its 2.6 s, when the next may take its place. */
+const CARD_LEFT = 1.4;
 /** Seconds between saves of goals that only crept forward. */
 const SAVE_EVERY = 5;
 
@@ -262,8 +264,9 @@ export function create(game) {
                 nextSet -= dt;
                 if (nextSet <= 0 && board.complete) board.next();
             }
-            // A card waits until the trick's own card has had its time.
-            if (cards.length && dt > 0 && !(hud._card > 0) && (ch.grounded || ch.rail) && ch.bail <= 0) {
+            // A card waits until the one before it has been up for 1.2 s. Waiting for it to go would take
+            // forever in a halfpipe, where the next air comes first.
+            if (cards.length && dt > 0 && !(hud._card > CARD_LEFT) && (ch.grounded || ch.rail) && ch.bail <= 0) {
                 hud.card(.../** @type {[string, string, string, string]} */ (cards.shift()));
             }
             view.update(dt, runs.state !== "free");

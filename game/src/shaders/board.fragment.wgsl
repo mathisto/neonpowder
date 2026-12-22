@@ -95,7 +95,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
 #ifdef BOARD_GRAPHIC
     // Neon ink: the design gives off a little of its own light, so it reads at night.
-    if (uniforms.graphicOn > 0.5) { col += art * 0.3; }
+    if (uniforms.graphicOn > 0.5) { col += art * 0.9; }
 #endif
 
     if (uniforms.glow > 0.0) {
@@ -109,7 +109,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let inset = boardHalfWidth(lp.z) - abs(lp.x);
         let wall = 1.0 - abs(N.y);
         let rim = select(0.0, 1.0 - smoothstep(0.014, 0.026, inset), isTop);
-        col += uniforms.edgeColor * uniforms.edgeGlow * max(rim, wall * wall);
+        var rimGlow = max(rim, wall * wall);
+#ifdef BOARD_GRAPHIC
+        // `wall` reads the world normal, so a flipped board would glow all over its face and hide the design.
+        if (uniforms.graphicOn > 0.5) { rimGlow = 1.0 - smoothstep(0.012, 0.022, inset); }
+#endif
+        col += uniforms.edgeColor * uniforms.edgeGlow * rimGlow;
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);

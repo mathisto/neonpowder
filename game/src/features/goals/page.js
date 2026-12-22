@@ -192,7 +192,7 @@ export function gapsPage(f) {
         for (const { g, b, name, best, times } of ui.rows) {
             const v = book.found[g.id];
             const pinned = book.pin === g.id;
-            name.textContent = v ? g.name : "Not found yet";
+            name.textContent = v ? g.name : "";
             b.classList.toggle("found", !!v);
             b.setAttribute("aria-pressed", String(pinned));
             best.textContent = v ? `Best ${NUM(v.best)}` : `+${NUM(g.points)}`;

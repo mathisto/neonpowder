@@ -53,11 +53,11 @@ const DRAW = {
         const img = c.getImageData(0, 0, W, H);
         for (let y = 0; y < H; y++) {
             for (let x = 0; x < W; x++) {
-                const v = field(x, y) / 15, d = Math.abs(v - Math.round(v));
+                const v = field(x, y) / 27, d = Math.abs(v - Math.round(v));
                 const gx = field(x + 1, y) - field(x - 1, y), gy = field(x, y + 1) - field(x, y - 1);
-                const w = 0.5 * Math.hypot(gx, gy) / 15;
-                const major = Math.round(v) % 4 === 0;
-                const a = Math.max(0, Math.min(1, (major ? 2.4 : 1.4) - d / Math.max(w, 1e-3)));
+                const w = 0.5 * Math.hypot(gx, gy) / 27;
+                const major = Math.round(v) % 3 === 0;
+                const a = Math.max(0, Math.min(1, (major ? 5 : 3) - d / Math.max(w, 1e-3)));
                 const col = major ? [255, 43, 209] : [34, 243, 255];
                 const i = (y * W + x) * 4;
                 for (let k = 0; k < 3; k++) img.data[i + k] += (col[k] - img.data[i + k]) * a;
@@ -156,11 +156,11 @@ const DRAW = {
         c.globalAlpha = 1;
         const pts = [];
         for (let i = 0; i < 10; i++) pts.push([W / 2 + Math.sin(i * 1.7) * 40, 60 + i * 69]);
-        line(c, pts, MAGENTA, 3);
+        line(c, pts, MAGENTA, 9);
         for (const [i, [x, y]] of pts.entries()) {
             c.fillStyle = i % 3 ? CYAN : ACID;
             c.beginPath();
-            c.arc(x, y, i % 3 ? 7 : 10, 0, 7);
+            c.arc(x, y, i % 3 ? 13 : 18, 0, 7);
             c.fill();
         }
     },

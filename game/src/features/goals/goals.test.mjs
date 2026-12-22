@@ -2,12 +2,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { GOALS, TIERS, BY_ID, amount } from "./goalData.js";
+import { GOALS, TIERS, BY_ID, amount, drawable } from "./goalData.js";
 import { GAPS, GapBook, gapsIn, paidGaps } from "./gaps.js";
 import { GoalBoard } from "./goals.js";
 import { describe, crossesPipe } from "./air.js";
 import { GEAR, earned } from "./gear.js";
 import { CELL_X, CELL_Z, pipeCell } from "../../terrain/park.js";
+import { MODES, registerMode } from "../../game/runs.js";
+import { outfitRgb } from "../../net/protocol.js";
 
 const store = () => {
     const m = new Map();
@@ -211,4 +213,47 @@ test("a halfpipe is crossed from deck to deck only", () => {
     assert.ok(crossesPipe(cx - 11, z - 5, cx + 11, z + 5));
     assert.ok(!crossesPipe(cx - 11, z - 5, cx + 2, z + 5), "into the pipe");
     assert.ok(!crossesPipe(cx + 11, z - 5, cx + 14, z + 5), "along the deck");
+});
+
+test("a jacket's color travels as text, and anything odd falls back", () => {
+    for (const g of GEAR) if (g.net) assert.ok(outfitRgb(g.net).every((v) => v >= 0 && v <= 1), g.id);
+    assert.deepEqual(outfitRgb("#ff0000"), [1, 0, 0]);
+    for (const bad of [undefined, null, 7, {}, "#ff00", "#ff0000;", "nope"]) assert.deepEqual(outfitRgb(bad), outfitRgb("neon"));
+});
+
+test("goals about other features count with stand-ins for them", () => {
+    const boost = { active: true, burning: false };
+    const g = { ...game, features: { by: { boost, machines: { hang: {} } } } };
+    registerMode({ id: "avalanche", name: "Avalanche run", order: 30 });
+    try {
+        for (const id of ["boost", "avalanche", "chair", "try-mode"]) assert.ok(drawable(BY_ID.get(id), 9, g), id);
+        const b = new GoalBoard(g, store());
+        const open = (id, n, p) => { b.open = [{ id, n, p, v: 0, m: {}, done: false }]; return b.open[0]; };
+        const runs = { state: "running", mode: MODES.get("avalanche"), elapsed: 31 };
+
+        let o = open("boost", 3);
+        b.feed("tick", 2, { game: g, runs });
+        assert.equal(o.v, 0, "lit but not burning");
+        boost.burning = true;
+        b.feed("tick", 2, { game: g, runs });
+        assert.equal(o.v, 2);
+
+        o = open("avalanche", 30);
+        b.feed("tick", 0.1, { game: g, runs: { ...runs, mode: MODES.get("score") } }, true);
+        assert.ok(!o.done, "another mode");
+        b.feed("tick", 0.1, { game: g, runs }, true);
+        assert.ok(o.done);
+
+        o = open("chair", 1);
+        b.feed("air", air({ launch: "jump", parts: [{ spin: 360, flips: 0 }] }));
+        assert.ok(!o.done, "an ordinary jump");
+        b.feed("air", air({ launch: "lift", parts: [{ spin: 360, flips: 0 }] }));
+        assert.ok(o.done);
+
+        o = open("try-mode", 1, "avalanche");
+        b.feed("run", { mode: MODES.get("avalanche") }, null, true);
+        assert.ok(o.done);
+    } finally {
+        MODES.delete("avalanche");
+    }
 });

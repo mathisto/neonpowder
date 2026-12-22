@@ -81,7 +81,8 @@ export class GoalBoard {
         if (!g.n || g.hide || o.done) return "";
         const v = Math.min(o.v, o.n);
         if (!g.fmt) return o.n > 1 ? `${Math.floor(v)} of ${o.n}` : "";
-        return `${g.fmt(v)} of ${g.fmt(o.n)}`;
+        // The unit once: "120 of 300 m".
+        return `${g.fmt(v).replace(/( [a-z/]+|°)$/, "")} of ${g.fmt(o.n)}`;
     }
 
     /** How far along, 0..1. */
