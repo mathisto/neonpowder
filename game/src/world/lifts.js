@@ -51,6 +51,7 @@ import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
 import { spotFor } from "./night.js";
+import { reserveCuts } from "./reserve.js";
 
 import liftVert from "../shaders/lift.vertex.wgsl?raw";
 import liftFrag from "../shaders/lift.fragment.wgsl?raw";
@@ -234,6 +235,7 @@ export function liftAt(k, j, park) {
         const s = spotFor(f);
         if (Math.abs(s.x - x) < SPOT_CLEAR && s.z > z0 - 12 && s.z < z1 + 12) cuts.push(s.z);
     }
+    reserveCuts(x, z0, z1, half + 7, cuts);
     cuts.sort((a, b) => a - b);
     let best = [z0, z1], bestLen = -1, a = z0;
     for (const c of [...cuts, Infinity]) {

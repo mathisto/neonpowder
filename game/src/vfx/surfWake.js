@@ -323,7 +323,7 @@ export class SurfWake {
         const tracks = ch.tracks;
         const packedNow = tracks && tracks.inTrack ? 1 : 0;
         this._packed = (this._packed ?? 0) + (packedNow - (this._packed ?? 0)) * Math.min(1, dt * 6);
-        if (!ch.grounded || ch.rail || ch.speed < 2.5) {
+        if (!ch.grounded || ch.rail || ch.onWater || ch.speed < 2.5) {
             this._owed = [0, 0, 0];
             return;
         }

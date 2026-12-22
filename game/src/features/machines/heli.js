@@ -9,6 +9,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { HELI_BOXES, ROTOR, SKID } from "./meshes.js";
+import { reservedAt } from "../../world/reserve.js";
 
 /** Riding time before the first visit, and between visits, s. */
 const FIRST = 50;
@@ -108,6 +109,7 @@ export class Heli {
         let best = null, cost = Infinity;
         for (const f of park.featuresIn(p.x - LOOK_X, p.z + LOOK_NEAR, p.x + LOOK_X, p.z + LOOK_FAR)) {
             if (f.pipe || f.rail || f.runout || f.H < KICK_H || !terrain.heightfield.covers(f.x, f.z + 60, 20)) continue;
+            if (reservedAt(f.x, f.z)) continue; // the big jump lands far past where it hovers
             if (f.z < p.z + LOOK_NEAR || this._line(f.x, f.z + 30)) continue;
             const c = Math.abs(f.x - p.x - Math.sin(ch.facing) * 40) * 3 + Math.abs(f.z - p.z - 220) * 0.5 - f.H * 20;
             if (c < cost) { cost = c; best = f; }

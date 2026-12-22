@@ -51,6 +51,10 @@ export class Terrain {
         this.shadows = shadows;
 
         this.heightfield = new Heightfield(scene);
+        /** { heightAt(x, z, h), normalAt(x, z, out) } over the snow, or null (features/landmarks). */
+        this.floor = null;
+        /** The bore through the nearest tunnel whale, for the snow's shaders (world/reserve.js). */
+        this.tunnelBore = new Vector4(1e9, 0, 0, 0);
 
         /** The terrain state buffer. Feet, the surf wake and every spell write here. */
         this.deform = new DeformationField(scene);
@@ -106,7 +110,7 @@ export class Terrain {
                     "sssStrength", "sssRadius",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "riderXZ", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
-                    "ambientIntensity", "debugMode", "screenSize",
+                    "ambientIntensity", "debugMode", "screenSize", "hillRecord", "tunnelBore",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: [
@@ -141,7 +145,7 @@ export class Terrain {
         const mat = new ShaderMaterial(
             "terrainPrepass",
             this.scene,
-            { vertex: "terrainPrepass", fragment: "prepass" },
+            { vertex: "terrainPrepass", fragment: "terrainPrepass" },
             {
                 attributes: ["position"],
                 uniforms: [
@@ -149,7 +153,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale",
+                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -166,7 +170,7 @@ export class Terrain {
         const mat = new ShaderMaterial(
             "terrainDepth" + cascade,
             this.scene,
-            { vertex: "terrainDepth", fragment: "terrainDepth" },
+            { vertex: "terrainDepth", fragment: "terrainShadow" },
             {
                 attributes: ["position"],
                 uniforms: [
@@ -174,7 +178,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale",
+                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -337,6 +341,7 @@ export class Terrain {
         m.setFloat("deformSize", deformSize);
         m.setFloat("deformTexel", this.deform.texel);
         m.setFloat("deformDepthScale", S.deformDepth);
+        m.setVector4("tunnelBore", this.tunnelBore);
 
         m.setFloat("debugMode", DEBUG_MODES[S.debugView] ?? 0);
         _screen.set(
@@ -364,6 +369,7 @@ export class Terrain {
         m.setVector2("riderXZ", this._rider);
             pm.setFloat("deformSize", deformSize);
             pm.setFloat("deformDepthScale", S.deformDepth);
+            pm.setVector4("tunnelBore", this.tunnelBore);
         }
 
         // ---- shadow-pass materials --------------------------------------
@@ -386,17 +392,24 @@ export class Terrain {
                 d.setVector2("riderXZ", this._rider);
                 d.setFloat("deformSize", deformSize);
                 d.setFloat("deformDepthScale", S.deformDepth);
+                d.setVector4("tunnelBore", this.tunnelBore);
             }
         }
     }
 
-    /** @param {number} x @param {number} z */
+    /**
+     * Where there is something to ride on besides the snow (`floor`, set by
+     * features/landmarks: open water, the inside of a tunnel), this is its height.
+     * @param {number} x @param {number} z
+     */
     heightAt(x, z) {
-        return this.heightfield.heightAt(x, z);
+        const h = this.heightfield.heightAt(x, z);
+        return this.floor ? this.floor.heightAt(x, z, h) : h;
     }
 
     /** @param {number} x @param {number} z @param {Vector3} out */
     normalAt(x, z, out) {
+        if (this.floor?.normalAt(x, z, out)) return out;
         return this.heightfield.normalAt(x, z, out);
     }
 

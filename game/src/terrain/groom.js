@@ -24,6 +24,7 @@ import { CELL_X, CELL_Z, P_LANE, P_LANE_PIPE, P_PIPE, P_RAIL, hash, pipeCell, li
 import { SEED_WGSL } from "../core/worldSeed.js";
 import { P_COURSE } from "../world/slalom.js";
 import { COL as LIFT_COL } from "../world/lifts.js";
+import { landmarkCell, laneSD, laneHalf, endFade, tunnelHeight, TUNNEL, reserveWGSL } from "../world/reserve.js";
 
 /** Share of park-cell columns that carry a groomed run (column 0 always does). */
 const P_GROOM = 0.34;
@@ -88,7 +89,9 @@ function pipeFade(ci, z) {
         const z0 = j * CELL_Z, z1 = (j + 1) * CELL_Z;
         s = Math.max(s, smoothstep(z0 - PIPE_FADE, z0, z) * (1 - smoothstep(z1, z1 + PIPE_FADE, z)));
     }
-    return s;
+    // A run ends at a landmark's edge too, inside it, so nothing outside moves.
+    const mark = landmarkCell(ci, cj);
+    return mark ? Math.max(s, endFade(z - mark.z0, mark.len)) : s;
 }
 
 /**
@@ -111,6 +114,15 @@ export function groomSD(x, z, out = null) {
             if (out) { out.v = x - _f.x + _f.half; out.ci = ci; }
         }
     }
+    // The packed lane down a landmark.
+    const mark = landmarkCell(c, Math.floor(z / CELL_Z));
+    if (mark) {
+        const d = laneSD(mark, x, z);
+        if (d < best) {
+            best = d;
+            if (out) { out.v = x - mark.x + laneHalf(mark.k, z - mark.z0); out.ci = mark.ci; }
+        }
+    }
     return best;
 }
 
@@ -125,7 +137,7 @@ export function windrow(sd) {
 /** Is the cell free of park features, slalom courses and the start? */
 function cellEmpty(ci, cj) {
     if (cj === 0 && (ci === 0 || ci === -1)) return false;
-    if (cellFeatures(ci, cj).length) return false;
+    if (cellFeatures(ci, cj).length || landmarkCell(ci, cj)) return false;
     if (lineCell(ci, cj - 2)) return false; // a line's runout
     return hash(ci, cj, 71) >= P_COURSE;
 }
@@ -171,6 +183,8 @@ export function whaleHeight(w, x, z) {
 /** The whale whose footprint holds (x, z), or null. */
 export function whaleUnder(x, z) {
     const ci = Math.floor(x / CELL_X), cj = Math.floor(z / CELL_Z);
+    const mark = landmarkCell(ci, cj);
+    if (mark) return mark.k === 3 && tunnelHeight(z - mark.z0 - TUNNEL.U, x - mark.x) > 0 ? tunnelWhale(mark) : null;
     for (let j = cj - 1; j <= cj + 1; j++) {
         const w = whaleAt(ci, j);
         if (w && whaleHeight(w, x, z) > 0) return w;
@@ -185,9 +199,20 @@ export function whalesIn(x0, z0, x1, z1, out = []) {
         for (let ci = Math.floor(x0 / CELL_X); ci <= Math.floor(x1 / CELL_X); ci++) {
             const w = whaleAt(ci, cj);
             if (w) out.push(w);
+            const mark = landmarkCell(ci, cj);
+            if (mark && mark.k === 3 && mark.ci === ci && mark.cj === cj) out.push(tunnelWhale(mark));
         }
     }
     return out;
+}
+
+/** A tunnel whale (world/reserve.js) in the terms of the ones above: a gun beside its top end. */
+function tunnelWhale(m) {
+    const z = m.z0 + TUNNEL.U, side = m.seed < 0.5 ? -1 : 1;
+    return {
+        ci: m.ci, cj: m.cj, x: m.x, z, H: TUNNEL.H, a: TUNNEL.A, b: TUNNEL.B,
+        side, gx: m.x + side * 15, gz: z - TUNNEL.A - 14, tunnel: true,
+    };
 }
 
 function smoothstep(a, b, x) {
@@ -202,6 +227,7 @@ function smoothstep(a, b, x) {
  * code), with its own copy of the park hash.
  */
 export const GROOM_WGSL = /* wgsl */ `
+${reserveWGSL()}
 fn groomHash(a: i32, b: i32, c: i32) -> f32 {
     var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u) ^ ${SEED_WGSL};
     h = (h ^ (h >> 15u)) * 0x85ebca6bu;
@@ -217,6 +243,7 @@ fn groomColumn(ci: i32) -> bool {
 }
 
 fn groomIsPipe(ci: i32, cj: i32) -> bool {
+    if (landmarkCell(ci, cj).x != 0) { return false; }
     if (cj <= 0 && cj >= -1 && ci >= -1 && ci <= 0) { return false; }
     let p = groomHash(ci, cj, 28);
     if (groomHash(ci, 0, 27) < ${P_LANE}) { return p < ${P_LANE_PIPE}; }
@@ -232,6 +259,8 @@ fn groomPipeFade(ci: i32, z: f32) -> f32 {
         let z1 = z0 + ${CELL_Z}.0;
         s = max(s, smoothstep(z0 - ${PIPE_FADE}.0, z0, z) * (1.0 - smoothstep(z1, z1 + ${PIPE_FADE}.0, z)));
     }
+    let mark = landmarkCell(ci, cj);
+    if (mark.x != 0) { s = max(s, lmEndFade(z - f32(mark.z) * ${CELL_Z}.0, lmLen(mark.x))); }
     return s;
 }
 
@@ -263,6 +292,11 @@ fn groomField(p: vec2f) -> vec3f {
         d += groomPipeFade(ci, p.y) * 40.0;
         if (d < best.x) { best = vec3f(d, p.x - f.x + f.y, f32(ci)); }
     }
+    let mark = landmarkCell(c, i32(floor(p.y / ${CELL_Z}.0)));
+    if (mark.x != 0) {
+        let d = lmLane(mark, p);
+        if (d.x < best.x) { best = vec3f(d.x, p.x - (f32(mark.y) + 0.5) * ${CELL_X}.0 + d.y, f32(mark.y)); }
+    }
     return best;
 }
 
@@ -281,6 +315,7 @@ const GROOM_PASS_W: f32 = ${PASS_W.toFixed(3)};
 export const WHALE_WGSL = /* wgsl */ `
 fn whaleCellEmpty(ci: i32, cj: i32) -> bool {
     if (cj == 0 && (ci == 0 || ci == -1)) { return false; }
+    if (landmarkCell(ci, cj).x != 0) { return false; }
     if (parkIsPipe(ci, cj) || parkIsLine(ci, cj) || parkIsLine(ci, cj - 1) || parkIsLine(ci, cj - 2)) { return false; }
     if (parkHash(ci, cj, 21) < ${P_RAIL}) { return false; }
     return parkHash(ci, cj, 71) >= ${P_COURSE};
@@ -309,6 +344,11 @@ fn whaleField(p: vec2f) -> vec2f {
     let ci = i32(floor(p.x / ${CELL_X}.0));
     let cj = i32(floor(p.y / ${CELL_Z}.0));
     var out = vec2f(0.0);
+    let mark = landmarkCell(ci, cj);
+    if (mark.x == 3) {
+        let h = lmTunnelHeight(p.y - f32(mark.z) * ${CELL_Z}.0 - ${TUNNEL.U.toFixed(1)}, p.x - (f32(mark.y) + 0.5) * ${CELL_X}.0);
+        return vec2f(h, smoothstep(0.0, 1.5, h));
+    }
     for (var j = cj - 1; j <= cj + 1; j++) {
         let w = whaleIn(ci, j);
         if (w.z <= 0.0) { continue; }

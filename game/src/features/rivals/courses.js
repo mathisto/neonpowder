@@ -18,6 +18,8 @@ import { forestDepth, pisteCenter, pisteHalfWidth } from "../../world/trees.js";
 import { coursesIn } from "../../world/slalom.js";
 import { COL as LIFT_COL, BLOCK as LIFT_BLOCK, liftAt } from "../../world/lifts.js";
 import { pylonAt, spotFor } from "../../world/night.js";
+import { reservedAt } from "../../world/reserve.js";
+import { gondolaAt } from "../machines/place.js";
 
 const RUN_PITCH = 300;
 export const BLOCK = 800;
@@ -42,7 +44,7 @@ const LAST = ["Drop", "Cut", "Mile", "Traverse", "Gully", "Fall", "Descent", "Li
  *   par: number, x0: number, x1: number }} Course  gates: every checkpoint, the finish last
  */
 
-/** Light towers, lift towers and spotlights near a point, as [x, z]. */
+/** Light towers, lift and gondola towers and spotlights near a point, as [x, z]. */
 function* towers(park, x, z, r) {
     for (let j = Math.floor((z - r) / PYLON_Z) - 1; j <= Math.floor((z + r) / PYLON_Z) + 1; j++) {
         for (let i = Math.floor((x - r) / PYLON_X) - 1; i <= Math.floor((x + r) / PYLON_X) + 1; i++) {
@@ -65,7 +67,7 @@ function* towers(park, x, z, r) {
 const _lifts = new Map();
 function lift(park, k, j) {
     const key = k + "," + j;
-    if (!_lifts.has(key)) _lifts.set(key, liftAt(k, j, park));
+    if (!_lifts.has(key)) _lifts.set(key, liftAt(k, j, park) || gondolaAt(k, j, park));
     return _lifts.get(key);
 }
 
@@ -81,6 +83,7 @@ function near(x, z, r) {
 /** Is a box of open snow free of ramps, rails, pipes, gates, trees and towers? */
 export function openSnow(world, x, z0, z1, hw) {
     const { park, trees } = world;
+    for (let z = z0; z <= z1; z += 20) if (reservedAt(x, z, hw + 4)) return false;
     for (let z = z0; z <= z1; z += 8) for (const v of [-hw, 0, hw]) if (forestDepth(x + v, z) > -3) return false;
     for (let j = Math.floor(z0 / CELL_Z); j <= Math.floor(z1 / CELL_Z); j++) {
         for (let i = Math.floor((x - hw - 7) / CELL_X); i <= Math.floor((x + hw + 7) / CELL_X); i++) if (pipeCell(i, j)) return false;
@@ -102,6 +105,7 @@ export function openSnow(world, x, z0, z1, hw) {
 
 /** Can a post stand here? */
 function postClear(world, x, z) {
+    if (reservedAt(x, z, 4)) return false;
     for (const k of near(x, z, 45)) {
         const u = (x - k.x) * (k.dx || 0) + (z - k.z) * (k.dz ?? 1), v = (x - k.x) * (k.dz ?? 1) - (z - k.z) * (k.dx || 0);
         if (u > -14 && u < k.L + (k.rail ? k.railLen : 0) + 20 && Math.abs(v) < k.W * 0.5 + 2) return false;
@@ -112,10 +116,13 @@ function postClear(world, x, z) {
 
 /** What the straight line between two points goes through. */
 function chord(ax, az, bx, bz) {
-    let trees = 0, groomed = 0, ramps = 0, pipe = 0;
+    let trees = 0, groomed = 0, ramps = 0, pipe = 0, wet = 0, landmark = 0;
     const n = 24;
     for (let i = 1; i < n; i++) {
         const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
+        const l = reservedAt(x, z, 6);
+        if (l) landmark++;
+        if (l?.kind === "pond") wet++;
         if (forestDepth(x, z) > 2) trees++;
         if (groomSD(x, z) < 0) groomed++;
         if (pipeCell(Math.floor(x / CELL_X), Math.floor(z / CELL_Z))) pipe++;
@@ -125,7 +132,7 @@ function chord(ax, az, bx, bz) {
         const t = (k.z - az) / (bz - az);
         if (t > 0.05 && t < 0.95 && Math.abs(ax + (bx - ax) * t - k.x) < 5) ramps++;
     }
-    return { trees: trees / n, groomed: groomed / n, ramps, pipe: pipe / n };
+    return { trees: trees / n, groomed: groomed / n, ramps, pipe: pipe / n, wet: wet / n, landmark: landmark / n };
 }
 
 const _cache = new Map();
@@ -167,7 +174,7 @@ function build(world, k, j, id) {
                 : !postClear(world, x - CP_HALF, z) || !postClear(world, x + CP_HALF, z)) continue;
             const q = chord(px, pz, x, z);
             const s = Math.min(dx, 55) * 0.02 + Math.min(q.trees, 0.35) * (cuts < 3 ? 5 : -3) + q.ramps * 0.35
-                - q.groomed * 1.2 - q.pipe * 12 + hash(k * 7 + c, j * 13 + i, 405) * 0.5;
+                - q.groomed * 1.2 - q.pipe * 12 - q.wet * 30 - q.landmark * 6 + hash(k * 7 + c, j * 13 + i, 405) * 0.5;
             if (s > score) { score = s; best = { x, z, half: last ? ARCH_HALF : CP_HALF, trees: q.trees, ramps: q.ramps }; }
         }
         if (!best) {

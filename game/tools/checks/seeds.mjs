@@ -42,6 +42,7 @@ async function world(seed) {
         groom: await load("/src/terrain/groom.js"), night: await load("/src/world/night.js"),
         slalom: await load("/src/world/slalom.js"), lifts: await load("/src/world/lifts.js"),
         trees: await load("/src/world/trees.js"), tracks: await load("/src/character/oldTracks.js"),
+        reserve: await load("/src/world/reserve.js"), place: await load("/src/features/machines/place.js"),
     };
     if (m.seed.WORLD_SEED !== seed >>> 0) throw new Error("the seed was not read");
     const park = new m.park.Park();
@@ -66,6 +67,7 @@ function survey(w) {
     const i0 = Math.floor(-HALF / CELL_X), i1 = Math.floor(HALF / CELL_X);
     for (let cj = 0; cj < LEN / CELL_Z; cj++) {
         for (let ci = i0; ci <= i1; ci++) {
+            if (w.reserve.landmarkCell(ci, cj)) continue;
             if (lineCell(ci, cj)) add(cellFeatures(ci, cj)[0].line);
             else if (pipeCell(ci, cj)) add("halfpipe cell");
             else for (const f of cellFeatures(ci, cj)) if (!f.line) add(f.rail ? "single rail" : "single kicker");
@@ -73,6 +75,18 @@ function survey(w) {
             if (w.T.runAt(ci, cj)) add("tree run");
             if (w.T.hopAt(ci, cj)) add("tree hop");
             if (w.groom.whaleAt(ci, cj)) add("whale and gun");
+        }
+    }
+    for (const l of w.reserve.landmarksIn(-HALF, 0, HALF, LEN)) add(l.kind);
+    for (let k = -3; k <= 3; k++) {
+        for (let j = 0; j < LEN / w.lifts.BLOCK; j++) {
+            const G = w.place.gondolaAt(k, j, w.P);
+            if (!G) continue;
+            add("gondola");
+            for (const z of G.sites) {
+                if (inStart(G.x, z, G.half + 3)) bad.push(`a gondola tower at ${G.x.toFixed(1)},${z.toFixed(1)}`);
+                if (w.reserve.reservedAt(G.x, z)) bad.push(`a gondola tower on a landmark at ${G.x.toFixed(1)},${z.toFixed(1)}`);
+            }
         }
     }
     for (let k = -3; k <= 3; k++) {

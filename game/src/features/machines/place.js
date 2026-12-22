@@ -3,8 +3,8 @@
  * same stretch of mountain always has the same gondolas and snowcats.
  *
  * Gondolas stand on the chairlifts' column boundaries (x = 56 k), which light
- * towers keep off, in the 1000 m blocks that hold no chairlift. One is fixed
- * below the start, on the boundary no chairlift ever uses.
+ * towers keep off, in the 1000 m blocks that hold no chairlift. One always
+ * stands beside the first big jump, on the nearest boundary with no chairlift.
  *
  * Snowcats work the groomed runs. A cat drives a loop, up one pass and down the
  * next, in the longest stretch of each 480 m of a run that has nothing in it: no
@@ -16,6 +16,7 @@ import { CELL_X, hash } from "../../terrain/park.js";
 import { groomColumn, groomSD, runFrame, whalesIn } from "../../terrain/groom.js";
 import { coursesIn } from "../../world/slalom.js";
 import { spotFor, pylonAt } from "../../world/night.js";
+import { reserveCuts, reservedAt } from "../../world/reserve.js";
 import { COL, BLOCK, liftAt, siteClear, overClear, OVER_L, OVER_RUNIN } from "../../world/lifts.js";
 
 // ---------------------------------------------------------------- gondolas
@@ -34,6 +35,9 @@ const LINE_MIN = 300;
 const RAMP_AFTER = 20;
 export const RAMP_THROW = 24;
 
+/** Boundaries tried for the gondola near the start, in order: clear of the first jump (world/reserve.js). */
+const FIRST = [2, -2, 3, -3];
+
 const _gondolas = new Map();
 
 /** The gondola in column k, block j, or null. Cached. */
@@ -49,7 +53,7 @@ export function gondolaAt(k, j, park) {
 }
 
 function place(k, j, park) {
-    const first = k === 0 && j === 0;
+    const first = j === 0 && k === FIRST.find((c) => !liftAt(c, 0, park));
     if (!first && hash(k, j, 171) >= (k === 0 ? P_CENTER : P_GONDOLA)) return null;
     if (k === 0 && j < 0) return null;
     if (liftAt(k, j, park)) return null;
@@ -66,6 +70,7 @@ function place(k, j, park) {
         const s = spotFor(f);
         if (Math.abs(s.x - x) < half + 3 && s.z > z0 - 12 && s.z < z1 + 12) cuts.push(s.z);
     }
+    reserveCuts(x, z0, z1, half + 7, cuts);
     cuts.sort((a, b) => a - b);
     let best = [z0, z0], a = z0;
     for (const c of [...cuts, Infinity]) {
@@ -186,6 +191,7 @@ function findRuns(ci, cb, park) {
 function clearAt(ci, z, park) {
     const x = catLine(ci, z);
     if (groomSD(x - CAT_ROOM, z) > -0.6 || groomSD(x + CAT_ROOM, z) > -0.6) return false;
+    if (reservedAt(x, z, CAT_ROOM + 3)) return false;
     for (const f of park.featuresIn(x - 30, z - 90, x + 30, z + 60)) {
         const dx = x - f.x, dz = z - f.z, sy = Math.sin(f.yaw), cy = Math.cos(f.yaw);
         const u = dx * sy + dz * cy, v = dx * cy - dz * sy;

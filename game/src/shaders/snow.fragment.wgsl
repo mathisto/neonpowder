@@ -89,6 +89,11 @@ uniform deformDepthScale: f32;
 uniform ambientIntensity: f32;
 uniform debugMode: f32;
 uniform screenSize: vec2f;
+// The best jump off the big jump, meters from the lip; 0 for none yet.
+uniform hillRecord: f32;
+// The bore through the nearest tunnel whale; see tunnelCut in world/reserve.js.
+uniform tunnelBore: vec4f;
+TUNNEL_WGSL_SOURCE
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 8>;
@@ -190,6 +195,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // fetches that sit behind footprint tests.
     let ddxW = dpdx(world);
     let ddyW = dpdy(world);
+    if (tunnelCut(world, uniforms.tunnelBore)) { discard; }
     let footprint = max(length(vec2f(length(ddxW.xz), length(ddyW.xz))), 1e-4);
 
     // The *narrow* axis of that footprint, which is a very different number.
@@ -434,7 +440,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // snow thrown onto them covers it.
     {
         let pw = length(fwidth(world.xz)) * 0.7;
-        let paint = parkPaint(world.xz, pw);
+        var paint = parkPaint(world.xz, pw);
+        let marks = landmarkPaint(world.xz, pw, uniforms.hillRecord);
+        if (marks.a > paint.a) { paint = marks; }
         if (paint.a > 0.001) {
             let grain = 0.82 + 0.18 * (noise2(world.xz * 9.0) * 0.5 + 0.5);
             let k = paint.a * grain * (1.0 - clamp(deformDepth * 4.0 + deformBerm * 6.0, 0.0, 0.85));

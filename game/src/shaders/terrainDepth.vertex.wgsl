@@ -42,6 +42,8 @@ var auxTexSampler: sampler;
 var deformTex: texture_2d<f32>;
 var deformTexSampler: sampler;
 
+varying vWorld: vec3f;
+
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
     let grid = vec2f(vertexInputs.position.x, vertexInputs.position.z);
@@ -82,5 +84,6 @@ fn main(input: VertexInputs) -> FragmentInputs {
             * smoothstep(0.9, 2.2, distance(worldXZ, uniforms.riderXZ));
     }
 
+    vertexOutputs.vWorld = vec3f(worldXZ.x, h, worldXZ.y);
     vertexOutputs.position = uniforms.lightViewProjection * vec4f(worldXZ.x, h, worldXZ.y, 1.0);
 }
