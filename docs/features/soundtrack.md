@@ -107,6 +107,12 @@ Ridden in the real game at 0.6 gravity with no steering, one flight for each spe
 The halfpipe's drift back over the wall and the sideways hop off a rail were worked out from the normal gravity. Both
 now read the eased one.
 
+## Cost
+
+Measured at 1920x1080 on the balanced preset, with another game running on the same GPU: the full aurora adds 0.1 to
+0.7 ms of GPU time to a 4.4 ms frame. The music takes 0.1 ms of CPU a frame (0.6 ms at worst), and the rest of the
+feature under 1 microsecond.
+
 ## Code
 
 | File | What |

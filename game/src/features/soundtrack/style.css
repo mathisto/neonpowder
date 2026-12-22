@@ -8,6 +8,8 @@
     font-size: 18px;
     font-weight: 800;
     white-space: nowrap;
+    /* The sky behind it is the brightest and pinkest it ever gets. */
+    text-shadow: 0 0 5px rgba(10, 6, 20, 0.95), 0 1px 2px rgba(10, 6, 20, 0.95);
 }
 .st-aurora-name { color: var(--neon); }
 .st-aurora-time { color: var(--accent); font-variant-numeric: tabular-nums; }
