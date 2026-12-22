@@ -2,10 +2,10 @@
 
 Goggles, made by people who would like you to look at something else.
 
-Ottoline Renn silvered mirrors for traveling fairs, including the one that takes your legs away. She
+Isaura Renn silvered mirrors for traveling fairs, including the one that takes your legs away. She
 stood beside them for eleven seasons, holding up samples, and in that time hardly anyone could have told you what she
 looked like. Give a person their own reflection and they will straighten their hat, check their teeth and walk off
-happy. The woman holding the glass might as well be a post. Ottoline, who was shy to the point of taking the stairs,
+happy. The woman holding the glass might as well be a post. Isaura, who was shy to the point of taking the stairs,
 thought this was the best thing she had ever learned.
 
 She skied at the end of the day, when the lifts were nearly empty. One spring she cut a lens from a curved offcut,

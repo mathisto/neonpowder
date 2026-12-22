@@ -6,7 +6,7 @@
 
 import { STANCE_YAW } from "../../character/controller.js";
 import { newPuppetState } from "../../npc/crowd.js";
-import { randomOutfit } from "../../npc/outfits.js";
+import { hillOutfit } from "../../npc/sponsored.js";
 import { FRONT } from "./stage.js";
 
 export class Watchers {
@@ -21,7 +21,7 @@ export class Watchers {
     open(site) {
         FRONT.forEach(([v, u], i) => {
             const gear = (i * 7) % 5 < 2 ? "ski" : "board";
-            const p = this.crowd.acquire(randomOutfit(9000 + i * 77), gear);
+            const p = this.crowd.acquire(hillOutfit(9000 + i * 77, gear), gear);
             if (!p) return;
             const s = newPuppetState();
             s.x = site.x + v; s.z = site.z + u;
