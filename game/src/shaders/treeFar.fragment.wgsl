@@ -21,6 +21,7 @@ var farStuff: texture_2d<f32>;
 var farStuffSampler: sampler;
 
 uniform decorGlow: f32;
+uniform treeWind: vec4f;
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
@@ -46,6 +47,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     q.snow = smoothstep(0.62 - 0.45 * load, 0.86 - 0.45 * load, st.r);
     let bark = smoothstep(0.80, 0.88, st.b);
     q.albedo = mix(treeNeedles(input.vInst.x, min(st.b, 0.6)), vec3f(0.095, 0.08, 0.068), bark);
+    // Snow blown against the trunk, as on the near ones.
+    q.snow = max(q.snow, bark * smoothstep(0.25, 0.75, 0.35 * (load - 0.5) - dot(q.N.xz, uniforms.treeWind.xy)));
     q.albedo = mix(q.albedo, TREE_SNOW, q.snow);
     q.ao = mix(st.g, max(st.g, 0.35 + 0.65 * st.g), q.snow);
     q.thin = 0.8;

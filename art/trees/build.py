@@ -34,8 +34,8 @@ KINDS = [
     # out a finger the snow runs; melt: how much neighbors run together;
     # patchy: how unevenly the fingers are loaded, some of them not at all.
     dict(seed=3, reach=0.330, gap=0.118, pillow=0.064, cover=0.80, melt=0.052, patchy=0.25, needles=1.0),
-    dict(seed=8, reach=0.335, gap=0.112, pillow=0.043, cover=0.76, melt=0.022, patchy=0.35, needles=1.0),
-    dict(seed=21, reach=0.330, gap=0.108, pillow=0.030, cover=0.62, melt=0.016, patchy=0.95, needles=1.0),
+    dict(seed=8, reach=0.335, gap=0.112, pillow=0.049, cover=0.78, melt=0.040, patchy=0.55, needles=1.0),
+    dict(seed=21, reach=0.330, gap=0.108, pillow=0.034, cover=0.64, melt=0.030, patchy=0.95, needles=1.0),
     dict(seed=34, reach=0.270, gap=0.115, pillow=0.011, cover=0.70, melt=0.006, patchy=0.3, needles=0.0),
 ]
 

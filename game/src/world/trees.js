@@ -31,9 +31,9 @@
  * mesh of their own per near band, thin-instanced over the decorated trees
  * only. Bulbs and star light up at night like the lift cables.
  *
- * Drawing. Near the camera a tree is sixty bough cards bent in the vertex shader
- * (treeMesh.js, lib/treeInstance.wgsl), farther out thirty-six bigger ones, and
- * past FAR_AT one upright picture baked at the start from the same boughs, seen
+ * Drawing. Near the camera a tree is up to ninety bough cards bent in the vertex shader
+ * (treeMesh.js, lib/treeInstance.wgsl), farther out sixty bigger ones, and past
+ * the second of BANDS one upright picture baked at the start from the same boughs, seen
  * from eight sides (treeFar). Each band is one thin-instanced mesh for all six
  * kinds, bucketed by distance from the camera in 32 m chunks; the last band fades
  * into the next through the temporal resolve. The vertex shader stands each tree
@@ -143,7 +143,7 @@ const HOP_LANDING = 34;
  * by graphics setting; the two bands overlap by FAR_FADE while one fades into the
  * other. Nothing is drawn past TREE_END.
  */
-const BANDS = { ultra: [44, 190], high: [38, 160], balanced: [32, 130] };
+const BANDS = { ultra: [60, 260], high: [52, 215], balanced: [42, 170] };
 const FAR_FADE = 22;
 const TREE_END = 820;
 /** Decorations: the detailed ones end with the near cards, the simple ones here. */

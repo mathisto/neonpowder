@@ -206,5 +206,5 @@ fn treeShed(i0: vec4f) -> f32 {
 
 /// The share of its boughs a tree draws at `d` meters.
 fn treeKeep(d: f32) -> f32 {
-    return mix(1.0, 0.56, smoothstep(16.0, 38.0, d)) * mix(1.0, 0.66, smoothstep(50.0, 140.0, d));
+    return mix(1.0, 0.66, smoothstep(18.0, 40.0, d)) * mix(1.0, 0.70, smoothstep(60.0, 170.0, d));
 }

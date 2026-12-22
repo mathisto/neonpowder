@@ -150,8 +150,8 @@ export function buildTreeData() {
 
 /** Meshes: near, middle, and the few wide cards that cast a near tree's shadow. */
 const LODS = [
-    { boughs: 90, across: 4, out: 4, trunk: 8, ribbon: true },
-    { boughs: 52, across: 2, out: 2, trunk: 5, ribbon: true },
+    { boughs: 90, across: 6, out: 5, trunk: 8, ribbon: true },
+    { boughs: 60, across: 2, out: 3, trunk: 5, ribbon: true },
     { boughs: 36, across: 2, out: 2, trunk: 4, ribbon: false },
 ];
 
