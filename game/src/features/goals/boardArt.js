@@ -4,8 +4,10 @@
  *
  * Everything here is in millimeters on the deck: 304 across and 1560 long,
  * nose at the top, each side as you would look at it. The bindings stand at
- * 530 and 1030, so a topsheet keeps its picture off them. The base is the side
- * that shows in every flip and grab, and carries the big shapes.
+ * 530 and 1030 and the legs hide what is between them, so a topsheet is loud
+ * from each tip to about 440 mm in and quiet in the middle. From the chase
+ * camera the deck is some 60 pixels long and seen nearly edge on: shapes under
+ * 40 mm are lost there, and only broad fields of color carry.
  */
 
 export const W = 304;
@@ -180,48 +182,40 @@ const TOP = {
         }
         for (const [q, th, col] of [[1172, 7, "#3a1a9c"], [1204, 14, VIOLET], [1248, 26, "#0fb4e6"], [1304, 46, CYAN], [1378, 62, MAGENTA], [1466, 90, CYAN]]) chevron(c, q, th, 118, col);
     },
-    // An LED matrix playing something loud.
+    // Two banks of meters, one off each tip, loud enough to read from up the hill.
     equalizer(c) {
-        sheet(c, [INK, "#0e0722", INK]);
-        const n = 60, row = H / n;
-        for (let i = 0; i < n; i++) {
-            const u = i / (n - 1);
-            const beat = 0.5 + 0.5 * Math.sin(i * 0.61) * Math.cos(i * 0.27 + 0.6), hum = 0.5 + 0.5 * Math.sin(i * 1.7 + 2);
-            const v = clamp(0.16 + 0.62 * beat ** 1.4 + 0.22 * hum * beat), lit = Math.round(v * 12);
-            for (let k = 0; k < 12; k++) {
-                const col = k >= lit ? "#1b0f42" : k >= 10 ? ACID : ramp([CYAN, "#2b8cff", VIOLET, MAGENTA], k / 9);
-                for (const s of [-1, 1]) cell(c, MID + s * (k * 12.4 + 7.4) - 4.7, i * row + 4, 9.4, row - 8, 2.6, col);
+        sheet(c, ["#1b0b49", INK, INK, INK, "#1b0b49"]);
+        const n = 6, w = W / n, h = 40;
+        const bank = (y0, dir, level, list) => level.forEach((l, i) => {
+            for (let j = 0; j < 14; j++) {
+                const y = dir > 0 ? y0 + j * h : y0 - (j + 1) * h, on = j < l;
+                cell(c, i * w + 3, y + 3.5, w - 6, h - 7, 5, on ? (j === l - 1 ? FROST : ramp(list, j / 10)) : j < l + 3 ? "#1d1048" : "#120a30");
             }
-            // The peak that hangs a moment longer.
-            if (lit < 11) for (const s of [-1, 1]) cell(c, MID + s * ((lit + 1) * 12.4 + 7.4) - 4.7, i * row + 4, 9.4, row - 8, 2.6, i % 3 ? "#4b2ab0" : MAGENTA);
-            if (Math.abs(u - 0.5) < 0.004) continue;
-        }
+        });
+        bank(-10, 1, [9, 11, 8, 10, 12, 8], [ACID, AMBER, "#ff3f7a", MAGENTA, VIOLET]);
+        bank(H + 10, -1, [10, 8, 12, 9, 11, 9], [CYAN, CYAN, "#2b8cff", VIOLET, MAGENTA]);
     },
-    // The map a rider folds into a pocket.
+    // The map a rider folds into a pocket: two summits in ice, and tonight's line between them.
     contour(c) {
-        sheet(c, ["#0d0a2c", INK, "#0d0a2c"]);
-        c.strokeStyle = "#1c1650";
-        c.lineWidth = 1.2;
-        c.beginPath();
-        for (let y = 26; y < H; y += 76) { c.moveTo(0, y); c.lineTo(W, y); }
-        for (let x = 0; x <= W; x += 76) { c.moveTo(x, 0); c.lineTo(x, H); }
-        c.stroke();
-        for (let i = 1; i < 27; i++) {
-            const major = i % 5 === 0;
-            contour(c, land, i * 0.038, major ? MAGENTA : ramp(["#1466c8", CYAN, "#9ff6ff"], i / 26), major ? 4.6 : 2.2);
+        const g = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - (((y - cy) / sy) ** 2));
+        const up = (x, y) => 1.02 * g(x, y, 176, 196, 190, 270) + 1.02 * g(x, y, 128, 1366, 190, 270) + 0.03 * Math.sin(x * 0.04 + y * 0.013) + 0.03 * Math.sin(y * 0.023 - x * 0.02 + 1);
+        const tint = ["#0d0a2c", "#10246a", "#1257b8", "#0f9fe6", CYAN, "#8ff4ff", FROST], v = 0.146, step = 3, nx = Math.ceil(W / step);
+        for (let y = 0; y < H; y += step) for (let i = 0; i < nx; i++) {
+            c.fillStyle = tint[clamp(Math.floor(up(i * step + 1.5, y + 1.5) / v), 0, tint.length - 1)];
+            c.fillRect(i * step, y, step + 0.5, step + 0.5);
         }
-        // Tonight's line, from summit to summit.
-        const way = [[96, 330], [128, 420], [112, 520], [168, 610], [150, 730], [96, 800], [120, 910], [196, 980], [214, 1130]];
-        c.setLineDash([15, 11]);
-        line(c, way, INK, 13);
-        line(c, way, ACID, 6.5, "bevel");
+        for (let i = 1; i < tint.length; i++) contour(c, up, i * v, INK, 8, 4);
+        const way = [[176, 196], [206, 330], [150, 470], [176, 620], [118, 780], [150, 940], [100, 1090], [150, 1230], [128, 1366]];
+        c.setLineDash([34, 22]);
+        line(c, way, INK, 30, "bevel");
+        line(c, way, MAGENTA, 17, "bevel");
         c.setLineDash([]);
         for (const [x, y] of [way[0], way[way.length - 1]]) {
-            fill(c, INK, [[x, y - 26], [x + 26, y + 18], [x - 26, y + 18]]);
-            fill(c, ACID, [[x, y - 16], [x + 16, y + 12], [x - 16, y + 12]]);
+            fill(c, INK, [[x, y - 66], [x + 62, y + 44], [x - 62, y + 44]]);
+            fill(c, MAGENTA, [[x, y - 42], [x + 42, y + 32], [x - 42, y + 32]]);
         }
     },
-    // The hill's floor at night, bending round two heavy things: the feet.
+    // The hill's floor at night, bending round two heavy things, the feet, and a way out at either end.
     grid(c) {
         sheet(c, ["#1b0b49", INK, INK, "#1b0b49"]);
         const bend = (x, y) => {
@@ -234,85 +228,65 @@ const TOP = {
             return [px, py];
         };
         const run = (at, n) => Array.from({ length: n + 1 }, (_, i) => bend(...at(i / n)));
-        for (let pass = 0; pass < 2; pass++) {
-            for (let i = -6; i <= 18; i++) line(c, run((t) => [i * 25.33, t * H], 200), pass ? (i % 3 === 0 ? CYAN : "#1590d8") : "#112a78", pass ? 2.6 : 9);
-            for (let j = -2; j <= 64; j++) line(c, run((t) => [-60 + t * (W + 120), j * 25.33], 60), pass ? (j % 3 === 0 ? CYAN : "#1590d8") : "#112a78", pass ? 2.6 : 9);
+        for (let i = -3; i <= 9; i++) line(c, run((t) => [i * 50.67, t * H], 200), "#1b6fd0", 5);
+        for (let j = -1; j <= 32; j++) line(c, run((t) => [-60 + t * (W + 120), j * 50.67], 60), "#1b6fd0", 5);
+        // Tunnel mouths: rings that close in on a light, tied by ribs.
+        for (const [cy, list] of [[206, [MAGENTA, "#7a16c8", "#ff5ad4", VIOLET, FROST]], [1354, [CYAN, "#1b5fe0", "#6ff0ff", VIOLET, FROST]]]) {
+            const ring = (a, b) => [[-0.5, -1], [0.5, -1], [1, -0.55], [1, 0.55], [0.5, 1], [-0.5, 1], [-1, 0.55], [-1, -0.55]].map(([x, y]) => [MID + a * x, cy + b * y]);
+            const sizes = [[196, 262], [124, 176], [78, 112], [44, 64], [20, 28]];
+            sizes.forEach(([p, q], i) => { const o = ring(p, q); fill(c, list[i], o); line(c, [...o, o[0], o[1]], INK, 13 - i * 2); });
+            const far = ring(20, 28), near = ring(196, 262);
+            for (let i = 0; i < 8; i++) line(c, [far[i], near[i]], INK, 6);
         }
-        for (const cy of [500, 1060]) { glow(c, MID, cy, 150, MAGENTA, 0.9); dot(c, MID, cy, 22, INK); line(c, Array.from({ length: 41 }, (_, i) => [MID + 24 * Math.cos(i * 0.157), cy + 24 * Math.sin(i * 0.157)]), MAGENTA, 6); }
     },
-    // The last minutes: a sliver of sun, trees already black.
+    // The last minutes: the sun on the ridge at the nose, and all of it again in the lake at the tail.
     "last-light"(c) {
-        sheet(c, ["#0b0730", "#2a0f6e", "#7a1a8c", "#d8285e", "#ff7a2f", "#ffb347"], 0, 0, 0, 1180);
-        const r = seeded(9);
-        for (let i = 0; i < 90; i++) { c.globalAlpha = 0.3 + 0.7 * r(); dot(c, r() * W, r() ** 1.6 * 520, 0.8 + 1.8 * r() ** 3, FROST); }
-        c.globalAlpha = 1;
-        const sy = 1196;
-        glow(c, MID, sy, 330, "#ffd36b", 0.85);
-        dot(c, MID, sy, 104, "#fff0b0");
-        for (let i = 0; i < 9; i++) { c.fillStyle = ramp(["#ffb347", "#ff6a34"], i / 8); c.fillRect(0, sy - 92 + i * 22 + i * i * 0.5, W, 1.5 + i * 1.5); }
-        // Ridges, near ones darker, each with a lit side.
-        for (const [k, y0, col, lit] of [[0, 1218, "#a3205f", "#ff6a4a"], [1, 1290, "#4a1160", "#b32a72"], [2, 1372, "#1c0a3c", "#5a1a78"]]) {
+        sheet(c, [AMBER, "#ff7a2f", "#f0405a", "#8a1a8c", "#2a0f6e", "#2a0f6e", "#8a1a8c", "#f0405a", "#ff7a2f", AMBER]);
+        const sun = (y, R) => { dot(c, MID, y, R + 18, "#ff9a3a"); dot(c, MID, y, R, "#fff0b0"); };
+        sun(300, 128);
+        for (let i = 0; i < 5; i++) { c.fillStyle = "#ff8a3a"; c.fillRect(0, 306 + i * 27, W, 5 + i * 3); }
+        // The same sun, broken into bars by the water.
+        for (let i = 0; i < 9; i++) {
+            const y = 1130 + i * 50, half = [60, 96, 78, 118, 92, 124, 84, 104, 58][i], dx = [6, -14, 12, -8, 16, -10, 8, -12, 4][i];
+            cell(c, MID + dx - half, y, half * 2, 27, 13, "#fff0b0");
+            cell(c, i % 2 ? -30 : W - 62, y + 26, 92, 12, 6, "#c01f7a");
+        }
+        // The range between, near ones darker, each with a lit face.
+        for (const [k, y0, col, lit] of [[0, 500, "#a3205f", "#ff6a4a"], [1, 610, "#4a1160", "#b32a72"], [2, 730, "#1c0a3c", "#5a1a78"]]) {
             const q = seeded(21 + k), peaks = [];
-            for (let x = -40; x < W + 60; x += 46 + q() * 34) peaks.push([x, y0 - 24 - 74 * q() * (1 - k * 0.15)], [x + 24 + q() * 12, y0 + 8 + 14 * q()]);
-            fill(c, col, [[-50, H], ...peaks, [W + 60, H]]);
-            for (let i = 0; i < peaks.length - 1; i += 2) fill(c, lit, [peaks[i], [peaks[i][0] + 7, y0 + 6], [peaks[i][0] + 15, y0 - 8], peaks[i + 1]]);
+            for (let x = -60; x < W + 90; x += 84 + q() * 50) peaks.push([x, y0 - 70 - 80 * q()], [x + 44 + q() * 20, y0 + 6 + 16 * q()]);
+            fill(c, col, [[-70, 1040], ...peaks, [W + 90, 1040]]);
+            for (let i = 0; i < peaks.length - 1; i += 2) fill(c, lit, [peaks[i], [peaks[i][0] + 10, y0 - 10], [peaks[i][0] + 24, y0 - 24], peaks[i + 1]]);
         }
-        for (let i = 0; i < 16; i++) {
-            const x = i * 21 - 6 + 8 * r(), h = 90 + 90 * r(), y = 1490 + 26 * r();
-            for (let k = 0; k < 5; k++) { const w = 7 + k * 5.5, yy = y - h + k * h * 0.19; fill(c, INK, [[x, yy - 12], [x + w, yy + h * 0.24], [x - w, yy + h * 0.24]]); }
-        }
-        c.fillStyle = INK;
-        c.fillRect(0, 1484, W, 80);
+        fill(c, INK, [[0, 880], [W, 850], [W, 1068], [0, 1092]]);
     },
-    // A circuit board, and the one trace that did not survive.
+    // A live circuit, and what jumped across it.
     bolt(c) {
-        sheet(c, ["#071a2e", "#0a0f2a", "#071a2e"]);
+        sheet(c, [CYAN, CYAN, "#12b8ee", "#0c3a7a", "#0a0f2a", "#0a0f2a", "#0c3a7a", "#12b8ee", CYAN, CYAN]);
         const bus = [[-30, 0], [150, 0], [270, 44], [400, 44], [452, 0], [610, 0], [700, -52], [850, -52], [930, 0], [1110, 0], [1180, 40], [1330, 40], [1400, 0], [1600, 0]];
-        const trace = (k, gap, color, w, from = -1e3, to = 1e4) => {
-            const pts = [];
-            for (let i = 0; i < bus.length; i++) {
-                const [y, dx] = bus[i], turn = Math.sign((bus[i + 1]?.[1] ?? dx) - dx || dx - (bus[i - 1]?.[1] ?? dx));
-                const p = [MID + k * gap + dx, y - turn * k * gap * 0.41];
-                if (p[1] >= from && p[1] <= to) pts.push(p);
-            }
-            line(c, pts, color, w);
-            return pts;
-        };
-        for (let k = -9; k <= 9; k++) trace(k, 17, k % 4 === 0 ? "#0f7f9e" : "#135068", 6.5);
-        for (let k = -9; k <= 9; k++) trace(k, 17, k % 4 === 0 ? "#2fd9ef" : "#1b7c96", 2.4);
-        // Pads and vias where traces dive under.
+        for (let k = -4; k <= 4; k += 2) line(c, bus.map(([y, dx], i) => [MID + k * 34 + dx, y - Math.sign((bus[i + 1]?.[1] ?? dx) - dx || dx - (bus[i - 1]?.[1] ?? dx)) * k * 14]), "#0b2a66", 9);
         const r = seeded(31);
-        for (let i = 0; i < 46; i++) {
-            const k = Math.floor(r() * 19) - 9, y = r() * H, seg = bus.findIndex((b) => b[0] > y);
+        for (let i = 0; i < 16; i++) {
+            const k = 2 * Math.floor(r() * 5) - 4, y = i < 8 ? r() * 420 : 1130 + r() * 420, seg = bus.findIndex((b) => b[0] > y);
             if (seg < 1 || bus[seg][1] !== bus[seg - 1][1]) continue;
-            const x = MID + k * 17 + bus[seg][1];
-            dot(c, x, y, 9, "#2fd9ef"); dot(c, x, y, 4, INK);
+            const x = MID + k * 34 + bus[seg][1];
+            dot(c, x, y, 17, "#0b2a66"); dot(c, x, y, 8, FROST);
         }
-        for (const y of [530, 1030]) {
-            for (let i = -6; i <= 6; i++) for (const s of [-1, 1]) cell(c, MID + i * 19 - 5, y + s * 70 - 9, 10, 18, 2, "#c9d6ff");
-            cell(c, MID - 134, y - 64, 268, 128, 8, "#0b0716");
-        }
-        // The burnt gap and the spark across it.
-        const hot = [[MID - 14, -10], [MID - 14, 170], [MID + 16, 258], [MID + 16, 330]], cold = [[MID - 60, 700], [MID - 60, 800], [MID - 18, 888], [MID - 18, 960]];
-        glow(c, MID - 10, 300, 190, MAGENTA, 0.75);
-        line(c, hot, INK, 20); line(c, hot, ACID, 10);
-        const spark = [[MID + 16, 330], [MID - 40, 366], [MID + 6, 380], [MID - 74, 440], [MID - 20, 430], [MID - 92, 520]];
-        line(c, spark, MAGENTA, 15, "miter"); line(c, spark, FROST, 5.5, "miter");
-        dot(c, MID + 16, 330, 14, ACID); dot(c, MID + 16, 330, 6, INK);
-        line(c, cold, INK, 20); line(c, cold, "#7a9a1c", 9);
-        line(c, [[MID + 30, 1140], [MID + 30, 1220], [MID + 72, 1300], [MID + 72, 1600]], INK, 20);
-        line(c, [[MID + 30, 1140], [MID + 30, 1220], [MID + 72, 1300], [MID + 72, 1600]], ACID, 10);
-        dot(c, MID + 30, 1140, 14, ACID); dot(c, MID + 30, 1140, 6, INK);
+        const strike = (pts) => { for (const [grow, col] of [[17, INK], [0, MAGENTA]]) line(c, pts, col, 58 + grow * 2, "miter"); line(c, pts, FROST, 20, "miter"); };
+        strike([[226, -60], [96, 210], [214, 236], [92, 520]]);
+        strike([[214, 1060], [84, 1300], [212, 1322], [96, 1620]]);
     },
     // Start line, split times, finish.
     checkpoint(c) {
         sheet(c, [INK, "#100a26", INK]);
-        const q = W / 8;
-        for (let j = 0; j < 9; j++) for (let i = 0; i < 8; i++) if ((i + j) & 1) { c.fillStyle = j > 5 && !((i * 7 + j * 3) % 4) ? ACID : FROST; c.fillRect(i * q, j * q, q, q * (j > 6 ? 0.5 : 1)); }
-        for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) if ((i + j) & 1) { c.fillStyle = FROST; c.fillRect(i * q, H - (j + 1) * q, q, q); }
+        // Five checks across, so they are still checks from the chase camera.
+        const q = W / 5;
+        for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (!((i + j) & 1)) { c.fillStyle = FROST; c.fillRect(i * q, j * q, q, q); c.fillRect(i * q, H - (j + 1) * q, q, q); }
+        c.fillStyle = ACID;
+        c.fillRect(0, 5 * q, W, 46); c.fillRect(0, H - 5 * q - 46, W, 46);
         // Hazard stripes run in from both sides, like a gate seen at speed.
         c.save();
-        c.beginPath(); c.rect(0, 372, W, 1016); c.clip();
+        c.beginPath(); c.rect(0, 372, W, 829); c.clip();
         for (let i = -2; i < 30; i++) {
             const y = 372 + i * 40;
             fill(c, ACID, [[0, y], [46, y - 26], [46, y - 6], [0, y + 20]]);
@@ -320,56 +294,49 @@ const TOP = {
         }
         c.restore();
         c.fillStyle = MAGENTA;
-        c.fillRect(0, 366, W, 9); c.fillRect(0, 1386, W, 9);
+        c.fillRect(0, 366, W, 9); c.fillRect(0, 1201, W, 9);
         for (let i = 0; i <= 32; i++) { c.fillStyle = i % 4 ? "#5a49a8" : CYAN; c.fillRect(66, 650 + i * 8.2, i % 4 ? 14 : 28, 2.6); c.fillRect(W - 66 - (i % 4 ? 14 : 28), 650 + i * 8.2, i % 4 ? 14 : 28, 2.6); }
         nine(c, MID, 780, 104, 172, 30, FROST);
-        for (const y of [410, 1200]) for (let i = 0; i < 3; i++) chevron2(c, MID, y + i * 40, 74, 20, i ? (i === 1 ? "#c21699" : "#5a1170") : MAGENTA);
+        for (const y of [410, 1062]) for (let i = 0; i < 3; i++) chevron2(c, MID, y + i * 40, 74, 20, i ? (i === 1 ? "#c21699" : "#5a1170") : MAGENTA);
     },
-    // A chart of the sky over the hill.
+    // The sky over the hill, the bright end of the night at either tip.
     constellation(c) {
-        sheet(c, ["#1d0c52", "#0b0726", "#061c38"]);
+        sheet(c, ["#ff4fc0", "#a02ae0", "#3a1fa0", "#0f0a38", "#0f0a38", "#1c2c9c", "#1488d8", CYAN]);
         const r = seeded(5);
-        glow(c, 60, 330, 300, VIOLET, 0.55); glow(c, 260, 1240, 330, "#0b8fb0", 0.5);
-        // The chart's rings and hours, around a pole off the board.
-        const px = MID + 40, py = 780;
-        for (let k = 1; k < 9; k++) { c.strokeStyle = k % 3 ? "#2b1f78" : "#4a3bc0"; c.lineWidth = k % 3 ? 1.6 : 2.6; c.beginPath(); c.arc(px, py, k * 96, 0, 7); c.stroke(); }
-        for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; line(c, [[px + 96 * Math.cos(a), py + 96 * Math.sin(a)], [px + 900 * Math.cos(a), py + 900 * Math.sin(a)]], "#241a68", 1.4); }
-        for (let i = 0; i < 480; i++) {
-            const s = r() ** 5;
-            c.globalAlpha = 0.35 + 0.65 * r();
-            dot(c, r() * W, r() * H, 0.9 + 2.6 * s, r() < 0.2 ? CYAN : r() < 0.08 ? AMBER : FROST);
-        }
+        for (let i = 0; i < 260; i++) { c.globalAlpha = 0.5 + 0.5 * r(); dot(c, r() * W, r() * H, 1.4 + 4 * r() ** 4, FROST); }
         c.globalAlpha = 1;
-        for (const [pts, col] of [
-            [[[70, 60], [150, 128], [118, 214], [214, 262], [196, 372], [92, 402], [118, 214]], CYAN],
-            [[[214, 640], [150, 700], [170, 806], [92, 866], [214, 920], [170, 806]], MAGENTA],
-            [[[80, 1160], [146, 1226], [228, 1190], [250, 1290], [168, 1352], [146, 1226], [168, 1352], [110, 1452], [214, 1490]], CYAN],
-        ]) {
-            line(c, pts, "#0b0726", 9); line(c, pts, col, 2.8);
-            for (const [i, [x, y]] of pts.entries()) star(c, x, y, i % 3 ? 11 : 19, i % 3 ? FROST : ACID);
+        // Broad links, and stars large enough to steer by.
+        for (const [pts, big] of [[[[70, 330], [196, 206], [92, 78]], 1], [[[236, 1176], [110, 1290], [214, 1456]], 1]]) {
+            line(c, pts, "#140a4a", 22); line(c, pts, FROST, 9);
+            pts.forEach(([x, y], i) => { const q = i === big ? 104 : 66; fourth(c, x, y, q + 15, "#140a4a"); fourth(c, x, y, q, i === big ? "#ffe08a" : FROST); });
         }
+        const mid = [[92, 470], [206, 620], [120, 760], [214, 900], [96, 1060]];
+        line(c, mid, "#4a3bc0", 5);
+        for (const [x, y] of mid) fourth(c, x, y, 24, "#9fb4ff");
     },
-    // The Drifthound's hide, and what it leaves on things.
+    // Stood in its mouth: a jaw shutting from either end, and the marks of the last time.
     teeth(c) {
-        sheet(c, ["#120a26", "#1a0f33", "#120a26"]);
-        const r = seeded(12);
-        for (let i = 0; i < 2600; i++) {
-            const x = r() * W, y = (i / 2600) * (H + 60) - 30, l = 34 + 40 * r(), a = (x / MID - 1) * 0.5 + (r() - 0.5) * 0.5;
-            const t = r();
-            fill(c, t < 0.45 ? "#0b0618" : t < 0.75 ? "#2a1c52" : t < 0.94 ? "#46327c" : "#8a78c8", [[x - 2.6, y], [x + 2.6, y], [x + Math.sin(a) * l, y + Math.cos(a) * l]]);
-        }
-        // Two eyes under the nose.
-        for (const s of [-1, 1]) {
-            const x = MID + s * 62, y = 232;
-            glow(c, x, y, 110, MAGENTA, 0.9);
-            fill(c, INK, [[x - s * 52, y + 28], [x - s * 10, y - 26], [x + s * 56, y - 36], [x + s * 34, y + 14], [x - s * 12, y + 34]]);
-            fill(c, MAGENTA, [[x - s * 40, y + 20], [x - s * 6, y - 16], [x + s * 42, y - 26], [x + s * 26, y + 8], [x - s * 10, y + 24]]);
-            fill(c, "#ffc4f2", [[x - s * 16, y + 10], [x, y - 10], [x + s * 24, y - 16], [x + s * 14, y + 2], [x - s * 2, y + 12]]);
-            fill(c, INK, [[x + s * 3, y - 18], [x + s * 10, y - 4], [x + s * 5, y + 18], [x - s * 3, y]]);
-        }
-        // Four claws dragged across the middle and off the tail.
-        for (const [x0, y0, x1, y1, w] of [[-10, 640, 128, 960, 15], [44, 600, 210, 992, 22], [104, 606, 280, 1000, 20], [176, 640, 320, 940, 13],
-            [20, 1150, 130, 1420, 13], [84, 1130, 204, 1452, 19], [152, 1140, 268, 1436, 16]]) slash(c, x0, y0, x1, y1, w);
+        sheet(c, ["#ff2a5c", "#c2124e", "#3a0418", "#12020c", "#12020c", "#3a0418", "#c2124e", "#ff2a5c"]);
+        for (const [x0, y0, x1, y1, w] of [[40, 560, 150, 980, 18], [116, 540, 226, 1010, 26], [190, 580, 290, 960, 18]]) slash(c, x0, y0, x1, y1, w);
+        const jaw = (y0, dir, len) => {
+            // Gum, scalloped over the roots.
+            c.fillStyle = "#ff7aa8";
+            for (let i = 0; i < 4; i++) dot(c, 38 + i * 76, y0 + dir * 92, 48, "#ff7aa8");
+            for (let i = 0; i < 4; i++) {
+                const x = 38 + i * 76, y = y0 + dir * 100, l = len[i];
+                for (const [grow, col] of [[10, "#3a0418"], [0, FROST]]) {
+                    c.fillStyle = col;
+                    c.beginPath();
+                    c.moveTo(x - 33 - grow, y - dir * grow);
+                    c.quadraticCurveTo(x - 30 - grow, y + dir * l * 0.6, x + 4, y + dir * (l + grow * 2.4));
+                    c.quadraticCurveTo(x + 30 + grow, y + dir * l * 0.6, x + 33 + grow, y - dir * grow);
+                    c.fill();
+                }
+                fill(c, "#b7a8ea", [[x + 14, y], [x + 33, y], [x + 20, y + dir * l * 0.6], [x + 4, y + dir * l]]);
+            }
+        };
+        jaw(0, 1, [250, 170, 180, 260]);
+        jaw(H, -1, [260, 180, 170, 250]);
     },
 };
 
@@ -598,6 +565,11 @@ function star(c, x, y, r, color) {
     for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, k = i % 2 ? r * 0.24 : r * (i % 4 ? 0.8 : 1.15); pts.push([x + Math.sin(a) * k, y - Math.cos(a) * k]); }
     fill(c, color, pts);
     dot(c, x, y, r * 0.3, "#ffffff");
+}
+
+/** A flat four-pointed star. */
+function fourth(c, x, y, r, color) {
+    fill(c, color, Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4, k = i % 2 ? r * 0.3 : r; return [x + Math.sin(a) * k, y - Math.cos(a) * k]; }));
 }
 
 /** A torn cut with light coming out of it. */
