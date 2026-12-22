@@ -250,7 +250,7 @@ fn contactShadow(tex: texture_2d<f32>, samp: sampler, uv: vec2f, cmp: f32, texel
         + dot(c, vec4f(w2.x * w1.y, w3.x * w1.y, w3.x * w0.y, w2.x * w0.y))
         + dot(d, vec4f(w0.x * w3.y, w1.x * w3.y, w1.x * w2.y, w0.x * w2.y))
         + dot(e, vec4f(w2.x * w3.y, w3.x * w3.y, w3.x * w2.y, w2.x * w2.y));
-    return clamp((lit - 1.0 / 6.0) * 1.5, 0.0, 1.0);
+    return min(lit * 1.2, 1.0);
 }
 
 /// Percentage-closer *soft* shadows.
@@ -343,7 +343,7 @@ fn pcssShadow(
     let blockerDist = (blockerDepthSum / blockerCount) * depthRange;
     let penumbraWorld = blockerDist * 0.0093 * softness;
     let filterR = clamp(penumbraWorld / orthoWidth, texelSize, maxPenumbraUV);
-    let wide = smoothstep(1.5, 3.5, filterR / texelSize);
+    let wide = smoothstep(1.0, 2.2, filterR / texelSize);
     var sharp = 0.0;
     if (wide < 1.0) { sharp = contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt); }
     if (wide <= 0.0) { return sharp; }
