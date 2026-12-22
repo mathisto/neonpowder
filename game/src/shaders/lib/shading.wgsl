@@ -229,21 +229,28 @@ fn contactShadow(tex: texture_2d<f32>, samp: sampler, uv: vec2f, cmp: f32, texel
     let w1 = 2.0 / 3.0 - f * f * (1.0 - 0.5 * f);
     let w2 = 2.0 / 3.0 - g * g * (1.0 - 0.5 * g);
     let w3 = f * f * f / 6.0;
+    // Open snow, most of any frame: the four texels round the point are lit, and one
+    // look settles it. The ones beyond them weigh a sixth at most, which the last
+    // line takes off, so stopping here leaves no step.
+    let here = cmp + dot((b + 0.5 - st) * texel, plane);
+    // A gather returns (0,1), (1,1), (1,0), (0,0).
+    let quad = vec4f(-plane.x + plane.y, plane.x + plane.y, plane.x - plane.y, -plane.x - plane.y) * 0.5 * texel;
+    if (all(textureGather(0, tex, samp, (b + 1.0) * texel) >= here + quad)) { return 1.0; }
     let near = cmp + dot((b - 0.5 - st) * texel, plane);
     let dx = plane.x * texel;
     let dy = plane.y * texel;
-    // A gather returns (0,1), (1,1), (1,0), (0,0).
-    let step4 = near + vec4f(-0.5 * dx + 0.5 * dy, 0.5 * dx + 0.5 * dy, 0.5 * dx - 0.5 * dy, -0.5 * dx - 0.5 * dy);
+    let step4 = near + quad;
     let one = vec4f(1.0);
     let zero = vec4f(0.0);
     let a = select(one, zero, textureGather(0, tex, samp, b * texel) < step4);
     let c = select(one, zero, textureGather(0, tex, samp, (b + vec2f(2.0, 0.0)) * texel) < step4 + 2.0 * dx);
     let d = select(one, zero, textureGather(0, tex, samp, (b + vec2f(0.0, 2.0)) * texel) < step4 + 2.0 * dy);
     let e = select(one, zero, textureGather(0, tex, samp, (b + 2.0) * texel) < step4 + 2.0 * (dx + dy));
-    return dot(a, vec4f(w0.x * w1.y, w1.x * w1.y, w1.x * w0.y, w0.x * w0.y))
+    let lit = dot(a, vec4f(w0.x * w1.y, w1.x * w1.y, w1.x * w0.y, w0.x * w0.y))
         + dot(c, vec4f(w2.x * w1.y, w3.x * w1.y, w3.x * w0.y, w2.x * w0.y))
         + dot(d, vec4f(w0.x * w3.y, w1.x * w3.y, w1.x * w2.y, w0.x * w2.y))
         + dot(e, vec4f(w2.x * w3.y, w3.x * w3.y, w3.x * w2.y, w2.x * w2.y));
+    return clamp((lit - 1.0 / 6.0) * 1.5, 0.0, 1.0);
 }
 
 /// Percentage-closer *soft* shadows.
@@ -325,9 +332,8 @@ fn pcssShadow(
         }
     }
 
-    let sharp = contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt);
     // Nothing found in front of the receiver but what touches it.
-    if (blockerCount < 0.5) { return sharp; }
+    if (blockerCount < 0.5) { return contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt); }
 
     // ---- penumbra estimate ------------------------------------------------
     // Similar triangles, in metres. The sun subtends about half a degree, so a
@@ -338,6 +344,8 @@ fn pcssShadow(
     let penumbraWorld = blockerDist * 0.0093 * softness;
     let filterR = clamp(penumbraWorld / orthoWidth, texelSize, maxPenumbraUV);
     let wide = smoothstep(1.5, 3.5, filterR / texelSize);
+    var sharp = 0.0;
+    if (wide < 1.0) { sharp = contactShadow(shadowMap, shadowSamp, uv, receiverDepth - bias, texelSize, planeAt); }
     if (wide <= 0.0) { return sharp; }
 
     // ---- filter -----------------------------------------------------------
