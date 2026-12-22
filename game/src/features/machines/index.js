@@ -31,6 +31,8 @@ export function create(game) {
     const lights = new MachineLights(game);
     const sound = new MachineSound(game.sfx);
     const was = { x: 0, y: 0, z: 0 };
+    /** The camera's step away from the helicopter, eased. */
+    const aside = { x: 0, back: 0 };
 
     const el = (cls, parent) => {
         const d = document.createElement("div");
@@ -106,7 +108,18 @@ export function create(game) {
         },
 
         score() { hang.score(); },
-        camera() { hang.camera(); },
+        camera(dt) {
+            hang.camera();
+            // On a skid, step back and out from the fuselage.
+            const s = character.rail?.machine === heli ? character.rail.side : 0;
+            aside.x += (s * 2.4 - aside.x) * (1 - Math.exp(-3 * dt));
+            aside.back += ((s ? 1 : 0) - aside.back) * (1 - Math.exp(-3 * dt));
+            if (aside.back < 1e-3) return;
+            const c = rig.camera.position, k = aside.back;
+            c.x += rig.right.x * aside.x - rig.forward.x * 3.2 * k;
+            c.z += rig.right.z * aside.x - rig.forward.z * 3.2 * k;
+            c.y += 0.9 * k;
+        },
 
         draw(dt) {
             kit.begin();

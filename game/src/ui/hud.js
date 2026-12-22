@@ -102,11 +102,11 @@ export class Hud {
         this.air = el("div", "hud-air", stack);
         this.airValue = el("div", "hud-air-value", this.air);
         this.airSub = el("div", "hud-air-sub", this.air);
-        this.card = el("div", "hud-card", stack);
-        this.cardName = el("div", "hud-card-name", this.card);
-        this.cardPoints = el("div", "hud-card-points", this.card);
-        this.cardStats = el("div", "hud-card-stats", this.card);
-        this.cardRecords = el("div", "hud-card-records", this.card);
+        this.cardEl = el("div", "hud-card", stack);
+        this.cardName = el("div", "hud-card-name", this.cardEl);
+        this.cardPoints = el("div", "hud-card-points", this.cardEl);
+        this.cardStats = el("div", "hud-card-stats", this.cardEl);
+        this.cardRecords = el("div", "hud-card-records", this.cardEl);
 
         // The open chain.
         this.chainEl = el("div", "hud-chain", slot);
@@ -352,7 +352,7 @@ export class Hud {
             this._card -= dt;
             if (this._card <= 0 || up) {
                 this._card = 0;
-                this.card.classList.remove("on");
+                this.cardEl.classList.remove("on");
             }
         }
 
@@ -508,7 +508,7 @@ export class Hud {
         if (this._airOn === on) return;
         this._airOn = on;
         this.air.classList.toggle("on", on);
-        if (on) this.card.classList.remove("on");
+        if (on) this.cardEl.classList.remove("on");
     }
 
     _showCard(ev) {
@@ -539,15 +539,15 @@ export class Hud {
     _card_(grade, name, points, stats, records) {
         this.cardName.textContent = name;
         this.cardPoints.textContent = points;
-        this.card.dataset.grade = grade;
+        this.cardEl.dataset.grade = grade;
         this.cardStats.textContent = stats;
         const recs = (records || [])
             .map((k) => this.recRows[k] && RECORD_LABEL[k])
             .filter(Boolean);
         this.cardRecords.textContent = recs.length ? "New record: " + recs.join(", ") : "";
-        this.card.classList.remove("on");
-        void this.card.offsetWidth; // restart the entrance
-        this.card.classList.add("on");
+        this.cardEl.classList.remove("on");
+        void this.cardEl.offsetWidth; // restart the entrance
+        this.cardEl.classList.add("on");
         this._card = CARD_TIME;
     }
 

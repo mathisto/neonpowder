@@ -993,7 +993,7 @@ export class CharacterController {
         }
         this._carry = 0;
         this.vy = 0;
-        this.facing = Math.atan2(r.dx * hit.dir, r.dz * hit.dir);
+        this.facing = this._railFacing();
         this.boardNormal.set(0, 1, 0);
         rig.addTrauma(0.15);
         rumble(0.25, 0.6, 140);
@@ -1054,7 +1054,7 @@ export class CharacterController {
         const vz = r.dz * this._railDir * this._railSpeed + mv.vz;
         this.velocity.set(vx, 0, vz);
         this._railDist += Math.hypot(vx, vy, vz) * h;
-        if (r.moving) this.facing = Math.atan2(r.dx * this._railDir, r.dz * this._railDir);
+        if (r.moving) this.facing = this._railFacing();
 
         if (off || hop) {
             this.report = this._railReport();
@@ -1102,6 +1102,17 @@ export class CharacterController {
         };
     }
 
+    /**
+     * Which way the rider faces along the rail: the way they slide. On a moving
+     * one, the way they came: a slow drift back along a fast machine is no turn.
+     */
+    _railFacing() {
+        const r = this.rail;
+        let d = this._railDir;
+        if (r.moving) d = Math.sin(this.facing) * r.dx + Math.cos(this.facing) * r.dz >= 0 ? 1 : -1;
+        return Math.atan2(r.dx * d, r.dz * d);
+    }
+
     /** From one rail straight onto another, `{ rail, s, dir }`, in the same slide. */
     _railHandOver(to) {
         this.report = this._railReport();
@@ -1122,7 +1133,7 @@ export class CharacterController {
     _railFall(rig) {
         const side = Math.sign(this.railBal);
         const r = this.rail;
-        const f = Math.atan2(r.dx * this._railDir, r.dz * this._railDir);
+        const f = this._railFacing();
         this.rail = null;
         this.railBal = 0;
         this._railBalV = 0;
