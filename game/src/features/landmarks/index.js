@@ -1,4 +1,10 @@
-/** Not built yet. See features/index.js for what this may return. */
+import { JumpFlight } from "./jump.js";
+
 export function create(game) {
-    return {};
+    const jump = new JumpFlight(game);
+    return {
+        jump,
+        pre(dt) { jump.pre(dt); },
+        step(dt) { jump.step(dt); },
+    };
 }

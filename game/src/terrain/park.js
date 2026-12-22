@@ -27,6 +27,7 @@
  */
 
 import { SLOPE_GRADE } from "../core/world.js";
+import { landmarkCell, jumpKicker } from "../world/reserve.js";
 
 export const CELL_X = 34;
 export const CELL_Z = 120;
@@ -72,8 +73,13 @@ const PIPE_FLAT1 = 16.5;
 /** Height-texture texel, metres: the bake prefilters the profile at this spacing. */
 const BAKE_TEXEL = 0.5;
 
-/** Is cell (ci, cj) a halfpipe? */
+/** Is cell (ci, cj) a halfpipe? Never on a landmark's ground. */
 export function pipeCell(ci, cj) {
+    return pipePlanned(ci, cj) && !landmarkCell(ci, cj);
+}
+
+/** The pipe grid before landmarks: park lines are placed against it, so none moves. */
+function pipePlanned(ci, cj) {
     if (cj <= 0 && cj >= -1 && ci >= -1 && ci <= 0) return false; // keep the start clear
     const p = hash(ci, cj, 28);
     return hash(ci, 0, 27) < P_LANE ? p < P_LANE_PIPE : p < P_PIPE;
@@ -197,7 +203,7 @@ export function lineCell(ci, cj) {
     if (((cj - Math.min(3, Math.floor(hash(ci, 0, 46) * 4))) & 3) !== 0) return false;
     if ((cj === 0 || cj === -1) && (ci === 0 || ci === -1)) return false;
     if (hash(ci, cj, 40) >= P_LINE) return false;
-    return !pipeCell(ci, cj) && !pipeCell(ci, cj + 1) && !pipeCell(ci, cj + 2);
+    return !pipePlanned(ci, cj) && !pipePlanned(ci, cj + 1) && !pipePlanned(ci, cj + 2);
 }
 
 /** The line that starts in cell (ci, cj): its type, size scale, yaw and top. */
@@ -274,7 +280,12 @@ export function cellFeatures(ci, cj) {
     let f = _cells.get(key);
     if (f) return f;
     f = [];
-    if (lineCell(ci, cj)) lineFeatures(ci, cj, 0, f);
+    const mark = landmarkCell(ci, cj);
+    if (mark) {
+        // A landmark's cells hold its own features only: the big jump's kicker.
+        const k = mark.kind === "jump" && ci === mark.ci ? jumpKicker(mark) : null;
+        if (k && k.cj === cj) f.push(Object.assign(k, { id: ci + "," + cj, key: ci + "," + cj, dx: 0, dz: 1 }));
+    } else if (lineCell(ci, cj)) lineFeatures(ci, cj, 0, f);
     else if (lineCell(ci, cj - 1)) lineFeatures(ci, cj - 1, 1, f);
     else {
         const k = singleFeature(ci, cj);
@@ -405,6 +416,10 @@ fn parkHash(a: i32, b: i32, c: i32) -> f32 {
 }
 
 fn parkIsPipe(ci: i32, cj: i32) -> bool {
+    return parkPipePlanned(ci, cj) && landmarkCell(ci, cj).x == 0;
+}
+
+fn parkPipePlanned(ci: i32, cj: i32) -> bool {
     if (cj <= 0 && cj >= -1 && ci >= -1 && ci <= 0) { return false; }
     let p = parkHash(ci, cj, 28);
     if (parkHash(ci, 0, 27) < ${P_LANE}) { return p < ${P_LANE_PIPE}; }
@@ -488,7 +503,15 @@ fn parkIsLine(ci: i32, cj: i32) -> bool {
     if (((cj - min(3, i32(floor(parkHash(ci, 0, 46) * 4.0)))) & 3) != 0) { return false; }
     if ((cj == 0 || cj == -1) && (ci == 0 || ci == -1)) { return false; }
     if (parkHash(ci, cj, 40) >= ${P_LINE}) { return false; }
-    return !parkIsPipe(ci, cj) && !parkIsPipe(ci, cj + 1) && !parkIsPipe(ci, cj + 2);
+    return !parkPipePlanned(ci, cj) && !parkPipePlanned(ci, cj + 1) && !parkPipePlanned(ci, cj + 2);
+}
+
+// The big jump's kicker, in a cell that a landmark owns: foot x and z, and 1 if
+// this cell holds one.
+fn landmarkKicker(l: vec4i, ci: i32, cj: i32) -> vec3f {
+    let z = f32(l.z) * ${CELL_Z}.0 + JUMP_FOOT_Z;
+    let here = l.x == 1 && ci == l.y && cj == i32(floor(z / ${CELL_Z}.0));
+    return vec3f((f32(ci) + 0.5) * ${CELL_X}.0, z, select(0.0, 1.0, here));
 }
 
 fn parkLineType(ci: i32, hj: i32) -> i32 {
@@ -545,6 +568,11 @@ fn parkLineH(ci: i32, hj: i32, half: f32, p: vec2f) -> f32 {
 
 fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
     if (cj == 0 && (ci == 0 || ci == -1)) { return 0.0; }
+    let mark = landmarkCell(ci, cj);
+    if (mark.x != 0) {
+        let k = landmarkKicker(mark, ci, cj);
+        return k.z * kickProfile(p.y - k.y, p.x - k.x, JUMP_KICK.x, JUMP_KICK.y, JUMP_KICK.z);
+    }
     if (parkIsPipe(ci, cj)) { return 0.0; }
     if (parkIsLine(ci, cj)) { return parkLineH(ci, cj, 0.0, p); }
     if (parkIsLine(ci, cj - 1)) { return parkLineH(ci, cj - 1, 1.0, p); }
@@ -628,6 +656,12 @@ fn parkLinePaint(ci: i32, hj: i32, half: f32, p: vec2f, pw: f32) -> vec4f {
 
 fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     if (cj == 0 && (ci == 0 || ci == -1)) { return vec4f(0.0); }
+    let mark = landmarkCell(ci, cj);
+    if (mark.x != 0) {
+        let k = landmarkKicker(mark, ci, cj);
+        if (k.z == 0.0) { return vec4f(0.0); }
+        return kickPaint(p.y - k.y, p.x - k.x, JUMP_KICK.x, JUMP_KICK.y, JUMP_KICK.z, false, pw, 112.0);
+    }
     if (parkIsPipe(ci, cj)) { return vec4f(0.0); }
     if (parkIsLine(ci, cj)) { return parkLinePaint(ci, cj, 0.0, p, pw); }
     if (parkIsLine(ci, cj - 1)) { return parkLinePaint(ci, cj - 1, 1.0, p, pw); }

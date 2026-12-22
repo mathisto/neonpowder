@@ -35,6 +35,7 @@ import { S } from "../core/settings.js";
 import { SpellLights, SPELL_LIGHT_UNIFORMS, MAX_SPELL_LIGHTS } from "../spells/spellLights.js";
 import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
+import { reservedAt } from "./reserve.js";
 
 const PX = 56;
 const PZ = 70;
@@ -70,6 +71,7 @@ export function pylonAt(ci, cj, park) {
     const x = (ci + 0.15 + 0.7 * hash(ci, cj, 62)) * PX;
     const z = (cj + 0.1 + 0.8 * hash(ci, cj, 63)) * PZ;
     if (Math.abs(x) < 8 && Math.abs(z) < 30) return null; // keep the start clear
+    if (reservedAt(x, z, 4)) return null; // a landmark brings its own lights
     // Never in a feature's run-in, lead-in paint or landing: measured in the
     // feature's own frame (u down its line, v across).
     for (const k of park.featuresIn(x - 12, z - 60, x + 12, z + 60)) {

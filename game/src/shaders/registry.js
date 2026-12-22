@@ -12,6 +12,7 @@
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { SLOPE_GRADE } from "../core/world.js";
 import { PARK_WGSL } from "../terrain/park.js";
+import { landmarkBakeWGSL } from "../world/reserve.js";
 import { GROOM_WGSL, WHALE_WGSL } from "../terrain/groom.js";
 
 import noiseLib from "./lib/noise.wgsl?raw";
@@ -162,7 +163,8 @@ export function registerShaders() {
     // One grade for the whole world, written into every source that names it.
     const grade = SLOPE_GRADE.toFixed(6);
     const fill = (src) => src.replaceAll("SLOPE_GRADE_VALUE", grade).replace("PARK_WGSL_SOURCE", PARK_WGSL)
-        .replace("GROOM_WGSL_SOURCE", GROOM_WGSL).replace("WHALE_WGSL_SOURCE", WHALE_WGSL);
+        .replace("GROOM_WGSL_SOURCE", GROOM_WGSL).replace("WHALE_WGSL_SOURCE", WHALE_WGSL)
+        .replace("LANDMARK_WGSL_SOURCE", landmarkBakeWGSL);
     for (const name in INCLUDES) {
         ShaderStore.IncludesShadersStoreWGSL[name] = fill(INCLUDES[name]);
     }

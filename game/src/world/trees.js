@@ -62,6 +62,7 @@ import {
     OVER_L, OVER_GAP, OVER_RUNIN, OVER_LANDING,
 } from "./lifts.js";
 import { groomColumn, groomSD } from "../terrain/groom.js";
+import { landmarkCell, reservedAt, reservedFromTrees } from "./reserve.js";
 import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
@@ -268,6 +269,7 @@ function clearances(park, x0, z0, x1, z1, runs) {
 function blocked(x, z, c) {
     if (Math.abs(x) < 24 && z > -45 && z < 75) return true; // the start
     if (groomSD(x, z) < 2.5) return true; // groomed runs are cut through the trees
+    if (reservedFromTrees(x, z)) return true; // so are landmarks
     for (const k of c.features) {
         const dx = x - k.x, dz = z - k.z;
         const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
@@ -603,6 +605,7 @@ export class Trees {
         if (hash(ci, cj, 87) >= P_TOWER_RAMP) return null;
         const z = p.z - OVER_GAP - OVER_L, z0 = z - OVER_RUNIN, z1 = p.z + OVER_LANDING;
         if (Math.abs(p.x) < 24 && z0 < 75 && z1 > -45) return null; // the start
+        if (reservedAt(p.x, z0, 6) || reservedAt(p.x, z1, 6)) return null;
         for (let s = z0; s <= z1; s += 4) if (groomSD(p.x, s) < 4) return null;
         // The next towers up and down the hill must not stand in its line.
         for (const dj of [-1, 1]) {
@@ -640,7 +643,7 @@ export class Trees {
 
     _buildRun(ci, cj) {
         if (cj === 0 && (ci === 0 || ci === -1)) return null;
-        if (cellFeature(ci, cj) || courseAt(ci, cj) || groomColumn(ci)) return null;
+        if (cellFeature(ci, cj) || courseAt(ci, cj) || groomColumn(ci) || landmarkCell(ci, cj)) return null;
         if (hash(ci, cj, 81) >= P_TREERUN) return null;
         const cx = (ci + 0.5 + (hash(ci, cj, 83) - 0.5) * 0.16) * CELL_X;
         const swing = 3.0 + 1.4 * hash(ci, cj, 84);
@@ -708,6 +711,7 @@ export class Trees {
 
     _buildHop(hi, hj) {
         const cx = hi * CELL_X + (hash(hi, hj, 88) - 0.5) * 3;
+        for (const dj of [0, 1]) if (reservedAt(cx, (hj + dj + 0.05) * CELL_Z, 8)) return null;
         const last = OVER_L + HOP_ROWS[HOP_ROWS.length - 1];
         const zs = hj * CELL_Z, span = OVER_RUNIN + last + HOP_LANDING;
         const clear = clearances(this.park, cx - 8, zs, cx + 8, zs + CELL_Z + 12, this);

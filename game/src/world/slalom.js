@@ -38,6 +38,7 @@ import { S } from "../core/settings.js";
 import { rumble } from "../core/input.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { CELL_X, CELL_Z, cellFeature, hash } from "../terrain/park.js";
+import { landmarkCell } from "./reserve.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { GateFlag, FLAG_VERTS, PANEL_W, PANEL_H, makeRider, riderShapes } from "./gateFlags.js";
 
@@ -72,7 +73,7 @@ const BLUE = [0.02, 0.62, 0.86]; // and cyan
 /** The course in park cell (ci, cj), or null: { key, gates: [{x, z}], x0, x1, z0, z1 }. */
 export function courseAt(ci, cj) {
     if (cj === 0 && (ci === 0 || ci === -1)) return null;
-    if (cellFeature(ci, cj)) return null;
+    if (cellFeature(ci, cj) || landmarkCell(ci, cj)) return null;
     if (hash(ci, cj, 71) >= P_COURSE) return null;
     const n = 6 + Math.floor(hash(ci, cj, 72) * 3);
     const cx = (ci + 0.5 + (hash(ci, cj, 73) - 0.5) * 0.2) * CELL_X;

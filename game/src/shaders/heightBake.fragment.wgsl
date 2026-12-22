@@ -26,6 +26,9 @@ PARK_WGSL_SOURCE
 GROOM_WGSL_SOURCE
 WHALE_WGSL_SOURCE
 
+// The ground of the big jump, the pond and the tunnel whale, from src/world/reserve.js.
+LANDMARK_WGSL_SOURCE
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let p = uniforms.worldOrigin + input.vUV * uniforms.worldSize;
@@ -69,6 +72,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         h = mix(h, refH, fl.x);
         rockMask *= 1.0 - fl.x;
     }
+
+    // A landmark's own ground, shaped in place of the landform.
+    let mark = landmarkGround(p, uniforms.windAngle, uniforms.heightAmp);
+    h = mix(h, mark.y, mark.x);
+    rockMask *= 1.0 - mark.x;
 
     // Park features sit on the slope. The CPU subtracts these from its readback
     // and adds them back exactly (see Heightfield.heightAt), so physics sees
