@@ -125,11 +125,14 @@ class Bag:
                 t = T[i] / np.linalg.norm(T[i]) * s
                 self.add(rows[i], np.repeat([t], k, 0), np.zeros((k, 2)), slot, [(0, j, j + 1) for j in range(1, k - 1)])
 
-    def box(self, c, h, slot, rot=None, taper=1.0):
+    def box(self, c, h, slot, rot=None, taper=1.0, skip=()):
+        """`skip`: faces left out, as (axis, sign)."""
         c, h = np.asarray(c, float), np.asarray(h, float)
         R = np.eye(3) if rot is None else np.asarray(rot, float)
         for ax in range(3):
             for s in (-1, 1):
+                if (ax, s) in skip:
+                    continue
                 u, v = [(1, 2), (2, 0), (0, 1)][ax]
                 q = np.zeros((4, 3)); q[:, ax] = s
                 q[:, u] = [-1, 1, 1, -1]; q[:, v] = [-1, -1, 1, 1]
@@ -278,7 +281,7 @@ def crowd_board(far):
     for z0, m in ((0.25, False), (-0.25, True)):
         yaw = 0.21 * (1 if z0 > 0 else -1)
         if far:
-            b.box((-0.125, y + 0.09, z0 - 0.02), (0.012, 0.11, 0.06), ACCENT)
+            b.box((-0.125, y + 0.09, z0 - 0.02), (0.012, 0.11, 0.06), ACCENT, skip=((1, -1), (1, 1)))
         else:
             crowd_binding(b, z0, m, yaw, y)
     return b
@@ -290,7 +293,7 @@ def crowd_ski(far):
     light_plank(b, SKI, (2, 2) if far else (5, 4), far=far)
     y = SKI.camber + SKI.thick
     if far:
-        b.box((0, y + 0.018, 0.0), (0.03, 0.018, 0.17), CHASSIS)
+        b.box((0, y + 0.018, 0.0), (0.03, 0.018, 0.17), CHASSIS, skip=((1, -1), (2, -1), (2, 1)))
         return b
     # Toe piece: a wedge with two wings. Heel piece: a tall housing with its lever. The brake between.
     b.box((0, y + 0.008, 0.21), (0.030, 0.008, 0.055), CHASSIS)
