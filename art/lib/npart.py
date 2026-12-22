@@ -138,7 +138,7 @@ def mesh(name, verts, faces):
     """A Blender object from points in the game's frame."""
     v = np.asarray(verts, float)[:, [0, 2, 1]]
     m = bpy.data.meshes.new(name)
-    m.from_pydata(v.tolist(), [], np.asarray(faces).tolist())
+    m.from_pydata(v.tolist(), [], faces.tolist() if isinstance(faces, np.ndarray) else list(faces))
     m.validate()
     o = bpy.data.objects.new(name, m)
     bpy.context.collection.objects.link(o)
@@ -305,10 +305,11 @@ def arrays(o, extra=None):
     return out
 
 
-def export(name, parts, meta=None):
+def export(name, parts, meta=None, small=()):
     """
     Write game/public/models/<name>.npm, read by game/src/core/model.js.
     `parts` is {part name: arrays(...)}: a level of detail, or a piece.
+    `small`: streams for which a byte a number is enough.
     """
     head, blob = {"meta": meta or {}, "parts": {}}, b""
     for part, streams in parts.items():
@@ -321,6 +322,12 @@ def export(name, parts, meta=None):
                 kind = "u16" if a.max(initial=0) < 65536 else "u32"
             elif a.dtype in (np.int8, np.uint8, np.uint16):
                 kind = {"int8": "i8", "uint8": "u8", "uint16": "u16"}[a.dtype.name]  # as they are: bone numbers, packed colors
+            elif k in small:
+                lo = np.full(items, -1.0) if k == "normal" else np.atleast_1d(a.min(axis=0))
+                span = np.full(items, 2.0) if k == "normal" else np.atleast_1d(np.ptp(a, axis=0))
+                span = np.where(span > 0, span, 1)
+                kind, a = "u8", np.round(np.clip((a - lo) / span, 0, 1) * 255)
+                e["scale"], e["base"] = (span / 255).tolist(), lo.tolist()
             elif k == "normal":
                 kind, a = "i16", np.round(np.clip(a, -1, 1) * 32767)
                 e["scale"] = [1 / 32767] * items

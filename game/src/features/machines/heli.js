@@ -37,7 +37,7 @@ const SLIP = 2.6;
 const PULL = 42;
 const REACH = 90;
 /** The rotor's turn, rad/s. */
-export const ROTOR_RATE = 31;
+export const ROTOR_RATE = ROTOR.rate;
 /** Distance kept from a lift or gondola line, m. */
 const LINE_KEEP = 15;
 
@@ -387,10 +387,12 @@ export class Heli {
 
     draw(dt, kit) {
         if (!this.here) return;
-        const { heli, rotor, tail } = kit.sets, m = this.body.m;
-        heli.add(m);
-        spin(rotor, m, 0, ROTOR.y, ROTOR.z, this.rotor, false);
-        spin(tail, m, -0.2, 2.15, -6.5, this.rotor * 3, true);
+        const m = this.body.m, d = kit.heli.distance(this.p.x, this.p.z);
+        kit.heliBody.add(m, d);
+        kit.heliGlass.add(m, d);
+        for (const s of [kit.heliHub, kit.heliBlades]) spin(s, m, 0, ROTOR.y, ROTOR.z, this.rotor, d);
+        kit.rotor.put(m, 0, ROTOR.y, ROTOR.z, this.rotor, false);
+        kit.tail.put(m, -0.2, 2.15, -6.5, this.rotor * 3, true);
         // Snow blown out from under it.
         const { terrain, spray } = this.game;
         if (!(dt > 0) || !terrain.heightfield.covers(this.p.x, this.p.z)) return;
@@ -412,16 +414,16 @@ export class Heli {
     }
 }
 
-/** A part spinning on the body `m` at a local point: about its up axis, or `across`, about its right. */
-function spin(set, m, x, y, z, a, across) {
-    const o = set.next();
-    if (o < 0) return;
-    const b = set.buf, c = Math.cos(a), s = Math.sin(a);
+/** A part turned about the body's up axis, at a local point. */
+function spin(set, m, x, y, z, a, d) {
+    const at = set.next(d);
+    if (!at) return;
+    const { buf: b, o } = at, c = Math.cos(a), s = Math.sin(a);
     for (let i = 0; i < 3; i++) {
         const X = m[i], Y = m[4 + i], Z = m[8 + i];
-        b[o + i] = across ? X : X * c - Z * s;
-        b[o + 4 + i] = across ? Y * c - Z * s : Y;
-        b[o + 8 + i] = across ? Y * s + Z * c : X * s + Z * c;
+        b[o + i] = X * c - Z * s;
+        b[o + 4 + i] = Y;
+        b[o + 8 + i] = X * s + Z * c;
         b[o + 12 + i] = X * x + Y * y + Z * z + m[12 + i];
     }
     b[o + 3] = b[o + 7] = b[o + 11] = 0;

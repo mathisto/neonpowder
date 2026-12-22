@@ -149,10 +149,11 @@ export class ShadowSystem {
      * @param {import("@babylonjs/core/Meshes/mesh").Mesh} mesh
      * @param {(cascade:number) => ShaderMaterial} makeMaterial
      * @param {number} [cascades] how many cascades to cast into, from the near end
+     * @param {number} [from] the first of them, for what is only drawn far away
      */
-    registerCaster(mesh, makeMaterial, cascades) {
+    registerCaster(mesh, makeMaterial, cascades, from = 0) {
         const n = Math.min(cascades === undefined ? CASCADE_COUNT : cascades, CASCADE_COUNT);
-        for (let i = 0; i < n; i++) {
+        for (let i = from; i < n; i++) {
             const mat = makeMaterial(i);
             this.maps[i].renderList.push(mesh);
             this.maps[i].setMaterialForRendering(mesh, mat);

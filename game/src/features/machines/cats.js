@@ -8,7 +8,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CELL_X, hash } from "../../terrain/park.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { CAT_BLOCK, PASS, catLine, catRuns } from "./place.js";
-import { CAT_BOXES, CAT_LINE, CAT_RAMP, CAT_RAMP_TOP, LUG } from "./meshes.js";
+import { CAT_BOXES, CAT_LINE, CAT_RAMP, CAT_RAMP_TOP } from "./meshes.js";
 
 /** Working speed on a pass, and round the ends of the loop, m/s. */
 const SPEED = 2.8;
@@ -187,18 +187,11 @@ export class Cats {
     }
 
     draw(dt, kit, cam) {
-        const { cat, lugs } = kit.sets;
         const { spray, terrain } = this.game;
         for (const c of this.list) {
             if (!c.ready) continue;
             const m = c.body.m;
-            cat.add(m);
-            const o = lugs.next();
-            if (o >= 0) {
-                lugs.buf.set(m, o);
-                const s = c.dist % LUG;
-                for (let i = 0; i < 3; i++) lugs.buf[o + 12 + i] += m[8 + i] * s;
-            }
+            drawCat(kit, c, m, kit.cat.distance(c.x, c.z));
             if (!(dt > 0)) continue;
             // Behind the tiller: tracks ironed out, so the corduroy shows again.
             const back = c.body.out(0, 0, -4.6, _p);
@@ -213,6 +206,47 @@ export class Cats {
                     -m[8] * (0.8 + Math.random()) + (Math.random() - 0.5), 0.7 + Math.random() * 1.1, -m[10] * (0.8 + Math.random()) + (Math.random() - 0.5),
                     0.07 + Math.random() * 0.12, 0.7 + Math.random() * 0.8, 0, 2.6, 0.55);
             }
+        }
+    }
+}
+
+/** Cleats round each track. */
+const CLEATS = 54;
+const _w = new Float32Array(16);
+
+/** One cat and its running gear, turned by the ground it has covered (`c.dist`), so a replay turns them too. */
+function drawCat(kit, c, m, d) {
+    kit.catBody.add(m, d);
+    kit.catGlass.add(m, d);
+    if (d > 60) return;
+    const { loop, track, trackX, wheels, wheelX, idler, sprocket } = kit.cat.meta;
+    for (const s of [-1, 1]) {
+        const x = s * (trackX + wheelX);
+        for (let i = 0; i < wheels.length; i++) {
+            const [z, y, r] = wheels[i];
+            // Each wheel rides its own little bumps, on its spring.
+            const lift = 0.014 * Math.sin(c.dist * 2.3 + i * 2.1 + s) * Math.sin(c.dist * 0.9 + i * 1.3);
+            kit.catWheels.addTurned(m, x, y + lift, z, -c.dist / r + i, s, d);
+        }
+        kit.catIdlers.addTurned(m, x, idler[1], idler[0], -c.dist / idler[2], s, d);
+        kit.catSprockets.addTurned(m, x, sprocket[1], sprocket[0], -c.dist / sprocket[2], s, d);
+        const n = track.length, step = loop / CLEATS;
+        for (let i = 0; i < CLEATS; i++) {
+            // The run on the snow stands still while the cat goes over it.
+            let u = (i * step - c.dist) % loop;
+            if (u < 0) u += loop;
+            const k = (u / loop) * n, j = Math.floor(k) % n, a = track[j], b = track[(j + 1) % n], f = k - Math.floor(k);
+            const dz = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dz, dy) || 1;
+            const tz = dz / l, ty = dy / l, z = a[0] + dz * f, y = a[1] + dy * f, X = s * trackX;
+            for (let q = 0; q < 3; q++) {
+                const Y = m[4 + q], Z = m[8 + q];
+                _w[q] = m[q];
+                _w[4 + q] = Z * ty - Y * tz;
+                _w[8 + q] = Z * tz + Y * ty;
+                _w[12 + q] = m[q] * X + Y * y + Z * z + m[12 + q];
+            }
+            _w[15] = 1;
+            (i % 3 ? kit.catCleats : kit.catCleatsSnowy).add(_w, d);
         }
     }
 }

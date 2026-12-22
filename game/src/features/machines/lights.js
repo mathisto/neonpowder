@@ -140,15 +140,15 @@ export class MachineLights {
             const b = c.body.m;
             // The beacon turns: a flash each time it faces the camera, and a short beam sweeping round.
             const a = this.time * 4.2 + c.start * 6;
-            const p = c.body.out(-0.72, 2.45, -0.7, _o);
+            const p = c.body.out(-0.72, 2.31, -0.6, _o);
             const face = Math.cos(a - Math.atan2(cam.position.x - p.x, cam.position.z - p.z));
             this.pink.sprite(p, calm?.matches ? 1.2 : 0.7 + 1.6 * Math.max(0, face) ** 6);
             if (d < 120 && !calm?.matches) this.pink.cone(p, Math.sin(a), 0, Math.cos(a), 5, 1.1);
-            for (const x of [-0.7, 0.7]) this.warm.sprite(c.body.out(x, 1.2, 2.02, _o), 0.9);
-            this.warm.sprite(c.body.out(0, 2.28, 1.24, _o), 1.2);
+            for (const x of [-0.71, 0.71]) this.warm.sprite(c.body.out(x, 1.215, 1.9, _o), 0.6);
+            for (const x of [-0.5, 0.5]) this.warm.sprite(c.body.out(x, 2.2, 1.22, _o), 0.6);
             if (n++ >= CATS) continue;
             const dx = b[8] - b[4] * 0.22, dy = b[9] - b[5] * 0.22, dz = b[10] - b[6] * 0.22, l = Math.hypot(dx, dy, dz);
-            for (const x of [-0.7, 0.7]) this.warm.cone(c.body.out(x, 1.2, 2.02, _o), dx / l, dy / l, dz / l, 11, 2.3);
+            for (const x of [-0.71, 0.71]) this.warm.cone(c.body.out(x, 1.215, 1.9, _o), dx / l, dy / l, dz / l, 11, 2.3);
             if (d < near) {
                 near = d;
                 const q = c.body.out(0, 1.6, 2.1, _t);

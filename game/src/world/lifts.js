@@ -52,6 +52,7 @@ import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
 import { spotFor } from "./night.js";
 import { reserveCuts } from "./reserve.js";
+import { Hardware } from "../render/hardware/hardware.js";
 
 import liftVert from "../shaders/lift.vertex.wgsl?raw";
 import liftFrag from "../shaders/lift.fragment.wgsl?raw";
@@ -87,6 +88,12 @@ export const CHAIR_GAP = 24;
 /** Chairs drawn within this distance of the camera; per-template capacity. */
 const CHAIR_FAR = 340;
 const CHAIR_CAP = 160;
+/** Towers are drawn to TOWER_FAR; within NEAR their sheaves turn and they carry their number, past MID they are one piece, m. */
+const NEAR = 34;
+const MID = 100;
+const TOWER_FAR = 900;
+/** The safety bar's hinge in the chair's frame, and how far it swings up (radians). */
+const BAR = { y: -1.83, z: -0.36, up: 1.9 };
 
 /** Cable magnetism: lateral reach, window above and below the rope (m), heading (cos). */
 const CABLE_REACH = 1.0;
@@ -157,6 +164,8 @@ const PANTS = [[0.06, 0.06, 0.07], [0.12, 0.13, 0.16], [0.2, 0.17, 0.12]];
 const HELMET = [[0.9, 0.9, 0.92], [0.05, 0.05, 0.06], [0.95, 0.08, 0.62]];
 
 const _tmp = { x: 0, y: 0, z: 0 };
+const FLAT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const _m = new Float32Array(FLAT);
 
 let shadersReady = false;
 function registerLiftShaders() {
@@ -493,111 +502,27 @@ function packGeo(g) {
     };
 }
 
-/** One support tower: footing, tapered pole with a ladder, crossarm, braces, two sheave trains, beacon. */
-function towerGeo(g, x, z, gy, yr, half) {
-    const arm = yr - 0.78;
-    aabb(g, x, gy - 0.05, z, 0.85, 0.42, 0.85, CONCRETE);
-    tube(g, x, gy - 0.4, z, x, arm, z, 0.42, 0.26, 10, STEEL);
-    // Ladder up the downhill face, on standoffs.
-    const lz = z + 0.5;
-    for (const s of [-1, 1]) seg(g, x + s * 0.17, gy + 0.8, lz, x + s * 0.17, arm - 0.1, lz, 0.018, 0.018, STEEL_LT);
-    for (let y = gy + 1.1; y < arm - 0.2; y += 0.5) seg(g, x - 0.17, y, lz, x + 0.17, y, lz, 0.014, 0.014, STEEL_LT);
-    for (let y = gy + 1.5; y < arm - 0.3; y += 3) seg(g, x, y, z + 0.2, x, y, lz, 0.025, 0.025, STEEL_LT);
-    // Crossarm and braces.
-    seg(g, x - half - 0.55, arm, z, x + half + 0.55, arm, z, 0.17, 0.19, STEEL);
-    for (const s of [-1, 1]) tube(g, x, arm - 2.3, z, x + s * half * 0.72, arm - 0.18, z, 0.075, 0.075, 6, STEEL);
-    // Sheave trains under each rope: a rocking frame on a hanger, four wheels.
-    for (const s of [-1, 1]) {
-        const sx = x + s * half;
-        seg(g, sx, arm + 0.18, z, sx, yr - 0.44, z, 0.09, 0.09, STEEL);
-        seg(g, sx, yr - 0.44, z - 1.35, sx, yr - 0.44, z + 1.35, 0.1, 0.07, ACCENT);
-        for (const o of [-1.0, -0.34, 0.34, 1.0]) {
-            const wy = yr - ROPE_R * 2 - 0.17;
-            tube(g, sx - 0.065, wy, z + o, sx + 0.065, wy, z + o, 0.17, 0.17, 10, RUBBER, 0, true);
-        }
-    }
-    // Aircraft-style beacon on the crossarm: magenta at night.
-    aabb(g, x, arm + 0.33, z, 0.11, 0.13, 0.11, [0.5, 0.05, 0.3], 2);
-}
-
-/** A terminal: column, bull wheel with the rope around it, canopy with a lit trim, and a hut. */
-function terminalGeo(g, L, z, gy, top) {
+/** The haul rope round a terminal's bull wheel. */
+function wheelRope(g, L, z, gy) {
     const { x, half } = L;
     const wy = gy + TERM_H - ROPE_R;
-    tube(g, x, gy - 0.5, z, x, wy + 0.25, z, 0.6, 0.46, 12, STEEL);
-    aabb(g, x, gy - 0.05, z, 1.2, 0.45, 1.2, CONCRETE);
-    // Wheel: rim, spokes and hub; the rope rides in the rim.
     const N = 28;
     for (let i = 0; i < N; i++) {
         const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
-        const x0 = x + Math.cos(a0) * half, z0 = z + Math.sin(a0) * half;
-        const x1 = x + Math.cos(a1) * half, z1 = z + Math.sin(a1) * half;
-        seg(g, x0, wy - 0.12, z0, x1, wy - 0.12, z1, 0.05, 0.09, STEEL_LT);
-        tube(g, x0, wy, z0, x1, wy, z1, ROPE_R, ROPE_R, 6, ROPE, 1);
+        tube(g, x + Math.cos(a0) * half, wy, z + Math.sin(a0) * half, x + Math.cos(a1) * half, wy, z + Math.sin(a1) * half, ROPE_R, ROPE_R, 6, ROPE, 1);
     }
-    for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        seg(g, x, wy - 0.12, z, x + Math.cos(a) * half, wy - 0.12, z + Math.sin(a) * half, 0.05, 0.05, STEEL_LT);
-    }
-    tube(g, x, wy - 0.3, z, x, wy + 0.1, z, 0.35, 0.35, 12, ACCENT, 0, true);
-    // Canopy over the wheel, on four posts, with a glowing magenta trim.
-    const ch = half + 0.7;
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        seg(g, x + sx * 0.35, wy + 0.2, z + sz * 0.35, x + sx * ch * 0.8, wy + 1.0, z + sz * ch * 0.8, 0.06, 0.06, STEEL);
-    }
-    aabb(g, x, wy + 1.1, z, ch, 0.13, ch, STEEL);
-    aabb(g, x, wy + 1.27, z, ch - 0.05, 0.05, ch - 0.05, SNOWCAP);
-    aabb(g, x, wy + 0.95, z, ch + 0.04, 0.035, ch + 0.04, [0.5, 0.05, 0.3], 2);
-    // The operator's hut beside the line, windows facing it.
-    const hs = L.upSide;
-    const hx = x + hs * (half + 3.4), hz = z + (top ? 2 : -2);
-    aabb(g, hx, gy + 1.0, hz, 1.5, 1.6, 1.6, HUT);
-    aabb(g, hx, gy + 2.72, hz, 1.78, 0.16, 1.9, SNOWCAP);
-    aabb(g, hx - hs * 1.51, gy + 1.65, hz, 0.02, 0.38, 1.15, GLASS, 2);
-    aabb(g, hx, gy + 1.65, hz + (top ? 1.61 : -1.61), 0.9, 0.38, 0.02, GLASS, 2);
 }
 
 /**
- * A chair, in its own frame: origin at the rope, +z the way it travels, +x
- * out from the line (instances are mirrored to make that true). The hanger
- * clamps the rope's outer flank and bends out and down, clear of the sheaves.
- * `riders` lists the occupied seats: [seat index, jacket, pants, helmet].
+ * A chair's passengers, in the chair's own frame: origin at the rope, +z the
+ * way it travels, +x out from the line (instances are mirrored to make that
+ * true). The chair is a model (art/machines/lift.py). `riders` lists the
+ * occupied seats: [seat index, jacket, pants, helmet].
  */
-function chairGeo(seats, seatCol, riders, barDown) {
+function passengerGeo(seats, riders) {
     const g = geo();
-    const W = seats * 0.58;
-    const hw = W * 0.5;
+    const hw = seats * 0.29;
     const ys = -2.45; // seat top
-    // Grip and hanger.
-    aabb(g, 0.06, 0, 0, 0.07, 0.08, 0.22, STEEL);
-    tube(g, 0.08, 0.02, 0, 0.36, -0.3, 0, 0.04, 0.04, 6, STEEL);
-    tube(g, 0.36, -0.3, 0, 0.36, -1.35, 0, 0.04, 0.04, 6, STEEL);
-    tube(g, 0.36, -1.35, 0, 0, -1.83, -0.34, 0.04, 0.04, 6, STEEL);
-    // Frame: top bar, side frames, armrests.
-    seg(g, -hw, ys + 0.62, -0.36, hw, ys + 0.62, -0.36, 0.03, 0.03, STEEL);
-    for (const s of [-1, 1]) {
-        const sx = s * (hw + 0.03);
-        tube(g, sx, ys + 0.62, -0.36, sx, ys - 0.02, -0.34, 0.025, 0.025, 6, STEEL);
-        tube(g, sx, ys - 0.02, -0.34, sx, ys - 0.06, 0.26, 0.025, 0.025, 6, STEEL);
-        tube(g, sx, ys + 0.26, -0.34, sx, ys + 0.26, 0.2, 0.022, 0.022, 6, STEEL);
-        tube(g, sx, ys + 0.26, 0.2, sx, ys - 0.04, 0.24, 0.022, 0.022, 6, STEEL);
-    }
-    // Seat pan and backrest pads, one per seat with a gap.
-    for (let i = 0; i < seats; i++) {
-        const cx = -hw + 0.29 + i * 0.58;
-        aabb(g, cx, ys - 0.04, -0.04, 0.27, 0.05, 0.28, seatCol);
-        aabb(g, cx, ys + 0.32, -0.34, 0.27, 0.25, 0.035, seatCol);
-    }
-    // Restraint bar: down with a footrest when loaded, up over the heads when not.
-    if (barDown) {
-        for (const s of [-1, 1]) seg(g, s * hw, ys + 0.62, -0.36, s * hw, ys + 0.34, 0.38, 0.022, 0.022, STEEL);
-        seg(g, -hw, ys + 0.34, 0.38, hw, ys + 0.34, 0.38, 0.022, 0.022, STEEL);
-        for (const s of [-0.5, 0.5]) seg(g, s * W * 0.6, ys + 0.34, 0.38, s * W * 0.6, ys - 0.52, 0.5, 0.02, 0.02, STEEL);
-        seg(g, -hw * 0.9, ys - 0.52, 0.5, hw * 0.9, ys - 0.52, 0.5, 0.05, 0.02, STEEL);
-    } else {
-        for (const s of [-1, 1]) seg(g, s * hw, ys + 0.62, -0.36, s * hw, ys + 1.05, -0.2, 0.022, 0.022, STEEL);
-        seg(g, -hw, ys + 1.05, -0.2, hw, ys + 1.05, -0.2, 0.022, 0.022, STEEL);
-    }
     // Riders: snowboarders, board hanging off the front foot.
     for (const [i, jacket, pants, helmet] of riders) {
         const cx = -hw + 0.29 + i * 0.58;
@@ -663,7 +588,36 @@ export class Lifts {
         this.mesh.material = this.material;
         apply(this.mesh, geo());
 
-        // Chair templates: quad and double, empty and two loaded mixes. One
+        // Chairs, towers and terminals: models, with levels of detail.
+        const hw = this.hardware = new Hardware("lift", { scene, sky, shadows, lifts: this });
+        const still = { moving: false, cascades: 3 };
+        const of = (name, near, mid, far, cap, o) => hw.set([[name + near[0], near[1]], [name + mid[0], mid[1]], [name + far[0], far[1]]], cap, o);
+        const seat = (n) => ({
+            chair: of("chair" + n, ["a", 13], ["b", 48], ["c", CHAIR_FAR], CHAIR_CAP),
+            bar: hw.set([[`bar${n}a`, 13], [`bar${n}b`, 90]], 48),
+        });
+        this._quads = seat(4);
+        this._doubles = seat(2);
+        // A tower near by is its parts; farther off a mast and a head; then one piece.
+        this._base = hw.set([["base0", NEAR]], 16, still);
+        this._pole = hw.set([["pole0", NEAR]], 16, still);
+        this._arm = hw.set([["arm0", NEAR]], 16, still);
+        this._train = hw.set([["train0", NEAR]], 32, still);
+        this._sheave = hw.set([["sheave", NEAR]], 128, { cascades: 1 });
+        this._digits = Array.from({ length: 10 }, (_, i) => hw.set([["n" + i, NEAR]], 16, { shadow: false, prepass: false }));
+        this._mast = hw.set([["mast1", MID]], 64, { ...still, from: NEAR });
+        this._head = hw.set([["head1", MID]], 64, { ...still, from: NEAR });
+        this._tower = hw.set([["tower2", TOWER_FAR]], 256, { ...still, from: MID });
+        this._drive = hw.set([["drive0", NEAR]], 4, still);
+        this._canopy = hw.set([["canopy0", NEAR]], 4, still);
+        this._term = hw.set([["term1", MID], ["term2", TOWER_FAR]], 32, { ...still, from: NEAR });
+        this._bull = hw.set([["bull0", NEAR], ["bull1", MID]], 16, { cascades: 3 });
+        this._hut = of("hut", ["0", 26], ["1", MID], ["2", TOWER_FAR], 32, still);
+        this._hutGlass = hw.set([["hglass", MID]], 16, { glass: true });
+        /** Towers and terminals standing: place, snow and rope heights, number. */
+        this._stands = [];
+
+        // Passengers: two loads for a quad and two for a double. One
         // thin-instanced mesh each, all on one material.
         this.chairs = [];
         this._tpl = {};
@@ -679,17 +633,16 @@ export class Lifts {
         };
         for (const quad of [true, false]) {
             const seats = quad ? 4 : 2;
-            for (const [name, riders, bar] of [
-                ["empty", [], false],
-                ["a", mix(quad ? 1 : 3, seats, quad ? [2] : []), true],
-                ["b", mix(quad ? 2 : 4, seats, quad ? [0, 3] : [1]), true],
+            for (const [name, riders] of [
+                ["a", mix(quad ? 1 : 3, seats, quad ? [2] : [])],
+                ["b", mix(quad ? 2 : 4, seats, quad ? [0, 3] : [1])],
             ]) {
                 const m = new Mesh(`liftChair_${quad ? "q" : "d"}_${name}`, scene);
                 m.renderingGroupId = 1;
                 m.alwaysSelectAsActiveMesh = true;
                 m.doNotSyncBoundingInfo = true;
                 m.material = this.chairMaterial;
-                apply(m, chairGeo(seats, quad ? SEAT_QUAD : SEAT_DOUBLE, riders, bar));
+                apply(m, passengerGeo(seats, riders));
                 const buf = new Float32Array(16 * CHAIR_CAP);
                 buf[15] = 1; buf[13] = -1e4;
                 m.thinInstanceSetBuffer("matrix", buf, 16, false);
@@ -753,6 +706,7 @@ export class Lifts {
         // The chairs move along the rope: flag them for TAA (prepassMoving).
         const chairPre = make("prepassMoving");
         for (const c of this.chairs) depth.registerCaster(c.mesh, chairPre);
+        this.hardware.registerPrepass(depth);
     }
 
     async warmUp() {
@@ -761,6 +715,7 @@ export class Lifts {
         m.isVisible = true;
         await whenReady(this.chairMaterial, "liftChairs", [m, true]);
         m.isVisible = false;
+        await this.hardware.warmUp();
     }
 
     _def(k, j) {
@@ -820,7 +775,10 @@ export class Lifts {
             for (const L of this.active.values()) if (L.cpu !== this._cpuVersion) this._solve(L);
             this._rebuild();
         }
+        this.hardware.begin(camera);
         this._chairs(dt, camera.position, ch, rig);
+        this._towers();
+        this.hardware.end();
 
         const sky = this.sky;
         for (const m of [this.material, this.chairMaterial, ...this.extraMaterials]) {
@@ -921,6 +879,7 @@ export class Lifts {
     _rebuild() {
         this.rails = [];
         this.solids = [];
+        this._stands.length = 0;
         const parts = [];
         const built = [];
         for (const L of this.active.values()) {
@@ -953,7 +912,8 @@ export class Lifts {
                 if (Number.isNaN(L.H[i])) continue;
                 const z = sites[i], gy = L.g[i];
                 if (i === 0 || i === n - 1) {
-                    if (g) terminalGeo(g, L, z, gy, i === 0);
+                    if (g) wheelRope(g, L, z, gy);
+                    this._stands.push({ L, i, x, z, gy, yr: gy + TERM_H, half, end: i === 0 ? 1 : -1 });
                     this.solids.push({ c: true, x, z, r: 0.62, y0: gy - 1, y1: gy + TERM_H + 1.5, what: "Hit a lift terminal" });
                     const hx = x + L.upSide * (half + 3.4), hz = z + (i === 0 ? 2 : -2);
                     this.solids.push({
@@ -962,7 +922,7 @@ export class Lifts {
                     });
                 } else {
                     const yr = gy + L.H[i];
-                    if (g) towerGeo(g, x, z, gy, yr, half);
+                    this._stands.push({ L, i, x, z, gy, yr, half, end: 0 });
                     this.solids.push({ c: true, x, z, r: 0.42, y0: gy - 1, y1: yr - 0.6, what: "Hit a lift tower" });
                     this.solids.push({
                         x0: x - half - 0.55, x1: x + half + 0.55, z0: z - 0.17, z1: z + 0.17,
@@ -1152,18 +1112,23 @@ export class Lifts {
                 const r = hash(L.k * 977 + L.j, c, 95);
                 const loaded = at.up && r < 0.7;
                 const alt = r < 0.35;
-                const tpl = this._tpl[(L.quad ? "q" : "d") + (loaded ? (alt ? "b" : "a") : "empty")];
-                if (tpl.n >= CHAIR_CAP) continue;
                 // Heading, a little sway, and the mirror.
                 const sw = 0.04 * Math.sin(1.3 * t + c * 1.7) + (this.hung && this.hung.L === L && this.hung.c === c ? this.hung.tilt : 0);
                 const cs = Math.cos(sw), sn = Math.sin(sw);
                 const Xx = at.tz * m, Xz = -at.tx * m;
-                const o = tpl.n * 16, b = tpl.buf;
-                b[o] = Xx; b[o + 1] = 0; b[o + 2] = Xz; b[o + 3] = 0;
-                b[o + 4] = at.tx * sn; b[o + 5] = cs; b[o + 6] = at.tz * sn; b[o + 7] = 0;
-                b[o + 8] = at.tx * cs; b[o + 9] = -sn; b[o + 10] = at.tz * cs; b[o + 11] = 0;
-                b[o + 12] = at.x; b[o + 13] = at.y; b[o + 14] = at.z; b[o + 15] = 1;
-                tpl.n++;
+                const b = _m;
+                b[0] = Xx; b[1] = 0; b[2] = Xz;
+                b[4] = at.tx * sn; b[5] = cs; b[6] = at.tz * sn;
+                b[8] = at.tx * cs; b[9] = -sn; b[10] = at.tz * cs;
+                b[12] = at.x; b[13] = at.y; b[14] = at.z;
+                const d = this.hardware.distance(at.x, at.z);
+                const seats = L.quad ? this._quads : this._doubles;
+                seats.chair.add(b, d);
+                seats.bar.addTurned(b, 0, BAR.y, BAR.z, loaded ? 0 : BAR.up, 1, d);
+                if (loaded && d < CHAIR_FAR * 1.5) {
+                    const tpl = this._tpl[(L.quad ? "q" : "d") + (alt ? "b" : "a")];
+                    if (tpl.n < CHAIR_CAP) tpl.buf.set(b, 16 * tpl.n++);
+                }
                 // A grip passing under the board on the rope being ground.
                 if (grind && grind.lift === L && Math.abs(at.x - ch.position.x) < 0.3) {
                     const d = Math.abs(at.z - ch.position.z);
@@ -1188,6 +1153,46 @@ export class Lifts {
             this._tick = 0.2;
         } else if (this._tick > 0) {
             this._tick -= dt;
+        }
+    }
+
+    /** Draw what stands in reach: towers with their turning sheaves and numbers, and terminals. */
+    _towers() {
+        const hw = this.hardware, { pole, wide, wheels, wheelY } = hw.meta, run = ROPE_V * this.time;
+        for (const s of this._stands) {
+            const { x, z, gy, yr, half } = s, d = hw.distance(x, z, 20), k = half / wide;
+            if (d > TOWER_FAR) continue;
+            if (s.end) {
+                const hs = s.L.upSide, a = (-hs * run) / half;
+                this._drive.stand(d, x, gy, z);
+                this._canopy.stand(d, x, gy, z, k, 1, k);
+                this._term.stand(d, x, gy, z, k, 1, k);
+                this._bull.stand(d, x, yr - ROPE_R, z, k, 1, k, Math.cos(a), Math.sin(a));
+                const hx = x + hs * (half + 3.4), hz = z + s.end * 2;
+                this._hut.stand(d, hx, gy, hz, hs);
+                this._hutGlass.stand(d, hx, gy, hz, hs);
+                continue;
+            }
+            const h = (yr - 0.78 - gy) / pole;
+            if (d > NEAR) {
+                this._mast.stand(d, x, gy, z, 1, h);
+                this._head.stand(d, x, yr, z, k);
+                this._tower.stand(d, x, gy, z, k, (yr - gy) / (pole + 0.78));
+                continue;
+            }
+            this._base.stand(d, x, gy, z);
+            this._pole.stand(d, x, gy, z, 1, h);
+            this._arm.stand(d, x, yr, z, k);
+            for (const e of [-1, 1]) {
+                this._train.stand(d, x + e * half, yr, z, e);
+                const a = ((run / 0.17) % (2 * Math.PI)) * (e === s.L.upSide ? 1 : -1);
+                for (const o of wheels) this._sheave.addTurned(FLAT, x + e * half, yr + wheelY, z + o, a, 1, d);
+            }
+            // The number, on both faces of its plate.
+            for (const f of [-1, 1]) {
+                this._digits[Math.floor(s.i / 10) % 10].stand(d, x + f * 0.105, yr - 1.73, z + f * 0.352, 1, 1, 1, f);
+                this._digits[s.i % 10].stand(d, x - f * 0.105, yr - 1.73, z + f * 0.352, 1, 1, 1, f);
+            }
         }
     }
 
