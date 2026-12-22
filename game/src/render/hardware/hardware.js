@@ -263,6 +263,17 @@ export class InstanceSet {
         if (s) s.buf.set(m, s.o);
     }
 
+    /** Stood at a place, sized along each axis and turned about +y by an angle of cosine `c` and sine `n`. */
+    stand(distance, x, y, z, sx = 1, sy = 1, sz = 1, c = 1, n = 0) {
+        const s = this.next(distance);
+        if (!s) return;
+        const { buf: b, o } = s;
+        b[o] = c * sx; b[o + 1] = 0; b[o + 2] = n * sx; b[o + 3] = 0;
+        b[o + 4] = 0; b[o + 5] = sy; b[o + 6] = 0; b[o + 7] = 0;
+        b[o + 8] = -n * sz; b[o + 9] = 0; b[o + 10] = c * sz; b[o + 11] = 0;
+        b[o + 12] = x; b[o + 13] = y; b[o + 14] = z; b[o + 15] = 1;
+    }
+
     /** Moved, turned about +x by `a` and mirrored if `side` < 0, inside the frame `m`. */
     addTurned(m, x, y, z, a, side, distance = 0) {
         const s = this.next(distance);

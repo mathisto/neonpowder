@@ -12,7 +12,7 @@ import { hash } from "../../terrain/park.js";
 import { BLOCK, COL, OVER_L, CableRail, Lifts, geo, tube, apply } from "../../world/lifts.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { RAMP_THROW, gondolaAt } from "./place.js";
-import { CABIN, CABIN_BOXES, STATION, gondolaTowerGeo, stationGeo } from "./meshes.js";
+import { CABIN, CABIN_BOXES, STATION } from "./meshes.js";
 
 /** Cabin speed, m/s, and the spacing on the cable, m. */
 export const CABIN_V = 5;
@@ -58,6 +58,8 @@ export class Gondolas {
         /** Cable spans, both sides of every line. */
         this.rails = [];
         this.solids = [];
+        /** Towers and stations standing: their line, place, snow and cable heights. */
+        this.stands = [];
         /** Cabins near the rider this frame. */
         this.cabins = [];
         this._pool = new Map();
@@ -170,6 +172,7 @@ export class Gondolas {
     _build() {
         this.rails = [];
         this.solids = [];
+        this.stands.length = 0;
         const g = geo();
         for (const G of this.live.values()) {
             const { x, half, sites } = G, n = sites.length;
@@ -177,7 +180,8 @@ export class Gondolas {
                 if (Number.isNaN(G.H[i])) continue;
                 const z = sites[i], gy = G.g[i], yr = gy + G.H[i];
                 if (i === 0 || i === n - 1) {
-                    stationGeo(g, x, z, gy, half);
+                    this.stands.push({ G, x, z, gy, yr, end: i === 0 ? -1 : 1 });
+                    this._round(g, x, z, yr - CABLE_R, half, i === 0 ? -1 : 1);
                     const { hx, hz, core, coreZ, roof } = STATION;
                     this._box(x, z, core, coreZ, gy - 1, gy + 4.2, "Hit a gondola station");
                     this._box(x, z, hx, hz, gy + roof, gy + roof + 0.6, "Hit a gondola station");
@@ -185,7 +189,7 @@ export class Gondolas {
                         this.solids.push({ c: true, x: x + sx * (hx - 0.3), z: z + sz * (hz - 0.5), r: 0.22, y0: gy - 1, y1: gy + roof, what: "Hit a gondola station" });
                     }
                 } else {
-                    gondolaTowerGeo(g, x, z, gy, yr, half);
+                    this.stands.push({ G, x, z, gy, yr, end: 0 });
                     this.solids.push({ c: true, x, z, r: 0.6, y0: gy - 1, y1: yr + 0.5, what: "Hit a gondola tower" });
                     this._box(x, z, half - CABIN.hw - 0.3, 0.32, yr - 1.3, yr, "Hit a gondola tower");
                 }
@@ -212,6 +216,15 @@ export class Gondolas {
         apply(this.kit.line, g);
         // The ramps under the cables aim at heights just solved: have the lifts ask again.
         this.lifts._srcX = NaN;
+    }
+
+    /** The cable round a station's wheel, on the side away from the line. */
+    _round(g, x, z, y, r, end) {
+        const N = 14;
+        for (let i = 0; i < N; i++) {
+            const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI;
+            tube(g, x + r * Math.cos(a), y, z + end * r * Math.sin(a), x + r * Math.cos(b), y, z + end * r * Math.sin(b), CABLE_R, CABLE_R, 7, CABLE, 1);
+        }
     }
 
     _box(x, z, hx, hz, y0, y1, what) {
@@ -358,8 +371,25 @@ export class Gondolas {
     }
 
     draw(kit, cabins = this.cabins) {
-        const { cabinA, cabinB } = kit.sets;
-        for (const cab of cabins) (cab.alt ? cabinA : cabinB).add(cab.body.m);
+        for (const cab of cabins) {
+            const m = cab.body.m, d = kit.cabin.distance(m[12], m[14]);
+            kit.cabinBody.add(m, d);
+            kit.cabinGlass.add(m, d);
+            kit.cabinRiders[cab.alt ? 0 : 1].add(m, d);
+        }
+        for (const s of this.stands) {
+            const d = kit.towers.distance(s.x, s.z, 30);
+            if (s.end) {
+                kit.station.stand(d, s.x, s.gy, s.z);
+                kit.stationGlass.stand(d, s.x, s.gy, s.z);
+                const a = (-s.G.upSide * CABIN_V * (s.G.clock ?? 0)) / s.G.half;
+                kit.bullWheel.stand(d, s.x, s.yr - CABLE_R, s.z, 1, 1, 1, Math.cos(a), Math.sin(a));
+            } else {
+                kit.towerBase.stand(d, s.x, s.gy, s.z);
+                kit.towerPole.stand(d, s.x, s.gy, s.z, 1, (s.yr - s.gy) / kit.towers.meta.pole);
+                kit.towerHead.stand(d, s.x, s.yr, s.z);
+            }
+        }
     }
 }
 
