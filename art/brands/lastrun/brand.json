@@ -1,0 +1,63 @@
+{
+  "id": "lastrun",
+  "name": "Last Run Mutual",
+  "tagline": "We'll be along shortly.",
+  "category": "Insurance for people who slide downhill, and for what follows them",
+  "story": "A lodge's lost-property clerk noticed whose gloves never got collected, started a fund for them in 1971, and in 1979 let the Drifthound join because it kept hitting trees.",
+  "colors": {
+    "cloth": "#A3DBC2",
+    "ink": "#14264A",
+    "accent": "#F2A29B",
+    "white": "#FFFFFF",
+    "pale": "#D9F0E5",
+    "pine": "#2E8C78",
+    "shade": "#7FC4A8"
+  },
+  "voice": "A kind, tidy letter from somebody who has seen this before and has already put the kettle on.",
+  "ads": [
+    "We also insure the Drifthound. Trees, mostly.",
+    "You lie there. We'll do the form.",
+    "We'll be along shortly.",
+    "Say \"last run\" out loud. We'll send somebody.",
+    "Mauled? That's page two.",
+    "The tree's account differs.",
+    "Your deductible is one mitten.",
+    "Being chased? Note the time.",
+    "Nobody here will ask what you were trying to do. There's a box for it.",
+    "The Drifthound renews every year. Do you?",
+    "Would the owner of a left boot please come to the Last Run desk. There's no hurry.",
+    "Walter is on his way. He walks."
+  ],
+  "policy": [
+    "The Drifthound is a covered peril. So is running from it.",
+    "Being caught does not affect your renewal.",
+    "The Drifthound's account of this event has been received, and agrees with yours.",
+    "Maulings are paid singly. Members who are caught often may ask about the monthly rate.",
+    "A tree that was there before you is not at fault. We pay anyway.",
+    "Loss of dignity is covered up to the height of the jump.",
+    "Please keep any piece of your board longer than your hand.",
+    "You may ride again at once. The form can wait."
+  ],
+  "gear": [
+    { "name": "Day Cover", "kind": "service", "line": "Starts at the first chair. Ends when you say so.", "feel": "A crash costs you less, and nobody makes a face about it." },
+    { "name": "Rider 9-D", "kind": "service", "line": "The Drifthound clause, on its own small page.", "feel": "Getting caught at the end of a timed run pays you a little something." },
+    { "name": "The Adjuster", "kind": "jacket", "line": "A two-button jacket, waxed for weather. Inside pocket fits one form.", "feel": "Warm enough, very smart, and people hand you their problems." },
+    { "name": "Signature Mittens", "kind": "gloves", "line": "The thumb and one finger come out to sign.", "feel": "Better grabs with the free finger, and you can work a zipper." },
+    { "name": "Head Office", "kind": "helmet", "line": "Plain, mint, and replaced after every event.", "feel": "You get up sooner after landing on it." },
+    { "name": "Reasonable Pants", "kind": "pants", "line": "Pressed crease. Double seat.", "feel": "Sliding on your backside takes less out of you." },
+    { "name": "Escorted Descent", "kind": "trip", "line": "Someone from the office walks down with you.", "feel": "A slow way home after a bad day, with your score kept as it was." },
+    { "name": "Waiting Tea", "kind": "drink", "line": "For between the event and Walter.", "feel": "Your breath comes back while you sit in the snow." }
+  ],
+  "places": ["billboard", "loading-screen", "fence", "tower", "lift-pad", "lodge", "chair", "checkpoint", "cabin", "slalom", "kicker", "cat", "jacket", "board", "snow-gun", "helicopter"],
+  "outfits": [
+    { "name": "Field Adjuster", "jacket": "#2E8C78", "panel": "#A3DBC2", "pants": "#2E8C78", "trim": "#FFFFFF", "hat": "#14264A" },
+    { "name": "Head Office", "jacket": "#14264A", "panel": "#FFFFFF", "pants": "#14264A", "trim": "#F2A29B", "hat": "#A3DBC2" },
+    { "name": "Member in Good Standing", "jacket": "#A3DBC2", "panel": "#14264A", "pants": "#FFFFFF", "trim": "#14264A", "hat": "#F2A29B" }
+  ],
+  "sponsor": {
+    "wants": "Someone who falls often, gets straight back up, and tells the truth about it. Being caught by the Drifthound several times and remaining polite about it counts strongly in your favor.",
+    "gives": "Rider 9-D at no charge, the green jacket, a small payment for each event reported the same day, and Walter's direct line.",
+    "quirk": "The rider must say \"last run\" out loud before the last run of every day, so that somebody can set off.",
+    "contact": { "name": "Walter Pym", "line": "Field adjuster since 1974; he measured the Drifthound with a tape, wrote \"large\", and thanked it." }
+  }
+}

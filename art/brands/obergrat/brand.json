@@ -1,0 +1,132 @@
+{
+  "id": "obergrat",
+  "name": "Obergrat",
+  "tagline": "We do not round.",
+  "category": "Alpine skis, and one snowboard",
+  "story": "In 1931 a surveyor named Klara Ammelin measured the Obergrat ridge at 2,911.4 meters, the map office printed 2,911, and her family has built skis to go back up and check ever since.",
+  "colors": {
+    "cloth": "#DB3316",
+    "ink": "#F4EAD5",
+    "accent": "#141210",
+    "shadow": "#B32409",
+    "stone": "#D9CBB0"
+  },
+  "voice": "States a measurement, then stops; corrects you politely and assumes you wanted to know.",
+  "ads": [
+    "We do not round.",
+    "Your left turn was late.",
+    "There is also a snowboard.",
+    "Parallel since 1931.",
+    "The summit is 2,911.4 meters. The map is wrong.",
+    "Grandmother measured it. Mother measured it again.",
+    "Your skis are ready. They were ready on Tuesday.",
+    "The glue decides when it is dry.",
+    "Straight is a direction. Practice it.",
+    "You may now turn right.",
+    "If it rattles, ask for Renate.",
+    "This sign is level."
+  ],
+  "gear": [
+    {
+      "name": "Datum 76",
+      "kind": "skis",
+      "line": "The long one. It prefers to go down.",
+      "feel": "Very steady at top speed and hard to knock off line; slow to start a turn."
+    },
+    {
+      "name": "Compass 68",
+      "kind": "skis",
+      "line": "Put one foot down and draw the circle.",
+      "feel": "Quick, tight carves with strong edge grip on ice; tiring in deep snow."
+    },
+    {
+      "name": "Traverse 94",
+      "kind": "skis",
+      "line": "For the days when nobody has groomed anything. It happens.",
+      "feel": "Floats better in powder and forgives rough snow, with a little less bite on ice."
+    },
+    {
+      "name": "The Exception",
+      "kind": "board",
+      "line": "One length. One shape. It passed.",
+      "feel": "Locks onto an edge and holds a carve like a ski; stiff and stubborn in the park."
+    },
+    {
+      "name": "Right Angle File Kit",
+      "kind": "service",
+      "line": "Two files, one stone and a letter about your edges.",
+      "feel": "Sharper edges, so carving scrubs less speed until they dull."
+    },
+    {
+      "name": "Bench Gloves",
+      "kind": "gloves",
+      "line": "Left and right are marked, because of an incident.",
+      "feel": "A firmer grab and a steadier hand on the snow."
+    },
+    {
+      "name": "Foreman Jacket",
+      "kind": "jacket",
+      "line": "Eleven pockets. The diagram is in the twelfth.",
+      "feel": "Stays close to the body, so you lose less speed to the wind in a tuck."
+    },
+    {
+      "name": "Tuesday Service",
+      "kind": "service",
+      "line": "Bring them Monday. Say what you did.",
+      "feel": "Restores worn gear overnight and tells you which habit wore it out."
+    }
+  ],
+  "places": [
+    "slalom",
+    "fence",
+    "checkpoint",
+    "billboard",
+    "lodge",
+    "chair",
+    "tower",
+    "jacket",
+    "board",
+    "loading-screen",
+    "kicker",
+    "lift-pad",
+    "cabin",
+    "cat",
+    "snow-gun",
+    "helicopter"
+  ],
+  "outfits": [
+    {
+      "name": "Works Team",
+      "jacket": "#DB3316",
+      "panel": "#F4EAD5",
+      "pants": "#141210",
+      "trim": "#F4EAD5",
+      "hat": "#DB3316"
+    },
+    {
+      "name": "Drafting Room",
+      "jacket": "#F4EAD5",
+      "panel": "#141210",
+      "pants": "#DB3316",
+      "trim": "#141210",
+      "hat": "#141210"
+    },
+    {
+      "name": "Night Shift",
+      "jacket": "#141210",
+      "panel": "#DB3316",
+      "pants": "#141210",
+      "trim": "#F4EAD5",
+      "hat": "#F4EAD5"
+    }
+  ],
+  "sponsor": {
+    "wants": "A rider who carves clean, holds a line through the gates and lands with both feet flat. They count wobbles. Style points are read aloud at dinner without comment.",
+    "gives": "A pair from the first pressing each season, free Tuesday Service, a stipend paid to the cent, and a typed page of corrections after every race.",
+    "quirk": "The rider shall not describe any distance as 'about' in public, and shall carry the tape measure.",
+    "contact": {
+      "name": "Renate Ammelin",
+      "line": "Third generation, runs the bench, and calls at 7:10 because 7:00 is when she decides whether to call."
+    }
+  }
+}

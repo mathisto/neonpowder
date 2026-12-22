@@ -1,0 +1,53 @@
+{
+  "id": "yowl",
+  "name": "Yowl",
+  "tagline": "Tell the whole valley.",
+  "category": "Canned drink",
+  "story": "A night-shift snowmaker lost her voice yelling over broken radios, fizzed a lime and spruce throat remedy off the compressor line, and the first can shrieked when she opened it.",
+  "colors": {
+    "cloth": "#22103a",
+    "ink": "#c8f531",
+    "accent": "#ff6f4e",
+    "outline": "#170a26",
+    "plum": "#35195a",
+    "pale": "#f6ffd9",
+    "deep": "#86bd14"
+  },
+  "voice": "A foreman with a bullhorn and a kind heart: short orders, plain facts, everything a little too loud, and Hollis is always spoken of as staff.",
+  "ads": [
+    "Tell the whole valley.",
+    "Hold it in. We dare you.",
+    "Open wide.",
+    "If it was good, we heard it.",
+    "The echo is free.",
+    "Hollis is fine. That's the face.",
+    "Lime, spruce tip and a lot of pressure.",
+    "Point the can at somebody you trust.",
+    "Your mother heard that from the lodge.",
+    "Gondola window opens for a reason.",
+    "Paging whoever made that noise off the big kicker. There is a can waiting at the desk.",
+    "Ski patrol asked us to keep it down. We asked them to speak up."
+  ],
+  "gear": [
+    { "name": "Yowl Original", "kind": "drink", "line": "Lime, spruce tip, and a hiss you can hear from the next chair.", "feel": "A sharp jolt of nerve: your next big trick counts for more, and your rider yells on the way down." },
+    { "name": "Yowl Dark Hours", "kind": "drink", "line": "Black currant, brewed at 3 a.m. by the people who are up anyway.", "feel": "Keeps you warm and steady on night runs, when the light is flat and the snow is loud." },
+    { "name": "The Twelve", "kind": "drink", "line": "Twelve cans. Hollis is on every one and none of them are blinking.", "feel": "A day's worth for you and the friends in your room." },
+    { "name": "Hollis Hat", "kind": "beanie", "line": "One ear up, one ear down. It came that way.", "feel": "The ears flap with your speed, so everybody behind you knows how fast you're going." },
+    { "name": "Pump House Shell", "kind": "jacket", "line": "Hydrant green, so the groomer sees you.", "feel": "Easy to spot from anywhere on the hill; friends find you faster and so does the Drifthound." },
+    { "name": "Big Mitts", "kind": "gloves", "line": "Three fingers and a thumb. Hollis manages.", "feel": "A stronger grip: grabs lock sooner and hold longer." },
+    { "name": "The Gullet", "kind": "board", "line": "You stand on the tongue.", "feel": "A loose, springy park board that pops hard and forgives a sloppy landing." },
+    { "name": "Loud Pass", "kind": "service", "line": "We put a man with a bullhorn at the bottom. His name is Dale.", "feel": "Your best trick of the run gets called out over the PA for the whole hill." }
+  ],
+  "places": ["kicker", "billboard", "fence", "jacket", "board", "tower", "lodge", "checkpoint", "cabin", "loading-screen", "slalom", "lift-pad", "snow-gun", "chair", "cat", "helicopter"],
+  "outfits": [
+    { "name": "Hydrant", "jacket": "#c8f531", "panel": "#22103a", "pants": "#22103a", "trim": "#f6ffd9", "hat": "#c8f531" },
+    { "name": "Night Shift", "jacket": "#22103a", "panel": "#c8f531", "pants": "#86bd14", "trim": "#c8f531", "hat": "#c8f531" },
+    { "name": "Tongue Out", "jacket": "#f6ffd9", "panel": "#c8f531", "pants": "#35195a", "trim": "#ff6f4e", "hat": "#22103a" }
+  ],
+  "sponsor": {
+    "wants": "Riders who can't keep quiet about it: big airs, long grabs, close calls with trees, and somebody who laughs after a crash.",
+    "gives": "A case a week, a Gullet board, the hat, and Dale.",
+    "quirk": "The rider will not describe Hollis as cute, in print or out loud. Small and medium noises are the rider's own; any noise heard from the parking lot belongs jointly to the rider and Yowl.",
+    "contact": { "name": "Bettina Crump, Head of Volume", "line": "Calls from the parking lot, and you usually hear her before the phone rings." }
+  }
+}

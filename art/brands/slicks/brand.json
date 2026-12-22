@@ -1,0 +1,134 @@
+{
+  "id": "slicks",
+  "name": "Uncle Slick's",
+  "tagline": "Tall tales. True temperatures.",
+  "category": "ski and board wax",
+  "story": "Slick lied about everything except the temperature of the snow, so his niece paints his stories on the tins and prints the right number underneath.",
+  "colors": {
+    "cloth": "#0f3d2e",
+    "ink": "#fbefd0",
+    "accent": "#f0b330",
+    "oxblood": "#7c1c1f",
+    "deep": "#06211a",
+    "moss": "#1d5a43",
+    "brass": "#c98319"
+  },
+  "voice": "Tells you something impossible in a level voice, then gives you the snow temperature to the degree.",
+  "ads": [
+    "Waxed once. Still going.",
+    "Lost: one pig. Last seen ahead.",
+    "Slick outran his shadow. It caught up at lunch.",
+    "Take the snow's temperature. The air will tell you anything.",
+    "If the snow squeaks under your boot, you want No. 15.",
+    "He waxed the porch steps in 1961. The mail still comes in fast.",
+    "The Fib works in any snow. See name.",
+    "The Drifthound has a tin of ours. He can't get the lid off.",
+    "Number 32, for when the hill is soup.",
+    "Scrape until you think you're done. You're about half done.",
+    "Would the owner of the pig please come to the base lodge. She has been through twice.",
+    "Slick skied down so fast he met himself on the chairlift."
+  ],
+  "gear": [
+    {
+      "name": "No. 5 Nail",
+      "kind": "wax",
+      "line": "For snow at 10°F and under. Hard enough to hang a picture on.",
+      "feel": "Keeps glide in deep cold, when new snow is sharp and sticks to soft wax. Slow and draggy once the day warms up."
+    },
+    {
+      "name": "No. 15 Squeaker",
+      "kind": "wax",
+      "line": "For snow from 10 to 20°F. Listen to your boots; they already know.",
+      "feel": "The cold, dry powder morning wax: quick through fresh snow and lasts most of a day."
+    },
+    {
+      "name": "No. 25 Handshake",
+      "kind": "wax",
+      "line": "For snow from 20 to 28°F. Slick sold more of this than he had friends, and he counted the pig.",
+      "feel": "Fast on groomers and packed snow in ordinary winter weather. The one to own if you own one."
+    },
+    {
+      "name": "No. 32 Soup",
+      "kind": "wax",
+      "line": "For snow from 28°F up to wet. Snow stops at 32. The puddles are your own affair.",
+      "feel": "Sheds water, so slush stops grabbing at the base in the afternoon. Rubs off fast on cold, hard snow."
+    },
+    {
+      "name": "The Fib",
+      "kind": "wax",
+      "line": "Rub-on, all temperatures, no iron. Says it works in any snow. It mostly does.",
+      "feel": "A small boost anywhere, put on in a minute at the top of the lift, and gone in a few runs."
+    },
+    {
+      "name": "Nightshirt",
+      "kind": "wax",
+      "line": "Goes on thick in April. Leave it on. She'll want scraping in November, and so will you.",
+      "feel": "Soft base wax that cleans and feeds a dry base. Every wax you put on after it lasts longer."
+    },
+    {
+      "name": "The Overnight",
+      "kind": "service",
+      "line": "Leave your board by nine. Dot reads the snow at five and picks the tin.",
+      "feel": "A full hot wax, scraped and brushed, matched to tomorrow's snow. You start the day at your fastest."
+    },
+    {
+      "name": "Counter Coat",
+      "kind": "jacket",
+      "line": "Oxblood canvas, waxed on the outside. Snow has tried to land on it.",
+      "feel": "Sheds wet snow and carries four tins and a scraper where you can reach them with gloves on."
+    }
+  ],
+  "places": [
+    "slalom",
+    "fence",
+    "billboard",
+    "lodge",
+    "kicker",
+    "board",
+    "checkpoint",
+    "jacket",
+    "lift-pad",
+    "tower",
+    "loading-screen",
+    "chair",
+    "cabin",
+    "cat",
+    "snow-gun",
+    "helicopter"
+  ],
+  "outfits": [
+    {
+      "name": "Counter Coat",
+      "jacket": "#7c1c1f",
+      "panel": "#fbefd0",
+      "pants": "#0f3d2e",
+      "trim": "#f0b330",
+      "hat": "#0f3d2e"
+    },
+    {
+      "name": "The Tin",
+      "jacket": "#0f3d2e",
+      "panel": "#f0b330",
+      "pants": "#5a1418",
+      "trim": "#fbefd0",
+      "hat": "#f0b330"
+    },
+    {
+      "name": "Prudence",
+      "jacket": "#f0b330",
+      "panel": "#fbefd0",
+      "pants": "#c98319",
+      "trim": "#7c1c1f",
+      "hat": "#7c1c1f"
+    }
+  ],
+  "sponsor": {
+    "wants": "Riders who point it straight and hold it there: long runs, top speed, few brakes, and a story afterward. Getting home from the Drifthound counts double if you tell it well.",
+    "gives": "All the wax you can use, matched to the day's snow, a team board painted by hand, and a speed bonus for every long run without a stop.",
+    "quirk": "The rider shall report each run twice, once as it happened and once as it will be told. The second report must be at least one mountain taller. Snow temperatures must agree in both.",
+    "contact": {
+      "name": "Dot Harrow",
+      "line": "Slick's niece. She paints the tins, reads the snow at five every morning, and hangs up first."
+    }
+  }
+}

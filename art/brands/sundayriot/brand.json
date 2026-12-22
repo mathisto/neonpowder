@@ -1,0 +1,45 @@
+{
+  "id": "sundayriot",
+  "name": "Sunday Racket",
+  "tagline": "Clothes you can hear.",
+  "category": "Ski and snowboard clothing",
+  "story": "In 1984 a textile printer was fined forty crowns for hanging a jacket out on Quiet Sunday, and she has been turning it up ever since.",
+  "colors": { "cloth": "#12b7b2", "ink": "#15110f", "accent": "#ffba1f", "tomato": "#f4452a", "cobalt": "#1c3fd7", "cream": "#fff3dc" },
+  "voice": "Cheerful, short and slightly too loud, like someone talking with headphones on, and always polite about the neighbors.",
+  "ads": [
+    "Turn that jacket down.",
+    "We heard your pants.",
+    "Make a racket.",
+    "Clothes you can hear.",
+    "Your coat called. We were three lifts away.",
+    "Now in louder.",
+    "Lost your friends? They haven't lost you.",
+    "Hang it in its own closet.",
+    "Mr. Aldercott has asked us to stop. New prints Friday.",
+    "Fall in it. Everyone will know where you are.",
+    "The thermals are loud too. You'll know.",
+    "Please keep your jacket below the shouting in the lift line."
+  ],
+  "gear": [
+    { "name": "The Defendant", "kind": "jacket", "line": "Cut from the 1984 pattern, the one that got the ticket.", "feel": "Crowds notice you sooner, so tricks near people pay a little more. So do falls." },
+    { "name": "Loud Pants", "kind": "pants", "line": "Two legs, both talking.", "feel": "Grabs and tweaks look bigger from the lodge deck, and judges can see your knees from anywhere." },
+    { "name": "Yodel Gloves", "kind": "gloves", "line": "One is cobalt, one is tomato. You'll never clap quietly again.", "feel": "A surer grip on the board, so grabs come easier and hold longer." },
+    { "name": "Brass Section", "kind": "helmet", "line": "Half round, half jagged. Wear the jagged side toward trouble.", "feel": "Shrugs off one hard knock a run, and rings when it does." },
+    { "name": "Split Decision", "kind": "goggles", "line": "A round lens for Sunday and a crooked one for the racket.", "feel": "Flat light turns contrasty, so bumps show up earlier." },
+    { "name": "Clang", "kind": "beanie", "line": "The pom-pom is structural.", "feel": "Lodge regulars start talking to you, and side jobs turn up more often." },
+    { "name": "Indoor Voice", "kind": "jacket", "line": "Our quietest jacket. Four colors, and we apologize.", "feel": "Warm and light for long tours. It carries only as far as the next chair." },
+    { "name": "Returned by Aldercott", "kind": "jacket", "line": "He sends it back every year. We sell it with his letter in the pocket.", "feel": "A rare one. The letter is worth reading, and other riders will ask to see it." }
+  ],
+  "places": ["jacket", "lodge", "billboard", "slalom", "fence", "loading-screen", "kicker", "chair", "checkpoint", "cabin", "board", "snow-gun", "lift-pad", "tower", "cat", "helicopter"],
+  "outfits": [
+    { "name": "The Defendant", "jacket": "#12b7b2", "panel": "#f4452a", "pants": "#1c3fd7", "trim": "#ffba1f", "hat": "#f4452a" },
+    { "name": "Clothesline", "jacket": "#ffba1f", "panel": "#1c3fd7", "pants": "#f4452a", "trim": "#fff3dc", "hat": "#12b7b2" },
+    { "name": "Indoor Voice", "jacket": "#fff3dc", "panel": "#12b7b2", "pants": "#ffba1f", "trim": "#1c3fd7", "hat": "#f4452a" }
+  ],
+  "sponsor": {
+    "wants": "Riders with big style who go straight under the lift. A stylish crash in front of a full chair beats a clean run nobody saw.",
+    "gives": "A new outfit every month, a bonus for tricks done under a chairlift, and a brass band at your first podium, whether you want one or not.",
+    "quirk": "You may not own a gray garment. A representative may look in your closet, and he knocks very loudly.",
+    "contact": { "name": "Dodie Marchbanks", "line": "Head of Volume. She holds the phone at arm's length and assumes you do too." }
+  }
+}

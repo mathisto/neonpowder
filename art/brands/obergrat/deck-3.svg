@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 1560">
+<clipPath id="l"><rect width="152" height="1560"/></clipPath><clipPath id="r"><rect x="152" width="152" height="1560"/></clipPath>
+<g clip-path="url(#l)"><circle cx="152" cy="1360" r="1700" fill="#DB3316"/><circle cx="152" cy="1360" r="1250" fill="#141210"/><circle cx="152" cy="1360" r="900" fill="#F4EAD5"/><circle cx="152" cy="1360" r="640" fill="#DB3316"/><circle cx="152" cy="1360" r="440" fill="#141210"/><circle cx="152" cy="1360" r="290" fill="#F4EAD5"/><circle cx="152" cy="1360" r="180" fill="#DB3316"/><circle cx="152" cy="1360" r="96" fill="#141210"/></g>
+<g clip-path="url(#r)"><circle cx="152" cy="1360" r="1700" fill="#F4EAD5"/><circle cx="152" cy="1360" r="1250" fill="#DB3316"/><circle cx="152" cy="1360" r="900" fill="#141210"/><circle cx="152" cy="1360" r="640" fill="#F4EAD5"/><circle cx="152" cy="1360" r="440" fill="#DB3316"/><circle cx="152" cy="1360" r="290" fill="#141210"/><circle cx="152" cy="1360" r="180" fill="#F4EAD5"/><circle cx="152" cy="1360" r="96" fill="#DB3316"/></g>
+</svg>

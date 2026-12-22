@@ -1,0 +1,134 @@
+{
+  "id": "murk",
+  "name": "Whom",
+  "tagline": "Nobody you know.",
+  "category": "Goggles",
+  "story": "A fairground mirror maker noticed that people in front of a mirror never look at who is holding it, and she has been hiding shy riders behind good lenses ever since.",
+  "colors": {
+    "cloth": "#0b0b0f",
+    "ink": "#f6f8fa",
+    "accent": "#5fdc98",
+    "silver": "#c3c9d2",
+    "steel": "#737b88",
+    "violet": "#5a2fb4",
+    "teal": "#1f9f9c"
+  },
+  "voice": "Polite, brief and slightly to one side of you, like someone answering a door they had hoped you wouldn't knock on.",
+  "ads": [
+    "You again.",
+    "Don't wave.",
+    "Somebody just passed you.",
+    "Nobody you know.",
+    "You look well. That's the lens.",
+    "Whom? Exactly.",
+    "Our team rider won today. We'll leave it there.",
+    "The person you're waiting for took the other run.",
+    "Goggles for the third chair along.",
+    "Would the owner of the black jacket please carry on.",
+    "Your hat is crooked. Lean in, we'll wait.",
+    "Ask at the counter. Pointing is fine."
+  ],
+  "gear": [
+    {
+      "name": "The O",
+      "kind": "goggles",
+      "line": "Everyone who looks at you will fix their hair.",
+      "feel": "A mirror lens so clean that rivals see themselves and lose sight of where you're looking, with a wide clear view from inside."
+    },
+    {
+      "name": "The Other O",
+      "kind": "goggles",
+      "line": "For when it's already hard to see you.",
+      "feel": "A pale lens that pulls bumps and edges out of fog, flat light and night runs."
+    },
+    {
+      "name": "Which Way",
+      "kind": "helmet",
+      "line": "The back is the same as the front.",
+      "feel": "Striped all round, so nobody behind you can guess your next turn."
+    },
+    {
+      "name": "The Reversible Alibi",
+      "kind": "jacket",
+      "line": "Black going up. Striped coming down.",
+      "feel": "Turn it inside out and whoever was following you, dog included, has to start again."
+    },
+    {
+      "name": "Hat, Low",
+      "kind": "beanie",
+      "line": "Pull until quiet.",
+      "feel": "Covers the ears properly, so wind and small talk both drop to a murmur."
+    },
+    {
+      "name": "No Reply",
+      "kind": "gloves",
+      "line": "Far too thick for a phone.",
+      "feel": "Very warm hands and a good reason for not having answered."
+    },
+    {
+      "name": "The Side Door",
+      "kind": "pass",
+      "line": "There is another way onto this lift.",
+      "feel": "Opens the staff gate, so you skip the line without having to stand in one and be recognized."
+    },
+    {
+      "name": "Left at the Counter",
+      "kind": "service",
+      "line": "Put the scratched one down and go to lunch.",
+      "feel": "A fresh lens is waiting when you come back, and you never have to explain what happened."
+    }
+  ],
+  "places": [
+    "billboard",
+    "loading-screen",
+    "board",
+    "jacket",
+    "chair",
+    "lodge",
+    "cabin",
+    "tower",
+    "checkpoint",
+    "lift-pad",
+    "kicker",
+    "fence",
+    "helicopter",
+    "slalom",
+    "snow-gun",
+    "cat"
+  ],
+  "outfits": [
+    {
+      "name": "Third Chair Along",
+      "jacket": "#0b0b0f",
+      "panel": "#c3c9d2",
+      "pants": "#1b1d24",
+      "trim": "#5a2fb4",
+      "hat": "#0b0b0f"
+    },
+    {
+      "name": "Hall of Mirrors",
+      "jacket": "#c3c9d2",
+      "panel": "#0b0b0f",
+      "pants": "#0b0b0f",
+      "trim": "#1f9f9c",
+      "hat": "#f6f8fa"
+    },
+    {
+      "name": "Puddle at Night",
+      "jacket": "#1b1d24",
+      "panel": "#2b1460",
+      "pants": "#0b0b0f",
+      "trim": "#5fdc98",
+      "hat": "#737b88"
+    }
+  ],
+  "sponsor": {
+    "wants": "A rider who does the hard line when the lift is stopped and doesn't mention it at dinner: clean landings, long runs without a fall, night laps, and overtakes the other rider only notices at the bottom.",
+    "gives": "A new lens whenever one is scratched, the key to the side doors, a modest fee in an unmarked envelope, and a team board with somebody else's reflection on it.",
+    "quirk": "If a fan recognizes you in the lodge, you must agree that yes, people do say you look like them.",
+    "contact": {
+      "name": "Perrin",
+      "line": "Calls from the chair in front of yours and has never once turned round."
+    }
+  }
+}
