@@ -83,12 +83,45 @@ present.
 
 ## Numbers
 
-@@NUMBERS@@
+| Model | Near | Far |
+| --- | --- | --- |
+| Player | 26,816 triangles | |
+| Another rider in a shell, helmet and baggy pants | about 4,840 | about 920 |
+| Twenty other riders on a hill, without gear | 49,087 | |
+
+The old player had 20,374 triangles and twenty old riders with their gear had 96,840.
+
+| File | Size |
+| --- | --- |
+| `rider.npm` and `rider.webp` (2048) | 720 KB and 221 KB |
+| `crowd.npm` and `crowd.webp` (1024) | 490 KB and 134 KB |
+
+Frame cost at 1600x900 with the player and twenty riders in view, three close and the rest out to 60 m. Each run shows
+and hides the people in turns, and the old and new builds ran alternately, three times each. Milliseconds a frame with
+the GPU's work finished, medians:
+
+| Build | With people | People alone | Draw calls with, without people |
+| --- | --- | --- | --- |
+| Before | 14.6, 14.1, 13.8 | 1.4, 1.4, 1.3 | 159, 146 |
+| After | 13.5, 13.9, 13.1 | 0.6, 1.7, 0.4 | 179, 147 |
+
+Other programs shared the GPU, so a difference under half a millisecond means nothing. The extra draw calls are the
+crowd's boards, skis and poles, which used to be part of the crowd's one mesh.
 
 ## Tested
 
-@@TESTED@@
+- `npx eslint .`, `npm test` and `tools/smoke.mjs`.
+- The hunt, hunt-replay, goals, daily, rivals, party, clips and machines checks.
+- Pictures from the game of a stand, tuck, carve, crouch, four grabs, both hangs and a bail, by day and at night, of all
+  six rivals and twelve random riders from both sides, and of the hunt's kill, which cuts up this body.
 
 ## Not done
 
-@@NOTDONE@@
+- The arms hold a stiff wide pose when the rider stands still. That comes from `figure.js`, and the clothes were shaped
+  for bent arms, so cloth still pulls into a wing under a raised arm.
+- Hands have one shape. They do not close on a grab or open in a fall.
+- Boards and skis keep one size, so the boots of the tallest and shortest riders sit up to two centimeters off in their
+  bindings.
+- Other riders have no drawcords, laces or bandana ends, and their loose cloth moves as one.
+- The ghost of the daily run wears this body and passes its check, but nobody has looked at it up close.
+- Under the gaiter and goggles there is no face, so nobody can take them off.

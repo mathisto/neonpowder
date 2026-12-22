@@ -264,6 +264,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let off = 0.008;
 #endif
         shadow = sunShadow(world + geoN * off * (1.0 - clamp(dot(geoN, L), 0.0, 1.0)), geoN, input.vViewDist, noiseRot);
+        // The last of the sun along a surface is where the filter's grain shows: let it fade out.
+        shadow *= smoothstep(-0.05, 0.16, dot(geoN, L));
     }
 
     var color = vec3f(0.0);
