@@ -14,7 +14,7 @@ screen under the goals until it is found or the row is pressed again.
 
 **Goals.** Three are open at any time, one easy, one hard and one odd, listed under the records. They count in runs
 and in free riding, and carry over between runs and visits. Outside a run the list dims and drops its bars until one
-of the goals moves. When all three are done, a harder set follows after 3.5 s. The Goals page has a Swap button
+of the goals moves. On a phone-wide screen it steps aside while a trick card or the airtime shows. When all three are done, a harder set follows after 3.5 s. The Goals page has a Swap button
 beside each goal.
 
 **Gear.** The Goals page also has the jackets, boards and board edge glows. Finished sets and found gaps earn them,

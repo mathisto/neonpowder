@@ -27,6 +27,8 @@
 @media (max-width: 760px) {
     /* Beside the score there is room for the words and the count only. */
     .gl .gl-title, .gl .gl-bar, .gl-row.counted:not(.done) .gl-bar { display: none; }
+    /* The trick card and the airtime need the same spot: the list steps aside for them. */
+    .hud:has(.hud-card.on, .hud-air.on) .gl { opacity: 0; transition-duration: 120ms; }
 }
 
 /* ---------------------------------------------------------------- results */
