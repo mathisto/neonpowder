@@ -26,11 +26,16 @@ import { LODGE, RUN_PITCH, sitesIn, survey } from "./place.js";
 import { rentalCell, signSheet } from "./signs.js";
 import { Solids } from "./solid.js";
 
-/** Parts of the model and how far each is drawn, m. Nearer levels cast into the shadow maps that reach them. */
-const LODGE_LEVELS = [["lodge0", 42], ["lodge1", 130], ["lodge2", 900]];
-const BOARD_LEVELS = [["board0", 26], ["board1", 90], ["board2", 700]];
-/** How many of each at once. */
-const LODGES = 8, BOARDS = 40;
+/**
+ * Three meshes in all. A lodge close by has one of its own; every other lodge
+ * and every board are copies of one that holds both; and a plain one of both
+ * casts the shadows. How far each is drawn, m:
+ */
+const NEAR = 55, FAR = 900, FAR_BOARD = 600;
+/** Shadows: the first map reaches 26 m from the camera, and low sun throws one farther than that. */
+const SHADE_NEAR = 48, SHADE_FAR = 340;
+/** How many lodges, and how many of both, at once. */
+const LODGES = 8, ALL = 72;
 /** Sites are gathered this far to the sides, behind and ahead, m, and again when the rider has gone STEP. */
 const SIDE = 560, BEHIND = 260, AHEAD = 760, STEP = 40;
 /** Nearer than this a stretch must have been searched; farther off it can wait for a quiet moment, m. */
@@ -51,7 +56,7 @@ export function create(game) {
     const meshes = [];
     let chimney = [2.35, 8.45, 1.1], time = 0;
 
-    const make = (part, near, far) => {
+    const make = (mat, cast) => (part) => {
         const m = new Mesh("lodge_" + part, scene);
         m.renderingGroupId = 1;
         m.alwaysSelectAsActiveMesh = true;
@@ -59,20 +64,28 @@ export function create(game) {
         m.isPickable = false;
         m.isVisible = false;
         m.material = material;
+        // What only casts shadows is in no list but the shadow maps'.
+        if (!mat) m.layerMask = 0;
         fill(m, null);
         meshes.push({ m, part });
-        // Cascades reach 26, 95 and 330 m: only those that can hold this level's shadow.
-        const first = near >= 90 ? 2 : near >= 40 ? 1 : 0, last = far <= 45 ? 2 : 3;
-        shadows.registerCaster(m, (c) => (shade[c] ||= depthMaterial(scene, c)), last, first);
-        depthPass.registerCaster(m, prepass);
+        if (cast) shadows.registerCaster(m, (c) => (shade[c] ||= depthMaterial(scene, c)), cast[1], cast[0]);
+        else depthPass.registerCaster(m, prepass);
         return m;
     };
-    const lodgeSet = new InstanceSet(LODGE_LEVELS, LODGES, 0, true, make);
-    const boardSet = new InstanceSet(BOARD_LEVELS, BOARDS, 0, true, make);
+    const near1 = new InstanceSet([["near", NEAR]], LODGES, 0, true, make(true));
+    const rest = new InstanceSet([["far", FAR]], ALL, 0, true, make(true));
+    const shade0 = new InstanceSet([["shade", SHADE_NEAR]], 12, 0, true, make(false, [0, 1]));
+    const shade1 = new InstanceSet([["shade", SHADE_FAR]], ALL, 0, true, make(false, [1, 3]));
+    const sets = [near1, rest, shade0, shade1];
     const puffs = smokeCards(scene, smoke);
 
+    const copy = (set, s, d, k) => {
+        set.stand(d, s.x, s.y, s.z, k, k, k, s.c, s.n);
+        set.mark(s.tag[0], s.tag[1]);
+    };
+
     /** Everything near the rider, and where the list was made. */
-    const near = [];
+    const sites = [];
     let atX = NaN, atZ = NaN, version = -1, work = null, workAt = NaN;
 
     /** The floor of a site: just over the highest snow it stands in, or undefined while that is not known. */
@@ -80,7 +93,7 @@ export function create(game) {
         if (!hf.covers(s.x, s.z, 16)) return undefined;
         const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
         const y = (x, z) => hf.heightAt(s.x + x * c + z * n, s.z - x * n + z * c);
-        if (s.kind === "board") return Math.min(y(-2.2, 0.2), y(2.2, 0.2), y(0, -0.5));
+        if (s.kind === "board") return Math.min(y(-2.2 * s.size, 0.2), y(2.2 * s.size, 0.2), y(0, -0.5));
         let top = -Infinity;
         // The deck meets the snow at its uphill edge and stands over it everywhere else.
         for (let x = -LODGE.DECK_X; x <= LODGE.DECK_X; x += 1.5) {
@@ -95,9 +108,9 @@ export function create(game) {
         if (Math.abs(p.x - atX) < STEP && Math.abs(p.z - atZ) < STEP && version === hf.cpuVersion && gather.jam === jam) return;
         atX = p.x; atZ = p.z; version = hf.cpuVersion;
         gather.jam = jam;
-        sitesIn(world, p.x - SIDE, p.z - BEHIND, p.x + SIDE, p.z + AHEAD, near, (z0, z1, k) => z1 > p.z - 60 && z0 < p.z + SURE && Math.abs(k * RUN_PITCH - p.x) < SURE);
+        sitesIn(world, p.x - SIDE, p.z - BEHIND, p.x + SIDE, p.z + AHEAD, sites, (z0, z1, k) => z1 > p.z - 60 && z0 < p.z + SURE && Math.abs(k * RUN_PITCH - p.x) < SURE);
         solids.sites.length = 0;
-        for (const s of near) {
+        for (const s of sites) {
             // The midnight rail jam puts itself up wherever there is open snow: it has the place while it is there.
             s.away = !!jam && Math.abs(s.x - jam.x) < 26 && s.z > jam.z - 20 && s.z < jam.z + 140;
             if (s.y === undefined) {
@@ -202,17 +215,18 @@ export function create(game) {
             gather(character.position);
             const c = rig.camera.position, v = rig.camera.getViewMatrix().m;
             const l = Math.hypot(v[2], v[10]), fx = l > 0.5 ? v[2] / l : 0, fz = l > 0.5 ? v[10] / l : 0;
-            lodgeSet.begin();
-            boardSet.begin();
+            for (const q of sets) q.begin();
             let n = 0;
-            for (const s of near) {
+            for (const s of sites) {
                 if (s.y === undefined || s.away) continue;
                 const dx = s.x - c.x, dz = s.z - c.z, d = Math.hypot(dx, dz, s.y - c.y);
                 // Behind the camera, and too far for its shadow to matter.
                 if (d > 45 && dx * fx + dz * fz < -14) continue;
-                const set = s.kind === "lodge" ? lodgeSet : boardSet;
-                set.stand(d, s.x, s.y, s.z, 1, 1, 1, s.c, s.n);
-                set.mark(s.tag[0], s.tag[1]);
+                const k = s.size || 1;
+                if (s.kind === "board" && d > FAR_BOARD * k) continue;
+                copy(s.kind === "lodge" && d < NEAR ? near1 : rest, s, d, k);
+                copy(shade0, s, d, k);
+                copy(shade1, s, d, k);
                 if (s.kind === "lodge" && d < SMOKE_FAR && n < LODGES) {
                     puffs.buf[n * 16 + 12] = s.smoke[0];
                     puffs.buf[n * 16 + 13] = s.smoke[1];
@@ -220,8 +234,7 @@ export function create(game) {
                     n++;
                 }
             }
-            lodgeSet.flush();
-            boardSet.flush();
+            for (const q of sets) q.flush();
             puffs.mesh.isVisible = n > 0;
             if (n) {
                 puffs.mesh.thinInstanceCount = n;
@@ -237,7 +250,7 @@ export function create(game) {
 
 const NOTHING = {
     position: new Float32Array([0, -1e4, 0, 0, -1e4, 0, 0, -1e4, 0]), normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
-    uv: new Float32Array(6), kind: new Float32Array(6), ao: new Float32Array(3), index: new Uint32Array([0, 1, 2]),
+    uv: new Float32Array(6), kind: new Float32Array(6), ao: new Float32Array(3), pick: new Float32Array(3), index: new Uint32Array([0, 1, 2]),
 };
 
 /** Put a part's streams in a mesh, or next to nothing until it is loaded. */

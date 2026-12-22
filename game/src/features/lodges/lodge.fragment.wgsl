@@ -182,6 +182,18 @@ fn porch(p: vec3f, n: vec3f) -> f32 {
     return e * smoothstep(-3.0, 0.2, p.y);
 }
 
+/// The two lamps over the picture in the gable.
+fn gable(p: vec3f, n: vec3f) -> f32 {
+    var e = 0.0;
+    for (var i = 0; i < 2; i++) {
+        let l = vec3f(f32(i) * 2.0 - 1.0, 4.9, -4.95) - p;
+        let d2 = dot(l, l);
+        let u = l / sqrt(d2 + 1e-4);
+        e += (0.15 + max(dot(n, u), 0.0)) * smoothstep(-0.05, 0.45, u.y) / (0.6 + d2);
+    }
+    return e * smoothstep(-3.9, -4.3, p.z);
+}
+
 /// The three lamps over a billboard.
 fn overBoard(p: vec3f, n: vec3f) -> f32 {
     var e = 0.0;
@@ -321,9 +333,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             piece = brand / 16;
             brand = brand % 16;
         } else {
-            brand = (brand >> u32(4 * par)) & 15;
+            // Number 5 is the big one in the gable: the front poster's sponsor again.
+            if (par == 5) { piece = i32(look * 10.0) & 1; }
+            brand = (brand >> u32(4 * (par % 5))) & 15;
         }
-        s.albedo = ad(brand, piece, input.vUV, du1, du2) * 0.86;
+        s.albedo = ad(brand, piece, input.vUV, du1, du2) * 0.56;
         s.rough = 0.55;
         // Rime at the lower corners, never over the middle.
         let c = min(abs(input.vUV - vec2f(0.5)), vec2f(0.5));
@@ -352,8 +366,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var N = geoN;
     if (dot(side, side) > 1e-8) {
         // The model only turns about +y: read the turn off the two normals and the two views.
-        let e = input.vToEye.xz;
-        let w = toEye.xz;
+        let e = normalize(input.vToEye.xz);
+        let w = normalize(toEye.xz);
         let k = 1.0 / max(dot(e, e), 1e-6);
         let c = dot(e, w) * k;
         let n = (e.x * w.y - e.y * w.x) * k;
@@ -399,9 +413,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // After dark: the lamps on what they stand over.
     if (uniforms.glow > 0.001) {
         if (isBoard) {
-            col += base * BOARD_LAMP * overBoard(p, s.normal) * uniforms.glow * 2.7 * mix(1.0, ao, 0.4);
+            col += base * BOARD_LAMP * overBoard(p, s.normal) * uniforms.glow * 3.9 * mix(1.0, ao, 0.4);
         } else {
             col += base * WARM * porch(p, s.normal) * uniforms.glow * 3.2 * mix(1.0, ao, 0.5);
+            col += base * BOARD_LAMP * gable(p, s.normal) * uniforms.glow * 4.0;
         }
     }
 
@@ -416,7 +431,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     } else if (kind == BULB) {
         emit = vec3f(1.0, 0.62, 0.24) * (uniforms.glow * (9.0 + 4.0 * hash11(f32(par) + 1.0)) + sunL * 0.03);
     } else if (kind == LAMP) {
-        emit = select(WARM * 1.1, BOARD_LAMP, isBoard) * (uniforms.glow * 13.0 + sunL * 0.02);
+        emit = select(WARM * 1.1, BOARD_LAMP, isBoard || par == 1) * (uniforms.glow * 13.0 + sunL * 0.02);
     }
 
     col = applyAerial(

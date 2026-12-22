@@ -17,6 +17,7 @@ import { ADS } from "../../brands/layout.js";
 import { RENTALS, SHEET } from "./signs.js";
 import vert from "./lodge.vertex.wgsl?raw";
 import frag from "./lodge.fragment.wgsl?raw";
+import depthVert from "./lodgeDepth.vertex.wgsl?raw";
 import smokeVert from "./smoke.vertex.wgsl?raw";
 import smokeFrag from "./smoke.fragment.wgsl?raw";
 
@@ -52,7 +53,7 @@ export function lodgeMaterial({ scene, sky, shadows, lifts, night }) {
     ShaderStore.ShadersStoreWGSL.lodgeVertexShader = vert;
     ShaderStore.ShadersStoreWGSL.lodgePixelShader = frag.replace("// <sheet>", () => SHEET_WGSL);
     const m = shader("lodge", scene, "lodge", "lodge", {
-        attributes: ["position", "normal", "uv", "kind", "ao", "tag"],
+        attributes: ["position", "normal", "uv", "kind", "ao", "pick", "tag"],
         uniforms: [
             "world", "viewProjection", ...LIGHT, ...HAZE, "glow",
             "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias", ...SPELL_LIGHT_UNIFORMS,
@@ -82,12 +83,13 @@ export function pushShadows(m, sh) {
     m.setFloat("shadowTexel", sh.texelSize);
 }
 
-/** For one shadow cascade, or with `null` for the depth prepass. Neither moves. */
+/** For one shadow cascade, or with `null` for the depth prepass. */
 export function depthMaterial(scene, cascade) {
+    ShaderStore.ShadersStoreWGSL.lodgeDepthVertexShader = depthVert;
+    const options = { attributes: ["position", "pick", "tag"], uniforms: ["world", "viewProjection", "lightViewProjection"] };
     return cascade === null
-        ? shader("lodgePrepass", scene, "liftPrepass", "prepass", { attributes: ["position"], uniforms: ["world", "viewProjection"] })
-        : shader("lodgeDepth" + cascade, scene, "liftDepth", "terrainDepth",
-            { attributes: ["position"], uniforms: ["world", "lightViewProjection"], defines: ["BOARD_CASCADE " + cascade] });
+        ? shader("lodgePrepass", scene, "lodgeDepth", "prepass", { ...options, defines: ["LODGE_PREPASS"] })
+        : shader("lodgeDepth" + cascade, scene, "lodgeDepth", "terrainDepth", { ...options, defines: ["BOARD_CASCADE " + cascade] });
 }
 
 export function smokeMaterial({ scene, lifts, night }) {

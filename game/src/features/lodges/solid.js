@@ -46,6 +46,9 @@ export const BOARD_BOXES = [
     ]),
     box(-BOARD.X, BOARD.X, BOARD.LOW, BOARD.HIGH + 0.2, -0.12, 0.4),
 ];
+/** And of a board `k` times the size. */
+const scaled = (k) => BOARD_BOXES.map((b) => box(b.x0 * k, b.x1 * k, b.y0 * k, b.y1 * k, b.z0 * k, b.z1 * k));
+const LOW_BOXES = scaled(0.5), BIG_BOXES = scaled(1.5);
 /** The same for riders and the Drifthound, who steer round circles: [x, z, r]. */
 const LODGE_ROUND = [-7.4, -3.6, 0.1, 3.2].flatMap((z) => [-3.7, 0, 3.7].map((x) => [x, z, 2.5]));
 const BOARD_ROUND = [[-2.2, 0.7, 0.9], [2.2, 0.7, 0.9]];
@@ -75,10 +78,11 @@ export class Solids {
     place(s) {
         s.body = new Body();
         s.body.setEuler(s.x, s.y, s.z, s.yaw, 0, 0);
-        s.boxes = s.kind === "lodge" ? LODGE_BOXES : BOARD_BOXES;
-        s.reach = s.kind === "lodge" ? 13 : 5;
+        s.boxes = s.kind === "lodge" ? LODGE_BOXES : s.size < 1 ? LOW_BOXES : s.size > 1 ? BIG_BOXES : BOARD_BOXES;
+        s.reach = s.kind === "lodge" ? 13 : 5 * Math.max(1, s.size);
+        const k = s.size || 1;
         const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
-        s.round = (s.kind === "lodge" ? LODGE_ROUND : BOARD_ROUND).map(([x, z, r]) => [s.x + x * c + z * n, s.z - x * n + z * c, r]);
+        s.round = (s.kind === "lodge" ? LODGE_ROUND : BOARD_ROUND).map(([x, z, r]) => [s.x + (x * c + z * n) * k, s.z + (z * c - x * n) * k, r]);
     }
 
     /** The snow on the roof at a place in the lodge's frame, over its floor, or null off its edge. */
@@ -87,12 +91,13 @@ export class Solids {
         return RIDGE - SLOPE * Math.sqrt(x * x + 0.16) + LOAD;
     }
 
+    /** Nobody can ride in under the deck; whoever is set down there comes up onto it. */
     _height(x, z, h) {
         const s = this.at, y = this.game.character.position.y;
         const q = s.body.into(x, s.y, z, _q);
         const roof = this._roof(q.x, q.z);
         if (roof !== null && y > s.y + roof - UNDER) return Math.max(h, s.y + roof);
-        if (Math.abs(q.x) < LODGE.DECK_X && q.z > LODGE.DECK_Z && q.z < LODGE.Z0 && y > s.y - UNDER) return Math.max(h, s.y);
+        if (Math.abs(q.x) < LODGE.DECK_X && q.z > LODGE.DECK_Z && q.z < LODGE.Z0) return Math.max(h, s.y);
         return h;
     }
 
@@ -105,7 +110,7 @@ export class Solids {
             out.set((m[0] * g) / l, 1 / l, (m[2] * g) / l);
             return true;
         }
-        if (Math.abs(q.x) < LODGE.DECK_X && q.z > LODGE.DECK_Z && q.z < LODGE.Z0 && y > s.y - UNDER) {
+        if (Math.abs(q.x) < LODGE.DECK_X && q.z > LODGE.DECK_Z && q.z < LODGE.Z0) {
             out.set(0, 1, 0);
             return true;
         }
@@ -137,8 +142,43 @@ export class Solids {
         for (const q of this.sites) {
             if (Math.abs(p.x - q.x) > q.reach || Math.abs(p.z - q.z) > q.reach) continue;
             const what = q.kind === "lodge" ? "Hit the lodge" : "Hit a billboard";
-            sweep(ch, this._was, () => { if (pushOut(q.body, q.boxes, ch, rig, what) && ch.bail > 0) this._lastY = null; });
+            let touched = false;
+            sweep(ch, this._was, () => {
+                if (!pushOut(q.body, q.boxes, ch, rig, what)) return;
+                touched = true;
+                if (ch.bail > 0) this._lastY = null;
+            });
+            if (touched && ch.grounded && ch.bail <= 0 && ch.speed < 4) this._along(q, ch);
         }
+    }
+
+    /**
+     * The hill presses a slow rider flat against a front, and a deck has rails on
+     * both sides, so nobody would get away. Slide them along it to the nearer end,
+     * down a side wall, and over a deck's side rail with a hop.
+     */
+    _along(s, ch) {
+        const p = ch.position, m = s.body.m, q = s.body.into(p.x, p.y, p.z, _q);
+        const lodge = s.kind === "lodge", side = q.x < 0 ? -1 : 1, ax = Math.abs(q.x);
+        const deck = lodge && ax < LODGE.DECK_X && q.z > LODGE.DECK_Z && q.z < LODGE.Z0;
+        if (deck && ax > 5.2) {
+            // The far side of the rail, already off the boards.
+            s.body.out(side * (LODGE.DECK_X + 0.45), Math.max(q.y, 0) + 1.1, q.z, p);
+            this._lastY = null;
+            ch.launchFrom("crest", m[0] * side * 3, 1.5, m[2] * side * 3);
+            return;
+        }
+        if (q.z > (lodge ? LODGE.Z1 : 0)) return;
+        // Down the hill beside a side wall, else to the nearer end of the front.
+        const beside = lodge && ax > (q.z < LODGE.Z0 ? LODGE.DECK_X : LODGE.X);
+        const i = beside ? 8 : 0, sign = beside ? 1 : side, ex = m[i] * sign, ez = m[i + 2] * sign;
+        const v = ch.velocity.x * ex + ch.velocity.z * ez;
+        if (v < 3.2) {
+            ch.velocity.x += ex * (3.2 - v);
+            ch.velocity.z += ez * (3.2 - v);
+        }
+        const turn = Math.atan2(ex, ez) - ch.facing;
+        ch.facing += 0.12 * Math.atan2(Math.sin(turn), Math.cos(turn));
     }
 
     /** For riders who steer round things, as trees and lifts have it. */

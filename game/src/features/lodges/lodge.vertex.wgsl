@@ -8,6 +8,7 @@ attribute normal: vec3f;
 attribute uv: vec2f;
 attribute kind: vec2f;
 attribute ao: f32;
+attribute pick: f32;
 attribute tag: vec2f;
 
 uniform viewProjection: mat4x4f;
@@ -29,15 +30,20 @@ fn main(input: VertexInputs) -> FragmentInputs {
 #include<instancesVertex>
     let w = finalWorld * vec4f(vertexInputs.position, 1.0);
     let turn = mat3x3f(finalWorld[0].xyz, finalWorld[1].xyz, finalWorld[2].xyz);
+    // From the camera, not from the top of the mountain: kilometers down, 32 bits
+    // no longer tell a picture from the planks 3 cm behind it.
+    let rel = turn * vertexInputs.position + (finalWorld[3].xyz - uniforms.cameraPos);
     vertexOutputs.vWorld = w.xyz;
     vertexOutputs.vNormal = turn * vertexInputs.normal;
     vertexOutputs.vUV = vertexInputs.uv;
     vertexOutputs.vMat = vec3f(vertexInputs.kind, vertexInputs.ao);
     vertexOutputs.vLocal = vertexInputs.position;
     vertexOutputs.vLocalN = vertexInputs.normal;
-    vertexOutputs.vToEye = (uniforms.cameraPos - w.xyz) * turn;
+    vertexOutputs.vToEye = -rel * turn;
     vertexOutputs.vTag = vertexInputs.tag;
-    let clip = uniforms.viewProjection * w;
+    var clip = uniforms.viewProjection * vec4f(rel, 0.0) + uniforms.viewProjection * vec4f(uniforms.cameraPos, 1.0);
     vertexOutputs.vViewDist = clip.w;
+    // One mesh holds a lodge and a board: the one this copy is not goes out of sight.
+    if ((vertexInputs.tag.y < -0.5) != (vertexInputs.pick > 0.5)) { clip = vec4f(3.0, 3.0, 3.0, 1.0); }
     vertexOutputs.position = clip;
 }
