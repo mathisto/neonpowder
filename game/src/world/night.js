@@ -136,6 +136,10 @@ export class Night {
         this.enabled = false;
         /** Nearby pylons by key, with ground height and lamp position. */
         this.pylons = new Map();
+        /** Light towers from elsewhere (features/landmarks): { key, x, z, h }. */
+        this.extra = [];
+        /** Lights from elsewhere for the pool, day and night: arguments of `lights.add`. */
+        this.extraLights = [];
         this._dirty = true;
         this._day = null;
         // Daylight sun radiance, captured before any night switch: the lamps
@@ -240,6 +244,7 @@ export class Night {
         this.amount += Math.sign(target - this.amount) * Math.min(Math.abs(target - this.amount), dt * 1.5);
 
         this.lights.begin();
+        for (const l of this.extraLights) this.lights.add(...l);
         const on = this.amount > 0.001;
         this.poles.isVisible = on;
         this.fx.isVisible = on;
@@ -304,6 +309,15 @@ export class Night {
                 this.pylons.set(p.key, p);
                 this._dirty = true;
             }
+        }
+        // Light towers the landmarks bring with them.
+        for (const p of this.extra) {
+            if (p.z < rider.z - 90 || p.z > rider.z + 420 || !hf.covers(p.x, p.z)) continue;
+            keep.add(p.key);
+            if (this.pylons.has(p.key)) continue;
+            this._ground(p);
+            this.pylons.set(p.key, p);
+            this._dirty = true;
         }
         for (const k of this.pylons.keys()) {
             if (!keep.has(k)) {

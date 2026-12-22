@@ -34,10 +34,9 @@ export class JumpFlight {
         this.pull = 0;
         /** The flight in progress: { site, x0, y0, z0, t, top, speed }, or null. */
         this.flight = null;
-        this._ext = null;
     }
 
-    /** Before the rider moves: the strip's pull and the flight's air. */
+    /** Before the rider moves: the strip's pull and the flight's air. The caller restores `ch.ext`. */
     pre(dt) {
         const ch = this.game.character, p = ch.position;
         const s = landmarkCell(Math.floor(p.x / CELL_X), Math.floor(p.z / CELL_Z));
@@ -49,7 +48,6 @@ export class JumpFlight {
         this.pull = 0;
         if (!(dt > 0)) return;
         const e = ch.ext;
-        this._ext = { thrust: e.thrust, cap: e.cap, gravity: e.gravity, jump: e.jump };
         if (this.site && this.u > LAUNCH_FROM && this.u < JUMP.LIP + 2) e.jump *= LIP_POP;
         if (this.site && ch.grounded && ch.bail <= 0 && !ch.captor && this.u > STRIP[0] && this.u < STRIP[1]
             && Math.abs(this.v) < 10 && ch.velocity.z > 1 && Math.cos(ch.facing) > 0.5) {
@@ -71,10 +69,6 @@ export class JumpFlight {
     /** After the rider has moved. Returns "launch", "land" or "". */
     step(dt) {
         const ch = this.game.character, p = ch.position;
-        if (this._ext) {
-            Object.assign(ch.ext, this._ext);
-            this._ext = null;
-        }
         if (!(dt > 0)) return "";
         const fl = this.flight;
         if (fl) {

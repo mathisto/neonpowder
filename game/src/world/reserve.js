@@ -63,6 +63,8 @@ export const POND = {
 /** The tunnel whale: a long loaf of machine snow, half-length A, half-width B, height H. */
 export const TUNNEL = {
     LEN: 240, FLAT0: 15, FLAT1: 40, U: 122, A: 42, B: 11.5, H: 7,
+    /** The bore: half-width and height of the arch, and the slot in the roof (middle, half-length, half-width). */
+    W: 3.7, ARCH: 4.2, SLOT: { U: 3, A: 9, B: 2.1 },
     knots: [[0, 0, -0.27], [240, -64.8, -0.27]],
 };
 
@@ -202,6 +204,18 @@ export function tunnelHeight(u, v) {
     return k > 0 ? TUNNEL.H * k * k * (3 - 2 * k) : 0;
 }
 
+/** Height of the bore's arch over its floor at v, or 0 beside it. */
+export function archHeight(v) {
+    const a = Math.abs(v) / TUNNEL.W;
+    return a < 1 ? TUNNEL.ARCH * Math.sqrt(1 - a * a * a) : 0;
+}
+
+/** Under the open slot in the roof? */
+export function inSlot(u, v) {
+    const { U, A, B } = TUNNEL.SLOT;
+    return ((u - U) / A) ** 2 + (v / B) ** 2 < 1;
+}
+
 /**
  * How far out from the pond's middle (u, v) is: 0 there, 1 on the shoreline.
  * The shore wobbles, so it reads as melt rather than as an ellipse.
@@ -305,12 +319,70 @@ fn lmTunnelHeight(u: f32, v: f32) -> f32 {
     return ${f(TUNNEL.H)} * k * k * (3.0 - 2.0 * k);
 }
 
+${pondWGSL()}
+
+// Dye on a jump's landing: a cyan line every 50 m from the lip, bolder on the
+// hundreds, and the hill record in lime. For the snow material alone.
+fn landmarkPaint(p: vec2f, pw: f32, record: f32) -> vec4f {
+    let l = landmarkCell(i32(floor(p.x / ${f(CELL_X)})), i32(floor(p.y / ${f(CELL_Z)})));
+    if (l.x != 1) { return vec4f(0.0); }
+    let mark = p.y - f32(l.z) * ${f(CELL_Z)} - ${f(JUMP.LIP)};
+    if (mark < 20.0) { return vec4f(0.0); }
+    let lane = lmLane(l, p);
+    let inside = 1.0 - smoothstep(0.0, max(pw, 0.05), lane.x + 0.6);
+    let aa = max(pw, 0.03);
+    if (record > 20.0) {
+        let d = abs(mark - record);
+        let a = max(1.0 - smoothstep(0.0, aa, d - 0.28), 0.8 * (1.0 - smoothstep(0.0, aa, abs(d - 0.95) - 0.1)));
+        if (a * inside > 0.01) { return vec4f(0.42, 0.95, 0.04, a * inside); }
+    }
+    let n = round(mark / 50.0);
+    if (n < 1.0 || n > 8.0) { return vec4f(0.0); }
+    let hundred = i32(n) % 2 == 0;
+    let half = select(0.16, 0.34, hundred);
+    // The fifties are dashed, so the eye counts the hundreds.
+    let v = p.x - (f32(l.y) + 0.5) * ${f(CELL_X)};
+    let dash = select(step(fract(v / 4.0 + 0.3), 0.6), 1.0, hundred);
+    return vec4f(0.02, 0.62, 0.85, (1.0 - smoothstep(0.0, aa, abs(mark - n * 50.0) - half)) * inside * dash);
+}
+`;
+}
+
+/** The shoreline's shape (`pondR`), for the bake and for the water. */
+export function pondWGSL() {
+    return /* wgsl */ `
+const POND_DEPTH: f32 = ${f(POND.DEPTH)};
 fn lmPondR(u: f32, v: f32, seed: f32) -> f32 {
     let q = vec2f(u / ${f(POND.A)}, v / ${f(POND.B)});
     let a = atan2(q.y, q.x + select(0.0, 1e-5, abs(q.x) < 1e-5));
     let p = seed * 6.2831853;
     let w = 1.0 + 0.06 * sin(3.0 * a + p) + 0.045 * sin(5.0 * a - 2.0 * p) + 0.02 * sin(11.0 * a + 3.0 * p);
     return length(q) / w;
+}
+`;
+}
+
+/**
+ * The bore cut through the tunnel whale. Every pass that draws the snow drops
+ * the pixels inside it; features/landmarks/tunnel.js draws what is behind them.
+ * t is (center x, center z, floor height there, floor slope down the hill).
+ */
+export function tunnelCutWGSL() {
+    const { A, W, ARCH, SLOT } = TUNNEL;
+    return /* wgsl */ `
+fn tunnelArch(v: f32) -> f32 {
+    let a = min(1.0, abs(v) / ${f(W)});
+    return ${f(ARCH)} * sqrt(1.0 - a * a * a);
+}
+fn tunnelSlot(u: f32, v: f32) -> f32 {
+    return length(vec2f((u - ${f(SLOT.U)}) / ${f(SLOT.A)}, v / ${f(SLOT.B)}));
+}
+fn tunnelCut(p: vec3f, t: vec4f) -> bool {
+    let v = p.x - t.x;
+    let u = p.z - t.y;
+    if (abs(v) > ${f(W)} || abs(u) > ${f(A + 1)}) { return false; }
+    let h = p.y - (t.z + t.w * u);
+    return h > 0.07 && (h < tunnelArch(v) || tunnelSlot(u, v) < 1.0);
 }
 `;
 }

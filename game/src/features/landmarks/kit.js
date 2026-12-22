@@ -9,6 +9,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
@@ -59,12 +60,12 @@ export class Build {
         this._pad();
     }
 
-    /** Neon digits facing uphill, `h` tall, centered on (x, y) at depth z. */
-    number(text, x, y, z, h, glow, r = h * 0.055) {
+    /** Neon letters or digits facing uphill, `h` tall, centered on (x, y) at depth z. */
+    text(text, x, y, z, h, glow, r = h * 0.055) {
         const w = h * 0.52, step = w * 1.45;
         let cx = x - ((text.length - 1) * step) / 2;
         for (const c of text) {
-            for (const [x0, y0, x1, y1] of DIGITS[c] || []) {
+            for (const [x0, y0, x1, y1] of GLYPHS[c] || []) {
                 this.neon([cx + (x0 - 0.5) * w, y + (y0 - 0.5) * h, z], [cx + (x1 - 0.5) * w, y + (y1 - 0.5) * h, z], r, glow, 5);
             }
             cx += step;
@@ -84,8 +85,8 @@ export class Build {
     }
 }
 
-/** Stroke digits in a unit box, cut at the corners: [x0, y0, x1, y1]. */
-const DIGITS = {
+/** Stroke digits, and the letters the signs use, in a unit box: [x0, y0, x1, y1]. */
+const GLYPHS = {
     0: [[0.2, 0, 0.8, 0], [1, 0.15, 1, 0.85], [0.8, 1, 0.2, 1], [0, 0.85, 0, 0.15], [0.8, 0, 1, 0.15], [1, 0.85, 0.8, 1], [0.2, 1, 0, 0.85], [0, 0.15, 0.2, 0]],
     1: [[0.55, 0, 0.55, 1], [0.55, 1, 0.15, 0.74]],
     2: [[0, 0.82, 0.2, 1], [0.2, 1, 0.8, 1], [0.8, 1, 1, 0.82], [1, 0.82, 1, 0.6], [1, 0.6, 0, 0], [0, 0, 1, 0]],
@@ -96,6 +97,17 @@ const DIGITS = {
     7: [[0, 1, 1, 1], [1, 1, 0.35, 0]],
     8: [[0.2, 0.54, 0.8, 0.54], [0.8, 0.54, 1, 0.75], [1, 0.75, 0.8, 1], [0.8, 1, 0.2, 1], [0.2, 1, 0, 0.75], [0, 0.75, 0.2, 0.54], [0.2, 0.54, 0, 0.3], [0, 0.3, 0.2, 0], [0.2, 0, 0.8, 0], [0.8, 0, 1, 0.3], [1, 0.3, 0.8, 0.54]],
     9: [[0.1, 0, 0.7, 0], [0.7, 0, 1, 0.3], [1, 0.3, 1, 0.85], [1, 0.85, 0.8, 1], [0.8, 1, 0.2, 1], [0.2, 1, 0, 0.84], [0, 0.84, 0, 0.6], [0, 0.6, 0.2, 0.44], [0.2, 0.44, 1, 0.44]],
+    O: [[0.2, 0, 0.8, 0], [1, 0.15, 1, 0.85], [0.8, 1, 0.2, 1], [0, 0.85, 0, 0.15], [0.8, 0, 1, 0.15], [1, 0.85, 0.8, 1], [0.2, 1, 0, 0.85], [0, 0.15, 0.2, 0]],
+    V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
+    E: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0.52, 0.8, 0.52]],
+    R: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 1, 0.85], [1, 0.85, 1, 0.6], [1, 0.6, 0.8, 0.46], [0.8, 0.46, 0, 0.46], [0.5, 0.46, 1, 0]],
+    S: [[1, 0.85, 0.8, 1], [0.8, 1, 0.2, 1], [0.2, 1, 0, 0.85], [0, 0.85, 0, 0.65], [0, 0.65, 1, 0.38], [1, 0.38, 1, 0.15], [1, 0.15, 0.8, 0], [0.8, 0, 0.2, 0], [0.2, 0, 0, 0.15]],
+    H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]],
+    T: [[0, 1, 1, 1], [0.5, 1, 0.5, 0]],
+    K: [[0, 0, 0, 1], [1, 1, 0, 0.42], [0.35, 0.6, 1, 0]],
+    M: [[0, 0, 0, 1], [0, 1, 0.5, 0.4], [0.5, 0.4, 1, 1], [1, 1, 1, 0]],
+    "/": [[0.1, -0.05, 0.9, 1.05]],
+    ">": [[0.1, 1, 0.8, 0.5], [0.8, 0.5, 0.1, 0]],
 };
 
 /** A mesh in the opaque pass whose vertices are already in the world. */
@@ -138,8 +150,36 @@ export function structureMaterial(game) {
     return m;
 }
 
+/** Uniforms and textures of a material lit by the sun with its shadows, the sky, fog and the light pool. */
+export const LIT_UNIFORMS = [
+    "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR",
+    "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
+    "ambientIntensity", "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength", ...SPELL_LIGHT_UNIFORMS,
+];
+
+/** One of this folder's own lit materials. `game.spray._pushShared` keeps it lit. */
+export function litMaterial(game, name, vertex, fragment, attributes, uniforms, options = {}) {
+    ShaderStore.ShadersStoreWGSL[name + "VertexShader"] = vertex;
+    ShaderStore.ShadersStoreWGSL[name + "PixelShader"] = fragment;
+    const m = new ShaderMaterial(name, game.scene, { vertex: name, fragment: name }, {
+        attributes, uniforms: [...LIT_UNIFORMS, ...uniforms],
+        samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", ...(options.samplers || [])],
+        shaderLanguage: ShaderLanguage.WGSL, needAlphaBlending: !!options.blend,
+    });
+    m.backFaceCulling = false;
+    m.setTexture("skyLUT", game.sky.lut);
+    for (let i = 0; i < 3; i++) m.setTexture("cascade" + i, game.shadows.maps[i]);
+    if (options.blend) {
+        m.disableDepthWrite = true;
+        m.alphaMode = Constants.ALPHA_COMBINE;
+        m.needAlphaBlending = () => true;
+    }
+    game.night.addConsumers(m);
+    return m;
+}
+
 /** Cast shadows from a world-space mesh and draw it in the depth prepass. */
-export function registerSolid(game, mesh, name) {
+export function registerSolid(game, mesh, name, shadow = true) {
     const make = (n, vertex, fragment, uniforms, defines) => {
         const m = new ShaderMaterial(n, game.scene, { vertex, fragment }, {
             attributes: ["position"], uniforms: ["world", ...uniforms], shaderLanguage: ShaderLanguage.WGSL, defines,
@@ -147,7 +187,7 @@ export function registerSolid(game, mesh, name) {
         m.backFaceCulling = false;
         return m;
     };
-    game.shadows.registerCaster(mesh, (c) => make(name + "Depth" + c, "liftDepth", "terrainDepth", ["lightViewProjection"], ["BOARD_CASCADE " + c]));
+    if (shadow) game.shadows.registerCaster(mesh, (c) => make(name + "Depth" + c, "liftDepth", "terrainDepth", ["lightViewProjection"], ["BOARD_CASCADE " + c]));
     game.depthPass.registerCaster(mesh, make(name + "Prepass", "liftPrepass", "prepass", ["viewProjection"], []));
 }
 

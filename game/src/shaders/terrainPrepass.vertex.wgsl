@@ -45,6 +45,7 @@ var deformTex: texture_2d<f32>;
 var deformTexSampler: sampler;
 
 varying vViewZ: f32;
+varying vWorld: vec3f;
 varying vMask: f32;
 
 @vertex
@@ -96,6 +97,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
 
     let clip = uniforms.viewProjection * vec4f(worldXZ.x, h, worldXZ.y, 1.0);
     vertexOutputs.vViewZ = clip.w;
+    vertexOutputs.vWorld = vec3f(worldXZ.x, h, worldXZ.y);
     vertexOutputs.vMask = mask;
     vertexOutputs.position = clip;
 }
