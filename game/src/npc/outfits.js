@@ -9,8 +9,11 @@
  *
  * An outfit is eight [r, g, b, roughness] rows in the character palette's slot
  * order: jacket, yoke, collar lining, gloves and boots, skin, trim, board or
- * skis, pants.
+ * skis, pants. Rows eight to fifteen (character/palette.js) follow from those
+ * unless an outfit has them. `look` says what is worn (npc/wardrobe.js).
  */
+
+import { PATTERNS } from "./wardrobe.js";
 
 const JACKETS = [
     [0.52, 0.035, 0.025],  // red
@@ -93,7 +96,7 @@ export function randomOutfit(seed) {
     const trim = r() < 0.5 ? pick(JACKETS, r) : shade(jacket, 0.6);
     const pants = r() < 0.15 ? shade(jacket, 0.5) : pick(PANTS, r);
     const gloves = r() < 0.7 ? [0.022, 0.022, 0.025] : pick(JACKETS, r);
-    return [
+    const outfit = [
         [...jacket, 0.62],
         [...yoke, 0.66],
         [0.23, 0.225, 0.205, 0.82],
@@ -103,4 +106,17 @@ export function randomOutfit(seed) {
         [...pick(GEAR, r), 0.72],
         [...pants, 0.76],
     ];
+    // Drawn after the colors, so an old seed keeps its own.
+    const kind = r(), top = r(), size = r();
+    outfit.look = {
+        hat: kind < 0.5 ? "helmet" : kind < 0.75 ? "beanie" : kind < 0.88 ? "hood" : "hair",
+        top: top < 0.62 ? "shell" : top < 0.86 ? "puffer" : "vest",
+        legs: r() < 0.62 ? "baggy" : "slim",
+        pack: r() < 0.22 ? 1 : 0,
+        build: size < 0.22 ? -1 : size > 0.76 ? 1 : 0,
+        height: 0.93 + 0.13 * r(),
+        // A yoke on two in five; the louder patterns share the rest with plain cloth.
+        pattern: r() < 0.4 ? "yoke" : pick(PATTERNS, r),
+    };
+    return outfit;
 }

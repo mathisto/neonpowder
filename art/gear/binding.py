@@ -1,10 +1,13 @@
 """
 One binding, for the right foot, in the boot's own frame: x out from the body,
 y up, z to the toe, the boot's sole on y = 0 with the ankle joint over the
-origin. `BOOT` is the boot it is built round (game/src/character/figure.js and
-the rider's boots): 0.32 m long, 0.125 m wide, its middle 0.035 m ahead of the ankle.
+origin. `boot` is the boot it is built round, the rider's own (art/rider/parts.py):
+0.32 m long, 0.125 m wide, its middle 0.035 m ahead of the ankle.
 """
+import os, sys
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rider"))
 from npart import *
+import parts as R
 
 # Material slots, shared with game/src/shaders/gear.fragment.wgsl.
 CHASSIS, PAD, METAL, ACCENT, STRAP, LADDER, SNOW = 4, 5, 6, 7, 8, 9, 10
@@ -13,9 +16,9 @@ OUT = 1               # the side the straps are hinged on
 
 
 def boot(P):
-    foot = box(P, (0, 0.046, 0.035), (0.0625, 0.046, 0.16), 0.042)
-    shaft = capsule(P, (0, 0.10, -0.035), (0, 0.34, -0.03), 0.062, 0.07)
-    return smin(foot, shaft, 0.055)
+    # The upper with its laces under the straps, and the sole's edge down to the footbed.
+    sole = smax(R.footprint(P, 0.0025), np.abs(P[:, 1] - 0.018) - 0.018, 0.006)
+    return smin(R.f_upper(P) - 0.003, sole, 0.012)
 
 
 def grad(f, P, e=1e-3):

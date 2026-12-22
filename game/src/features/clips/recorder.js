@@ -289,7 +289,7 @@ export class Clip extends Tape {
         this.end = 0;
         /** What it shows: { kind, title, points, stats, weight, t0, t1 } (see moments.js). */
         this.info = null;
-        this.albedo = new Float32Array(sizes.slots * 32);
+        this.albedo = new Float32Array(sizes.slots * 64);
     }
 
     /** Index of the last sample at or before `t`. */

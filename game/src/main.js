@@ -31,6 +31,7 @@ import { YouTubeMusic } from "./audio/youtube.js";
 import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
 import { Character } from "./character/character.js";
+import { loadPeople } from "./character/build.js";
 import { SnowContact } from "./character/snowContact.js";
 import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
@@ -175,8 +176,9 @@ async function boot() {
     // Drop in already moving, so a dune face at the start cannot stall the run.
     character.velocity.z = 10;
 
-    // The figure: skeleton, garment simulation, shell fur.
-    const figure = new Character(scene, terrain, sky, shadows, character);
+    // The rider: skeleton, model, loose cloth.
+    const people = await loadPeople(scene);
+    const figure = new Character(scene, terrain, sky, shadows, character, people.rider);
     onChange("showCharacter", (v) => figure.setVisible(v));
     figure.registerPrepass(depthPass);
 
@@ -239,7 +241,7 @@ async function boot() {
     spray.snowfall.attachNight(night);
 
     // Other riders: AI snowboarders and skiers sharing the hill (src/npc/).
-    const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character });
+    const npcs = new NpcSystem({ scene, terrain, sky, shadows, park, night, spray, player: character, wardrobe: people.crowd });
     const wakes = new RiderWakes(npcs);
     const chargeSpray = new ChargeSpray(spray, character);
     character.wakes = wakes;

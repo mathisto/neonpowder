@@ -1,15 +1,14 @@
-// The other riders, all in one draw: skinned out of the crowd texture and
-// shaded by the player's own fabric fragment shader (char, with NPC defined).
+// The crowd, posed: npcSkin does the work, char.fragment.wgsl shades it.
 
 #include<npcSkin>
 
-attribute position: vec3f;
-attribute normal: vec3f;
+attribute position: vec4f;
+attribute center: vec4f;
+attribute normal: vec4f;
 attribute uv: vec2f;
-attribute aux: vec2f;        // (material id, baked occlusion)
 attribute boneIdx: vec4f;
 attribute boneWt: vec4f;
-attribute npc: vec2f;        // (slot, part)
+attribute npc: vec4f;
 
 uniform viewProjection: mat4x4f;
 uniform cameraPos: vec3f;
@@ -21,23 +20,21 @@ varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
 varying vAux: vec2f;
+varying vBind: vec3f;
 varying vViewDist: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-    let slot = i32(vertexInputs.npc.x + 0.5);
-    let world = npcSkinPoint(npcTex, slot, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.position);
-    let n = npcSkinNormal(npcTex, slot, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.normal);
-
-    vertexOutputs.vWorld = world;
-    vertexOutputs.vNormal = n;
+    let s = npcPose(npcTex, vertexInputs.npc, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, vertexInputs.position.xyz, vertexInputs.normal.xyz);
+    let slot = i32(vertexInputs.npc.y * 255.0 + 0.5);
+    let mat = floor(vertexInputs.npc.x * 255.0 + 0.5);
+    vertexOutputs.vWorld = s.pos;
+    vertexOutputs.vNormal = s.nrm;
     vertexOutputs.vUV = vertexInputs.uv;
-    // The slot picks this rider's eight palette entries.
-    vertexOutputs.vAux = vec2f(vertexInputs.aux.x + f32(slot) * 8.0, vertexInputs.aux.y);
-    vertexOutputs.vViewDist = distance(world, uniforms.cameraPos);
-    if (npcShown(npcTex, slot, vertexInputs.npc.y) < 0.5) {
-        vertexOutputs.position = vec4f(2.0, 2.0, 2.0, 1.0);
-    } else {
-        vertexOutputs.position = uniforms.viewProjection * vec4f(world, 1.0);
-    }
+    // Which of this rider's sixteen palette rows, and the jacket's pattern with how much of this is sleeve behind the point.
+    vertexOutputs.vAux = vec2f(mat + f32(slot) * 16.0, textureLoad(npcTex, vec2i(19, slot * 4), 0).z + vertexInputs.npc.z * 0.9);
+    // On the lens `center` is the place on the glass.
+    vertexOutputs.vBind = select(vertexInputs.position.xyz, vertexInputs.center.xyz, abs(mat - 8.0) < 0.5) * NPC_REACH;
+    vertexOutputs.vViewDist = distance(s.pos, uniforms.cameraPos);
+    vertexOutputs.position = uniforms.viewProjection * vec4f(s.pos, 1.0);
 }

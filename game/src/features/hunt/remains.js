@@ -1,5 +1,5 @@
 /**
- * What is left of the rider: their own body and jacket, cut at the joints into
+ * What is left of the rider: their own body and clothes, cut at the joints into
  * twelve parts that hang together as a ragdoll until something tears one off.
  * Behind every joint sits a torn end for each side, meat and bone, shown once
  * the joint goes. When the waist goes, what was inside strings out between the
@@ -10,8 +10,6 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { apply } from "../../world/lifts.js";
-import { buildBody, hoodRimPoint } from "../../character/build.js";
-import { makePanels } from "../../character/cloth.js";
 import { Body, Ragdoll, rot, GRAVITY } from "./ragdoll.js";
 import { geo, tube, spike, blob, stump, rng, MEAT, BONE, RAW, IVORY } from "./shapes.js";
 
@@ -89,7 +87,7 @@ export class Remains {
         this._hide();
     }
 
-    /** The rider's own body and jacket, bind pose, sorted into parts. */
+    /** The rider's own body and clothes, bind pose, sorted into parts. */
     _cut(cuts) {
         const pal = this.game.figure._matAlbedo;
         const out = Object.fromEntries(Object.keys(PARTS).map((k) => [k, geo()]));
@@ -109,49 +107,15 @@ export class Remains {
                 g.pos.push(...P[k]); g.nrm.push(...N[k]); g.col.push(...C[k], mask(...P[k])); g.idx.push(b + k);
             }
         };
-        const mesh = buildBody(this.scene);
-        const pos = mesh.getVerticesData("position"), nrm = mesh.getVerticesData("normal"), aux = mesh.getVerticesData("aux");
-        const bi = mesh.getVerticesData("boneIdx"), bw = mesh.getVerticesData("boneWt"), idx = mesh.getIndices();
-        mesh.dispose();
+        const { position: pos, normal: nrm, slot, boneIdx: bi, boneWt: bw, index: idx } = this.game.figure.model.parts.lod0;
         for (let i = 0; i < idx.length; i += 3) {
             const v = [idx[i], idx[i + 1], idx[i + 2]], w = new Float32Array(18);
-            for (const k of v) for (let c = 0; c < 4; c++) w[bi[k * 4 + c]] += bw[k * 4 + c];
+            for (const k of v) for (let c = 0; c < 4; c++) w[Math.round(bi[k * 4 + c])] += bw[k * 4 + c];
             let part = PART_OF_BONE[w.indexOf(Math.max(...w))];
             const y = (pos[v[0] * 3 + 1] + pos[v[1] * 3 + 1] + pos[v[2] * 3 + 1]) / 3;
             if (part === "chest" || part === "pelvis") part = y > 1.09 ? "chest" : "pelvis";
             tri(part, v.map((k) => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]), v.map((k) => [nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]]),
-                v.map((k) => {
-                    return color(aux[k * 2], aux[k * 2 + 1]);
-                }));
-        }
-        for (const p of makePanels()) {
-            const at = (i, j) => {
-                const o = (j * p.cols + ((i + p.cols) % p.cols)) * 3;
-                return [p.bindPos[o], p.bindPos[o + 1], p.bindPos[o + 2]];
-            };
-            const normal = (i, j) => {
-                const a = at(i - 1, j), b = at(i + 1, j), c = at(i, Math.max(0, j - 1)), d = at(i, Math.min(p.rows - 1, j + 1));
-                const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
-                const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n) || 1;
-                return n.map((k) => k / l);
-            };
-            for (let j = 0; j < p.rows - 1; j++) {
-                for (let i = 0; i < p.cols; i++) {
-                    const part = PART_OF_BONE[p.bone[j * p.cols + i]];
-                    const ao = (q) => p.aoTop + ((p.aoBottom - p.aoTop) * q) / (p.rows - 1);
-                    const c0 = color(p.matId, ao(j)), c1 = color(p.matId, ao(j + 1));
-                    const P = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)], N = [normal(i, j), normal(i + 1, j), normal(i, j + 1), normal(i + 1, j + 1)];
-                    tri(part, [P[0], P[1], P[3]], [N[0], N[1], N[3]], [c0, c0, c1]);
-                    tri(part, [P[0], P[3], P[2]], [N[0], N[3], N[2]], [c0, c1, c1]);
-                }
-            }
-        }
-        // The fur around the hood.
-        const r = rng(31), h = out.head, a = [0, 0, 0];
-        for (let i = 0; i < 90; i++) {
-            hoodRimPoint(i / 90 + r() * 0.01, a);
-            const ox = a[0], oy = a[1] - 1.63, l = Math.hypot(ox, oy) || 1, s = 0.05 + 0.04 * r();
-            spike(h, ...a, a[0] + (ox / l) * s + (r() - 0.5) * 0.02, a[1] + (oy / l) * s, a[2] + 0.02 + 0.03 * r(), 0.02, [0.7, 0.72, 0.76], 0.55, 3);
+                v.map((k) => color(Math.round(slot[k]), 1)));
         }
         return out;
     }

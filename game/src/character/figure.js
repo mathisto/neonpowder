@@ -54,7 +54,7 @@ export const BONE_COUNT = 18;
  * fifteen metres through a robe and slightly heroic proportions survive that
  * better than accurate ones.
  */
-const BIND = new Float32Array([
+export const BIND = new Float32Array([
     /* ROOT    */ 0, 0.95, 0, 0, 1, 0, 0, 0, 1,
     /* SPINE   */ 0, 1.06, 0, 0, 1, 0, 0, 0, 1,
     /* CHEST   */ 0, 1.26, 0, 0, 1, 0, 0, 0, 1,
