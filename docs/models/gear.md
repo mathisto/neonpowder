@@ -38,8 +38,8 @@ picks one of eight mask designs, and the palette's gear, trim and jacket colors 
 ## Friends in multiplayer
 
 A friend takes a crowd slot, so they ride crowd gear. The network messages carry a name and a color but no board
-design, so the board comes from those two and stays the same for that friend. When all 20 slots are taken the friend is
-drawn as the simple block figure (`net/remotePuppet.js`), on a board lent by `CrowdGear.lend`.
+design, so the board comes from those two and stays the same for that friend. When all 20 slots are taken the friend
+gets one of seven slots kept for that (`GUESTS` in `npc/crowd.js`), with the same body and gear.
 
 ## Weapons
 
@@ -49,8 +49,7 @@ position, length and reach are as before. The snowball and the glint are unchang
 ## Shading
 
 `shaders/gear.*.wgsl` with `character/gearMaterial.js` shades all of it. A slot number per vertex selects the material,
-so the whole board is one draw. The `board` shader still draws rails, pylons, gates and the block figure's body, and was not
-edited.
+so the whole board is one draw. The `board` shader still draws rails, pylons and gates, and was not edited.
 
 ## Numbers
 

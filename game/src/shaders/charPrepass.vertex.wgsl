@@ -19,7 +19,8 @@ varying vMask: f32;
 
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-    let s = skinBlend(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, vertexInputs.position, vertexInputs.normal);
+    let h = closeHand(vertexInputs.position, vertexInputs.normal, vertexInputs.boneIdx.x, textureLoad(charTex, vec2i(13, 4), 0).zw);
+    let s = underArm(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, skinBlend(charTex, 0, vertexInputs.boneIdx, vertexInputs.boneWt, vertexInputs.center, h.pos, h.nrm));
     let world = s.pos + drapeOffset(charTex, 4, vertexInputs.sway, vertexInputs.position, s.nrm);
     let clip = uniforms.viewProjection * vec4f(world, 1.0);
     vertexOutputs.vViewZ = clip.w;

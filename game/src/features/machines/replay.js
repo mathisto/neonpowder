@@ -184,7 +184,7 @@ export class Replay {
             this._hung.tilt = n && n.lift === s.lift && n.chair === s.chair ? lerp(s.tilt, n.tilt, u) : s.tilt;
         }
 
-        kit.begin();
+        kit.begin(this.game.rig.camera);
         shown.cats.draw(dt, kit, game.rig.camera.position);
         this.gondolas.draw(kit, shown.cabins.cabins);
         shown.heli.draw(dt, kit);

@@ -110,7 +110,9 @@ export function assemble(model, code, lod, out = new Streams()) {
             }
             if (slim && name === "pants") {
                 // Toward the leg's own axis, from the hip down.
-                const t = Math.min(1, Math.max(0, (0.86 - y) / 0.2)), k = 1 - 0.23 * t * t * (3 - 2 * t), c = Math.sign(x) * 0.1;
+                const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+                // The last of the leg has a boot in it.
+                const k = 1 - 0.23 * ease((0.86 - y) / 0.2) + 0.14 * ease((0.38 - y) / 0.14), c = Math.sign(x) * 0.1;
                 x = c + (x - c) * k;
                 z *= k;
             }

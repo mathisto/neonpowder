@@ -3,8 +3,8 @@
  * plume onto the whale it has built (terrain/groom.js places both).
  *
  * Three parts:
- *   - the guns, one mesh rebuilt when the set in range changes, on a copy of the
- *     lifts' material so they light, glow and fog like the towers;
+ *   - the guns, a model drawn as thin instances (render/hardware), the barrel
+ *     and the fan apart from the stand;
  *   - the plumes, a static grid of quads whose vertex shader flies every grain
  *     from its index and the time (shaders/snowGunPlume.vertex.wgsl), drawn with
  *     the snowfall's fragment shader;
@@ -28,7 +28,7 @@ import { whenReady } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { whalesIn } from "../terrain/groom.js";
-import { geo, aabb, tube, apply } from "./lifts.js";
+import { Hardware } from "../render/hardware/hardware.js";
 import plumeVert from "../shaders/snowGunPlume.vertex.wgsl?raw";
 
 /** Most plumes drawn at once, and grains in each. Matches the shader's arrays. */
@@ -46,11 +46,9 @@ const FALL_TAU = 0.3;
 /** Wraps the plume clock at a whole number of every gun's cycle, near enough. */
 const TIME_WRAP = 3600;
 
-const YELLOW = [0.95, 0.72, 0.06];
-const STEEL = [0.5, 0.53, 0.57];
-const DARK = [0.1, 0.1, 0.12];
-const BOX = [0.3, 0.38, 0.34];
-const BEACON = [1.0, 0.2, 0.6];
+/** The fan's turn, radians a second. */
+const FAN_RATE = 23;
+const _aim = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 // Separate vectors: a material keeps a reference to what it is given.
 const _r = new Vector3(), _u = new Vector3(), _f = new Vector3(), _w = new Vector3();
@@ -91,36 +89,15 @@ export class SnowGuns {
         /** Guns drawn this frame. */
         this.drawn = 0;
 
-        this.material = o.lifts._makeMaterial("snowGuns", false);
-        o.lifts.extraMaterials.push(this.material);
-        o.night.glowMats.push(this.material);
-        o.night.addConsumers(this.material);
-
-        this.mesh = new Mesh("snowGuns", this.scene);
-        this.mesh.renderingGroupId = 1;
-        this.mesh.alwaysSelectAsActiveMesh = true;
-        this.mesh.doNotSyncBoundingInfo = true;
-        this.mesh.isPickable = false;
-        this.mesh.material = this.material;
-        apply(this.mesh, geo());
-        const depthMat = (c) => {
-            const m = new ShaderMaterial(
-                "snowGunsDepth" + c, this.scene, { vertex: "liftDepth", fragment: "terrainDepth" },
-                {
-                    attributes: ["position"], uniforms: ["world", "lightViewProjection"],
-                    shaderLanguage: ShaderLanguage.WGSL, defines: ["BOARD_CASCADE " + c],
-                }
-            );
-            m.backFaceCulling = false;
-            return m;
-        };
-        o.shadows.registerCaster(this.mesh, depthMat);
-        const pre = new ShaderMaterial(
-            "snowGunsPrepass", this.scene, { vertex: "liftPrepass", fragment: "prepass" },
-            { attributes: ["position"], uniforms: ["world", "viewProjection"], shaderLanguage: ShaderLanguage.WGSL }
-        );
-        pre.backFaceCulling = false;
-        o.depthPass.registerCaster(this.mesh, pre);
+        /** The gun itself, a model (art/machines/gun.py): what stands, what tilts, and the fan. */
+        const hw = this.hardware = new Hardware("gun", {
+            scene: o.scene, sky: o.lifts.sky, shadows: o.shadows, lifts: o.lifts, night: o.night, depthPass: o.depthPass,
+        });
+        o.night.addConsumers(...hw.materials);
+        const still = { moving: false, cascades: 3 };
+        this._stand = hw.set([["stand0", 18], ["stand1", 60], ["stand2", REACH * 1.5]], 32, still);
+        this._barrel = hw.set([["barrel0", 18], ["barrel1", 60], ["barrel2", REACH * 1.5]], 32, still);
+        this._fan = hw.set([["fan", 40]], 8, { shadow: false });
 
         this.plume = buildPlumeMesh(this.scene);
         this.plumeMat = this._makePlumeMaterial(o.spray, o.shadows);
@@ -166,7 +143,7 @@ export class SnowGuns {
     }
 
     async warmUp() {
-        await whenReady(this.material, "snow guns", [this.mesh, false]);
+        await this.hardware.warmUp();
         await whenReady(this.plumeMat, "snow-gun plumes", [this.plume, false]);
     }
 
@@ -198,8 +175,8 @@ export class SnowGuns {
         if (this._dirty) {
             this._dirty = false;
             for (const g of this.active.values()) if (!g.ok) this._solve(g);
-            this._rebuild();
         }
+        this._draw(camera);
         this._plumes(dt, camera, p);
     }
 
@@ -227,13 +204,32 @@ export class SnowGuns {
         g.tLand = Math.min(7, Math.max(1.5, flight(g.speed, g.mouth[1], top).t));
     }
 
-    _rebuild() {
-        const G = geo();
+    _draw(camera) {
+        const hw = this.hardware, ce = Math.cos(ELEV), se = Math.sin(ELEV);
+        hw.begin(camera);
         for (const g of this.active.values()) {
             if (!g.ready) continue;
-            gunGeometry(G, g);
+            const { dx, dz } = g, x = g.w.gx, z = g.w.gz, d = hw.distance(x, z);
+            this._stand.stand(d, x, g.gy, z, 1, 1, 1, dz, -dx);
+            // The barrel's own axes: across the throw, up from it, and along it.
+            _aim[0] = dz; _aim[2] = -dx;
+            _aim[4] = -dx * se; _aim[5] = ce; _aim[6] = -dz * se;
+            _aim[8] = dx * ce; _aim[9] = se; _aim[10] = dz * ce;
+            _aim[12] = x; _aim[13] = g.gy + MOUTH_H; _aim[14] = z;
+            this._barrel.add(_aim, d);
+            const fan = this._fan.next(d);
+            if (!fan) continue;
+            const { buf: b, o } = fan, a = (this._t * FAN_RATE) % (2 * Math.PI), c = Math.cos(a), n = Math.sin(a), back = hw.meta.fan;
+            for (let i = 0; i < 3; i++) {
+                b[o + i] = _aim[i] * c + _aim[4 + i] * n;
+                b[o + 4 + i] = _aim[4 + i] * c - _aim[i] * n;
+                b[o + 8 + i] = _aim[8 + i];
+                b[o + 12 + i] = _aim[12 + i] + _aim[8 + i] * back;
+            }
+            b[o + 3] = b[o + 7] = b[o + 11] = 0;
+            b[o + 15] = 1;
         }
-        apply(this.mesh, G);
+        hw.end();
     }
 
     _plumes(dt, camera, rider) {
@@ -293,9 +289,7 @@ export class SnowGuns {
     }
 
     dispose() {
-        this.mesh.dispose();
         this.plume.dispose();
-        this.material.dispose();
         this.plumeMat.dispose();
         this.veil.remove();
     }
@@ -334,28 +328,6 @@ function inPlume(g, c) {
         best = Math.max(best, k * (0.4 + 0.6 * u));
     }
     return best;
-}
-
-/** One fan gun on its pole, its barrel aimed along (dx, dz) at ELEV. */
-function gunGeometry(G, g) {
-    const x = g.w.gx, y = g.gy, z = g.w.gz;
-    const ce = Math.cos(ELEV), se = Math.sin(ELEV);
-    const ax = g.dx * ce, ay = se, az = g.dz * ce;
-    const cy = y + MOUTH_H;
-    // Foot, pole, yoke and the control box.
-    aabb(G, x, y + 0.12, z, 0.38, 0.14, 0.38, DARK);
-    tube(G, x, y, z, x, cy - 0.35, z, 0.085, 0.07, 8, STEEL);
-    aabb(G, x, cy - 0.35, z, 0.16, 0.12, 0.16, DARK);
-    aabb(G, x - g.dz * 0.32, y + 0.75, z + g.dx * 0.32, 0.18, 0.28, 0.12, BOX);
-    // The barrel: a fan housing, the grill at its back and the nozzle ring.
-    const rx = x - ax * 0.85, ry = cy - ay * 0.85, rz = z - az * 0.85;
-    const fx = x + ax * 0.9, fy = cy + ay * 0.9, fz = z + az * 0.9;
-    tube(G, x, cy - 0.35, z, x, cy - 0.1, z, 0.06, 0.06, 6, STEEL);
-    tube(G, rx, ry, rz, fx, fy, fz, 0.52, 0.47, 16, YELLOW, 0, true);
-    tube(G, rx - ax * 0.06, ry - ay * 0.06, rz - az * 0.06, rx, ry, rz, 0.5, 0.5, 16, DARK, 0, true);
-    tube(G, fx, fy, fz, fx + ax * 0.1, fy + ay * 0.1, fz + az * 0.1, 0.49, 0.49, 16, DARK);
-    // A beacon on top that glows at night.
-    aabb(G, x, cy + 0.56, z, 0.07, 0.05, 0.07, BEACON, 2);
 }
 
 /** Static quads for every plume grain: `position` = (index, cornerX, cornerY). */

@@ -16,7 +16,7 @@ import { partsReport } from "../../character/controller.js";
 import { HANG_HANDS } from "../../character/figure.js";
 import { CHAIR_GAP, ROPE_V } from "../../world/lifts.js";
 
-/** What the hands take, in the chair's frame (see chairGeo): a loaded chair's footrest, an empty one's seat edge. */
+/** What the hands take, in the chair's frame (art/machines/lift.py): a loaded chair's footrest, an empty one's seat edge. */
 const REST = { y: -2.97, z: 0.5 };
 const SEAT = { y: -2.5, z: 0.26 };
 /** Reach of the hands round it: beside the seats, along the line, under and over, m. */

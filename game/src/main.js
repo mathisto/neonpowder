@@ -228,14 +228,14 @@ async function boot() {
     const lifts = new Lifts(scene, sky, terrain, shadows);
     lifts.registerPrepass(depthPass);
     character.railSources = [lifts];
-    night.glowMats.push(lifts.material, lifts.chairMaterial);
+    night.glowMats.push(lifts.material, lifts.chairMaterial, ...lifts.hardware.materials);
     const runs = new Runs(tricks);
     hud.runs = runs;
     sfx.runs = runs;
     night.addConsumers(
         terrain.material, wake.material, spray.material,
         figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials,
-        lifts.material, lifts.chairMaterial, ...trees.lightMaterials
+        lifts.material, lifts.chairMaterial, ...lifts.hardware.materials, ...trees.lightMaterials
     );
     // Ambient snowfall: heavier at night, and lit by the floodlights.
     spray.snowfall.attachNight(night);
@@ -291,11 +291,11 @@ async function boot() {
     const youtube = new YouTubeMusic(music);
     // Multiplayer: other riders in the same room, drawn from their snapshots.
     const net = new NetSession({
-        scene, sky, night, depthPass, character,
+        scene, character,
         log: (text, pts, kind) => hud._logLine(text, pts, kind),
         groundAt: (x, z) => terrain.heightAt(x, z),
         // Friends are drawn like the AI riders: the player's own body and pose solver.
-        createPuppetKit: (s, d) => new CrowdPuppetKit(s, d, npcs),
+        createPuppetKit: () => new CrowdPuppetKit(npcs),
     });
     // The Drifthound: a snow beast that hunts the rider down the hill.
     const hound = new Drifthound({
@@ -515,7 +515,7 @@ async function boot() {
         // cascade matrices rather than last frame's.
         figure.sync(rig.camera.position);
         npcs.sync(rig.camera.position);
-        weapons.update(figure.figure.world, character.weapon | 0, npcs.crowd, combat);
+        weapons.update(figure.figure.world, character.weapon | 0, npcs.crowd, combat, figure.grip[1]);
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);

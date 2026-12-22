@@ -74,7 +74,7 @@ CUTS = {
         (TAPE, [lambda P: shin(P) - .1985, lambda P: shin(P) - .2115], lambda P: np.abs(shin(P) - .205) < .0065),
         (LEATHER, lambda P: np.maximum(.238 - shin(P), np.sign(P[:, 0]) * (P[:, 0] - shin_x(P)))),
     ],
-    "hood": [(TRIM, lambda P: ellipsoid(P, (0, 1.540, -.146), (.090, .080, .034)))],
+    "hood": [(YOKE, lambda P: hood_panel(P)), (YOKE, lambda P: hood_mouth(P) - .011), (TRIM, lambda P: hood_mouth(P))],
     "gaiter": [], "glove": [(TRIM, lambda P: np.maximum(np.abs(P[:, 1] / T.HAND_SIZE - .004) - .0150, .0405 - np.hypot(P[:, 0], P[:, 2]) / T.HAND_SIZE))],
     "boot": [
         (SOLE, lambda P: P[:, 1] - .0335 - .55 * np.maximum(P[:, 2] - .125, 0) ** 2 / .07 - .35 * np.maximum(-P[:, 2] - .09, 0) ** 2 / .05),
@@ -175,8 +175,24 @@ def relief_pants(P):
     return h
 
 
+def hood_mouth(P):
+    return ellipsoid(P, (0, 1.540, -.146), (.090, .080, .034))
+
+
+def hood_panel(P):
+    """The hood's middle panel, down the back of it."""
+    return np.maximum(np.maximum(np.abs(P[:, 0]) - .052 + .10 * np.maximum(1.36 - P[:, 1], 0), P[:, 2] + .150), 1.255 - P[:, 1])
+
+
 def relief_hood(P):
-    return np.zeros(len(P))
+    along = P[:, 0] + P[:, 1]
+    return seam(hood_panel(P), along) + stitch(hood_mouth(P) - .011, along, .006)
 
 
-RELIEF = {"jacket": relief_jacket, "pants": relief_pants}
+# One stripe over the top and a dark band round the edge: all of a helmet's detail that carries across a slope.
+CROWD_HELMET = [
+    (TRIM, lambda P: np.maximum(np.abs(P[:, 0]) - .021, T.H[1] + .030 - P[:, 1] - .6 * np.maximum(-P[:, 2], 0))),
+    (LEATHER, lambda P: P[:, 1] - T.H[1] - np.interp(P[:, 2], [-.17, -.10, -.03, .035, .075, .10, .17], [-.058, -.066, -.070, -.050, .002, .058, .064])),
+]
+
+RELIEF = {"jacket": relief_jacket, "pants": relief_pants, "hood": relief_hood}

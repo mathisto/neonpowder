@@ -202,8 +202,8 @@ export class Playback {
         this._cover(g.slalom, "update", (dt, ch, tricks, cam, sky) => proto(g.slalom).update.call(g.slalom, 0, guest, tricks, cam, sky));
         this._cover(g.trees, "_judge", () => {});
         this._cover(g.trees, "_branches", () => {});
-        this._cover(g.weapons, "update", (w, id, crowd, combat) =>
-            proto(g.weapons).update.call(g.weapons, w, id, NO_CROWD, combat));
+        this._cover(g.weapons, "update", (w, id, crowd, combat, grip) =>
+            proto(g.weapons).update.call(g.weapons, w, id, NO_CROWD, combat, grip));
 
         this._ridden = clip.start;
         this._place(clip.start);

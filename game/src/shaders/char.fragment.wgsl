@@ -8,7 +8,7 @@
 // comes from two rows: albedo and roughness in `matAlbedo`, and in `matParams`
 //
 //   x  sheen: light caught at the edge by fibers. A little on a shell, more on knits.
-//   y  specular strength, 1 for a plain dielectric. A coated nylon has more.
+//   y  specular strength, 1 for a plain dielectric. Woven cloth scatters most of it: a third.
 //   z  how much light comes through thin cloth.
 //   w  the close-up surface: 0 smooth, 1 ripstop nylon, 2 knit, 3 grained leather and rubber.
 //
@@ -62,8 +62,10 @@ const LENS: i32 = 8;
 const TAPE: i32 = 11;
 /// Per slot: rgb = albedo, a = roughness.
 #ifdef NPC
-/// Twenty riders' first eight slots, rider after rider, then their other eight, so one draw dresses them all.
-uniform matAlbedo: array<vec4f, 320>;
+/// As many riders as the crowd has slots (npc/crowd.js).
+const SLOTS: i32 = 27;
+/// Their first eight slots, rider after rider, then their other eight, so one draw dresses them all.
+uniform matAlbedo: array<vec4f, 432>;
 #else
 uniform matAlbedo: array<vec4f, 16>;
 #endif
@@ -208,7 +210,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 #ifdef NPC
     let kind = i32(floor(input.vAux.y + 0.02));
     let wears = jacketSlot(slot, kind, (input.vAux.y - f32(kind)) / 0.9, input.vBind);
-    var alb4 = uniforms.matAlbedo[(slotAll / 16) * 8 + wears + select(152, 0, wears < 8)];
+    var alb4 = uniforms.matAlbedo[(slotAll / 16) * 8 + wears + select(SLOTS * 8 - 8, 0, wears < 8)];
     if (kind == 8 && slot < 2) {
         // Plaid: bands both ways, darker where they cross.
         let q = abs(fract(input.vBind.xy * vec2f(9.0, 9.0) + vec2f(input.vBind.z * 9.0, 0.0)) - 0.5);
@@ -220,6 +222,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let par = uniforms.matParams[slot];
     var albedo = alb4.rgb;
     var roughness = alb4.a;
+    // Cloth, whatever roughness its outfit asks for, is matte: no thread lies flat enough to shine.
+    let cloth = par.w > 0.5 && par.w < 2.5;
+    if (cloth) { roughness = max(roughness, 0.80); }
     let sheenAmt = par.x;
     let transmit = par.z;
     const INV_PI: f32 = 0.31830988618;
@@ -230,17 +235,31 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let duv1 = dpdx(input.vUV);
     let duv2 = dpdy(input.vUV);
     let TB = uvFrame(N, dp1, dp2, duv1, duv2);
-    let nxy = map.xy * 2.0 - 1.0;
+    var nxy = map.xy * 2.0 - 1.0;
+    // With no shine to draw them, folds are told by shade alone.
+    if (cloth) { nxy *= 1.35; }
     let nz = sqrt(max(1.0 - dot(nxy, nxy), 0.04));
     N = normalize(N * nz + TB[0] * nxy.x + TB[1] * nxy.y);
     var ao = map.b;
 
     // The weave, only where a thread is wider than a pixel. The UVs' own scale
     // differs from piece to piece, so meters come from the derivatives.
-    if (par.w > 0.5 && input.vViewDist < 6.0) {
+    if (par.w > 0.5 && input.vViewDist < 12.0) {
         let mPerUv = sqrt(length(cross(dp1, dp2)) / max(abs(duv1.x * duv2.y - duv2.x * duv1.y), 1e-14));
         let scale = exp2(round(log2(clamp(mPerUv, 0.25, 8.0)) * 2.0) * 0.5);
         let foot = max(length(dp1), length(dp2));
+        if (cloth) {
+            // Creases a hand wide and the mottle of the dye, which outlast the thread as the rider moves off.
+            let q = input.vUV * scale;
+            let soft = 1.0 - smoothstep(0.004, 0.014, foot);
+            let c = vec2f(noise2(q * 46.0), noise2(q * 46.0 + 31.0)) + 0.6 * vec2f(noise2(q * 118.0 + 7.0), noise2(q * 118.0 + 53.0)) * (1.0 - smoothstep(0.002, 0.006, foot));
+            N = normalize(N + (TB[0] * c.x + TB[1] * c.y) * 0.075 * soft);
+            albedo *= 1.0 + 0.10 * soft * noise2(q * 82.0 + 91.0);
+            // The heavier thread of the ripstop as a grid of darker lines, 6 mm apart.
+            let line = abs(fract(q * 166.0) - 0.5);
+            let grid = smoothstep(0.36, 0.47, max(line.x, line.y));
+            albedo *= 1.0 - select(0.0, 0.10, par.w < 1.5) * grid * (1.0 - smoothstep(0.0012, 0.0032, foot));
+        }
         let fade = 1.0 - smoothstep(0.0006, 0.0018, foot);
         if (fade > 0.001) {
             let m = micro(par.w, input.vUV * scale);
@@ -304,7 +323,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     } else {
         // Fabric is not opaque at the scale of a fiber, so its shadow edge is soft.
         let diff = wrapDiffuse(NdotL, 0.12);
-        color = albedo * INV_PI * sun * diff * shadow * mix(1.0, ao, 0.35);
+        color = albedo * INV_PI * sun * diff * shadow * mix(1.0, ao, select(0.35, 0.6, cloth));
 
         if (transmit > 0.001) {
             let back = backScatter(N, L, V, 0.4, 4.0, 1.0);
@@ -323,8 +342,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             // Sheen, gated to the edge: Charlie's lobe is near its peak almost
             // everywhere, and unguarded it is a veil over the whole garment.
             let sheenTint = mix(vec3f(1.0), normalize(albedo + 1e-4), 0.5);
-            let ds = dCharlie(NdotH, 0.42);
-            let graze = 0.10 + 0.90 * pow(1.0 - NdotV, 2.0);
+            let ds = dCharlie(NdotH, 0.55);
+            let graze = 0.16 + 0.84 * pow(1.0 - NdotV, 1.6);
             let lobe = min(ds * vAshikhmin(NdotV, max(NdotL, 1e-4)) * NdotL, 0.25);
             color += sun * sheenTint * lobe * graze * sheenAmt * shadow;
         }

@@ -9,7 +9,7 @@
 //
 //   row 0  gear (0 board, 1 skis), shown, pattern on the jacket, look code
 //   row 1  where the wind has the loose cloth, meters, and nothing
-//   row 2  the flutter's phase and depth
+//   row 2  the flutter's phase and depth, how far the left and right hands are closed
 //
 // Vertices come packed (npc/wardrobe.js): positions at 1/2.2, bones and tags
 // as bytes over 255.
@@ -23,7 +23,8 @@ const NPC_REACH: f32 = 2.2;
 /// `tag` = (material, slot, how much of it is sleeve, 0).
 fn npcPose(tex: texture_2d<f32>, tag: vec4f, idx: vec4f, wt: vec4f, center: vec4f, at: vec3f, n: vec3f) -> Skinned {
     let row = i32(tag.y * 255.0 + 0.5) * 4;
-    var s = skinBlend(tex, row, idx * 255.0, wt, center.xyz * NPC_REACH, at * NPC_REACH, n);
+    let h = closeHand(at * NPC_REACH, n, idx.x * 255.0, textureLoad(tex, vec2i(19, row + 2), 0).zw);
+    var s = underArm(tex, row, idx * 255.0, wt, skinBlend(tex, row, idx * 255.0, wt, center.xyz * NPC_REACH, h.pos, h.nrm));
     if (center.w > 0.003) {
         let air = textureLoad(tex, vec2i(19, row + 1), 0).xyz;
         let wind = textureLoad(tex, vec2i(19, row + 2), 0).xy;

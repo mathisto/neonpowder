@@ -300,6 +300,9 @@ def f_hood(P):
     roll = np.hypot(ring, lift * .80) - (.020 + .026 * back ** 1.4)
     bag = ellipsoid(P, (0, 1.385, -.172), (.142, .118, .050))
     bag = smin(bag, ellipsoid(P, (0, 1.325, -.176), (.080, .092, .040)), .05)
+    # It hangs from the neck in folds, one under the other, and stands up along the side seams.
+    r = np.hypot(x * .9, y - 1.545)
+    bag = bag - (.0085 * np.sin(r * 92 + 1.2 * np.sin(x * 14)) * K.step(.10, .15, r) + .005 * np.exp(-((np.abs(x) - .052) / .010) ** 2)) * K.step(-.12, -.16, z)
     d = smin(roll, bag, .055)
     mouth = ellipsoid(P, (0, 1.545, -.150), (.092, .078, .026))
     d = scut(d, mouth, .022)
