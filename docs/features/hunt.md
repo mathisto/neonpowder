@@ -12,12 +12,13 @@ catches them. A catch ends the run.
 | **Hunted**, a run type in the menu | After 7 s, then again and again | A catch |
 | Free riding | Only if the menu says so, after 35 s of riding | A catch, a 100 m lead, or 50 s |
 
-In a timed run it comes up 50 m behind and closes as the clock runs down. A clean straight tuck reaches the buzzer
-with it a few meters back. A rider who glides or carves is caught well before that, unless they jump the lunge, lead
-it into a tree or hit it. Lasting to the buzzer scores 5,000 and it howls and goes back into the snow.
+In a timed run it comes up 50 m behind and closes as the clock runs down. Its pace goes from 86% to 101.5% of a straight
+tuck's top speed, and more when it is far back, so by the last seconds it is 2 to 7 m behind and lunging. Boost holds it
+off, and so does a jump over the lunge. A rider who glides or falls late is caught, and so is a straight tuck with no boost, in the last second. Lasting to the buzzer scores 5,000
+and it howls and goes back into the snow.
 
-In Hunted each hunt lasts up to 24 s and is faster than the one before: 90% of a straight tuck's speed the first time,
-seven points more each time after. The breaks between them shrink from 11 s to 3 s. Runs rank by time survived.
+In Hunted each hunt lasts up to 24 s and is faster than the one before: 84% of a straight tuck's speed the first time,
+7.5 points more each time after. The breaks between them shrink from 11 s to 3 s. Runs rank by time survived.
 
 Another mode gets the timed-run chase by adding `hound: true` to what it passes to `registerMode`.
 
@@ -82,17 +83,21 @@ stays away, a catch at 30, 60 and 144 fps, mid-manual, over a jump, with blood o
 bonus at the buzzer, and every way out of the scene. After each one it checks that the rider, the board, the clock's
 speed and the camera are back.
 
-Bots rode the last stretch of a timed run and Hunted at 60 fps, with no other riders on the hill:
+`tools/checks/difficulty.mjs` rides the last 45 s of a timed run and all of Hunted with scripted riders, at 60 fps, with
+trees and lifts and no other riders. The riders are described in `rivals.md`; the expert jumps most lunges. "Before" is the
+same rider against the first numbers (97.5% at the end; Hunted from 90%, seven points more each time).
 
-| Rider | 1-minute run | 2-minute run | Hunted |
-|---|---|---|---|
-| Straight tuck | Reaches the buzzer, 5 m ahead | Reaches the buzzer, 7 m ahead | Caught in the sixth hunt, after 2:37 |
-| Weaving tuck | Caught with 9 s left | Caught with 1 to 15 s left | Caught in the second, after 0:59 |
-| No tuck | Caught with 13 s left | Caught with 13 s left | not run |
+| Rider | 2-minute run, before | Now | Gap at the buzzer now, median | 1-minute run now | Hunts seen in Hunted, before | Now |
+|---|---|---|---|---|---|---|
+| Casual | lasts 0 of 24 | 0 of 24 | | not run | not run | not run |
+| Decent | 17 of 24 | 13 of 24 | 3.1 m | 9 of 12 | 1 to 5, median 2.5 of 12 runs | 1 to 7, median 5 of 24 runs |
+| Expert | 22 of 24 | 21 of 24 | 3.6 m | 10 of 12 | 1 to 7, median 4 of 12 runs | 3 to 7, median 5 of 12 runs |
+| Straight tuck, never boosts or jumps | not run | 2 of 12 | 4.1 m | 11 of 12 | not run | 4 to 5 in 6 runs |
 
-The straight tucks in timed runs were measured with nothing for the Drifthound to run into; the other rows, with trees,
-are from just before a last small easing of the final seconds. Playing it is the test that is still missing: the bots
-do not jump the lunge, hit it or lead it into a tree on purpose.
+At 30 fps the decent rider lasted 5 of 12 two-minute runs and the expert 11 of 12, and at 144 fps 7 and 10 of 12. The
+straight tuck is caught in the last second of a two-minute run, so a rider needs a little boost or one jumped lunge.
+In Hunted 7 of the decent rider's 24 runs ended in the first or second hunt, and 13 saw
+three to five. The bots do not hit it or lead it into a tree on purpose, and nobody has played it with these numbers yet.
 
 A catch on a rail was tried once by script: the rider came off the rail and the kill ran.
 

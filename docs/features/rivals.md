@@ -28,19 +28,30 @@ Knock a rival down, or beat one narrowly, and they hold a grudge. It is saved, s
 
 ### Difficulty, measured
 
-These races were simulated on the CPU with the game's own controller, terrain heights, trees and lift towers. The scripted rider averages the speed in the second column and falls about once per race. Times are scaled to 2,400 m.
+`tools/checks/difficulty.mjs` rides races in the real game with three scripted riders. The casual one carves, glides, never boosts and falls about once a minute. The decent one tucks two thirds of the time and burns half the boost it earns. The expert tucks, tricks for boost, burns all of it and starts well. All of them steer unevenly, see the line late and miss a checkpoint in about every second race. Each row is 24 races on 24 courses and lines at 60 fps. "Before" is the same rider against the first numbers.
 
-| Step | Scripted rider | Races | Won | Rival times | Falls per rival |
-| --- | --- | --- | --- | --- | --- |
-| Easy | 27 m/s | 24 | 17 | 96 to 100 s | 0.5 to 1.5 |
-| Easy | 30 m/s | 24 | 24 | 94 to 99 s | 0.8 to 1.9 |
-| Even | 30 m/s | 24 | 14 | 89 to 93 s | 0.2 to 1.3 |
-| Hard | 30 m/s | 24 | 0 | 80 to 85 s | 0.1 to 0.9 |
-| Hard | 33 m/s | 20 | 8 | 79 to 83 s | 0 to 1.0 |
+| Rider | Step | Won before | Won now | Within 3 s of a rival, before | Now | Behind the winner on average, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Casual | Easy | 0 | 9 | 13 | 18 | 11.4 s | 2.6 s |
+| Decent | Even | 18 | 15 | 9 | 15 | 0.9 s | 1.0 s |
+| Decent | Hard | 4 | 4 | 16 | 19 | 6.6 s | 4.0 s |
+| Expert | Hard | 17 of 18 | 15 | 2 of 18 | 18 | 0.0 s | 0.9 s |
 
-Every rival finished every race and none got stuck. Eight more races per step at 30 and at 144 fps gave 4 wins of 8 on Even both times. Paloma misses the most checkpoints, 9 in 16 races on Even, because she commits to ramps.
+Six more races per row at 30 and at 144 fps gave 2 and 2 wins on Easy, 3 and 3 on Even, 1 and 1 for the decent rider on Hard, and 5 and 6 for the expert. The expert won 4 of the same six at 60 fps. The casual rider never finished more than 21 s behind the winner. With so few races, a true share can sit ten points either side of these.
 
-Rivals ride 7% faster or slower at most on Even to stay near the rider (8% on Easy, 4% on Hard). They crash into trees and towers like anyone else. A rival too far away for the ground to be loaded moves along the course at their own pace, without physics.
+| Step | Speed | Ease | Chase | Push | Falls a minute | Form |
+| --- | --- | --- | --- | --- | --- | --- |
+| Easy | 22 m/s | 13% | 5% | 0 | 0.8 | 5% |
+| Even | 30.5 m/s | 12% | 5% | 0 | 0.35 | 5% |
+| Hard | 35.8 m/s | 30% | 5% | 5 m/s² | 0.2 | 6% |
+
+- **Ease and chase.** Within 30 m of the rider, rivals ride their own race. Further ahead they slow down, by the full ease at 130 m. Further behind they speed up, by the full chase at 130 m. A missed checkpoint counts as 81 m of ground, the same as in the places on screen.
+- **Speed limit.** Rivals never boost and stop at 36 m/s. A boosting rider reaches 44 m/s.
+- **Form.** All three rivals are up to that much quicker or slower in a race, drawn once at the start.
+
+Hard leans on easing more than the other steps, because the decent and the expert rider are 5 m/s apart and both should have a chance. A rider far behind on Hard may notice the leaders sitting up.
+
+Paloma misses the most checkpoints because she commits to ramps. Rivals crash into trees and towers like anyone else. A rival too far away for the ground to be loaded moves along the course at their own pace, without physics.
 
 <!-- vale Vale.Spelling = YES -->
 

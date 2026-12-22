@@ -1,10 +1,10 @@
 // How hard races, timed runs and Hunted are, ridden by scripted people.
-//   npm run probe -- tools/checks/difficulty.mjs --size 480x270                 quick, throws when a target is badly missed
+//   npm run probe -- tools/checks/difficulty.mjs --size 480x270                 quick, about 40 s; throws when a target is badly missed
 //   npm run probe -- tools/checks/difficulty.mjs --size 480x270 --part race --rider decent --level even --from 0 --n 6
 // Parts: race (needs --level), run (--seconds 120), hunt, kicker. --fps 30, 60 or 144; --rider casual, decent, expert.
 // --levels '{"hard":{"speed":34}}' tries other numbers for the rivals without editing raceCore.js.
 // --full rides every part 24 times (--n to change that) and throws when a target is missed. It takes most of an hour with
-// one GPU slot, so for numbers while tuning ask for one part and a few seeds at a time: --rows prints each ride, and
+// one GPU slot (give the probe --timeout 5400), so for numbers while tuning ask for one part and a few seeds at a time: --rows prints each ride, and
 // runs with different --from add up.
 //
 // The riders work the player's own controls. They choose a line the way the rivals do (features/rivals/planner.js),
@@ -13,6 +13,7 @@
 //   decent  tucks two thirds of the time, a trick every 9 s or so, burns half of the boost it earns, a fair start
 //   expert  tucks between tricks, a trick every 6 s while the tank wants it, burns whatever it has, a good start,
 //           jumps the Drifthound's lunge most times
+//   tuck    holds a tuck and steers; no boost, jumps or falls of its own, for comparing the Drifthound's pace
 
 const arg = (n, d) => {
     const i = process.argv.indexOf("--" + n);
@@ -45,6 +46,8 @@ async function install() {
             start: [0.3, 0.6, 0.1], dodge: 0.35, style: { groom: 0.6, trees: 0.9, ramps: -0.2 } },
         expert: { tuck: 1, carve: 0, period: 3, replan: 0.2, gain: 3.2, noise: 0.025, trick: 6, charge: 0.6, spin: 2, boost: [0.05, 0], falls: 0.15,
             start: [0, 0.4, 0.6], dodge: 0.85, style: { groom: 0.5, trees: 0.7, ramps: -0.1 } },
+        tuck: { tuck: 1, carve: 0, period: 3, replan: 0.2, gain: 3.2, noise: 0.025, trick: 1e9, charge: 0.6, spin: 0, boost: null, falls: 0,
+            start: [0, 1, 0], dodge: 0, style: { groom: 0.5, trees: 0.7, ramps: -0.1 } },
     };
 
     class Rider {
@@ -437,7 +440,7 @@ export default async ({ run, log }) => {
         }
         return rows;
     };
-    const line = (part, name, rows, ms) => log(`${part} ${name} ${fps} fps, ${Math.round(ms / 1000)} s: ${JSON.stringify(sum(part, rows))}`);
+    const line = (part, name, rows, ms, f = fps) => log(`${part} ${name} ${f} fps, ${Math.round(ms / 1000)} s: ${JSON.stringify(sum(part, rows))}`);
     if (part) {
         const o = { rider: arg("rider", "decent"), level: arg("level", "even"), seconds: Number(arg("seconds", 120)), boost: Number(arg("boost", 1)), levels: JSON.parse(arg("levels", "{}")) };
         const t0 = Date.now(), rows = await go(part, o, Number(arg("from", 0)), Number(arg("n", 6)));
@@ -470,8 +473,8 @@ export default async ({ run, log }) => {
     ];
     const bad = [];
     for (const [p, o, n, holds, why] of cells) {
-        const t0 = Date.now(), rows = await go(p, { seconds: 120, ...o, fps: o.fps || (full ? fps : 30) }, 0, n);
-        line(p, Object.values(o).join(" "), rows, Date.now() - t0);
+        const t0 = Date.now(), rows = await go(p, { seconds: 120, ...o, fps: full ? fps : 30 }, 0, n);
+        line(p, Object.values(o).join(" "), rows, Date.now() - t0, full ? fps : 30);
         if (!holds(rows)) bad.push(why);
     }
     if (bad.length) throw new Error("difficulty: " + bad.join("; "));

@@ -459,7 +459,8 @@ floor. AI park riders leave pipes alone for now. The research is in `research/12
 ## Trees
 
 Pine forest lines both edges of wandering runs about 300 m apart, with clumped stands between them out to the
-horizon. Feature lanes, halfpipes, slalom courses, light towers and chairlift lines are cut clear. Trunks are
+horizon. Feature lanes, halfpipes, slalom courses, light towers and chairlift lines are cut clear, and so is a lane 9 m
+wide for 185 m past every kicker, as far as a boosted jump flies. Trunks are
 solid: hitting one at 4 m/s or more is a bail ("Hit a tree") that turns the rider past the tree, and slower
 contact just leans the rider on it.
 
@@ -645,8 +646,8 @@ Code: `world/lifts.js` (ramps), `world/trees.js` (light towers and tree hops), `
 - The first-run quality check has only been exercised with simulated slow frames, not on a weak GPU.
 - Fights between friends in a room are tested on the wire format only, not played on two machines.
 - The Drifthound, avalanches, machines and landmarks' effects belong to your own rider; friends in a room do not see them.
-- Nobody has ridden the modes of 2026-12-22 by hand or heard their sounds. Scripted riders set the difficulty, and the
-  points are first guesses. Each file in `features/` ends with what was not tested.
+- Nobody has ridden the modes of 2026-12-22 by hand or heard their sounds. Scripted riders set the difficulty
+  (`tools/checks/difficulty.mjs`), and the points are first guesses. Each file in `features/` ends with what was not tested.
 - There is no shared leaderboard, and a challenge link proves nothing about the score written in it.
 - Old fake tracks are stamped across groomed runs as everywhere else, so a fresh run already shows a few lines.
 - The snow guns and whales have been checked in stills and by teleporting the rider; nobody has ridden a whale

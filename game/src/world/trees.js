@@ -114,7 +114,7 @@ const LANE = 5;
  * to each side (m). A tuck flies 60 m off one on average and a boosted board
  * 106 m, up to 170; the clearing in `blocked` ends at 34.
  */
-const FLIGHT = 150;
+const FLIGHT = 185;
 const FLIGHT_HALF = 4.5;
 /**
  * Tree hops: a ramp in front of a small stand of pines, between two columns of
@@ -306,7 +306,7 @@ function blocked(x, z, c) {
 /** Kickers whose flight lane may cross the rectangle. */
 function flights(park, x0, z0, x1, z1) {
     const out = [];
-    for (const k of park.featuresIn(x0 - 50, z0 - FLIGHT - 10, x1 + 50, z1)) if (!k.rail && !k.pipe && !k.runout) out.push(k);
+    for (const k of park.featuresIn(x0 - 62, z0 - FLIGHT - 10, x1 + 62, z1)) if (!k.rail && !k.pipe && !k.runout) out.push(k);
     return out;
 }
 
