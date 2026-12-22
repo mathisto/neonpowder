@@ -30,6 +30,7 @@ class Glow {
     constructor(scene, name, mat) {
         this.pos = new Float32Array(CAP * 3); this.nrm = new Float32Array(CAP * 3); this.uv = new Float32Array(CAP * 2);
         this.n = 0;
+        this._was = 0;
         const idx = [];
         for (let i = 0; i < CAP; i += 4) idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
         const m = new Mesh(name, scene), vd = new VertexData();
@@ -84,6 +85,7 @@ class Glow {
         this.mesh.updateVerticesData(VertexBuffer.NormalKind, this.nrm);
         this.mesh.updateVerticesData(VertexBuffer.UVKind, this.uv);
         this.n = 0;
+        this._was = 0;
     }
 }
 

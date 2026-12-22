@@ -298,8 +298,12 @@ export class Hang {
         ch.jump.x0 = x; ch.jump.z0 = z;
         if (bailed) return;
         // Out of the hang the body turns back over the board by itself, as it does off a boardslide.
-        ch.spin = SQUARE; ch.spinRate = Math.PI * 1.5;
-        ch.flip = swing; ch.flipRate = -Math.sign(swing || 1) * Math.PI * 1.1;
+        // Too low for that, it is set down straight.
+        const air = (kick + Math.sqrt(kick * kick + 34 * high)) / 17;
+        if (air > 0.5) {
+            ch.spin = SQUARE; ch.spinRate = Math.PI * 1.5;
+            ch.flip = swing; ch.flipRate = -Math.sign(swing || 1) * Math.PI * 1.1;
+        }
         this.lost = slipped && high > FALL;
         this.drop = this.lost ? null : drop;
         this.game.features.by.machines.sound.clank(kick ? 0.6 : 0.3);

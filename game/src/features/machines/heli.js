@@ -66,7 +66,7 @@ export class Heli {
         this._snow = 0;
         this.rails = [-1, 1].map((s) => {
             const r = new BodyRail(this.body, [[s * SKID.x, 0, -SKID.z], [s * SKID.x, 0, SKID.z]], {
-                styleTag: "Skid", entry: 0, minSpeed: 0, friction: 7, brakes: 8, worth: 3, bonus: 2000, shake: 1.5,
+                styleTag: "Skid", entry: 0, minSpeed: 0, friction: 15, worth: 1.5, bonus: 1500, shake: 1.5,
                 reach: 0.95, above: 0.9, below: 0.7,
             });
             r.machine = this;
@@ -195,7 +195,8 @@ export class Heli {
         const lip = this.game.terrain.heightfield.baseAt(f.x + sy * f.L, f.z + cy * f.L) + f.H;
         const x = f.x + sy * on + cy * this.side * 5.6, z = f.z + cy * on - sy * this.side * 5.6;
         this.aim.x = x; this.aim.z = z;
-        this.aim.y = Math.max(this._floor(x, z) + 4.2, lip + vy * t - 0.5 * G * t * t + 1.2);
+        // Under the flight, so the rider comes down onto the skid from above.
+        this.aim.y = Math.max(this._floor(x, z) + 2.4, lip + vy * t - 0.5 * G * t * t - 2.2);
     }
 
     in(dt, ch) {
@@ -227,11 +228,11 @@ export class Heli {
     low(dt, ch) {
         const p = ch.position, vx = ch.velocity.x, vz = ch.velocity.z;
         const f = Math.atan2(vx, vz) * (ch.speed > 3 ? 1 : 0);
-        let x = p.x + vx * 0.35 + Math.sin(f) * 5 + Math.cos(f) * this.side * 5.4;
-        const z = p.z + vz * 0.35 + Math.cos(f) * 5 - Math.sin(f) * this.side * 5.4;
+        let x = p.x + vx * 0.1 + Math.sin(f) * 4 + Math.cos(f) * this.side * 5;
+        const z = p.z + vz * 0.1 + Math.cos(f) * 4 - Math.sin(f) * this.side * 5;
         const L = this._line(x, z + 20);
         if (L) x = L.x + (p.x >= L.x ? 1 : -1) * LINE_KEEP;
-        this._fly(dt, x, this._ahead() + LOW_H, z, vx, -0.27 * vz, vz, 1.1, 26, 48);
+        this._fly(dt, x, this._ahead() + LOW_H - Math.min(1.6, this.v.z * 0.08), z, vx, -0.27 * vz, vz, 1.1, 26, 48);
         this._turn(dt, Math.hypot(this.v.x, this.v.z) > 6 ? Math.atan2(this.v.x, this.v.z) : 0, 2);
         if (this._meet(ch)) return;
         if (this.t > LOW_FOR && ch.grounded) this._go("leave");
@@ -250,15 +251,17 @@ export class Heli {
         const c = this._catch;
         const top = Math.max(0, ch.vy / g);
         let found = false;
-        for (let t = Math.max(0.5, top + 0.12); t < top + 0.75; t += 0.05) {
+        // The hill falls away under both of them at this pace.
+        const fall = 0.27 * Math.max(0, ch.velocity.z);
+        for (let t = Math.max(0.45, top + 0.12); t < top + 1.1; t += 0.05) {
             const x = p.x + ch.velocity.x * t, z = p.z + ch.velocity.z * t, y = p.y + ch.vy * t - 0.5 * g * t * t;
-            if (!terrain.heightfield.covers(x, z, 4) || y - terrain.heightAt(x, z) < 0.9) break;
+            if (!terrain.heightfield.covers(x, z, 4) || y - terrain.heightAt(x, z) < 0.7 + Math.max(0, g * t - ch.vy - SINK - fall) ** 2 / 34) break;
             if (this._line(x, z)) break;
             const need = 2 * Math.hypot(x - this.p.x - this.v.x * t, y - this.p.y - this.v.y * t, z - this.p.z - this.v.z * t) / (t * t);
             if (need > PULL * 0.8) continue;
             c.left = t;
             found = true;
-            if (ch.vy - g * t < -3.2) break;
+            if (g * t - ch.vy - fall > 6.5) break;
         }
         if (!found) return false;
         const f = Math.atan2(ch.velocity.x, ch.velocity.z);
@@ -280,14 +283,21 @@ export class Heli {
         // the rider's fall and slipping out under them.
         const tx = p.x + ch.velocity.x * T - sx * SKID.x, tz = p.z + ch.velocity.z * T - sz * SKID.x;
         const ty = p.y + ch.vy * T - 0.5 * g * T * T;
-        const ux = ch.velocity.x + sx * SLIP * Math.min(1, T * 4), uz = ch.velocity.z + sz * SLIP * Math.min(1, T * 4), uy = Math.max(-9, vy + SINK);
-        const K = Math.max(T, 0.1);
+        const ux = ch.velocity.x + sx * SLIP * Math.min(1, T * 4), uz = ch.velocity.z + sz * SLIP * Math.min(1, T * 4), uy = Math.max(-12, vy + SINK);
         const { v, p: q } = this;
-        let ax = (6 * (tx - q.x)) / (K * K) - (4 * v.x + 2 * ux) / K;
-        let ay = (6 * (ty - q.y)) / (K * K) - (4 * v.y + 2 * uy) / K;
-        let az = (6 * (tz - q.z)) / (K * K) - (4 * v.z + 2 * uz) / K;
+        let ax, ay, az;
+        if (T > 0.12) {
+            // The cubic from here and this speed to there and that speed, in T.
+            ax = (6 * (tx - q.x)) / (T * T) - (4 * v.x + 2 * ux) / T;
+            ay = (6 * (ty - q.y)) / (T * T) - (4 * v.y + 2 * uy) / T;
+            az = (6 * (tz - q.z)) / (T * T) - (4 * v.z + 2 * uz) / T;
+        } else {
+            ax = (tx - q.x) * 40 + (ux - v.x) * 12;
+            ay = (ty - q.y) * 40 + (uy - v.y) * 12;
+            az = (tz - q.z) * 40 + (uz - v.z) * 12;
+        }
         const a = Math.hypot(ax, ay, az);
-        const lim = T > 0.1 ? PULL : PULL * 1.6;
+        const lim = T > 0.12 ? PULL : PULL * 1.6;
         if (a > lim) { ax *= lim / a; ay *= lim / a; az *= lim / a; }
         this._push(dt, ax, ay, az);
         // Never into the snow.
@@ -357,8 +367,9 @@ export class Heli {
         if (!this.here || this.body.fresh) return;
         const p = ch.position;
         if (Math.abs(p.x - this.p.x) > 9 || Math.abs(p.z - this.p.z) > 9) return;
-        // Down through the rotor. Not while it is sliding in under the rider.
-        if (this.state !== "catch" && ch.bail <= 0) {
+        // Down through the rotor. Not while it slides in under the rider: that contact is the skid's.
+        if (this.state === "catch" || (this.state === "leave" && this.t < 0.7)) return;
+        if (ch.bail <= 0) {
             const y0 = this.body.into(was.x, was.y, was.z, _v, this.body.p).y - ROTOR.y;
             const q = this.body.into(p.x, p.y, p.z, _v);
             if (y0 > 0 && q.y <= ROTOR.y && Math.hypot(q.x, q.z - ROTOR.z) < ROTOR.r) {

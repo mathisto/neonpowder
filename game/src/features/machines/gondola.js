@@ -271,7 +271,7 @@ export class Gondolas {
         const body = new Body();
         const cab = { key: G.key + ":" + c, G, c, body, pitch: 0, side: 1, turning: false, ridden: false, alt: hash(G.k * 31 + G.j, c, 177) < 0.5, rail: null };
         cab.rail = new BodyRail(body, [[0, CABIN.deck, -CABIN.hl], [0, CABIN.deck, CABIN.hl]], {
-            styleTag: "Gondola", entry: 1, minSpeed: 0.9, friction: 9, brakes: 12, worth: 3, bonus: 400,
+            styleTag: "Gondola", entry: 1, minSpeed: 0.9, friction: 9, brakes: 12, worth: 2, bonus: 400,
             reach: CABIN.hw + 0.15, above: 0.9, below: 0.6,
         });
         cab.rail.machine = cab;
