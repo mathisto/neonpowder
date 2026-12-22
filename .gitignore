@@ -14,3 +14,6 @@ site/
 publish/dist/
 publish/.manifest.sha256
 publish/.staged
+
+# Written by Blender when it runs our scripts.
+__pycache__/
