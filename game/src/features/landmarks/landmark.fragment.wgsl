@@ -67,11 +67,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         else if (mask > 1.5) { tint = vec3f(1.0, 0.06, 0.6); }
         // A bright head with a tail behind it, running toward higher phase.
         let run = fract(input.vPhase.x - uniforms.clock);
-        let pulse = mix(1.0, 0.22 + 2.4 * run * run * run, input.vPhase.y);
+        // A pulse of 2 or more marks a fitting in the dark: brighter by day too.
+        let hot = step(1.5, input.vPhase.y);
+        let pulse = mix(1.0, 0.22 + 2.4 * run * run * run, input.vPhase.y - 2.0 * hot);
         let far = 1.0 / (1.0 + distance(uniforms.cameraPos, input.vWorld) * 0.0022);
         // Tubes are hot in the middle, where they face the eye.
-        let core = 0.65 + 0.6 * pow(max(dot(N, V), 0.0), 2.0);
-        col += tint * (uniforms.glow * 1.9 + uniforms.dayGlow) * pulse * core * (0.55 + 0.45 * far);
+        let face = pow(max(dot(N, V), 0.0), 2.0);
+        let power = uniforms.glow * 2.6 * (1.0 + 1.3 * hot) + uniforms.dayGlow * (1.0 + 2.2 * hot);
+        col += (tint * (0.65 + 0.6 * face) + 0.22 * face * face) * power * pulse * (0.55 + 0.45 * far);
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);

@@ -62,7 +62,8 @@ class Landmarks {
         };
         this._bore = { from: "", over: 0, was: false };
         this._overRun = new Set();
-        this._ext = null;
+        this._ext = {};
+        this._exts = [];
         this.sites = [];
         this._seen = new Set();
         this._scan = 0;
@@ -91,13 +92,20 @@ class Landmarks {
         if (this.floors.inside.get(ch)) ch.snowDrag = 0.85;
         for (const p of this.floors.ponds) {
             p.pre(ch);
-            for (const r of npcs.riders) if (p.riders.has(r.ch)) p.pre(r.ch);
+            for (const r of npcs.riders) {
+                const q = r.ch;
+                if (Math.abs(q.position.x - p.x) > 52 || Math.abs(q.position.z - p.z) > 48) continue;
+                this._exts.push([q.ext, { ...q.ext }]);
+                p.pre(q);
+            }
         }
     }
 
     step(dt) {
         const { character: ch, rig } = this.game;
         Object.assign(ch.ext, this._ext);
+        for (const [ext, was] of this._exts) Object.assign(ext, was);
+        this._exts.length = 0;
         this._find(dt);
         if (dt > 0) {
             this.collide(ch, rig);
@@ -135,7 +143,7 @@ class Landmarks {
         const { night } = this.game;
         this._clock = (this._clock + dt * 0.9) % 1024;
         this.material.setFloat("clock", this._clock);
-        this.material.setFloat("dayGlow", night._daySun * 0.022 * (1 - night.amount));
+        this.material.setFloat("dayGlow", night._daySun * 0.065 * (1 - night.amount));
         this.jumpView.draw(night._daySun, 1 - night.amount);
         this.pondView.draw(dt);
         this.tunnelView.draw(this._clock, night._daySun, night.amount);
@@ -223,6 +231,8 @@ class Landmarks {
                 }
             }
         }
+        // The snow spray stays off the water.
+        ch.onWater = on > 0;
         if (!on) this.pondView.lift();
         this.sound.water(on, ch.speed);
     }
@@ -300,7 +310,7 @@ class Landmarks {
 
     _tunnel(ch, dt) {
         this._washStep(dt);
-        const B = this._bore, hit = this.floors.confine(ch);
+        const B = this._bore, hit = this.floors.confine(ch, dt);
         if (hit > 2.5) this.sound.bonk(Math.min(1, hit / 9));
         const t = this.floors.inside.get(ch), q = ch.position;
         if (this.game.runs.state !== this._runState) {
@@ -352,7 +362,7 @@ class Landmarks {
     _others(dt) {
         for (const r of this.game.npcs.riders) {
             const ch = r.ch, q = ch.position;
-            if (this.floors.tunnels.length) this.floors.confine(ch);
+            if (this.floors.tunnels.length) this.floors.confine(ch, dt);
             for (const p of this.floors.ponds) {
                 const ev = p.step(ch, dt);
                 if (ev === "enter" || ev === "sink") this.pondView.splash(q.x, p.y, q.z, ev === "sink" ? 0.8 : 0.3, ch.velocity.x, ch.velocity.z);
@@ -414,7 +424,7 @@ class Landmarks {
             if (best && best.dist < 160 && !this._seen.has(best.site.key)) {
                 this._seen.add(best.site.key);
                 this.events.push({ kind: "seen", landmark: kind, name: best.name });
-                this.game.hud.logLine(best.name, `${Math.round(best.dist)} m`, "rank");
+                this.game.hud.logLine(best.name, best.dist < 20 ? "" : `${Math.round(best.dist)} m`, "rank");
             }
         }
     }
@@ -434,8 +444,13 @@ class Landmarks {
         for (const [solids] of this._solids()) {
             for (const o of solids) if (o.x > x0 && o.x < x1 && o.z > z0 && o.z < z1) cb(o.x, o.z, o.r);
         }
-        // The water, as three wide circles. Now and then they stop looking.
+        // The in-run and the water, as wide circles: riders keep out of both,
+        // except that now and then they stop looking.
         if (this._clock % 50 < 7) return;
+        for (const { site } of this.jumpView.slots) {
+            if (!site || site.x < x0 - 10 || site.x > x1 + 10 || site.z0 > z1 || site.z0 + JUMP.LIP < z0) continue;
+            for (let u = 24; u < JUMP.LIP; u += 14) if (site.z0 + u > z0 && site.z0 + u < z1) cb(site.x, site.z0 + u, 10);
+        }
         for (const p of this.floors.ponds) {
             for (const u of [-22, 0, 22]) {
                 const z = p.z + u;

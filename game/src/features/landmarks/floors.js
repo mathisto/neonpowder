@@ -27,6 +27,8 @@ export class Floors {
         this._lines = new Map();
         /** Rider -> the tunnel it is inside. */
         this.inside = new Map();
+        /** Rider -> its height last frame, near a tunnel. */
+        this._last = new Map();
         const player = game.character;
         this.player = {
             heightAt: (x, z, h) => this.at(x, z, h, player),
@@ -128,7 +130,7 @@ export class Floors {
      * and the roof. A touch slides along them and costs nothing.
      * Returns the vertical speed it met the roof with, or 0.
      */
-    confine(ch) {
+    confine(ch, dt) {
         const p = ch.position;
         let t = null;
         for (const q of this.tunnels) {
@@ -137,8 +139,17 @@ export class Floors {
         const was = this.inside.get(ch);
         if (!t) {
             if (was) this.inside.delete(ch);
+            this._last.delete(ch);
             return 0;
         }
+        // Rode over the edge of the bore: fall into it, don't snap to the floor.
+        const last = this._last.get(ch);
+        if (ch.grounded && last - p.y > 1 + ch.speed * dt) {
+            const vy = t.slope * ch.velocity.z;
+            p.y = last + vy * dt;
+            ch.launchFrom("crest", ch.velocity.x, vy, ch.velocity.z);
+        }
+        this._last.set(ch, p.y);
         const u = p.z - t.z, v = p.x - t.x, a = Math.abs(v), y = p.y - (t.y + t.slope * u);
         const top = tunnelHeight(u, v), slot = inSlot(u, v);
         let inside = was === t;

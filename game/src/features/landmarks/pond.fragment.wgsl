@@ -42,6 +42,8 @@ uniform spellLightCount: f32;
 // Middle x, z, and the seed of the shoreline.
 uniform pond: vec4f;
 uniform clock: f32;
+// The northern lights on the water, and the light rope under the slush.
+uniform nightGlow: vec2f;
 // x, z, start time, height of each ring.
 uniform rings: array<vec4f, 8>;
 
@@ -57,8 +59,13 @@ fn brash(p: vec2f) -> vec2f {
         for (var i = -1; i <= 1; i++) {
             let q = c + vec2f(f32(i), f32(j));
             let h = hash22(q);
-            let r = 0.16 + 0.3 * hash21(q + 7.3);
-            let d = length(p - q - 0.2 - 0.6 * h) - r;
+            let r = 0.14 + 0.3 * hash21(q + 7.3);
+            // A shard with five or six straight sides, each turned its own way.
+            let e = p - q - 0.2 - 0.6 * h;
+            let sides = 4.0 + floor(h.x * 3.0);
+            let a = atan2(e.y, e.x) + h.y * 6.28 + 0.35 * sin(h.x * 40.0 + 2.0 * atan2(e.y, e.x));
+            let seg = 6.2831853 / sides;
+            let d = cos(a - seg * floor(a / seg + 0.5)) * length(e) - r;
             if (d < best) { best = d; id = hash21(q + 3.1); }
         }
     }
@@ -146,6 +153,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let F = fresnelSchlick(NdotV, vec3f(0.021)).r;
         let refl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), 0.6).rgb * uniforms.ambientIntensity;
         var c = water * (1.0 - F) + refl * F;
+        // At night the sky ahead is green: curtains stretched down the water.
+        if (uniforms.nightGlow.x > 0.0) {
+            let az = atan2(R.x, R.z);
+            let fold = noise2(vec2f(az * 5.0 + t * 0.05, 3.0 + t * 0.03)) * 0.5 + noise2(vec2f(az * 17.0 - t * 0.08, 9.0)) * 0.25 + 0.5;
+            let lift = smoothstep(0.02, 0.22, R.y) * (1.0 - smoothstep(0.45, 0.95, R.y));
+            c += vec3f(0.06, 0.95, 0.42) * uniforms.nightGlow.x * fold * fold * lift * (0.10 + F) * smoothstep(-0.2, 0.5, R.z);
+        }
         let H = normalize(V + L);
         let rough = 0.09 + 0.1 * smoothstep(0.05, 0.6, px);
         if (L.y > 0.0) {
@@ -162,6 +176,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let solid = albedo * INV_PI * (uniforms.sunRadiance * wrapDiffuse(dot(NI, L), 0.45) * shadow
             + shIrradiance(NI, uniforms.shR) * uniforms.ambientIntensity);
         c = mix(c, solid, ice * mix(0.93, 0.8, slush));
+        // A rope of light sunk along the shore shines up through the slush.
+        let rope = r + edge * 0.4 - 0.945;
+        c += vec3f(0.02, 0.50, 0.85) * uniforms.nightGlow.y * (exp(-rope * rope * 900.0) + 0.22 * exp(-abs(rope) * 11.0))
+            * mix(1.0, 0.7 + 0.5 * gs.x, ice);
 
         if (uniforms.spellLightCount > 0.5) {
             c += spellLightingSurface(w, mix(N, NI, ice), V, mix(vec3f(0.01, 0.03, 0.05), albedo, ice), vec3f(0.021),

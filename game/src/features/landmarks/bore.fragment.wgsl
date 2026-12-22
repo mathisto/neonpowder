@@ -123,7 +123,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let l = d / sqrt(max(d2, 1e-4));
         let run = 0.7 + 0.3 * sin(u * 0.42 - uniforms.clock * 5.0);
         let e = run / (d2 + 0.35);
-        col += albedo * glow * e * wrapDiffuse(dot(N, l), 0.35);
+        col += albedo * glow * e * wrapDiffuse(dot(N, l), 0.45) * select(1.0, 2.6, onFloor);
         // Its reflection, stretched along the wall as a line light's is.
         let R = reflect(-V, N);
         let away = R - vec3f(0.0, 0.0, R.z);

@@ -13,8 +13,10 @@ import { POND, pondR } from "../../world/reserve.js";
 /** Speed a board needs to stay on top, m/s, and how long it lasts below that, s. */
 export const PLANE = 12.5;
 const BOG_TIME = 0.55;
-/** Water drag, m/s^2: flat, by speed squared, and on a full carve. */
-const DRAG0 = 1.9, DRAG2 = 0.0045, DRAG_EDGE = 7;
+/** Water drag, m/s^2, on top of the board's own: straight, and on a full carve. */
+const DRAG = 1.2, DRAG_EDGE = 6;
+/** On the flat shore a rider who has stopped pushes off: how hard (m/s^2), and up to what speed. */
+const SKATE = 3.6, SKATE_TO = 7;
 /** Water this shallow is slush: it slows a rider and never swallows one, m. */
 const SHALLOW = 0.5;
 /** The surface, below the level the shore is cut at, m. */
@@ -66,18 +68,22 @@ export class Pond {
 
     state(ch) {
         let st = this.riders.get(ch);
-        if (!st) this.riders.set(ch, (st = { bog: 0, wet: false, floe: null, under: false, run: null, out: 0 }));
+        if (!st) this.riders.set(ch, (st = { bog: 0, wet: false, floe: null, under: false, run: null, out: 0, x: ch.position.x, z: ch.position.z }));
         return st;
     }
 
     /** Before a rider moves: the water's drag. The caller restores `ch.ext`. */
     pre(ch) {
-        const st = this.riders.get(ch);
-        if (!st?.wet || !ch.grounded || ch.captor) return;
-        const v = ch.speed, edge = Math.min(1, Math.abs(ch.input ? ch.input.moveX : ch.carve) * 1.2 + (ch.powerCarve || 0));
+        const st = this.riders.get(ch), p = ch.position;
+        if (!ch.grounded || ch.captor || ch.bail > 0) return;
+        if (!st?.wet) {
+            if (ch.speed < SKATE_TO && Math.abs(p.x - this.x) < 52 && Math.abs(p.z - this.z) < 48) ch.ext.thrust += SKATE;
+            return;
+        }
+        const edge = Math.min(1, Math.abs(ch.input ? ch.input.moveX : ch.carve) * 1.2 + (ch.powerCarve || 0));
         ch.snowDrag = 0.5;
         // A tuck does nothing for a board on water, so its push is taken back.
-        ch.ext.thrust -= DRAG0 + DRAG2 * v * v + DRAG_EDGE * edge * edge + st.bog * 9;
+        ch.ext.thrust -= DRAG + DRAG_EDGE * edge * edge + st.bog * 9;
     }
 
     /**
@@ -89,6 +95,10 @@ export class Pond {
         if (!near && !this.riders.has(ch)) return "";
         const st = this.state(ch);
         if (st.under) return "";
+        // Set down somewhere else mid-crossing: that crossing never finished.
+        if (Math.hypot(p.x - st.x, p.z - st.z) > 4 + ch.speed * dt * 3) st.run = null;
+        st.x = p.x;
+        st.z = p.z;
         const depth = near ? this.depthAt(p.x, p.z) : 0;
         const floe = depth > 0 && ch.grounded ? this.floeAt(p.x, p.z) : null;
         const wet = near && ch.grounded && !ch.captor && depth > 0.04 && !floe;
@@ -151,7 +161,7 @@ export class Pond {
     /** Where a rider who went in at (x, z) is set down: the near corner of the shore, on their side. */
     shore(x) {
         const m = x >= this.x ? 1 : -1;
-        return { x: this.x + m * (POND.B + 7), z: this.z - 27, facing: m * 0.3 };
+        return { x: this.x + m * (POND.B + 7), z: this.z - 14, facing: m * 0.25 };
     }
 }
 

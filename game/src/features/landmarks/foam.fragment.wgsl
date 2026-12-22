@@ -23,10 +23,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let n = noise2(w.xz * 5.5) * 0.5 + 0.5;
     let m = noise2(w.xz * 17.0 + age) * 0.5 + 0.5;
     // Churned water down the middle, breaking into flecks; a crest on each side.
-    let churn = exp(-x * x * 14.0) * exp(-age * 0.95);
-    let crest = exp(-pow((abs(x) - 0.86) * 9.0, 2.0)) * exp(-age * 1.35);
-    let cut = 0.12 + age * 0.34;
-    var a = smoothstep(cut, cut + 0.35, churn * (0.6 + n) + 0.0) * (0.45 + 0.55 * m) + crest * (0.35 + 0.65 * n) * 0.8;
+    // The older, the more of it the noise eats away.
+    let k = clamp(age / 2.6, 0.0, 1.0);
+    let lace = n * 0.45 + m * 0.25 + (noise2(w.xz * 1.6) * 0.5 + 0.5) * 0.45;
+    let bend = x + 0.16 * noise2(w.xz * 1.9 + 4.0) * (0.3 + k);
+    let churn = exp(-bend * bend * mix(16.0, 5.0, k)) * (1.0 - k * 0.55);
+    let crest = exp(-pow((abs(bend) - 0.80) * 6.5, 2.0)) * (1.0 - k) * 0.52;
+    let eaten = mix(0.36, 0.80, sqrt(k));
+    var a = smoothstep(eaten - 0.18, eaten + 0.30, max(churn, crest) * (0.55 + 0.75 * lace)) * (1.0 - k * k) * (0.45 + 0.55 * m);
     a = clamp(a, 0.0, 1.0) * input.vUV2.y;
     const INV_PI: f32 = 0.31830988618;
     let up = vec3f(0.0, 1.0, 0.0);

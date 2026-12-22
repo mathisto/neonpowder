@@ -116,7 +116,7 @@ export class TunnelView {
             m.setVector4("tunnelBore", b);
         }
         this.material.setVector3("cameraPos", this.game.rig.camera.position);
-        this.material.setFloat("strip", sun * (0.05 + 0.055 * night));
+        this.material.setFloat("strip", sun * (0.09 + 0.09 * night));
         this.material.setFloat("clock", clock);
         this.game.spray._pushShared(this.material);
     }
@@ -181,7 +181,7 @@ function stripMesh(t) {
         for (let u = -40; u < 40; u += 2) {
             const v = m * (W - 0.28);
             if (!covered(u, v, 0.8) || !covered(u + 2, v, 0.8)) continue;
-            b.at(u / 15, 0.55).neon(P(u, v, 0.75), P(u + 2, v, 0.75), 0.05, CYAN, 6);
+            b.at(u / 15, 2.55).neon(P(u, v, 0.75), P(u + 2, v, 0.75), 0.05, CYAN, 6);
         }
         // Gates on the snow, leading in.
         for (let i = 0; i < 7; i++) {
@@ -197,7 +197,7 @@ function stripMesh(t) {
             const v0 = (W - 0.06) * Math.sin(q0), v1 = (W - 0.06) * Math.sin(q1);
             const h0 = archHeight(v0) - 0.08, h1 = archHeight(v1) - 0.08;
             if (!covered(u, v0, h0) || !covered(u, v1, h1)) continue;
-            b.at(u / 15, 0.8).neon(P(u, v0, h0), P(u, v1, h1), 0.04, k, 5);
+            b.at(u / 15, 2.6).neon(P(u, v0, h0), P(u, v1, h1), 0.04, k, 5);
         }
     };
     for (let u = -30; u <= 30; u += 6) {

@@ -5,9 +5,10 @@
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector4 } from "@babylonjs/core/Maths/math.vector";
 
 import { whenReady } from "../../core/gpuUtil.js";
+import { S } from "../../core/settings.js";
 import { laneHalf, POND, pondR, pondWGSL } from "../../world/reserve.js";
 import { hash } from "../../terrain/park.js";
 import { Build, CYAN, DARK, litMaterial, MAGENTA, registerSolid, worldMesh } from "./kit.js";
@@ -28,7 +29,7 @@ export class PondView {
         this.slots = [];
         for (let i = 0; i < POOL; i++) {
             const m = litMaterial(game, "lmPond" + i, vert, frag.replace("RESERVE_POND_SOURCE", pondWGSL()),
-                ["position", "normal", "color"], ["pond", "clock", "rings", "floeA", "floeB"]);
+                ["position", "normal", "color"], ["pond", "clock", "rings", "floeA", "floeB", "nightGlow"]);
             const water = worldMesh("pond" + i, game.scene, m);
             const posts = worldMesh("pondPosts" + i, game.scene, material);
             blank(water);
@@ -42,6 +43,7 @@ export class PondView {
             });
         }
         this.rings = new Float32Array(RINGS * 4);
+        this._glow = new Vector2();
         this._ring = 0;
         this.trail = [];
         this.foamMat = litMaterial(game, "lmFoam", foamVert, foamFrag, ["position", "uv", "uv2"], [], { blend: true });
@@ -177,9 +179,12 @@ export class PondView {
             this._debt--;
             const side = Math.random() < 0.5 + 0.4 * Math.max(-1, Math.min(1, ch.carve * 2)) ? 1 : -1;
             const out = (0.8 + 2.6 * Math.random()) * (0.4 + v / 26), back = v * (0.35 + 0.3 * Math.random());
+            // Each drop lives about as long as it flies: the water is flat, and
+            // one that sank into it would show a cut edge.
+            const up = 0.9 + Math.random() * (1.4 + v * 0.09);
             spray.emit(p.x + fz * side * 0.25 - fx * 0.5, y + 0.06, p.z - fx * side * 0.25 - fz * 0.5,
-                fz * side * out + fx * back, 0.9 + Math.random() * (1.4 + v * 0.09), -fx * side * out + fz * back,
-                0.025 + 0.06 * Math.random(), 0.45 + 0.5 * Math.random(), 0, 0.7, 0.75);
+                fz * side * out + fx * back, up, -fx * side * out + fz * back,
+                0.02 + 0.045 * Math.random(), 0.08 + up * 0.17, 0, 0.7, 0.75);
         }
     }
 
@@ -190,14 +195,17 @@ export class PondView {
         const n = Math.round(50 + 130 * k);
         for (let i = 0; i < n; i++) {
             const a = Math.random() * Math.PI * 2, o = (0.6 + 2.6 * Math.random()) * (0.6 + k), r = 0.3 + 0.6 * Math.random();
-            spray.emit(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * o + vx * 0.3, 2 + (3 + 4 * k) * Math.random(),
-                Math.sin(a) * o + vz * 0.3, 0.035 + 0.13 * Math.random() * (0.5 + k), 0.7 + 0.8 * Math.random(), 0, 0.6, 0.8);
+            const up = 2 + (3 + 4 * k) * Math.random();
+            spray.emit(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * o + vx * 0.3, up,
+                Math.sin(a) * o + vz * 0.3, 0.035 + 0.13 * Math.random() * (0.5 + k), 0.1 + up * 0.17, 0, 0.6, 0.8);
         }
     }
 
     draw(dt) {
         this.clock += dt;
-        const cam = this.game.rig.camera.position;
+        const cam = this.game.rig.camera.position, night = this.game.night;
+        const sun = night._daySun * night.amount;
+        const glow = this._glow.set(sun * 0.055 * S.auroraStrength, sun * 0.075);
         for (const s of this.slots) {
             const p = s.pond;
             if (!p) continue;
@@ -210,6 +218,7 @@ export class PondView {
             m.setVector3("cameraPos", cam);
             m.setVector4("pond", s.at.set(p.x, p.z, p.seed, 0));
             m.setFloat("clock", this.clock);
+            m.setVector2("nightGlow", glow);
             m.setArray4("rings", this.rings);
             m.setArray4("floeA", s.a);
             m.setArray4("floeB", s.b);
@@ -224,7 +233,7 @@ export class PondView {
         this.foam.isVisible = T.length > 2;
         if (T.length <= 2) return;
         for (let i = 0; i < TRAIL; i++) {
-            const q = T[Math.min(i, T.length - 1)], age = this.clock - q.t, w = 0.45 + age * 1.55;
+            const q = T[Math.min(i, T.length - 1)], age = this.clock - q.t, w = 0.5 + age * 2.1;
             for (let j = 0; j < 2; j++) {
                 const m = j ? 1 : -1, o = i * 2 + j;
                 this._pos[o * 3] = q.x + q.dz * m * w;
