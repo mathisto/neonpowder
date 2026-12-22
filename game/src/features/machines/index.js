@@ -136,7 +136,7 @@ export function create(game) {
 
         draw(dt) {
             if (film.on) return; // `replay.load` draws, once the clip has set the scene
-            kit.begin();
+            kit.begin(rig.camera);
             cats.draw(dt, kit, rig.camera.position);
             gondolas.draw(kit);
             heli.draw(dt, kit);

@@ -15,6 +15,8 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { whenReady } from "../../core/gpuUtil.js";
 import { geo, aabb, seg, tube, apply } from "../../world/lifts.js";
+import { Hardware } from "../../render/hardware/hardware.js";
+import { RotorBlur } from "./rotor.js";
 
 // ------------------------------------------------------------- palette (linear)
 const STEEL = [0.16, 0.17, 0.2];
@@ -89,115 +91,6 @@ export const CAT_BOXES = [
     { x0: -1.5, x1: 1.5, z0: -4.9, z1: -2.9, y0: -1, y1: 0.55 },
 ];
 
-function catGeo() {
-    const g = geo();
-    // Tracks: two long loops of rubber with bogie wheels in them.
-    for (const s of [-1, 1]) {
-        const loop = [[2.5, 0.62], [2.1, 0.96], [-2.1, 0.96], [-2.55, 0.6], [-2.2, 0.1], [-1.9, 0], [1.7, 0], [2.1, 0.12]];
-        const x = s * 1.42;
-        const at = g.pos.length / 3;
-        profile(g, loop, 0.5, RUBBER, [0.06, 0.06, 0.075]);
-        for (let i = at * 3; i < g.pos.length; i += 3) g.pos[i] += x;
-        for (const z of [-1.55, -0.78, 0, 0.78, 1.5]) tube(g, x + s * 0.44, 0.36, z, x + s * 0.55, 0.36, z, 0.3, 0.3, 10, STEEL_LT, 0, true);
-        for (const z of [-2.15, 2.05]) tube(g, x + s * 0.44, 0.56, z, x + s * 0.55, 0.56, z, 0.34, 0.34, 10, VIOLET, 0, true);
-        // A cyan line along the guard over each track.
-        aabb(g, x, 1.03, -0.05, 0.56, 0.05, 2.2, INK);
-        aabb(g, x + s * 0.57, 1.03, -0.05, 0.02, 0.03, 2.2, CYAN, 1);
-    }
-    // Hull, engine deck behind, cab in front.
-    aabb(g, 0, 0.75, 0, 0.92, 0.42, 2.5, INK);
-    profile(g, [[-0.85, 1.1], [-2.6, 1.1], [-2.6, 1.42], [-2.2, 1.62], [-0.85, 1.95]], 0.95, VIOLET, VIOLET);
-    for (let i = 0; i < 4; i++) aabb(g, 0, 1.36, -2.62, 0.7 - i * 0.02, 0.018, 0.02, STEEL_LT);
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) aabb(g, s * 0.955, 1.4, -1.15 - i * 0.2, 0.012, 0.16, 0.06, INK);
-    tube(g, 0.62, 1.6, -1.5, 0.62, 2.35, -1.6, 0.07, 0.07, 8, STEEL_LT, 0, true);
-    profile(g, [[1.95, 1.1], [1.95, 1.35], [1.35, 2.12], [-0.85, 2.18], [-0.85, 1.1]], 1.02, MAGENTA, MAGENTA);
-    // Glass: windshield, doors, back window.
-    quad(g, [-0.9, 1.4, 1.93], [0.9, 1.4, 1.93], [0.86, 2.06, 1.42], [-0.86, 2.06, 1.42], GLASS);
-    for (const s of [-1, 1]) {
-        quad(g, [s * 1.032, 1.38, 1.72], [s * 1.032, 2.04, 1.28], [s * 1.032, 2.06, -0.6], [s * 1.032, 1.38, -0.6], GLASS);
-        aabb(g, s * 1.04, 1.72, 0.35, 0.012, 0.34, 0.03, MAGENTA);
-        // Mirrors.
-        seg(g, s * 1.02, 1.9, 1.5, s * 1.35, 1.95, 1.7, 0.02, 0.02, STEEL);
-        aabb(g, s * 1.38, 1.85, 1.7, 0.03, 0.16, 0.1, INK);
-    }
-    quad(g, [-0.8, 1.5, -0.86], [0.8, 1.5, -0.86], [0.8, 2.04, -0.86], [-0.8, 2.04, -0.86], GLASS);
-    // The operator.
-    aabb(g, 0.1, 1.6, 0.35, 0.2, 0.24, 0.14, CYAN);
-    aabb(g, 0.1, 1.95, 0.36, 0.11, 0.12, 0.11, FROST);
-    // Roof lamp bar, headlights on the hull, tail lamps: the lit ones glow at night.
-    aabb(g, 0, 2.26, 1.12, 0.92, 0.05, 0.07, INK);
-    for (const x of [-0.78, -0.55, 0.55, 0.78]) aabb(g, x, 2.28, 1.2, 0.09, 0.065, 0.03, LAMP);
-    for (const x of [-0.7, 0.7]) aabb(g, x, 1.2, 1.97, 0.13, 0.08, 0.03, LAMP);
-    for (const x of [-0.85, 0.85]) aabb(g, x, 1.28, -2.62, 0.08, 0.06, 0.02, MAGENTA, 2);
-    // The cage: two bars along the line, cyan because they are ridden, on hoops.
-    const P = CAT_LINE;
-    for (const s of [-1, 1]) {
-        for (let i = 2; i < P.length - 3; i++) {
-            const [z0, y0] = P[i], [z1, y1] = P[i + 1];
-            tube(g, s * 0.3, y0 - 0.05, z0, s * 0.3, y1 - 0.05, z1, 0.055, 0.055, 7, CYAN, 1);
-        }
-        for (const [z, y] of [[1.7, 2.2], [0.7, 2.5], [-0.9, 2.5], [-2.0, 2.2]]) {
-            const foot = z > 1 ? 1.3 : z > -0.85 ? 2.12 : z > -1 ? 2.1 : 1.6;
-            if (y - foot > 0.05) tube(g, s * 0.3, y - 0.08, z, s * (z > 1 ? 0.95 : 0.6), foot, z, 0.035, 0.035, 6, STEEL_LT);
-        }
-        // Struts holding the ramps off the hull.
-        tube(g, s * 0.7, 0.75, 2.3, s * 0.9, 0.72, 3.9, 0.07, 0.07, 6, STEEL_LT);
-        tube(g, s * 0.7, 0.75, -2.3, s * 0.9, 0.72, -4.2, 0.07, 0.07, 6, STEEL_LT);
-    }
-    for (const [z, y] of P.slice(2, 10)) seg(g, -0.3, y - 0.06, z, 0.3, y - 0.06, z, 0.03, 0.025, STEEL_LT);
-    // The two ramps: the blade in front, the tiller's cover behind.
-    ramp(g, P.slice(0, 4), CAT_RAMP, 1);
-    ramp(g, P.slice(8).reverse(), CAT_RAMP, -1);
-    // Blade wings, and the tiller: a finned drum and its comb behind the tracks.
-    for (const s of [-1, 1]) {
-        quad(g, [s * CAT_RAMP, 0.02, 4.7], [s * 2.35, 0.02, 4.95], [s * 2.35, 0.78, 4.6], [s * CAT_RAMP, 0.78, 4.2], VIOLET);
-        seg(g, s * CAT_RAMP, 0.8, 4.2, s * 2.35, 0.8, 4.6, 0.035, 0.035, MAGENTA, 3);
-    }
-    tube(g, -2.25, 0.3, -3.5, 2.25, 0.3, -3.5, 0.26, 0.26, 10, STEEL, 0, true);
-    for (let i = 0; i < 16; i++) aabb(g, -2.1 + i * 0.28, 0.3, -3.5, 0.03, 0.33, 0.05, STEEL_LT);
-    aabb(g, 0, 0.66, -3.45, 2.3, 0.035, 0.42, INK);
-    for (const s of [-1, 1]) quad(g, [s * CAT_RAMP, 0.03, -5.0], [s * 2.3, 0.03, -4.6], [s * 2.3, 0.45, -3.8], [s * CAT_RAMP, 0.45, -3.8], RUBBER);
-    // The beacon's post, behind the cab, out of the line.
-    tube(g, -0.72, 2.1, -0.7, -0.72, 2.32, -0.7, 0.04, 0.04, 6, STEEL_LT);
-    tube(g, -0.72, 2.32, -0.7, -0.72, 2.5, -0.7, 0.1, 0.08, 8, MAGENTA, 2, true);
-    return g;
-}
-
-/** A ramp deck on a profile rising from its toe, with skirts and lit edges. */
-function ramp(g, pts, hw, dir) {
-    for (let i = 0; i < pts.length - 1; i++) {
-        const [z0, y0] = pts[i], [z1, y1] = pts[i + 1];
-        const A = [-hw, y0 - 0.02, z0], B = [hw, y0 - 0.02, z0], C = [hw, y1 - 0.02, z1], D = [-hw, y1 - 0.02, z1];
-        if (dir > 0) quad(g, A, D, C, B, FROST); else quad(g, A, B, C, D, FROST);
-        // Two darker lanes show which way it is ridden.
-        for (const s of [-1, 1]) {
-            const a = s * 0.62, b = s * 0.78;
-            quad(g, [a, y0, z0], [b, y0, z0], [b, y1, z1], [a, y1, z1], VIOLET);
-            const y = Math.max(0, y1 - 0.6);
-            quad(g, [s * hw, -0.05, z0], [s * hw, y0, z0], [s * hw, y1, z1], [s * hw, y, z1], INK);
-            seg(g, s * hw, y0, z0, s * hw, y1, z1, 0.045, 0.04, CYAN, 1);
-        }
-    }
-    const [zt, yt] = pts[pts.length - 1];
-    seg(g, -hw, yt, zt, -0.35, yt, zt, 0.04, 0.04, CYAN, 1);
-    seg(g, 0.35, yt, zt, hw, yt, zt, 0.04, 0.04, CYAN, 1);
-    // The apron: a flap lying on the snow.
-    const [z0, y0] = pts[0];
-    seg(g, -hw, y0, z0, hw, y0, z0, 0.05, 0.03, CYAN, 1);
-}
-
-/** Lugs on both track runs, one spacing apart; the cat slides them by the ground it covers. */
-export const LUG = 0.3;
-function lugGeo() {
-    const g = geo();
-    for (const s of [-1, 1]) {
-        for (let z = -1.95; z <= 1.75; z += LUG) {
-            aabb(g, s * 1.42, 0.98, -z, 0.5, 0.035, 0.035, [0.09, 0.09, 0.11]);
-        }
-    }
-    return g;
-}
-
 /** Cabin frame: origin on top of the cable, which the roof deck runs just under. */
 export const CABIN = { hw: 1.3, hl: 2.7, deck: -0.12, floor: -2.75 };
 export const CABIN_BOXES = [{ x0: -1.25, x1: 1.25, z0: -2.4, z1: 2.4, y0: CABIN.floor - 0.15, y1: CABIN.deck - 0.45 }];
@@ -254,89 +147,11 @@ function cabinGeo(col, riders) {
 
 /** Half the skids' spacing, their half-length, and the main rotor: height over the skids, radius. */
 export const SKID = { x: 1.42, z: 2.35 };
-export const ROTOR = { y: 3.35, z: 0.1, r: 4.7 };
+export const ROTOR = { y: 3.35, z: 0.1, r: 4.7, rate: 31 };
 export const HELI_BOXES = [
     { x0: -0.72, x1: 0.72, z0: -2.0, z1: 2.5, y0: 0.72, y1: 2.6 },
     { x0: -0.2, x1: 0.2, z0: -6.6, z1: -2.0, y0: 1.4, y1: 2.3 },
 ];
-
-function heliGeo() {
-    const g = geo();
-    // Fuselage: rings of a rounded box along z.
-    const rings = [
-        [2.75, 1.25, 0.12, 0.14], [2.5, 1.3, 0.48, 0.42], [1.9, 1.45, 0.72, 0.72], [1.0, 1.62, 0.82, 0.9],
-        [-0.4, 1.66, 0.82, 0.92], [-1.5, 1.72, 0.66, 0.74], [-2.3, 1.85, 0.34, 0.38], [-6.1, 2.05, 0.13, 0.15],
-    ];
-    const N = 12;
-    const at = (r, i) => {
-        const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-        const k = (v) => Math.sign(v) * Math.abs(v) ** 0.72;
-        return [k(c) * r[2], r[1] + k(s) * r[3], r[0]];
-    };
-    for (let j = 0; j < rings.length - 1; j++) {
-        for (let i = 0; i < N; i++) {
-            const mid = ((i + 0.5) / N) * Math.PI * 2;
-            // The bubble: glass over the nose and down the sides of the cockpit.
-            const glass = j < 3 && Math.sin(mid) > (j < 1 ? -0.3 : -0.1) || j === 3 && Math.abs(Math.sin(mid)) < 0.55 && Math.cos(mid) !== 0;
-            const stripe = j >= 3 && Math.abs(Math.sin(mid)) < 0.3;
-            quad(g, at(rings[j], i), at(rings[j], i + 1), at(rings[j + 1], i + 1), at(rings[j + 1], i),
-                glass ? GLASS : stripe ? MAGENTA : j < 6 ? INK : VIOLET);
-        }
-    }
-    // Engine cowling, mast, exhausts.
-    profile(g, [[0.9, 2.5], [0.4, 2.85], [-1.2, 2.85], [-2.0, 2.3], [-1.6, 2.2], [0.9, 2.3]], 0.46, VIOLET);
-    for (const s of [-1, 1]) tube(g, s * 0.36, 2.6, -1.1, s * 0.5, 2.62, -1.65, 0.11, 0.13, 8, STEEL_LT);
-    tube(g, 0, 2.8, ROTOR.z, 0, ROTOR.y, ROTOR.z, 0.09, 0.07, 8, STEEL_LT);
-    // Tail: fin, stabilizer, rotor guard.
-    profile(g, [[-5.6, 2.0], [-6.5, 3.05], [-6.95, 3.05], [-6.5, 1.95], [-6.7, 1.35], [-6.4, 1.35]], 0.05, MAGENTA);
-    aabb(g, 0, 2.02, -4.9, 0.95, 0.035, 0.24, VIOLET);
-    for (const s of [-1, 1]) aabb(g, s * 0.95, 2.05, -4.95, 0.03, 0.24, 0.3, MAGENTA);
-    // Skids: cyan along the top, because they are ridden. The nose turns up.
-    for (const s of [-1, 1]) {
-        const x = s * SKID.x;
-        tube(g, x, -0.06, -SKID.z, x, -0.06, SKID.z, 0.06, 0.06, 8, CYAN, 1, true);
-        tube(g, x, -0.06, SKID.z, x, 0.1, SKID.z + 0.32, 0.055, 0.045, 8, CYAN, 1, true);
-        aabb(g, x, -0.13, 0, 0.04, 0.03, SKID.z - 0.1, STEEL);
-        for (const z of [-1.15, 1.2]) {
-            tube(g, x, -0.06, z, s * 1.05, 0.62, z, 0.05, 0.05, 7, STEEL_LT);
-            tube(g, s * 1.05, 0.62, z, s * 0.3, 0.86, z, 0.05, 0.05, 7, STEEL_LT);
-        }
-    }
-    // The searchlight under the nose, and running lights.
-    tube(g, 0, 0.72, 1.75, 0, 0.5, 1.95, 0.1, 0.17, 10, STEEL_LT, 0, true);
-    aabb(g, 0, 0.47, 1.98, 0.1, 0.03, 0.1, LAMP);
-    aabb(g, 0, 0.7, -0.6, 0.06, 0.06, 0.06, MAGENTA, 2);
-    aabb(g, 0, 3.1, -6.78, 0.05, 0.05, 0.05, MAGENTA, 2);
-    // The pilot.
-    aabb(g, 0.32, 1.5, 1.35, 0.2, 0.28, 0.15, CYAN);
-    aabb(g, 0.32, 1.92, 1.38, 0.13, 0.14, 0.13, FROST);
-    return g;
-}
-
-/** Main rotor about its hub: four blades with lit tips. */
-function rotorGeo() {
-    const g = geo();
-    tube(g, 0, -0.12, 0, 0, 0.12, 0, 0.17, 0.13, 8, STEEL_LT, 0, true);
-    for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-        const r = ROTOR.r;
-        quad(g, [c * 0.2 - s * 0.09, 0.02, s * 0.2 + c * 0.09], [c * r - s * 0.13, 0.06, s * r + c * 0.13],
-            [c * r + s * 0.13, 0.03, s * r - c * 0.13], [c * 0.2 + s * 0.09, 0, s * 0.2 - c * 0.09], [0.07, 0.07, 0.09]);
-        seg(g, c * (r - 0.35), 0.06, s * (r - 0.35), c * r, 0.06, s * r, 0.1, 0.02, MAGENTA, 3);
-    }
-    return g;
-}
-
-/** Tail rotor about its hub, in the plane of the boom. */
-function tailGeo() {
-    const g = geo();
-    tube(g, -0.06, 0, 0, 0.06, 0, 0, 0.07, 0.07, 6, STEEL_LT, 0, true);
-    for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        seg(g, 0.05, 0, 0, 0.05, Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.06, 0.012, [0.07, 0.07, 0.09]);
-    }
-    return g;
-}
 
 // ------------------------------------------------------------- gondola line
 
@@ -418,7 +233,27 @@ export class Kit {
         this.lineMaterial = lifts._makeMaterial("gondolaLines", false);
         lifts.extraMaterials.push(this.material, this.lineMaterial);
         night.glowMats.push(this.material, this.lineMaterial);
-        this.materials = [this.material, this.lineMaterial];
+        /** Modeled machines (art/machines), each on its own maps. */
+        this.cat = new Hardware("cat", game);
+        this.heli = new Hardware("heli", game);
+        this.models = [this.cat, this.heli];
+        this.materials = [this.material, this.lineMaterial, ...this.models.flatMap((m) => m.materials)];
+        const cat = this.cat;
+        this.catBody = cat.set([["body0", 17], ["body1", 60], ["body2", 700]], 8);
+        this.catGlass = cat.set([["glass", 60]], 8, { glass: true });
+        this.catWheels = cat.set([["wheel0", 17], ["wheel1", 60]], 96);
+        this.catIdlers = cat.set([["idler", 60]], 16);
+        this.catSprockets = cat.set([["sprocket", 60]], 16);
+        this.catCleats = cat.set([["cleat", 60]], 512, { shadow: false });
+        this.catCleatsSnowy = cat.set([["cleatSnow", 32], ["cleat", 60]], 256, { shadow: false });
+        const heli = this.heli;
+        this.heliBody = heli.set([["body0", 45], ["body1", 1500]], 1);
+        this.heliGlass = heli.set([["glass", 45]], 1, { glass: true });
+        this.heliHub = heli.set([["hub", 300]], 1);
+        this.heliBlades = heli.set([["blades", 300]], 1, { ghost: true });
+        const f = 1 / 60;
+        this.rotor = new RotorBlur(game, { name: "rotor", r: ROTOR.r, root: 1.2, chord: 0.26, blades: 4, cone: 0.045, smear: ROTOR.rate * f });
+        this.tail = new RotorBlur(game, { name: "tailRotor", r: 0.76, root: 0.08, chord: 0.15, blades: 4, cone: 0, smear: ROTOR.rate * 3 * f });
 
         const depth = [];
         this._depthMat = (c) => depth[c] || (depth[c] = noCull(new ShaderMaterial(
@@ -445,13 +280,8 @@ export class Kit {
         /** @type {Record<string, InstSet>} */
         this.sets = {};
         const add = (name, g, cap) => { this.sets[name] = new InstSet(this, name, g, cap); };
-        add("cat", catGeo(), 8);
-        add("lugs", lugGeo(), 8);
         add("cabinA", cabinGeo(MAGENTA, [[-1.5, JACKETS[1]], [0.4, JACKETS[2]], [1.7, JACKETS[3]]]), 96);
         add("cabinB", cabinGeo(VIOLET, [[-0.4, JACKETS[0]], [1.4, JACKETS[4]]]), 96);
-        add("heli", heliGeo(), 1);
-        add("rotor", rotorGeo(), 1);
-        add("tail", tailGeo(), 1);
 
         // Gondola towers, stations and cables: one still mesh, rebuilt when the set in range changes.
         this.line = still(new Mesh("gondolaLines", scene));
@@ -461,20 +291,24 @@ export class Kit {
         depthPass.registerCaster(this.line, pre("gondolaLinesPrepass", "prepass"));
     }
 
-    begin() {
+    begin(camera) {
         for (const k in this.sets) this.sets[k].n = 0;
+        for (const m of this.models) m.begin(camera);
+        this.rotor.mesh.isVisible = this.tail.mesh.isVisible = false;
     }
 
     end() {
         for (const k in this.sets) this.sets[k].flush();
+        for (const m of this.models) m.end();
     }
 
     async warmUp() {
-        const m = this.sets.cat.mesh;
+        const m = this.sets.cabinA.mesh;
         m.isVisible = true;
         await whenReady(this.material, "machines", [m, true]);
         m.isVisible = false;
         await whenReady(this.lineMaterial, "gondola lines", [this.line, false]);
+        for (const h of [...this.models, this.rotor, this.tail]) await h.warmUp();
     }
 }
 

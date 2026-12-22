@@ -60,7 +60,8 @@ export function loadMaps(name, scene) {
     return new Promise((ok, fail) => {
         const t = new Texture(`${import.meta.env.BASE_URL}models/${name}.webp`, scene, {
             samplingMode: Texture.TRILINEAR_SAMPLINGMODE, gammaSpace: false,
-            onLoad: () => ok(t), onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
+            // Babylon only queues the mip levels, and the queue is dropped before the first frame: send it now.
+            onLoad: () => { scene.getEngine().flushFramebuffer(); ok(t); }, onError: (m) => fail(new Error(`maps ${name}: ${m}`)),
         });
         t.anisotropicFilteringLevel = 8;
     });
