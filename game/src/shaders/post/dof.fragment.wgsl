@@ -36,6 +36,9 @@ uniform enabled: f32;
 uniform focusDist: f32;
 /// Largest circle of confusion, in pixels.
 uniform maxCoc: f32;
+/// Where the far defocus starts and saturates, metres (130 and 620 in play).
+uniform farStart: f32;
+uniform farFull: f32;
 
 const TAPS: i32 = 16;
 const GOLDEN: f32 = 2.39996323;
@@ -56,13 +59,12 @@ const GOLDEN: f32 = 2.39996323;
 /// physically *nothing* past about twelve metres defocuses at all. What is left
 /// here is a cosmetic softening of the last ridge, where aerial perspective has
 /// already taken three quarters of the contrast.
-const FAR_START: f32 = 130.0;
-const FAR_FULL: f32 = 620.0;
+/// They arrive as `farStart` and `farFull`: only a replay's film lens moves them.
 
 /// Signed circle of confusion, -1 (near) .. +1 (far), before the pixel scale.
 fn cocOf(z: f32, focus: f32) -> f32 {
     if (isBackground(z)) { return 1.0; }
-    let far = smoothstep(FAR_START, FAR_FULL, z);
+    let far = smoothstep(uniforms.farStart, uniforms.farFull, z);
     // Near side stays keyed to the focal distance, because that *is* the right
     // anchor for it: the near limit is a property of the subject distance, and it
     // is the one place this effect earns its keep — a berm the camera is almost
