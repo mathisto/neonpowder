@@ -203,15 +203,34 @@ export function fencePanel(kit, y, xa, za, xb, zb, color, i) {
     const tint = i % 3 ? [0.09, 0.035, 0.24] : color === "pink" ? PAINT.pink : [0.03, 0.42, 0.55];
     kit.look(named ? { rough: 0.65, lit: 0.55 } : { tint, rough: 0.65, metal: i % 3 ? 1 : 0, kind: CLOTH, lit: 0.55 });
     // Both sides are seen: the print must read from each, so each has its own.
-    for (const s of [-1, 1]) {
-        kit.sheet(6, 3, (p, q, o) => {
-            const t = p / 6, h = q / 3, belly = Math.sin(Math.PI * t) * Math.sin(Math.PI * h) * 0.045 + 0.004 * s;
+    const sheet = (s, t0, t1, nt, h0, h1, nh, uv) => {
+        kit.sheet(nt, nh, (p, q, o) => {
+            const t = t0 + ((t1 - t0) * p) / nt, h = h0 + ((h1 - h0) * q) / nh, belly = Math.sin(Math.PI * t) * Math.sin(Math.PI * h) * 0.045 + 0.004 * s;
             o[0] = xa + (xb - xa) * t + nx * belly; o[2] = za + (zb - za) * t + nz * belly;
             o[1] = ya + (yb - ya) * t - 0.12 + 1.04 * h;
             o[3] = nx * s; o[4] = 0; o[5] = nz * s;
-            const m = s > 0 ? t : 1 - t;
-            if (named) { o[6] = u0 + (u1 - u0) * (0.06 + 0.88 * m); o[7] = v0 + (v1 - v0) * h; } else { o[6] = (m * l) / 4; o[7] = r0 + (r1 - r0) * h; }
+            uv(s > 0 ? t : 1 - t, h, o);
         });
+    };
+    // Whole names only: as many to a panel as fit, one fewer in the row below,
+    // and under that plain cloth for the snow to lie against.
+    const n = Math.round(l), a = 0.5 / n, put = (o, u, y) => { o[6] = u; o[7] = r0 + (r1 - r0) * y; };
+    const names = (m, h, o) => put(o, (m * n) / 4, 1 - (1 - h) * 1.15), below = (m, h, o) => put(o, (m * n - 0.5) / 4, 1 - (1 - h) * 1.15);
+    const plain = (m, h, o) => put(o, (m * n) / 4, 0.01 + 0.31 * h);
+    const one = 1 - 0.45 / 1.15, two = 1 - 0.77 / 1.15;
+    for (const s of [-1, 1]) {
+        if (named) {
+            // The print's lowest tenth, stretched, is all the snow may cover.
+            const big = (m, h, o) => { o[6] = u0 + (u1 - u0) * m; o[7] = v0 + (v1 - v0) * (h > 0.29 ? 0.10 + 0.90 * (h - 0.29) / 0.71 : 0.07 + 0.10 * h); };
+            sheet(s, 0, 1, 6, 0.29, 1, 2, big);
+            sheet(s, 0, 1, 6, 0, 0.29, 1, big);
+            continue;
+        }
+        sheet(s, 0, 1, 2 * n, one, 1, 1, names);
+        sheet(s, a, 1 - a, 2 * n - 2, two, one, 1, below);
+        sheet(s, 0, a, 1, two, one, 1, plain);
+        sheet(s, 1 - a, 1, 1, two, one, 1, plain);
+        sheet(s, 0, 1, 2 * n, 0, two, 1, plain);
     }
     for (const [px, py, pz] of [[xa, ya, za], [xb, yb, zb]]) {
         kit.look(GALV).sweep("galv", [[px, py - 0.4, pz], [px, py + 1.0, pz]], round(0.026, 7), { up: [0, 0, 1] });

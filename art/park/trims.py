@@ -209,8 +209,9 @@ def tone(v):
 def banner(s):
     """
     Cloth hung from a rail (y = h): a webbing hem with eyes, folds that run from
-    them, a stripe, and the name over and over in two staggered rows. It reads
-    the same from either end, so one strip does for both sides of a ramp.
+    them, a stripe, the name over and over in a white row and in an inked one,
+    and plain cloth. The game picks which of these a banner shows, and where
+    (ramps.js, race.js). A name fills each meter, clear of its ends.
     """
     d = s.h - s.y
     eye = s.near(0.5, 0.25)
@@ -225,9 +226,9 @@ def banner(s):
         t[:] = t * (1 - k) + v * k
     # Picture rows run down, the strip's run up.
     w, n = int(PX), s.shape[0]
-    for y0, h, v, off in ((0.50, 0.33, 1.0, 0), (0.10, 0.33, 0.0, w // 2)):
+    for y0, h, v in ((0.57, 0.28, 1.0), (0.25, 0.28, 0.0)):
         word = lettering((w, n), "Neon Powder", (18, n * (1 - y0 - h), w - 36, n * h), NAME, fill=True)[::-1]
-        ink(v, np.roll(np.tile(word, (1, S // w)), off, 1))
+        ink(v, np.tile(word, (1, S // w)))
     k = step(0.004, -0.004, d - 0.075)
     ink(0.0, k)
     ink(1.0, step(0.004, -0.004, np.abs(d - 0.100) - 0.009))
@@ -325,7 +326,7 @@ def tread(s):
 #: Where each print is on its page, in texels from its top left: x, y, w, h.
 PRINTS = {
     "start": (0, 0, 1024, 150), "finish": (0, 150, 1024, 150), "name": (0, 300, 1024, 170),
-    "checks": (0, 470, 512, 192), "arrows": (512, 470, 512, 192), "park": (0, 662, 512, 362), "size1": (512, 662, 180, 180), "size2": (693, 662, 180, 180), "size3": (512, 843, 180, 180), "size4": (693, 843, 180, 180),
+    "checks": (0, 470, 512, 192), "stripes": (512, 470, 512, 192), "park": (0, 662, 512, 362), "size1": (512, 662, 180, 180), "size2": (693, 662, 180, 180), "size3": (512, 843, 180, 180), "size4": (693, 843, 180, 180),
     "chevron": (874, 662, 150, 64),
 }
 
@@ -409,12 +410,10 @@ def prints():
     x, y, w, h = PRINTS["checks"]
     yy, xx = np.mgrid[0:h, 0:w]
     put("checks", np.where((((xx // 64) + (yy // 64)) % 2 == 0)[..., None], WHITE, INK), 10, eyes=False)
-    x, y, w, h = PRINTS["arrows"]
-    yy, xx = np.mgrid[0:h, 0:w]
-    v = (xx + np.abs(yy - h / 2 + 0.5) * 0.9) % 128
-    art = np.ones((h, w, 3)) * INK * 1.3
-    art = mix(art, np.ones(3), step(1.5, -1.5, np.abs(v - 64) - 26) * (np.abs(yy - h / 2) < h / 2 - 20))
-    put("arrows", art, 12)
+    # Sixteen bars for a low kicker's cloth, in tones; the game leans them over.
+    x, y, w, h = PRINTS["stripes"]
+    xx = np.tile(np.arange(w) + 0.5, (h, 1))
+    C[y:y + h, x:x + w] = tone(0.5 + 0.5 * step(0.8, -0.8, np.abs(xx % 32 - 16) - 7))
     # A round-cornered board for the foot of things: the park's own sign.
     x, y, w, h = PRINTS["park"]
     art = np.ones((h, w, 3)) * VIO

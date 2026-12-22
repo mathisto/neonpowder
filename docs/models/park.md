@@ -12,8 +12,11 @@ meter up to the lip, a groomed band down each side, and the raked face behind. T
 The middle of the deck stays the terrain's own snow, so tracks still show on it. Both are combed up the ramp in step: the
 skin takes its grain from the terrain's map (`snowGrain`), and the snow shader finds the deck through `parkDeck`.
 
-On kickers over 0.9 m, a printed banner in the dye's color hangs from a steel pipe down each flank. It carries the name
-in two rows, and at the lip three chevrons and the kicker's size, 1 to 4. The drawn terrain differs from the steep flank by
+On kickers over 0.9 m, a printed banner in the dye's color hangs from a steel pipe down each flank. At the lip it
+says how big the kicker is, 1 to 4, and behind that come three chevrons and one row of the name, hung from the top edge.
+`bannerPlan` in `ramps.js` measures how much cloth shows and picks the largest lettering of which two or three whole names
+stay at least 4 cm clear of the snow. Where fewer than two fit, up to a height of about 1.9 m, the cloth has slanted bars and no
+letters. The big jump's banner has no names either, because the site's neon tube runs across it. The drawn terrain differs from the steep flank by
 up to 20 cm, which cut the cloth's foot into teeth. `bank` in `ramps.js` works out where that snow comes through and packs
 a strip of snow along the banner just above it, so the cloth ends in one line.
 
@@ -31,7 +34,7 @@ them easy to miss. A tube up the uphill side does that now.
 
 **Race gates** are truss arches dressed in printed cloth, with sandbags on the feet. The start has three lamps in hoods.
 Checkpoints are violet masts with a lantern, and chevrons of tube on a stayed boom. The rail jam gets a tread-plate deck
-and a cloth fence, printed like the banners.
+and a cloth fence, printed like the banners but with two rows of whole names above 22 cm of plain cloth.
 
 **The jam's back rows** are 66 people in twelve standing poses: both arms up, clapping, filming, ringing a cowbell, shouting,
 arms folded, hands in pockets, leaning on the fence. The bodies come from `render/people` (see `machines.md`), and
@@ -81,14 +84,14 @@ up to 20 cm above it.
 | Rail with its legs | 2,600 to 5,400 | 760 to 1,570 |
 | Box | about 3,160 | about 1,130 |
 | Feed ramp | 670 | 510 |
-| Kicker | about 2,570 | about 1,600 |
-| Built ramp | about 3,280 | about 2,060 |
+| Kicker | about 2,380 | about 1,510 |
+| Built ramp | about 3,320 | about 2,130 |
 | Someone in the back rows | about 5,300 | 1,100 past 6 m, 300 past 20 m |
 | Spot tower | 2,490 | 620, then 190 |
 | Pylon | 4,820 | 820, then 340 |
 
-Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 231 KB, `park.webp` 192 KB and
-`park-paint.webp` 161 KB.
+Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 231 KB, `park.webp` 191 KB and
+`park-paint.webp` 156 KB.
 
 Rails, kickers and ramps are one mesh, as the rails were before: 45,000 to 67,000 triangles where the old mesh had
 2,000. The towers went from about 2,500 to 26,000, still one draw, and they now cast shadows and lie in the depth
@@ -140,8 +143,7 @@ chase camera about 60 m up the hill.
 
 - The halfpipe has no coping or trim.
 - The back rows bounce as they did, but their arms do not move.
-- On a small kicker only a hand's width of banner is clear of the snow, and on any kicker the names sink into it toward the
-  foot.
 - When the set of pieces near the rider changes, that frame spends about 4 to 7 ms on the merged mesh. The old rails
   spent under 1 ms by day and up to 3 ms at night.
-- The chevrons at the lip cut the row of names off in the middle of a word.
+- On a terrain kicker the letters are only about 15 cm tall, which is all the cloth that shows allows. They read from the
+  side, not from the run-in.
