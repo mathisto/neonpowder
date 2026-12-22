@@ -85,6 +85,10 @@ const FORE_LEN = 0.26;
 /** Pelvis height above the feet in the bind pose. */
 const HIP_HEIGHT = 0.95;
 
+/** Hanging by the hands (`ch.hang01`): their height over the rider's reference point, and half the gap between them. */
+export const HANG_HANDS = 1.93;
+const HANG_GRIP = 0.24;
+
 // ------------------------------------------------------- module-scope scratch
 const _axes = new Float32Array(9);   // X, Y, Z of a composed basis
 const _p = new Float32Array(3);
@@ -260,10 +264,11 @@ export class Figure {
         // toward tail or nose, which is roll.
         const air = ch.air01 || 0;
         const grab = ch.grab01 || 0;
-        const pitchWant =
+        const hang = ch.hang01 || 0;
+        const pitchWant = (1 - hang) * (
             0.14 + 0.06 * ch.speed01
             + ch.lean * 0.55 * (1 - air)
-            + grab * 0.32 + (ch.bail > 0 ? 0.5 : 0);
+            + grab * 0.32 + (ch.bail > 0 ? 0.5 : 0)) - 0.12 * hang;
         this.pitch = damp(this.pitch, pitchWant, 7, h);
 
         // A tweak rolls the body over the grab, so the pushed board reads.
@@ -279,8 +284,8 @@ export class Figure {
 
         // Crouch: a lot on the board, a tuck in the air, deeper still loading
         // a jump or reaching for a grab.
-        const crouch = surf * (0.13 + 0.05 * ch.speed01) + air * 0.16
-            + (ch.crouch01 || 0) * 0.2 + grab * 0.3 + (ch.bail > 0 ? 0.25 : 0);
+        const crouch = (1 - hang) * (surf * (0.13 + 0.05 * ch.speed01) + air * 0.16
+            + (ch.crouch01 || 0) * 0.2 + grab * 0.3 + (ch.bail > 0 ? 0.25 : 0)) + 0.06 * hang;
         this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 9, h);
 
         // The figure settles into the snow it is standing on. Reading the real
@@ -343,7 +348,7 @@ export class Figure {
         // The head turns back over the leading shoulder to look down the nose.
         // Riding switch the body has turned round, so it is the other shoulder.
         // A skier (an AI rider with `ch.ski`) faces down the hill already.
-        this.headYaw = damp(this.headYaw, (ch.ski ? 0 : ch.switch ? 1.15 : -1.15) + ch.lean * -0.22, 6, h);
+        this.headYaw = damp(this.headYaw, (ch.ski ? 0 : ch.switch ? 1.15 : -1.15) * (1 - hang) + ch.lean * -0.22, 6, h);
         // Through a swing the head stays on the target rather than turning with the shoulders.
         composeBasis(yaw + chestTwist - atkTw * 0.8 + this.headYaw, chestPitch + this.headPitch, this.roll * 0.5);
         const headX = neckX + cUx * 0.09, headY = neckY + cUy * 0.09, headZ = neckZ + cUz * 0.09;
@@ -692,6 +697,14 @@ export class Figure {
                     ty += (hy - ty) * ak;
                     tz += (hz - tz) * ak;
                 }
+            }
+
+            // ---- hanging: both hands overhead on the bar ---------------------
+            const hk = ch.hang01 || 0;
+            if (hk > 0.001) {
+                tx += (ch.position.x + rX * sgn * HANG_GRIP - tx) * hk;
+                ty += (ch.position.y + HANG_HANDS - ty) * hk;
+                tz += (ch.position.z + rZ * sgn * HANG_GRIP - tz) * hk;
             }
 
             // Elbows point back and out.

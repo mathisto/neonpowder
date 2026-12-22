@@ -1,0 +1,9 @@
+/* The helicopter's distance (top) and the grip while hanging from a chair (bottom). */
+.mach-heli { padding-bottom: 10px; color: var(--neon); text-align: center; text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75); }
+.mach-heli:empty { padding: 0; }
+.mach-grip { display: none; width: 220px; text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75); }
+.mach-grip.on { display: block; }
+.mach-grip .hud-meter { margin: 5px 0 6px; }
+.mach-grip-row { display: flex; justify-content: space-between; gap: 12px; }
+.mach-grip-row b { color: var(--hazard); font-weight: 800; }
+.mach-grip-keys { white-space: nowrap; display: flex; justify-content: center; }

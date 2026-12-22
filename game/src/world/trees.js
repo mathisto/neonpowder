@@ -62,6 +62,7 @@ import {
     OVER_L, OVER_GAP, OVER_RUNIN, OVER_LANDING,
 } from "./lifts.js";
 import { groomColumn, groomSD } from "../terrain/groom.js";
+import { gondolaAt } from "../features/machines/place.js";
 import { buildTree, buildDecor, crownRadius, CROWN_BASE, TRUNK_R } from "./treeMesh.js";
 
 import treeInstanceLib from "../shaders/lib/treeInstance.wgsl?raw";
@@ -251,6 +252,8 @@ function clearances(park, x0, z0, x1, z1, runs) {
     for (let k = Math.round((x0 - 12) / LIFT_COL); k <= Math.round((x1 + 12) / LIFT_COL); k++) {
         for (let j = Math.floor((z0 - 40) / LIFT_BLOCK); j <= Math.floor((z1 + 40) / LIFT_BLOCK); j++) {
             const L = liftCached(k, j, park);
+            const G = L ? null : gondolaAt(k, j, park);
+            if (G) lifts.push({ x: G.x, w: G.half + 6, z0: G.sites[0] - 16, z1: G.sites[G.sites.length - 1] + 16 });
             if (!L) continue;
             // Longer at an end that has a ramp over its terminal.
             const last = L.sites.length - 1;

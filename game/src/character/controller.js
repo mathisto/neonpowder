@@ -172,6 +172,16 @@ const RAIL_BAL_DAMP = 1.2;
 const RAIL_SIDE_HOP = 4.7;
 /** Stick past this at the release steers the hop. */
 const RAIL_SIDE_MIN = 0.35;
+/**
+ * A rail may move (`moving`, with the velocity of the point under the rider in
+ * vx, vy, vz after `pointAt`): the rider is carried with it, slides along it at
+ * a speed relative to it, and leaves with its velocity added. It may also set
+ * how it rides: `entry` and `minSpeed` (slowest slide, landing and after),
+ * `friction`, `brakes` (extra friction at full brake) and `shake` (how much
+ * harder it is to balance on), what it pays (`worth`, `bonus`), and
+ * `next(s, dir)`, the rail it hands over to from here, if any.
+ */
+const STILL = { vx: 0, vy: 0, vz: 0 };
 
 /** Body yaw off the direction of travel: regular stance, chest to the right. */
 export const STANCE_YAW = Math.PI * 0.46;
@@ -961,9 +971,11 @@ export class CharacterController {
         this.grounded = false;
         this._railS = hit.s;
         this._railDir = hit.dir;
-        // Speed along the rail: the 3D velocity projected onto it.
-        const v3 = this.velocity.x * r.dx + this.vy * r.dy + this.velocity.z * r.dz;
-        this._railSpeed = Math.max(6, Math.abs(v3));
+        // Speed along the rail: the 3D velocity projected onto it, less the rail's own.
+        const mv = r.moving ? r : STILL;
+        const v3 = (this.velocity.x - mv.vx) * r.dx + (this.vy - mv.vy) * r.dy + (this.velocity.z - mv.vz) * r.dz;
+        this._railSpeed = Math.max(r.entry ?? 6, Math.abs(v3));
+        this._railDist = 0;
         this.railStyle = across ? "Boardslide" : "50-50";
         if (r.styleTag) this.railStyle = r.styleTag + " " + this.railStyle;
         this.spin = across ? Math.sign(this.spin || 1) * Math.PI / 2 : 0;
@@ -987,7 +999,7 @@ export class CharacterController {
         }
         this._carry = 0;
         this.vy = 0;
-        this.facing = Math.atan2(r.dx * hit.dir, r.dz * hit.dir);
+        this.facing = this._railFacing();
         this.boardNormal.set(0, 1, 0);
         rig.addTrauma(0.15);
         rumble(0.25, 0.6, 140);
@@ -1005,9 +1017,9 @@ export class CharacterController {
         const r = this.rail;
         // Gravity along the rail, minus a little friction.
         const downhill = -r.dy * this._railDir; // >0 when travelling down it
-        this._railSpeed += (GRAVITY * downhill - RAIL_FRICTION) * h;
+        this._railSpeed += (GRAVITY * downhill - (r.friction ?? RAIL_FRICTION) - (r.brakes || 0) * input.brake) * h;
         if (r.drag) this._railSpeed -= r.drag * this._railSpeed * this._railSpeed * h;
-        this._railSpeed = Math.max(2, this._railSpeed);
+        this._railSpeed = Math.max(r.minSpeed ?? 2, this._railSpeed);
         this._railS += this._railSpeed * this._railDir * h;
         this._railTime += h;
         if (this.spin !== 0) this.spin = Math.sign(this.spin) * Math.PI / 2;
@@ -1016,8 +1028,9 @@ export class CharacterController {
         // Balance side to side (see RAIL_BAL_*). Faster riding shakes harder.
         const steer = Scalar.Clamp(input.moveX || 0, -1, 1);
         const fall = RAIL_BAL_FALL * (1 + RAIL_BAL_GROW * this._railTime);
-        const shake = RAIL_BAL_NOISE * (0.75 + Math.min(1, this._railSpeed / 24) * 0.5);
-        this._railBalV += (this.railBal * fall + (Math.random() - 0.5) * shake + steer * RAIL_BAL_STEER) * h;
+        const hard = r.shake || 1;
+        const shake = RAIL_BAL_NOISE * (0.75 + Math.min(1, this._railSpeed / 24) * 0.5) * hard;
+        this._railBalV += (this.railBal * fall * hard + (Math.random() - 0.5) * shake + steer * RAIL_BAL_STEER) * h;
         this._railBalV *= Math.exp(-RAIL_BAL_DAMP * h);
         this.railBal += this._railBalV * h;
         if (Math.abs(this.railBal) >= 1) {
@@ -1025,6 +1038,11 @@ export class CharacterController {
             return;
         }
 
+        const next = r.next?.(this._railS, this._railDir);
+        if (next) {
+            this._railHandOver(next);
+            return;
+        }
         const off = this._railS < 0 || this._railS > r.length;
         // Hold to charge on the rail too; letting go pops off it. Holding to
         // the end fires the charged jump there.
@@ -1036,19 +1054,16 @@ export class CharacterController {
         if (off) this._railS = Scalar.Clamp(this._railS, 0, r.length);
         this._snapToRail();
 
-        const vx = r.dx * this._railDir * this._railSpeed;
-        const vy = r.dy * this._railDir * this._railSpeed;
-        const vz = r.dz * this._railDir * this._railSpeed;
+        const mv = r.moving ? r : STILL;
+        const vx = r.dx * this._railDir * this._railSpeed + mv.vx;
+        const vy = r.dy * this._railDir * this._railSpeed + mv.vy;
+        const vz = r.dz * this._railDir * this._railSpeed + mv.vz;
         this.velocity.set(vx, 0, vz);
+        this._railDist += Math.hypot(vx, vy, vz) * h;
+        if (r.moving) this.facing = this._railFacing();
 
         if (off || hop) {
-            this.report = {
-                kind: "rail",
-                style: this.railStyle,
-                distance: Math.abs(this._railS - this._railStart),
-                time: this._railTime,
-                switch0: this.switch,
-            };
+            this.report = this._railReport();
             const spin = this.spin;
             // Read before _takeOff clears the charge.
             const c = hop ? this._charge / CHARGE_T : 0;
@@ -1067,7 +1082,7 @@ export class CharacterController {
                 const T = Math.max(0.3, (2 * (this.vy - vy)) / (GRAVITY * this.ext.gravity));
                 const k = (Math.abs(steer) - RAIL_SIDE_MIN) / (1 - RAIL_SIDE_MIN);
                 const lat = Math.sign(steer) * (0.35 + 0.65 * k) * RAIL_SIDE_HOP / T;
-                const f = Math.atan2(vx, vz);
+                const f = r.moving ? this.facing : Math.atan2(vx, vz);
                 this.velocity.x += Math.cos(f) * lat;
                 this.velocity.z -= Math.sin(f) * lat;
             }
@@ -1080,11 +1095,51 @@ export class CharacterController {
             }
     }
 
+    /** What the ride on this rail was: a moving one counts the ground covered on it. */
+    _railReport() {
+        const r = this.rail;
+        return {
+            kind: "rail",
+            style: this.railStyle,
+            distance: r.moving ? this._railDist : Math.abs(this._railS - this._railStart),
+            time: this._railTime,
+            switch0: this.switch,
+            worth: r.worth, bonus: r.bonus,
+        };
+    }
+
+    /**
+     * Which way the rider faces along the rail: the way they slide. On a moving
+     * one, the way they came: a slow drift back along a fast machine is no turn.
+     */
+    _railFacing() {
+        const r = this.rail;
+        let d = this._railDir;
+        if (r.moving) d = Math.sin(this.facing) * r.dx + Math.cos(this.facing) * r.dz >= 0 ? 1 : -1;
+        return Math.atan2(r.dx * d, r.dz * d);
+    }
+
+    /** From one rail straight onto another, `{ rail, s, dir }`, in the same slide. */
+    _railHandOver(to) {
+        this.report = this._railReport();
+        const a = this.rail, r = to.rail;
+        const from = a.moving ? a : STILL, mv = r.moving ? r : STILL;
+        const v = this._railSpeed * this._railDir;
+        const v3 = (a.dx * v + from.vx - mv.vx) * r.dx + (a.dy * v + from.vy - mv.vy) * r.dy + (a.dz * v + from.vz - mv.vz) * r.dz;
+        this.rail = r;
+        this._railS = this._railStart = to.s;
+        this._railDir = to.dir;
+        this._railSpeed = Math.max(r.entry ?? 2, Math.abs(v3));
+        this._railTime = this._railDist = 0;
+        this.railStyle = (r.styleTag ? r.styleTag + " " : "") + (this.spin !== 0 ? "Boardslide" : "50-50");
+        this._snapToRail();
+    }
+
     /** The rail balance needle hit an end: off the side it leaned to, and down. */
     _railFall(rig) {
         const side = Math.sign(this.railBal);
         const r = this.rail;
-        const f = Math.atan2(r.dx * this._railDir, r.dz * this._railDir);
+        const f = this._railFacing();
         this.rail = null;
         this.railBal = 0;
         this._railBalV = 0;
@@ -1260,7 +1315,7 @@ function newPart(switch0, spin0 = 0, flip0 = 0) {
 }
 
 /** Close an air's parts into report form: signed degrees and whole flips. */
-function partsReport(j, spinEnd, flipEnd) {
+export function partsReport(j, spinEnd, flipEnd) {
     const out = [];
     for (let i = 0; i < j.parts.length; i++) {
         const p = j.parts[i];

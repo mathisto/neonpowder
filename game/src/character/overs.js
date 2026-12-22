@@ -16,6 +16,7 @@
 export const OVER_POINTS = {
     "lift tower": 400, "lift terminal": 400, "chairlift": 300, "light tower": 350,
     "lift hut": 200, "snow gun": 200, "tree": 120, "rider": 250,
+    "snowcat": 300, "gondola cabin": 400, "helicopter": 1500,
 };
 
 /** Height of a snow gun's fan over the snow, m. */
@@ -106,6 +107,10 @@ export class Overs {
         for (const g of guns.active.values()) {
             if (g.ready && pass(g.w.gx, g.w.gz, 1.8) > g.gy + GUN_TOP) this._add("g" + g.key, "snow gun");
         }
+        // Snowcats, gondola cabins and the helicopter (features/machines).
+        this.world.machines?.eachOver(mx, mz, (id, what, x, z, r, top) => {
+            if (pass(x, z, r) > top) this._add(id, what);
+        });
     }
 
     _lift(L, lifts, a, b, pass) {

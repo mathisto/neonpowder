@@ -532,7 +532,8 @@ export class TrickSystem {
     _onReport(r, newRecords, ch) {
         if (r.kind === "rail") {
             const name = (r.switch0 ? "Switch " : "") + r.style;
-            const pts = round10(r.distance * 35 * (r.style.endsWith("Boardslide") ? 1.3 : 1) * this._freshness(name));
+            const pts = round10((r.distance * 35 * (r.worth || 1) + (r.bonus || 0))
+                * (r.style.endsWith("Boardslide") ? 1.3 : 1) * this._freshness(name));
             if (pts <= 0) return;
             this._addMoves([{ name, points: pts }]);
             this._gainFlow(pts * 0.07);

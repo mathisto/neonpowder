@@ -62,7 +62,7 @@ export function groomColumn(ci) {
 }
 
 /** The run's center line in column ci at z, and its half-width. */
-function runFrame(ci, z, out) {
+export function runFrame(ci, z, out) {
     const ph = hash(ci, 0, 61) * 6.2831853;
     let x = (ci + 0.5) * CELL_X + MEANDER_A * (Math.sin((6.2831853 * z) / MEANDER_L + ph)
         + 0.35 * Math.sin((6.2831853 * z) / (MEANDER_L * 0.43) + 2.1 * ph));
