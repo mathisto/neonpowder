@@ -94,9 +94,9 @@ def piece(n, lod, g=None, crowd=False):
     a["position"] = a["position"].astype(float)
     if n == "helmet":
         a["tri"] = np.full(len(a["tri"]), LID)
-    for slot, f, *within in CUTS.get(n, []):
+    for slot, f, *within in CROWD_HELMET if crowd and n == "helmet" else CUTS.get(n, []):
         # The crowd does without the thin lines, and from afar with all but the big shapes.
-        if crowd and (within or n == "helmet") or lod == 2 and not (f is yoke or n in ("vest", "beanie")):
+        if crowd and within or lod == 2 and not (f is yoke or n in ("vest", "beanie", "hoodup", "hood", "helmet")):
             continue
         a = lines(a, f, within[0], slot, *within[1:]) if within else cut(a, f, slot)
     if n == "pants":
@@ -341,7 +341,7 @@ CALLED = {"bits": "goggles", "bits_soft": "goggles_soft"}
 
 
 def export_crowd():
-    L = {n: light(n) for n in CROWD}
+    L = {n: light("coat" if n == "jacket" else n) for n in CROWD}
     parts_ = {}
     for n, (x, y, s) in CROWD.items():
         for lod in (0, 1):

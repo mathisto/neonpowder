@@ -56,27 +56,75 @@ def f_hair(P):
 
 
 def e_hoodup(P):
-    e = smin(ellipsoid(P, T.H + [0, .014, -.020], (.142, .164, .168)), ellipsoid(P, T.H + [0, .080, -.105], (.070, .070, .075)), .07)
-    e = smin(e, capsule(P, (0, 1.42, -.030), (0, 1.60, -.030), .142, .134), .05)
-    return e
+    """Three panels sewn together: flatter over the top and sides than an egg, with the slack at the back."""
+    q = np.abs(P - T.H - [0, .012, -.022]) / [.138, .158, .166]
+    e = ((q ** 2.5).sum(axis=1) ** .4 - 1) * .145
+    e = smin(e, ellipsoid(P, T.H + [0, .058, -.122], (.074, .078, .068)), .06)
+    return smin(e, capsule(P, (0, 1.42, -.030), (0, 1.58, -.030), .140, .132), .05)
+
+
+def panel(P):
+    """Below zero on the hood's middle panel, brow to nape."""
+    y, z = P[:, 1] - T.H[1], P[:, 2] - T.H[2]
+    w = .058 - .016 * K.step(.02, -.13, y) + .010 * K.step(-.02, .10, z)
+    return np.maximum(np.abs(P[:, 0]) - w, -.115 - y)
+
+
+def opening(P):
+    """The hole for the face: a tall oval, chin to brow."""
+    return (np.hypot(P[:, 0] / .124, (P[:, 1] - T.H[1] + .026) / .112) - 1) * .1
+
+
+CINCH = .030
 
 
 def f_hoodup(P):
-    """The hood up over a cap of padding: a peak at the crown and a deep edge round the face."""
-    q = P - T.H
-    x, y, z = q.T
-    # Gathers fan back from the opening and stack where the neck turns.
-    a = np.arctan2(x, y + .02)
-    e = e_hoodup(P) - .0045 * np.sin(a * 11 + 2 * np.sin(a * 3)) * K.step(.10, .02, z) * K.step(-.17, -.05, z + .02) - .004 * np.sin(P[:, 1] * 62 + 60 * np.abs(x)) * K.step(1.62, 1.52, P[:, 1])
+    """The hood up: side seams, a strap that draws it in behind, folds where the neck turns, a stiff bill."""
+    x, y, z = (P - T.H).T
+    e = e_hoodup(P)
+    back = K.step(.05, -.05, z)
+    a = np.arctan2(x, -z)
+    # The side seams stand up a little, and the panels fall away from them.
+    e = e - .0050 * np.exp(-((np.abs(x) - .057) / .012) ** 2) * K.step(-.12, -.05, y)
+    # Drawn in under the strap, puckered above and below it.
+    near = np.exp(-((y - CINCH) / .050) ** 2)
+    e = e + back * (.0085 * np.exp(-((y - CINCH) / .015) ** 2) - .0050 * near * np.sin(a * 15 + 1.5 * np.sin(a * 4)))
+    # Folds stack up between the nape and the shoulders and run round toward the chin.
+    fold = P[:, 1] + .30 * np.maximum(z + .02, 0) + .10 * np.abs(x)
+    e = e - .0095 * np.sin(fold * 118 + .8 * np.sin(a * 2.5)) * K.step(-.045, -.080, y) * K.step(-.215, -.170, y)
+    # Creases from the cheek back.
+    e = e - .0045 * np.sin((y + .25 * z) * 88 + 1.0) * K.step(.03, .07, np.abs(x)) * K.step(.10, .04, z) * K.step(-.12, -.03, z) * K.step(.09, .03, y)
     d = shell(e, .012)
-    # Opening: a tall oval in front, chin to brow, tilted a little back.
-    face = (np.hypot(x / .124, (y + .026) / .112) - 1) * .1
-    d = scut(d, np.maximum(face, .035 - z), .010)
+    face = opening(P)
+    d = scut(d, np.maximum(face, .035 - z), .008)
     d = smax(d, 1.462 - P[:, 1] + .10 * np.maximum(z, 0), .006)
-    # A rolled edge.
-    roll = np.hypot(face, e + .004) - .0085
-    d = smin(d, np.maximum(roll, .035 - z), .006)
-    return d
+    # A rolled edge with the cord in it.
+    roll = np.hypot(face, e + .004) - .0095
+    d = smin(d, np.maximum(roll, .035 - z), .004)
+    # The bill: a stiffened strip that carries on over the brow.
+    front = .152 + .026 * np.sqrt(np.maximum(1 - (x / .112) ** 2, 0))
+    bill = np.maximum(np.abs(face - .010 + .10 * np.maximum(z - .10, 0)) - .0048, np.maximum(np.maximum(z - front, .060 - z), .030 - y))
+    d = smin(d, bill, .008)
+    # The strap and its buckle.
+    strap = np.maximum(np.abs(y - CINCH) - .0085, np.abs(e + .0055) - .0045)
+    d = np.minimum(d, np.maximum(strap, z + .035))
+    return np.minimum(d, box(P, T.H + [0, CINCH, -.196], (.017, .013, .010), .004))
+
+
+def hood_edge(P):
+    return np.maximum(opening(P) - .0155, .050 - (P[:, 2] - T.H[2]))
+
+
+def hood_strap(P):
+    q = P - T.H
+    return np.maximum(np.abs(q[:, 1] - CINCH) - .0095, q[:, 2] + .030)
+
+
+def relief_hoodup(P):
+    """Seams and stitches down both sides of the panel, and a row round the face."""
+    q = P - T.H
+    wide = lambda f, w=.0032: -.0030 * np.exp(-(f / w) ** 2) + .0014 * np.exp(-((np.abs(f) - .0085) / .0026) ** 2) * (np.mod(q[:, 1] + q[:, 2], .013) < .008)
+    return wide(panel(P)) + np.where(q[:, 2] > .02, wide(opening(P) - .026), 0)
 
 
 def tubes(P, along, pitch, high):
@@ -161,13 +209,13 @@ def f_pack(P):
 
 
 # The wall nobody sees, for what is a shell round the head.
-INSIDE = {"beanie": lambda c: e_beanie(c) < -.004, "hoodup": lambda c: (e_hoodup(c) < .008) & (c[:, 2] < .085),
+INSIDE = {"beanie": lambda c: e_beanie(c) < -.004, "hoodup": lambda c: (e_hoodup(c) < .000) & (c[:, 2] < .085),
           "hair": lambda c: ellipsoid(c, T.H + [0, .014, -.014], (.110, .134, .134)) < -.005}
 
 
 HI = {
     "beanie": (f_beanie, (-.15, 1.60, -.20), (.15, 1.92, .16), .0032), "skull": (f_skull, (-.12, 1.48, -.14), (.12, 1.82, .14), .005),
-    "hair": (f_hair, (-.15, 1.31, -.27), (.15, 1.85, .15), .0032), "hoodup": (f_hoodup, (-.19, 1.44, -.22), (.19, 1.88, .19), .0040),
+    "hair": (f_hair, (-.15, 1.31, -.27), (.15, 1.85, .15), .0032), "hoodup": (f_hoodup, (-.19, 1.44, -.23), (.19, 1.88, .21), .0034),
     "puffer": (f_puffer, (-.88, .68, -.34), (.88, 1.62, .56), .0068), "vest": (f_vest, (-.88, .68, -.34), (.88, 1.62, .56), .0068),
     "skiboot": (f_skiboot, (-.08, -.005, -.14), (.08, .33, .19), .0028), "pack": (f_pack, (-.15, .92, -.35), (.15, 1.32, -.15), .0036),
 }
@@ -184,7 +232,7 @@ def raw(n):
             T.slice_off(o, T.JACKET_OPEN)
             modify(o, "TRIANGULATE")
         return T.pack(o)
-    return cached("raw-" + n, src(f, torso, sleeve, tubes, crumple, e_beanie, e_hoodup) + repr(HI[n][1:]) + str(T.HEM), go)
+    return cached("raw-" + n, src(f, torso, sleeve, tubes, crumple, e_beanie, e_hoodup, opening) + repr(HI[n][1:]) + str(T.HEM), go)
 
 
 def down(n, tris, size, slot, seams=None, angle=55):
@@ -212,10 +260,10 @@ def by_arm(o, c):
 
 PIECES.update(
     beanie=lambda: down("beanie", 460, 256, 5), skull=lambda: down("skull", 160, 128, 4), hair=lambda: down("hair", 520, 256, 14),
-    hoodup=lambda: down("hoodup", 560, 256, 0), puffer=lambda: down("puffer", 1500, 512, 0, by_arm), vest=lambda: down("vest", 1500, 512, 0, by_arm),
+    hoodup=lambda: down("hoodup", 900, 256, 0), puffer=lambda: down("puffer", 1500, 512, 0, by_arm), vest=lambda: down("vest", 1500, 512, 0, by_arm),
     skiboot=lambda: down("skiboot", 420, 256, 3), pack=lambda: down("pack", 420, 256, 15),
 )
-LEVELS.update(beanie=(460, 90), skull=(140, 36), hair=(520, 90), hoodup=(560, 110), puffer=(1500, 300), vest=(1500, 300), skiboot=(260, 48), pack=(300, 60))
+LEVELS.update(beanie=(460, 90), skull=(140, 36), hair=(520, 90), hoodup=(900, 110), puffer=(1500, 300), vest=(1500, 300), skiboot=(260, 48), pack=(300, 60))
 def soft_head(P):
     """What the goggle strap lies on without a helmet: a beanie or hair, as one smooth form."""
     return smin(ellipsoid(P, T.H + [0, .016, -.012], (.121, .150, .142)), ellipsoid(P, T.H + [0, -.06, .03], (.085, .08, .075)), .03)
@@ -224,7 +272,9 @@ def soft_head(P):
 PIECES["bits_soft"] = lambda: p_bits(soft_head)
 LEVELS["bits_soft"] = LEVELS["bits"]
 RAW.update({n: (lambda n=n: raw(n)) for n in HI})
-NEAR.update(puffer=("hood", "gaiter"), vest=("hood", "gaiter"), beanie=("gaiter",), bits_soft=("gaiter",), skull=(), hair=("jacket", "hood"),
+# The crowd's coats are shaded without a hood on their backs: half of them have it up.
+PIECES["coat"], LEVELS["coat"] = PIECES["jacket"], LEVELS["jacket"]
+NEAR.update(coat=("gaiter",), puffer=("gaiter",), vest=("gaiter",), beanie=("gaiter",), bits_soft=("gaiter",), skull=(), hair=("jacket", "hood"),
             hoodup=("jacket", "gaiter"), skiboot=(), pack=("jacket", "hood"))
 
 
@@ -238,7 +288,8 @@ def cuff_up(P):
 BANDS = [(1, D.yoke), (1, lambda P: P[:, 1] - (T.HEM + .036)), (1, lambda P: D.cuff(P) - .050)]
 D.CUTS.update(
     beanie=[(D.LID, cuff_up)], skull=[], hair=[(D.TRIM, lambda P: np.maximum(np.abs(P[:, 1] - T.H[1] + .066) - .009, P[:, 2] - T.H[2] + .085))],
-    hoodup=[], puffer=BANDS, vest=[(D.TRIM, lambda P: .216 + .25 * np.maximum(1.30 - P[:, 1], 0) - np.abs(P[:, 0]) * .97)] + BANDS[1:2],
+    hoodup=[(D.YOKE, panel), (D.TRIM, hood_edge), (D.LEATHER, hood_strap)], puffer=BANDS, vest=[(D.TRIM, lambda P: .216 + .25 * np.maximum(1.30 - P[:, 1], 0) - np.abs(P[:, 0]) * .97)] + BANDS[1:2],
     skiboot=[(D.SOLE, lambda P: P[:, 1] - .027), (D.LID, lambda P: np.maximum(np.maximum(.128 + .30 * (P[:, 2] + .03) - P[:, 1], P[:, 1] - .30), 0) - .0005)],
     pack=[(D.TRIM, lambda P: np.maximum(np.abs(np.abs(P[:, 0]) - .068) - .010, P[:, 2] + .285 - .06 * (P[:, 1] - 1.1)))],
 )
+D.RELIEF["hoodup"] = relief_hoodup

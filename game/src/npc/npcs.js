@@ -19,7 +19,7 @@
  */
 
 import { CharacterController } from "../character/controller.js";
-import { Crowd, newPuppetState, stateFromController } from "./crowd.js";
+import { Crowd, MAX_RIDERS, newPuppetState, stateFromController } from "./crowd.js";
 import { randomOutfit } from "./outfits.js";
 import { Brain, KINDS, newControls, rand } from "./brain.js";
 import { mark } from "../core/perf.js";
@@ -130,7 +130,7 @@ export class NpcSystem {
 
     /** Set how many riders share the mountain (0 to MAX_RIDERS). */
     setCount(n) {
-        this.count = Math.max(0, Math.min(this.crowd.puppets.length, n | 0));
+        this.count = Math.max(0, Math.min(MAX_RIDERS, n | 0));
         // A feature's own riders (`guest`) stay until the feature removes them.
         for (let i = this.riders.length - 1; i >= 0 && this.riders.length > this.count; i--) {
             if (!this.riders[i].guest) this._remove(this.riders[i]);

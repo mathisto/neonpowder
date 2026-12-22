@@ -1,21 +1,21 @@
 /**
  * Remote riders drawn through the AI riders' crowd renderer, so a friend in
- * the room looks like a person (the player's own body, rig and pose solver)
- * instead of the block figure in remotePuppet.js.
+ * the room looks like a person: the player's own rig and pose solver in
+ * clothes from the crowd's wardrobe.
  *
- * Same interface as PuppetKit: create({ name, color }) returns a puppet with
- * setState, setOutfit, setVisible, tagPosition and dispose; update(camera).
+ * create({ name, color }) returns a puppet with setState, setOutfit,
+ * setVisible, tagPosition and dispose.
  *
  * The crowd has MAX_RIDERS slots shared with the AI riders. A remote player
  * takes precedence: if every slot is busy, one AI rider is retired to make
- * room. If that is still not possible, the block figure is the fallback.
+ * room. If that is not possible either (rivals and lineups cannot be), they
+ * get one of the slots kept for guests, drawn at the light level.
  */
 
 import { Vector3 } from "@babylonjs/core/Maths/math";
 
 import { newPuppetState } from "../npc/crowd.js";
 import { randomOutfit } from "../npc/outfits.js";
-import { PuppetKit } from "./remotePuppet.js";
 
 /** The rider's chosen color on the jacket, the rest from a stable seed. */
 function outfitFor(color, name) {
@@ -70,19 +70,17 @@ class CrowdRemote {
     }
 }
 
+const nothing = () => {};
+const NOBODY = { setState: nothing, setOutfit: nothing, setVisible: nothing, dispose: nothing, tagPosition: new Vector3(0, -1e6, 0) };
+
 export class CrowdPuppetKit {
     /**
-     * @param {any} scene
-     * @param {any} deps PuppetKit's deps, for the fallback figure
      * @param {import("../npc/npcs.js").NpcSystem} npcs
      */
-    constructor(scene, deps, npcs) {
-        this.scene = scene;
-        this.deps = deps;
+    constructor(npcs) {
         this.npcs = npcs;
         this.crowd = npcs.crowd;
         this.remotes = new Set();
-        this.fallback = null;
     }
 
     create(o) {
@@ -92,21 +90,15 @@ export class CrowdPuppetKit {
             this.npcs._remove(this.npcs.riders[this.npcs.riders.length - 1]);
             p = this.crowd.acquire(outfitFor(o.color, o.name), "board");
         }
-        if (!p) {
-            this.fallback ||= new PuppetKit(this.scene, { ...this.deps, lendBoard: (who) => this.crowd.gear.lend(outfitFor(who.color, who.name)), outfitFor });
-            return this.fallback.create(o);
-        }
+        p ||= this.crowd.acquire(outfitFor(o.color, o.name), "board", true);
+        // More than a full room: the relay refuses those, so nobody is ever missing here.
+        if (!p) return NOBODY;
         const r = new CrowdRemote(this, p, o);
         this.remotes.add(r);
         return r;
     }
 
-    update(camera) {
-        this.fallback?.update(camera);
-    }
-
     dispose() {
         for (const r of [...this.remotes]) r.dispose();
-        this.fallback?.dispose();
     }
 }

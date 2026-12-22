@@ -168,8 +168,15 @@ fn resolve(uv: vec2f) -> vec3f {
     let motionFade = 1.0 - clamp(motion / 64.0, 0.0, 1.0) * 0.35;
     let clipFade = 1.0 - clamp(length(hist - raw) * 4.0, 0.0, 1.0) * 0.45;
 
+    // A history of another color altogether was the rider a frame ago: at speed the snow comes out
+    // from behind the jacket faster than the clip can bleach it, and the corner of the box nearest
+    // to magenta is still pink. Glints differ in brightness alone and keep theirs.
+    let off = raw - hist;
+    let tint = length(off - dot(off, vec3f(0.3333)));
+    let known = mix(hist, mu, smoothstep(0.03, 0.10, tint));
+
     let k = clamp(uniforms.feedback * motionFade * clipFade * (1.0 - 0.6 * moving), 0.0, 0.97);
-    return tonemapUnweight(mix(curW, hist, k));
+    return tonemapUnweight(mix(curW, known, k));
 }
 
 @fragment

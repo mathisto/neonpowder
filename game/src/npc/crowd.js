@@ -67,8 +67,15 @@ import npcVert from "./npc.vertex.wgsl?raw";
 import npcDepthVert from "./npcDepth.vertex.wgsl?raw";
 import npcPrepassVert from "./npcPrepass.vertex.wgsl?raw";
 
-/** Riders the crowd can draw at once. The fragment shader's palette holds 16 x this. */
+/** Riders the mountain can hold at once, the player aside. */
 export const MAX_RIDERS = 20;
+/**
+ * Slots kept for friends in the room, past the ones the mountain fills, so there is always
+ * a body for them: everyone else in a full room. They are drawn at the light level.
+ */
+export const GUESTS = 7;
+/** The fragment shader's palette and its `SLOTS` hold this many. */
+const SLOTS = MAX_RIDERS + GUESTS;
 const TEX_W = 24;
 const COL_BOARD = 18;
 const COL_FLAGS = 19;
@@ -220,6 +227,8 @@ export class Puppet {
         this.height = 1;
         this.code = 0;
         this.pattern = 0;
+        /** How far the left and right hands are closed. */
+        this.grip = new Float32Array(2);
         /** Loose cloth: offset and its speed, the rider's last velocity, the flutter. */
         this.air = new Float32Array(3);
         this._airV = new Float32Array(3);
@@ -290,6 +299,9 @@ export class Puppet {
             for (let i = 0; i < 6; i++) this.figure.update(1 / 30, m);
             this._fresh = false;
         }
+        // A pole in each hand, or whatever the pose holds.
+        const grip = this.figure.grip;
+        for (let i = 0; i < 2; i++) this.grip[i] = Math.max(grip ? grip[i] : 0, m.ski ? 1 : 0);
         this._placeBoard(-this.figure.sink - 0.06);
         if (this.height !== 1) this._grow();
         this._wind(s, h);
@@ -300,7 +312,7 @@ export class Puppet {
         this.crowd._write(this);
     }
 
-    /** Scale the skeleton about the board, so the boots stay on it. */
+    /** Scale the skeleton about the board, and the board and bindings with it: a tall rider buys a longer one, and the boots stay in. */
     _grow() {
         const k = this.height, b = this.boardMat, f = this.figure;
         for (const M of [f.skin, f.world]) {
@@ -309,6 +321,7 @@ export class Puppet {
                 for (let i = 0; i < 3; i++) M[o + 12 + i] = b[12 + i] + (M[o + 12 + i] - b[12 + i]) * k;
             }
         }
+        for (let i = 0; i < 11; i++) b[i] *= k;
     }
 
     /** One spring for everything loose, blown back by speed and thrown by landings. */
@@ -364,10 +377,20 @@ export class Puppet {
     }
 }
 
+/**
+ * Where a hand holds things, written to `out[at..at+2]`: 7 cm down the hand from the wrist, and as it
+ * closes, the middle of the ring its fingers make (closeHand in charSkin.wgsl).
+ * @param {Float32Array} w bone matrices @param {number} hand its bone @param {number} grip 0 to 1
+ */
+export function gripPoint(w, hand, grip, out, at) {
+    const o = hand * 16, x = (hand === B_HAND_L ? -0.0445 : 0.0445) * grip, y = 0.07 + 0.02 * grip;
+    for (let i = 0; i < 3; i++) out[at + i] = w[o + 12 + i] + w[o + i] * x + w[o + 4 + i] * y;
+}
+
 Puppet.prototype._placePole = function (i, hand, side) {
     // Down, back and a little out from the body, in the board's frame (which
     // carries the trick rotation); hung from the mitt's grip.
-    const b = this.boardMat, w = this.figure.world, o = hand * 16;
+    const b = this.boardMat, w = this.figure.world;
     let dx = -b[4] * 0.86 - b[8] * 0.42 + b[0] * side * 0.12;
     let dy = -b[5] * 0.86 - b[9] * 0.42 + b[1] * side * 0.12;
     let dz = -b[6] * 0.86 - b[10] * 0.42 + b[2] * side * 0.12;
@@ -386,10 +409,7 @@ Puppet.prototype._placePole = function (i, hand, side) {
     m[k] = xx; m[k + 1] = xy; m[k + 2] = xz; m[k + 3] = 0;
     m[k + 4] = yx; m[k + 5] = yy; m[k + 6] = yz; m[k + 7] = 0;
     m[k + 8] = zx; m[k + 9] = zy; m[k + 10] = zz; m[k + 11] = 0;
-    // The grip: 7 cm down the hand from the wrist.
-    m[k + 12] = w[o + 12] + w[o + 4] * 0.07;
-    m[k + 13] = w[o + 13] + w[o + 5] * 0.07;
-    m[k + 14] = w[o + 14] + w[o + 6] * 0.07;
+    gripPoint(w, hand, this.grip[i], m, k + 12);
     m[k + 15] = 1;
 };
 
@@ -424,31 +444,31 @@ export class Crowd {
         this.sky = sky;
         this.shadows = shadows;
 
-        this._tex = new Float32Array(TEX_W * MAX_RIDERS * 4 * 4);
+        this._tex = new Float32Array(TEX_W * SLOTS * 4 * 4);
         this.tex = RawTexture.CreateRGBATexture(
-            this._tex, TEX_W, MAX_RIDERS * 4, scene, false, false,
+            this._tex, TEX_W, SLOTS * 4, scene, false, false,
             Constants.TEXTURE_NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT
         );
         this.tex.wrapU = Constants.TEXTURE_CLAMP_ADDRESSMODE;
         this.tex.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
 
-        this._albedo = new Float32Array(MAX_RIDERS * 16 * 4);
+        this._albedo = new Float32Array(SLOTS * 16 * 4);
         this._params = new Float32Array(SURFACE.flat());
 
         this.model = wardrobe;
         /** What each slot's room holds, which level it shows, and its triangles (none: 0). */
-        this._built = new Int32Array(MAX_RIDERS).fill(-1);
-        this._level = new Int8Array(MAX_RIDERS).fill(-1);
-        this._lists = Array.from({ length: MAX_RIDERS }, () => [null, null]);
+        this._built = new Int32Array(SLOTS).fill(-1);
+        this._level = new Int8Array(SLOTS).fill(-1);
+        this._lists = Array.from({ length: SLOTS }, () => [null, null]);
         /** Shown right now, over everyone. */
         this.triangles = 0;
         this._shown = 0;
         this._room = roomFor(wardrobe);
-        const bytes = new Uint8Array(this._room.vertices * STRIDE * MAX_RIDERS);
-        this.mesh = crowdMesh("npcCrowd", scene, bytes, this._room.vertices * MAX_RIDERS);
+        const bytes = new Uint8Array(this._room.vertices * STRIDE * SLOTS);
+        this.mesh = crowdMesh("npcCrowd", scene, bytes, this._room.vertices * SLOTS);
         this._buffer = this.mesh.metadata.buffer;
-        this._order = new Uint32Array(this._room.indices * MAX_RIDERS);
-        this.mesh.setIndices(this._order, this._room.vertices * MAX_RIDERS, true);
+        this._order = new Uint32Array(this._room.indices * SLOTS);
+        this.mesh.setIndices(this._order, this._room.vertices * SLOTS, true);
         this._draw(3);
         this.material = new ShaderMaterial(
             "npcCrowd", scene, { vertex: "npc", fragment: "char" },
@@ -496,11 +516,11 @@ export class Crowd {
         }, 2);
 
         /** Boards, skis and poles, drawn from the same texture. */
-        this.gear = new CrowdGear(this, { max: MAX_RIDERS, width: TEX_W, board: COL_BOARD, flags: COL_FLAGS, pole: COL_POLE_L });
+        this.gear = new CrowdGear(this, { max: SLOTS, width: TEX_W, board: COL_BOARD, flags: COL_FLAGS, pole: COL_POLE_L });
 
         /** @type {Puppet[]} */
         this.puppets = [];
-        for (let i = 0; i < MAX_RIDERS; i++) this.puppets.push(new Puppet(this, i, terrain));
+        for (let i = 0; i < SLOTS; i++) this.puppets.push(new Puppet(this, i, terrain));
         this._cameraPos = new Vector3();
         this._splits = new Vector4();
         this._screen = new Vector2();
@@ -528,11 +548,12 @@ export class Crowd {
      * Take a free slot and dress it.
      * @param {ReturnType<import("./outfits.js").randomOutfit>} outfit
      * @param {"board"|"ski"} gear
+     * @param {boolean} [guest] take one of the slots kept for friends
      * @returns {Puppet|null}
      */
-    acquire(outfit, gear = "board") {
+    acquire(outfit, gear = "board", guest = false) {
         for (const p of this.puppets) {
-            if (p.active) continue;
+            if (p.active || p.slot >= MAX_RIDERS !== guest) continue;
             p.active = true;
             p.gear = gear;
             p._fresh = true;
@@ -550,7 +571,7 @@ export class Crowd {
         const rows = fullOutfit(outfit), look = outfit.look || {};
         // Everyone's first eight rows, then everyone's other eight (char.fragment.wgsl).
         for (let i = 0; i < 16; i++) {
-            const o = (i < 8 ? p.slot * 8 + i : (MAX_RIDERS + p.slot) * 8 + i - 8) * 4;
+            const o = (i < 8 ? p.slot * 8 + i : (SLOTS + p.slot) * 8 + i - 8) * 4;
             for (let k = 0; k < 4; k++) this._albedo[o + k] = rows[i][k];
         }
         p.height = look.height || 1;
@@ -589,13 +610,13 @@ export class Crowd {
     _sort(cam) {
         const d = this._tex;
         let changed = false;
-        for (let slot = 0; slot < MAX_RIDERS; slot++) {
+        for (let slot = 0; slot < SLOTS; slot++) {
             const f = (slot * 4 * TEX_W + COL_FLAGS) * 4;
             let level = -1;
             if (d[f + 1] > 0.5) {
                 const b = (slot * 4 + 3) * TEX_W * 4;
                 const far = Math.hypot(d[b] - cam.x, d[b + 1] - cam.y + 1, d[b + 2] - cam.z);
-                level = far < NEAR ? 0 : far > FAR ? 1 : this._level[slot] === 0 ? 0 : 1;
+                level = slot >= MAX_RIDERS ? 1 : far < NEAR ? 0 : far > FAR ? 1 : this._level[slot] === 0 ? 0 : 1;
                 const code = Math.round(d[f + 3]);
                 if (this._built[slot] !== code) {
                     this._fill(slot, code);
@@ -607,7 +628,7 @@ export class Crowd {
         if (!changed) return;
         let n = 0;
         this._shown = 0;
-        for (let slot = 0; slot < MAX_RIDERS; slot++) {
+        for (let slot = 0; slot < SLOTS; slot++) {
             if (this._level[slot] < 0) continue;
             const list = this._lists[slot][this._level[slot]];
             this._order.set(list, n);
@@ -664,7 +685,7 @@ export class Crowd {
         d[f + 3] = p.code;
         const a = f + TEX_W * 4, w = a + TEX_W * 4;
         d[a] = p.air[0]; d[a + 1] = p.air[1]; d[a + 2] = p.air[2];
-        d[w] = p.phase; d[w + 1] = p.flutter;
+        d[w] = p.phase; d[w + 1] = p.flutter; d[w + 2] = p.grip[0]; d[w + 3] = p.grip[1];
     }
 
     setVisible(v) {

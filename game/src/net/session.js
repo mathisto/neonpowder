@@ -21,7 +21,6 @@ import {
 } from "./protocol.js";
 import { SnapshotBuffer, blankState } from "./interp.js";
 import { BroadcastChannelTransport, RelayTransport } from "./transport.js";
-import { PuppetKit } from "./remotePuppet.js";
 import { NameTags } from "./nameTags.js";
 
 const STORE = "neonpowder.net.v1";
@@ -48,11 +47,11 @@ const now = () => performance.timeOrigin + performance.now();
 export class NetSession {
     /**
      * @param {{
-     *   scene: any, sky: any, night?: any, depthPass?: any,
+     *   scene: any,
      *   character: import("../character/controller.js").CharacterController,
      *   log?: (text: string, pts: string, kind: string) => void,
      *   groundAt?: (x: number, z: number) => number,
-     *   createPuppetKit?: (scene: any, deps: any) => { create(o: any): any, update(camera: any): void },
+     *   createPuppetKit: () => { create(o: any): any },
      * }} deps
      */
     constructor(deps) {
@@ -76,9 +75,7 @@ export class NetSession {
         /** Set by the pause menu: called when anything it shows changes. */
         this.onChange = null;
 
-        const makeKit = deps.createPuppetKit || ((scene, d) => new PuppetKit(scene, d));
-        this._kitDeps = { sky: deps.sky, night: deps.night, depthPass: deps.depthPass };
-        this._makeKit = makeKit;
+        this._makeKit = deps.createPuppetKit;
         this.kit = null;
         this.tags = null;
 
@@ -162,7 +159,7 @@ export class NetSession {
         }
         if (this.transport !== t) return false;
         if (!this.kit) {
-            this.kit = this._makeKit(this.scene, this._kitDeps);
+            this.kit = this._makeKit();
             this.tags = new NameTags();
         }
         this.state = "in";
@@ -437,7 +434,6 @@ export class NetSession {
             p.puppet.setState(ps);
             this.tags.place(p.id, p.puppet.tagPosition, s.trick, this.scene, camera);
         }
-        this.kit.update(camera);
     }
 
     /** Error between the drawn position and the sender's 60 Hz truth at the same instant. */

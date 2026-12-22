@@ -24,6 +24,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 
 import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
+import { gripPoint } from "../npc/crowd.js";
 import { B_HAND_R, B_CHEST } from "../character/figure.js";
 import { geo, apply } from "../world/lifts.js";
 import { loadModel, loadMaps } from "../core/model.js";
@@ -154,16 +155,17 @@ export class WeaponMeshes {
     /**
      * @param {Float32Array|null} playerWorld the player figure's bone matrices
      * @param {number} playerWeapon
+     * @param {number} playerGrip how far the right hand is closed, 0 to 1
      * @param {import("../npc/crowd.js").Crowd} crowd
      * @param {import("./combat.js").Combat} combat
      */
-    update(playerWorld, playerWeapon, crowd, combat) {
+    update(playerWorld, playerWeapon, playerGrip, crowd, combat) {
         for (const id in this.kinds) this.kinds[id].n = 0;
         const pl = combat.player;
-        if (playerWorld && playerWeapon && S.showCharacter) this._hand(playerWorld, playerWeapon, pl.atkKind === 1 ? pl.atk01 || 0 : 0);
+        if (playerWorld && playerWeapon && S.showCharacter) this._hand(playerWorld, playerWeapon, playerGrip, pl.atkKind === 1 ? pl.atk01 || 0 : 0);
         if (crowd.visible) {
             for (const p of crowd.puppets) {
-                if (p.active && p.weapon) this._hand(p.figure.world, p.weapon, p.motion.atkKind === 1 ? p.motion.atk01 : 0);
+                if (p.active && p.weapon) this._hand(p.figure.world, p.weapon, p.grip[1], p.motion.atkKind === 1 ? p.motion.atk01 : 0);
             }
         }
         this._ground(combat.pickups, combat.rig.camera.position);
@@ -226,7 +228,7 @@ export class WeaponMeshes {
         }
     }
 
-    _hand(w, id, atk = 0) {
+    _hand(w, id, grip, atk = 0) {
         const k = this.kinds[id];
         if (!k || k.n >= CAP) return;
         const o = B_HAND_R * 16;
@@ -254,9 +256,7 @@ export class WeaponMeshes {
         b[q] = xx; b[q + 1] = xy; b[q + 2] = xz; b[q + 3] = 0;
         b[q + 4] = yx; b[q + 5] = yy; b[q + 6] = yz; b[q + 7] = 0;
         b[q + 8] = zx; b[q + 9] = zy; b[q + 10] = zz; b[q + 11] = 0;
-        b[q + 12] = w[o + 12] + hyx * 0.07;
-        b[q + 13] = w[o + 13] + hyy * 0.07;
-        b[q + 14] = w[o + 14] + hyz * 0.07;
+        gripPoint(w, B_HAND_R, grip, b, q + 12);
         b[q + 15] = 1;
     }
 }
