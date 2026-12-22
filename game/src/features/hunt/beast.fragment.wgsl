@@ -238,10 +238,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     col += edge * uniforms.ambientIntensity * pow(1.0 - NdotV, 2.5) * select(0.10, 0.22, hair) * mix(0.4, 1.0, ao);
 
     if (uniforms.spellLightCount > 0.5) {
-        col += spellLightingSurface(
+        var glint = spellLightingSurface(
             world, N, V, albedo * mix(0.5, 1.0, ao), vec3f(f0), max(rough, 0.26), wrap,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         ) * select(1.0, 0.45 + 0.75 * ao, hair);
+        // A lamp inches from wet hair would flash white and bloom: hold the peaks down.
+        glint /= 1.0 + max(0.0, max(glint.r, max(glint.g, glint.b)) - 0.5) / 0.9;
+        col += glint;
         if (hair) {
             // Lamps and neon behind it light the edge of the coat through.
             for (var i = 0; i < min(i32(uniforms.spellLightCount), 8); i++) {

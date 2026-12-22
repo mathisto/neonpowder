@@ -54,7 +54,12 @@ numbers. A replay records the bones, the wind in the coat among them.
 | 25 to 70 m | 4,600 | 2,335 | 7,202 | 14,137 |
 | Beyond 70 m | 1,900 | 529 | 1,032 | 3,461 |
 
-@COST
+One mesh and one material, so one draw call in each pass: the picture, two shadow maps and the depth pass. The old
+body was 14 meshes and 48,195 triangles at every distance.
+
+Frame cost was measured at 1280 by 720 on the RTX 5070 Ti, with the beast 5 m from the camera and without it, three
+runs of the old body alternating with three of the new. The new one added 0.10 to 0.32 ms a frame up close; the old one
+ranged from no measurable cost to 0.25 ms. Those ranges overlap, so the difference is within the noise. Posing it takes about 0.01 ms.
 
 ## Building it again
 
@@ -68,4 +73,26 @@ Each stage takes 5 seconds to 2 minutes. The sculpts are kept in `.scratch/beast
 changes. A change to the coat's color, length of locks or number of them needs only `coat.js` or the `LEVELS` table in
 `houndBody.js`.
 
-@TESTED
+## Loading
+
+The beast is drawn in the three frames behind the loading screen, one level of detail in each. Without that, its
+shadow shaders and four pipelines were built when it first came out of the snow (the old body built two). Now nothing
+is compiled later. The longest frame at its first appearance was 26 ms, against 21 ms for the old body, one run each.
+A test that moves the beast 90 m in one frame shows a single frame of 110 to 150 ms with both bodies; the cause was not
+looked for.
+
+## What was tested
+
+`npm test`, `npx eslint .`, and the checks `smoke`, `hunt`, `hunt-replay`, `together` and `clips` all pass.
+
+Pictures were taken of the run, the chase over the rider's shoulder, the lunge and 13 moments of the kill by day; of
+the same chase, lunge and 13 moments at night; of seven moments with the Blood option off; and of the kill's replay
+by day. The bite and the paws stay on the body in all of them.
+
+## What is still weak
+
+- The short hair on the flanks and haunches looks slightly scaly from under 3 m.
+- The ice is a little flat and plastic in daylight.
+- At night, far from a lamp, the body relies on an added blue light from its own ice.
+- On a steep slope the hind legs fold low.
+- With the Blood option off, the snow cloud that stands in for blood hides much of the feeding.
