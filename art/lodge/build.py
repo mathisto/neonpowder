@@ -439,11 +439,16 @@ def lodge(lod):
             onwall(B, FRONT, 0.02 + s * 1.17, 2.00, 0.16, (0.08, 0.022, 0.08), METAL, 0, 0)
     # The rental sign over the window, at the end where the skis stand.
     framed(B, FRONT, -2.55, 2.62, 1.75, 0.35, SIGN, 1, RENTAL, frame=0.03) if lod < 2 else None
-    # Up in the gable, the big window everyone steers by.
-    o, right, out = FRONT
-    for i, (a, w, y1) in enumerate(((-1.72, 0.92, 4.45), (-0.62, 1.08, 5.05), (0.62, 1.08, 5.05), (1.72, 0.92, 4.45))):
-        h = y1 - 3.05
-        window(B, FRONT, a, 3.05 + h / 2, w, h, 1, 2 if i in (0, 3) else 3, sill=lod == 0)
+    # Up in the gable, where a rider sees it over the crests: the lodge's first sponsor, 3.8 by 1.9 m,
+    # under two lamps, with lit windows at its sides and one in the peak.
+    framed(B, FRONT, 0, 3.82, 3.8, 1.9, AD, 5, frame=0.07)
+    for s in (-1, 1):
+        window(B, FRONT, s * 2.68, 3.40, 0.8, 0.85, 2, 2, sill=lod == 0)
+        if lod < 2:
+            onwall(B, FRONT, s * 1.0, 5.00, 0.32, (0.02, 0.02, 0.30), PAINT, INK, 0)
+            onwall(B, FRONT, s * 1.0, 4.99, 0.66, (0.24, 0.045, 0.11), PAINT, INK, 0)
+            onwall(B, FRONT, s * 1.0, 4.935, 0.66, (0.20, 0.012, 0.08), LAMP, 1, 0)
+    window(B, FRONT, 0, 5.36, 0.8, 0.6, 2, 1, sill=lod == 0)
 
     # --- the side that faces -x: posters, the insurer's notice. The eaves hang to 2 m, so
     # everything on the long walls is low enough to be seen under them.
@@ -518,10 +523,11 @@ def lodge(lod):
     if lod < 2:
         tops = [np.array([x, 3.42, z]) for x, z in P]
         eave = [np.array([s * 5.55, roof_y(5.55) - 0.24, ROOF0 + 0.02]) for s in (-1, 1)]
-        peak = np.array([0, roof_y(0) - 1.75, ROOF0 + 0.02])
+        # Beside the gable's picture, never across it.
+        peak = [np.array([s * 3.1, roof_y(3.1) - 0.30, ROOF0 + 0.02]) for s in (-1, 1)]
         for i in range(2):
             string(B, tops[i], eave[i], 0.22, 0.42)
-            string(B, tops[i], peak, 0.55, 0.42)
+            string(B, tops[i], peak[i], 0.40, 0.42)
         string(B, tops[0], tops[1], 0.75, 0.42)
     # Icicles, in bunches along the eaves.
     if lod == 0:
@@ -672,13 +678,38 @@ def tree_of(B):
     return BVHTree.FromPolygons(np.vstack(V).tolist(), np.vstack(F).tolist())
 
 
-parts = {}
-for name, make, ground, far in (("lodge", lodge, lambda p: -FALL * (p[2] - DECK_Z), 2.4), ("board", board, lambda p: -FALL * p[2], 2.0)):
-    for lod in range(3):
+def shrunk(B):
+    """What casts the shadows is plainer than what is drawn: a little thinner too, so it never darkens it."""
+    for q in B.parts:
+        if q["K"][0] in (SNOW, LOG, STONE):
+            q["V"] = q["V"] - q["N"] * 0.12
+    return B
+
+
+def joined(a, b):
+    """A lodge's part and a board's in one, so one draw does for both. `pick` says which a vertex is of; the copy's tag, which it is."""
+    out = {k: np.concatenate([a[k], b[k]]) for k in a if k != "index"}
+    out["pick"] = np.concatenate([np.zeros(len(a["position"]), np.uint8), np.ones(len(b["position"]), np.uint8)])
+    out["index"] = np.concatenate([a["index"], b["index"] + len(a["position"])]).astype(np.uint32)
+    return out
+
+
+made = {}
+for name, make, lods, ground, far in (("lodge", lodge, 3, lambda p: -FALL * (p[2] - DECK_Z), 2.4), ("board", board, 2, lambda p: -FALL * p[2], 2.0)):
+    for lod in range(lods):
         rng = np.random.default_rng(4)
         B = make(lod)
-        ao = [np.ones(len(q["V"])) for q in B.parts] if MODE == "tris" else occlusion(B, tree_of(B), ground, far, 64 if lod < 2 else 48)
-        parts[f"{name}{lod}"] = pack(B, ao)
+        if lod == lods - 1:
+            made[name + "-shade"] = pack(shrunk(B), [np.ones(len(q["V"])) for q in B.parts])
+            continue
+        ao = [np.ones(len(q["V"])) for q in B.parts] if MODE == "tris" else occlusion(B, tree_of(B), ground, far)
+        made[f"{name}{lod}"] = pack(B, ao)
 if MODE != "tris":
+    shade = joined(made["lodge-shade"], made["board-shade"])
+    parts = {
+        "near": dict(made["lodge0"], pick=np.zeros(len(made["lodge0"]["position"]), np.uint8)),
+        "far": joined(made["lodge1"], made["board0"]),
+        "shade": {k: shade[k] for k in ("position", "normal", "uv", "pick", "index")},
+    }
     export("lodge", parts, {"chimney": [CH[0], CH_TOP + 0.45, CH[1]], "signs": [SW, SH], "rental": [1180, 580, 420, 84]}, small=("normal", "ao"))
 log("done")

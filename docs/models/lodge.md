@@ -1,6 +1,6 @@
 # Lodge and billboard
 
-A log cabin with a deck, and a 6 by 3 m board on two timber posts. Where they stand and what they do is in
+A log cabin with a deck, and a 6 by 3 m board on two timber posts, which also stands at half and one and a half times that size. Where they stand and what they do is in
 `docs/features/lodges.md`.
 
 ## Design
@@ -13,7 +13,8 @@ most of that.
 chimney. Icicles hang from the eaves.
 
 **The front** has a red double door, Spare Mug's hatch with a striped awning, the menu beside it, a poster, the rental
-sign, and four windows under the ridge. Skis and boards lean on the rails at both ends of the deck.
+sign. In the gable hangs a sponsor's picture of 3.8 by 1.9 m under two lamps, with a window at each side and one in the
+peak, because the gable is what a rider sees first over a crest. Skis and boards lean on the rails at both ends of the deck.
 The eaves of the long walls hang to 2 m, so the posters and boards there are low enough to be read under them.
 
 **The windows** are flat panes. After dark the shader draws a room behind each one from the angle it is seen at, with
@@ -40,25 +41,32 @@ stains.
 
 ## Numbers
 
-| Piece | Near | Middle | Far |
-|---|---|---|---|
-| Lodge, triangles | 15,839, to 42 m | 4,481, to 130 m | 1,228, to 900 m |
-| Billboard, triangles | 1,156, to 26 m | 330, to 90 m | 88, to 700 m |
+| Part of `lodge.npm` | Triangles | What it draws |
+|---|---|---|
+| `near` | 15,627 | A lodge nearer than 55 m |
+| `far` | 5,597 | Every other lodge to 900 m, and every board to 600 m (a low one to 300 m) |
+| `shade` | 1,522 | Shadows only, of both |
 
-`lodge.npm` is 500 KB. There is no `lodge.webp`.
+`far` and `shade` each hold a lodge and a board in one mesh, so one draw does for all of them. `pick` says which of the
+two a vertex belongs to and the copy's `tag` says which it is; the vertex shader throws the other away. The first shadow
+map is drawn only when a lodge or board is within 48 m.
 
-At a lodge with nine boards in reach the frame has 11 more draws, from 157 to 168. That counts the depth prepass and
-the shadow maps. Whole frame at 1920x1080 with the same view drawn with and without them in turn, median milliseconds of six:
+Positions are worked out from the camera. In world coordinates 32 bits are too coarse 2.6 km down the hill, and the planks
+at a board's back showed through its picture.
+
+`lodge.npm` is 505 KB. There is no `lodge.webp`.
+
+Beside a lodge the frame has 8 more draws, counting the depth prepass and the shadow maps, and about 5 to 7 with only boards
+or a farther lodge in reach. Whole frame at 1920x1080, drawn with and without them in turn, median milliseconds of four:
 
 | Scene | Without | With |
 |---|---|---|
-| 25 m from a lodge, day | 10.12 | 10.14 |
-| 120 m, day | 10.38 | 10.59 |
-| 25 m, night | 11.16 | 11.36 |
-| 120 m, night | 11.86 | 11.85 |
+| 25 m from a lodge, day | 2.54 | 2.61 |
+| 120 m, day | 2.66 | 2.70 |
+| 25 m, night | 2.88 | 2.96 |
+| 120 m, night | 3.09 | 3.12 |
 
-Other programs shared the GPU, and runs of one kind differ by more than 1 ms, so these differences are inside the
-noise. Our own drawing code takes 0.02 to 0.04 ms of CPU a frame.
+Other programs shared the GPU, so differences this small are near the noise. Our own drawing code takes 0.02 to 0.04 ms of CPU a frame.
 
 ## Rebuilding
 
