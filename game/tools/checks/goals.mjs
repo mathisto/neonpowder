@@ -131,7 +131,7 @@ export default async ({ run, shot, log }) => {
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
     ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
-    ok(/This run was brought to you by [A-Z]/.test(set.results), "a sponsor is thanked: " + set.results);
+    ok(/Brought to you by [A-Z]/.test(set.results), "a sponsor is thanked: " + set.results);
     if (out) await shot(out + "/results.png");
 
     // ---- wear what was earned; what is not earned stays put

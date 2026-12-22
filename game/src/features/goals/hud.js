@@ -128,6 +128,6 @@ export function sponsorRow(s) {
     const p = el("p", "gl-thanks");
     p.dataset.brand = String(s.brand);
     putMark(el("span", "gl-badge", p), s.brand, "badge");
-    el("span", "", p, `This run was brought to you by ${s.name}. ${s.says}`);
+    el("span", "", p, `Brought to you by ${s.name}. ${s.says}`);
     return p;
 }
