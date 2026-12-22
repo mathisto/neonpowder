@@ -135,6 +135,8 @@ export class Night {
         /** Nearby pylons by key, with ground height and lamp position. */
         this.pylons = new Map();
         this._dirty = true;
+        /** A set of lamps (as in `spotFor`) to stand instead of the mountain's, or null: a lit stage. */
+        this.only = null;
         this._day = null;
         // Daylight sun radiance, captured before any night switch: the lamps
         // are sized against it so they hold up whatever the sun slider says.
@@ -248,7 +250,7 @@ export class Night {
 
         for (const m of this.consumers) this.lights.apply(m);
         // Rails light up as LED strips, scaled like the lamps against the day sun.
-        for (const m of this.glowMats) m.setFloat("glow", this._daySun * 0.05 * this.amount);
+        for (const m of this.glowMats) m.setFloat("glow", this._daySun * 0.05 * this.amount * (this.only ? 0.1 : 1));
 
         const sky = this.sky;
         const pm = this.poleMat;
@@ -277,6 +279,16 @@ export class Night {
 
     /** Keep pylons built for the stretch around the rider. */
     _place(rider) {
+        if (this.only) {
+            if (this.only.every((p) => this.pylons.get(p.key) === p) && this.pylons.size === this.only.length) return;
+            this.pylons.clear();
+            for (const p of this.only) {
+                this._ground(p);
+                this.pylons.set(p.key, p);
+            }
+            this._rebuild();
+            return;
+        }
         const ci0 = Math.floor((rider.x - 160) / PX), ci1 = Math.floor((rider.x + 160) / PX);
         const cj0 = Math.floor((rider.z - 90) / PZ), cj1 = Math.floor((rider.z + 260) / PZ);
         const keep = new Set();
