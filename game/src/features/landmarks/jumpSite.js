@@ -55,18 +55,26 @@ const NAME_Y = 27, TRUSS = 3.4;
 
 /**
  * The jump's sponsor, hung under the name's truss: cloth, read from both sides.
- * Nobody flies as high as its foot, 20 m over the lip.
+ * Nobody flies as high as its foot, 20 m over the lip. And a strip of its cloth
+ * under every distance board's figure, between the posts that are there already.
  * @param {any} s the site
  * @param {(z: number) => number} y as for `buildJump`
  */
 export function jumpBanner(s, y) {
-    const kit = new Kit(400), W = 19.2, H = 3.1, z = s.z0 + TOWER.U, top = y(z) + NAME_Y - TRUSS - 0.45, brand = kickerBrand(jumpKicker(s));
+    const kit = new Kit(1200), W = 19.2, H = 3.1, z = s.z0 + TOWER.U, top = y(z) + NAME_Y - TRUSS - 0.45, brand = kickerBrand(jumpKicker(s));
     for (const m of [-1, 1]) kit.panel(brand, WORDMARK, [s.x + (m * W) / 2, top - H, z + m * 0.03], [-m * W, 0, 0], [0, H, 0], { room: 0.03, lit: 0.35 });
     kit.look({ tint: PAINT.steel, rough: 0.5, metal: 0.4 });
     for (const h of [top, top - H]) kit.sweep("galv", [[s.x - W / 2 - 0.1, h, z], [s.x + W / 2 + 0.1, h, z]], round(0.07, 6));
     for (let i = -3; i <= 3; i++) kit.sweep("galv", [[s.x + i * 3.1, top, z], [s.x + i * 3.1, top + 0.45, z]], bar(0.03, 0.03), { up: [0, 0, 1], caps: false });
     // Stays from its corners to the towers.
     for (const m of [-1, 1]) for (const h of [top, top - H]) kit.sweep("galv", [[s.x + (m * W) / 2, h, z], [s.x + m * (TOWER.V - 0.8), h, z]], round(0.03, 4), { caps: false });
+    for (const d of BOARDS) {
+        const big = d % 100 === 0, h = big ? 3 : 2.1, w = h * 1.45, z = s.z0 + JUMP.LIP + d, foot = y(z) + 2.6 + h / 2 - h * 0.72, tall = big ? 0.86 : 0.62;
+        for (const m of [-1, 1]) {
+            const x = s.x + m * (boardV(d) + 1.6);
+            kit.panel(brand, WORDMARK, [x - w * 0.8, foot - 0.08 - tall, z + 0.1], [w * 1.6, 0, 0], [0, tall, 0], { room: 0.08, lit: 0.45 });
+        }
+    }
     return kit.trim();
 }
 

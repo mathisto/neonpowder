@@ -23,7 +23,7 @@ import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { Color3, Vector4 } from "@babylonjs/core/Maths/math";
+import { Color3, Vector2, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../../core/settings.js";
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
@@ -36,8 +36,8 @@ import pre from "./parkwarePrepass.vertex.wgsl?raw";
 
 /** What a vertex is; the shader reads it as `mat.z`. Of printed cloth, `metal` is how pink its ink is. */
 export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, CLOTH = 4, LAMP = 5, BRAND = 6, SNOW = 7;
-/** Which piece of a brand a vertex of kind BRAND shows. DYED: no mark, but the trim's own cloth with its hem and eyelets, in the brand's color. */
-export const WORDMARK = 0, LOCKUP = 1, PATTERN = 2, BADGE = 3, DYED = 4;
+/** Which piece of a brand a vertex of kind BRAND shows. DYED: no mark, but the trim's own cloth with its hem and eyelets, in the brand's color. FEATHER: name and badge up a flag (flags.js), which waves by its occlusion. */
+export const WORDMARK = 0, LOCKUP = 1, PATTERN = 2, BADGE = 3, DYED = 4, FEATHER = 5;
 /** How many times as wide as high each mark is. */
 const WIDE = [6, 3, 2, 1];
 /** Added for a trim: its blue channel is how bare it is, not occlusion. */
@@ -58,6 +58,14 @@ let prepass = null;
 const noCull = (m) => { m.backFaceCulling = false; return m; };
 
 const _splits = new Vector4();
+/** Seconds the flags have flown, and how hard; one answer for all of a frame's passes. */
+const _breeze = new Vector2();
+let _frame = -1;
+function breeze(scene) {
+    const f = scene.getFrameId();
+    if (f !== _frame) { _frame = f; _breeze.set((performance.now() / 1000) % 1000, Math.min(1.6, S.windStrength)); }
+    return _breeze;
+}
 let ware = null;
 let grain = null;
 
@@ -97,10 +105,12 @@ export class ParkMesh {
     /**
      * @param {string} name
      * @param {{ scene: any, sky: any, shadows: any, depthPass?: any }} game
-     * @param {{ cascades?: number, material?: any }} [o] `material`: share another's
+     * @param {{ cascades?: number, material?: any, room?: { v: number, i: number } }} [o] `material`: share another's;
+     *   `room`: vertices and indices `swap` makes room for at the least
      */
-    constructor(name, { scene, sky, shadows, depthPass }, { cascades = 3, material = null } = {}) {
+    constructor(name, { scene, sky, shadows, depthPass }, { cascades = 3, material = null, room = { v: 0, i: 0 } } = {}) {
         shaders();
+        this.room = room;
         this.scene = scene;
         this.sky = sky;
         this.shadows = shadows;
@@ -127,7 +137,7 @@ export class ParkMesh {
                 "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR", "ambientIntensity",
                 "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
                 "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength", "sssStrength", "sssRadius",
-                "glow", "glowColor", "beaconColor", ...SPELL_LIGHT_UNIFORMS,
+                "glow", "glowColor", "beaconColor", "breeze", ...SPELL_LIGHT_UNIFORMS,
             ],
             samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "formMap", "paintMap", "detailTex", "brandTex"],
             shaderLanguage: ShaderLanguage.WGSL,
@@ -149,7 +159,7 @@ export class ParkMesh {
     /** @param {import("../depthPass.js").DepthPass} depthPass */
     registerPrepass(depthPass) {
         prepass ||= noCull(new ShaderMaterial("parkPrepass", this.scene, { vertex: "parkwarePrepass", fragment: "prepass" }, {
-            attributes: ["position", "mat"], uniforms: ["world", "viewProjection", "cameraPos"], shaderLanguage: ShaderLanguage.WGSL,
+            attributes: ["position", "normal", "mat"], uniforms: ["world", "viewProjection", "cameraPos", "breeze"], shaderLanguage: ShaderLanguage.WGSL,
         }));
         depthPass.registerCaster(this.mesh, prepass);
     }
@@ -210,11 +220,11 @@ export class ParkMesh {
         this.scene.getEngine().updateDynamicIndexBuffer(this.mesh.geometry.getIndexBuffer(), idx, p.i * 4);
     }
 
-    /** New buffers with room for half as much again, and everything into them. */
+    /** New buffers with room for half as much again or `room`, and everything into them. */
     _respace(want) {
         let v = 0, i = 0;
         for (const k of want) { v += k.nv; i += k.ni; }
-        const s = this._space = { v: Math.ceil(v * 1.5) + 4096, i: Math.ceil(i * 1.5) + 12288 };
+        const s = this._space = { v: Math.max(this.room.v, Math.ceil(v * 1.5) + 4096), i: Math.max(this.room.i, Math.ceil(i * 1.5) + 12288) };
         const m = this.mesh, e = this.scene.getEngine();
         for (const [kind, size] of [["position", 3], ["normal", 3], ["uv", 2]]) {
             m.setVerticesBuffer(new VertexBuffer(e, new Float32Array(s.v * size), kind, { size, updatable: true }));
@@ -240,6 +250,8 @@ export class ParkMesh {
     push(cameraPos, m = this.material) {
         const { sky, shadows: sh } = this;
         prepass?.setVector3("cameraPos", cameraPos);
+        prepass?.setVector2("breeze", breeze(this.scene));
+        m.setVector2("breeze", _breeze);
         m.setVector3("cameraPos", cameraPos);
         m.setVector3("sunDir", sky.sunDir);
         m.setColor3("sunRadiance", sky.sunRadiance);
@@ -386,7 +398,7 @@ export class Kit {
         return this;
     }
 
-    /** The next vertices are a sponsor's print: `brand` 0 to 12, `piece` one of WORDMARK, LOCKUP, PATTERN, BADGE, DYED; `onSnow`: it lies on a sheet of SNOW. */
+    /** The next vertices are a sponsor's print: `brand` 0 to 12, `piece` one of WORDMARK, LOCKUP, PATTERN, BADGE, DYED, FEATHER; `onSnow`: it lies on a sheet of SNOW. */
     brand(brand, piece = WORDMARK, { rough = 0.65, lit = 0, onSnow = false } = {}) {
         this._tint = [255, 255, 255, byte(lit)];
         this._mat = [byte(rough), brand + piece * 16 + (onSnow ? 128 : 0), (BRAND + TRIM) * 8, 255];

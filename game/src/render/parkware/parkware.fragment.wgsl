@@ -127,6 +127,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var metal = input.vMat.y;
     let du1 = dpdx(input.vUV); let du2 = dpdy(input.vUV);
     var n2 = (form.rg * 2.0 - 1.0);
+    var feather = false;
     if (sponsor) {
         // Its number and which of its marks: Kit.brand.
         let word = i32(round(input.vMat.y * 255.0));
@@ -135,7 +136,26 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         metal = 0.0;
         rough = input.vMat.x;
         albedo = brandCloth(brand);
-        if (piece > 3) {
+        if (piece == 5) {
+            // One sheet, read from both sides: whether its uv come out mirrored on
+            // the screen says which side this is. The name runs up it, the badge is above.
+            feather = true;
+            n2 = vec2f(0.0);
+            ao = 1.0;
+            let side = select(1.0, -1.0, du1.x * du2.y - du1.y * du2.x < 0.0);
+            var p = vec2f(input.vUV.y, 0.5 - side * input.vUV.x);
+            var px = vec2f(du1.y, -side * du1.x);
+            var py = vec2f(du2.y, -side * du2.x);
+            var mark = BRAND_WORDMARK;
+            if (input.vUV.y > 1.02) {
+                const SIZE = 1.3;
+                mark = BRAND_BADGE;
+                p = vec2f(side * input.vUV.x / SIZE + 0.5, (input.vUV.y - 1.05) * 6.0 / SIZE);
+                px = vec2f(side * du1.x, du1.y * 6.0) / SIZE;
+                py = vec2f(side * du2.x, du2.y * 6.0) / SIZE;
+            }
+            if (textureDimensions(brandTex).x > 1u) { albedo = brandPrint(brandTex, brandTexSampler, brand, mark, p, px, py); }
+        } else if (piece > 3) {
             // No mark: the trims' own cloth, dyed. Its tones are hem and folds below the middle, eyelets above.
             albedo = mix(albedo * mix(0.45, 1.0, clamp(paint.r * 2.0, 0.0, 1.0)), vec3f(0.80, 0.80, 0.84), clamp(paint.r * 2.0 - 1.0, 0.0, 1.0));
         } else {
@@ -206,12 +226,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         ao *= mix(1.0, cavity, 0.35 * (1.0 - smoothstep(0.02, 0.25, px)));
     }
 
+    // A flag has its light side toward whoever looks.
+    if (feather && dot(N, V) < 0.0) { N = -N; }
     let NdL = dot(N, L);
     let NdV = clamp(dot(N, V), 1e-3, 1.0);
     var shadow = 1.0;
-    if (input.vViewDist < SHADOW_FAR && dot(geoN, L) > -0.2) {
+    if (input.vViewDist < SHADOW_FAR && (feather || dot(geoN, L) > -0.2)) {
         let rot = ign(input.position.xy) * 6.28318530718;
-        shadow = mix(sunShadow(world, geoN, input.vViewDist, rot), 1.0, smoothstep(SHADOW_FAR * 0.8, SHADOW_FAR, input.vViewDist));
+        // A flag's shadow does not wave with it: look past where it would fall on itself.
+        shadow = mix(sunShadow(world + L * select(0.0, 0.4, feather), geoN, input.vViewDist, rot), 1.0, smoothstep(SHADOW_FAR * 0.8, SHADOW_FAR, input.vViewDist));
     }
 
     var col = vec3f(0.0);
@@ -225,7 +248,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     } else {
         let f0 = mix(vec3f(0.045), albedo, metal);
         let base = albedo * (1.0 - metal);
-        col = base * INV_PI * sun * wrapDiffuse(NdL, 0.08) * shadow;
+        // The sun shines through thin cloth.
+        col = base * INV_PI * sun * max(wrapDiffuse(NdL, 0.08), select(0.0, -0.45 * NdL, feather)) * shadow;
         if (NdL > 0.0) {
             let H = normalize(V + L);
             let D = distributionGGX(clamp(dot(N, H), 0.0, 1.0), rough);

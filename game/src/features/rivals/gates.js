@@ -10,6 +10,7 @@
 
 import { ParkMesh } from "../../render/parkware/parkware.js";
 import { archKit, checkpointKit, lampKit, LAMP_GO, LAMP_OFF, LAMP_RED, snowLine } from "../../render/parkware/race.js";
+import { featherFlag } from "../../render/parkware/flags.js";
 import { courseBrand } from "../../render/parkware/sponsors.js";
 import { glowOf } from "./neon.js";
 import { ARCH_HALF } from "./courses.js";
@@ -56,6 +57,8 @@ export class CourseMeshes {
     /** @param {import("./courses.js").Course|null} course */
     set(course) {
         this.course = course;
+        // The mountain's own flags give way to a race.
+        this.game.rails?.clearFor(course ? [{ ...course.start, half: ARCH_HALF }, ...course.gates] : []);
         this.posts.forEach((m) => { m.setEnabled(false); m._gate = -1; });
         this.start.setEnabled(false);
         this.lamps.setEnabled(false);
@@ -64,6 +67,11 @@ export class CourseMeshes {
         if (!course) return;
         const { x, z } = course.start;
         const kit = this._arch(x, z + GANTRY, false);
+        // The sponsor's flags on both sides of the start, from behind the line to the gantry.
+        for (const dz of [-3, 6, GANTRY]) for (const m of [-1, 1]) {
+            const fx = x + m * (ARCH_HALF + 2.6), fz = z + dz;
+            featherFlag(kit, fx, this._y(fx, fz), fz, courseBrand(course.id), { yaw: m * 0.12, size: 1.1 });
+        }
         snowLine(kit, x - ARCH_HALF, x + ARCH_HALF, z + 1.4, this._ground, "pink");
         this._start.fill(kit);
         this.start.setEnabled(true);

@@ -38,6 +38,12 @@ export function railBrand(key) {
     return chance(ci, cj, 40 + n) < RAILS ? sponsorOf("kicker", [ci, cj]) : BARE;
 }
 
+/** Whose name is on the pad of the light tower at (x, z): ours on one in six. */
+export function towerBrand(x, z) {
+    const a = Math.round(x), b = Math.round(z);
+    return chance(a, b, 60) < OURS ? HOUSE : sponsorOf("tower", a + "," + b);
+}
+
 /** The title sponsor of a race course. @param {string} id its id, "c" and its run and block */
 export const courseBrand = (id) => sponsorOf("course", /** @type {[number, number]} */ (id.slice(1).split(",").map(Number)));
 

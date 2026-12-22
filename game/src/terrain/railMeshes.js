@@ -1,13 +1,21 @@
 /**
  * Draws what stands in the park to be ridden: rails and boxes, the kickers'
- * edges, and the ramps the lifts and trees put up. One merged mesh; each
+ * edges, and the ramps the lifts and trees put up; and the sponsors' flags and
+ * banners beside them, which nobody can hit. One merged mesh; each
  * piece is made once, sent once and kept while it is near. See render/parkware.
  */
 
 import { loadParkware, ParkMesh, parkware } from "../render/parkware/parkware.js";
+import { dressingIn, freeSnow } from "../render/parkware/dressing.js";
+import { dressingKit } from "../render/parkware/flags.js";
 import { railKit } from "../render/parkware/rails.js";
 import { rampKit } from "../render/parkware/ramps.js";
 import { kickerBrand, railBrand } from "../render/parkware/sponsors.js";
+import { coursesIn } from "../world/slalom.js";
+import { forestDepth } from "../world/trees.js";
+import { BLOCK, COL, liftAt } from "../world/lifts.js";
+import { pylonAt, spotFor } from "../world/night.js";
+import { gondolaAt } from "../features/machines/place.js";
 
 /** Kickers are drawn this far to the sides, behind and ahead, m. */
 const SIDE = 120, BEHIND = 70, AHEAD = 260;
@@ -15,6 +23,10 @@ const SIDE = 120, BEHIND = 70, AHEAD = 260;
 const CLOSE = 60;
 /** Far pieces made in a frame at most. */
 const A_FRAME = 1;
+/** Flags are drawn this far to the sides, behind and ahead, m. */
+const FLAG_SIDE = 110, FLAG_BEHIND = 30, FLAG_AHEAD = 230;
+/** Grid of the light towers (world/night.js). */
+const PYLON_X = 56, PYLON_Z = 70;
 
 export class RailMeshes {
     /**
@@ -26,11 +38,15 @@ export class RailMeshes {
     constructor(scene, sky, shadows, park) {
         this.scene = scene;
         this.park = park;
-        this.ware = new ParkMesh("rails", { scene, sky, shadows });
+        // A crowded stretch has 82,000 vertices: with room for it from the start, all is never sent again on the way.
+        this.ware = new ParkMesh("rails", { scene, sky, shadows }, { room: { v: 128000, i: 300000 } });
         this.mesh = this.ware.mesh;
         this.material = this.ware.material;
         /** Finished pieces by key: { sig, kit }. */
         this._made = new Map();
+        /** Gates of a race that is on, [{ x, z, half }]: no flag stands before or in them. */
+        this.gates = [];
+        this._free = (x, z, own) => freeSnow(x, z, own) && !this._stands(x, z);
         this._x = this._z = 1e9;
         loadParkware(scene);
     }
@@ -55,6 +71,39 @@ export class RailMeshes {
         this._rebuild();
     }
 
+    /** Is a tree, a slalom, a lift, a light tower or a ramp's spotlight at (x, z)? The same for ever. */
+    _stands(x, z) {
+        if (forestDepth(x, z) > -2 || coursesIn(x - 1.5, z - 6, x + 1.5, z + 4).length) return true;
+        const { park } = this, k = Math.round(x / COL), j = Math.floor(z / BLOCK);
+        for (let i = k - 1; i <= k + 1; i++) {
+            const L = liftAt(i, j, park) || gondolaAt(i, j, park);
+            if (L && Math.abs(x - L.x) < L.half + 1.6 && z > L.sites[0] - 30 && z < L.sites[L.sites.length - 1] + 14) return true;
+        }
+        const ci = Math.floor(x / PYLON_X), cj = Math.floor(z / PYLON_Z);
+        for (let b = cj - 1; b <= cj + 1; b++) for (let a = ci - 1; a <= ci + 1; a++) {
+            const p = pylonAt(a, b, park);
+            if (p && Math.hypot(p.x - x, p.z - z) < 1.6) return true;
+        }
+        for (const f of park.featuresIn(x - 30, z - 50, x + 30, z + 50)) {
+            const s = spotFor(f);
+            if (Math.hypot(s.x - x, s.z - z) < 1.6) return true;
+        }
+        return false;
+    }
+
+    /** Take the flags out of a race's lanes, or put them back with []. @param {{ x: number, z: number, half: number }[]} gates */
+    clearFor(gates) {
+        this.gates = gates;
+        this._x = this._z = 1e9;
+    }
+
+    /** Does a flag at (x, z) have to give way to a ramp put up since, or to a race's gate? */
+    _inWay(x, z) {
+        for (const k of this.park.built) if (Math.abs(x - k.x) < k.W * 0.5 + 1.6 && z > k.z - 40 && z < k.z + k.L + 45) return true;
+        for (const g of this.gates) if (Math.abs(x - g.x) < g.half + 1.5 && z > g.z - 36 && z < g.z + 14) return true;
+        return false;
+    }
+
     /** Every piece near, as [key, what it depends on, how to make it]. */
     *_near() {
         const away = (a, b) => (Math.hypot(a - this._x, b - this._z) > CLOSE ? "far" : "");
@@ -76,6 +125,16 @@ export class RailMeshes {
             if (Math.abs(k.x - x) > SIDE || k.z < z - BEHIND || k.z > z + AHEAD || !ok(k)) continue;
             const f = away(k.x, k.z), key = "b" + k.x.toFixed(2) + "," + k.z.toFixed(2);
             yield [key, base(k.x, k.z).toFixed(2) + base(k.x, k.z + k.L).toFixed(2) + k.led + f, () => rampKit(k, base, { far: !!f, led: k.led || (k.over ? "pink" : "cyan"), brand: kickerBrand(k) })];
+        }
+        const y = (a, b) => hf.baseAt(a, b);
+        for (const d of dressingIn(x - FLAG_SIDE, z - FLAG_BEHIND - 60, x + FLAG_SIDE, z + FLAG_AHEAD, this._free)) {
+            if (Math.abs(d.x - x) > FLAG_SIDE || d.z < z - FLAG_BEHIND - 40 || d.z > z + FLAG_AHEAD) continue;
+            if (!d.flags.every((f) => hf.covers(f.x, f.z, 2)) || !d.banners.every((b) => hf.covers(b.xa, b.za, 2) && hf.covers(b.xb, b.zb, 2))) continue;
+            const flags = d.flags.filter((f) => !this._inWay(f.x, f.z));
+            const banners = d.banners.filter((b) => !this._inWay(b.xa, b.za) && !this._inWay(b.xb, b.zb));
+            const left = d.flags.map((f) => +flags.includes(f)).join("") + "," + d.banners.map((b) => +banners.includes(b)).join("");
+            // It is soft and small: it can wait its turn like a far piece.
+            yield [d.key, left + "far", () => dressingKit({ ...d, flags, banners }, y)];
         }
     }
 

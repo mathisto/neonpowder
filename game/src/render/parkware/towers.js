@@ -5,8 +5,11 @@
  * they stand, how high, and where the light comes from are world/night.js's.
  */
 
+import { HOUSE } from "../../brands/assign.js";
+import { brandPad } from "./flags.js";
 import { neonTube } from "./race.js";
 import { aim, bar, Kit, PAINT, round, seat } from "./parkware.js";
+import { towerBrand } from "./sponsors.js";
 
 /**
  * @param {Kit} kit
@@ -28,7 +31,9 @@ export function towerKit(kit, p, y, far = 0) {
         scale.push(1 + ((r1 - r0) / r0) * (i / n));
     }
     kit.sweep("galv", path, round(r0, far ? 7 - far : 12), { up: [0, 0, 1], caps: false, scale });
-    if (far < 2) kit.put("sleeve" + F, x, g, z, seat(y, x, z, yaw + 0.3));
+    const brand = towerBrand(x, z);
+    if (brand < HOUSE) brandPad(kit, x, g, z, brand, 0.19, -0.15, 1.92);
+    else if (far < 2) kit.put("sleeve" + F, x, g, z, seat(y, x, z, yaw + 0.3));
     else {
         kit.look({ tint: PAINT.pink, rough: 0.7, lit: 0.1 });
         kit.sweep("painted", [[x, g - 0.2, z], [x, g + 1.9, z]], bar(0.17, 0.17), { up: [0, 0, 1] });

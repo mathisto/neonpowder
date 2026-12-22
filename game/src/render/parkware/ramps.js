@@ -152,7 +152,7 @@ export function bannerPlan(k, foot, shown, numbered, brand = HOUSE) {
         }
         if (names) return { ...p, to: end, what: "sponsor", from: foot, names };
     }
-    // Neon runs along the big jump's sides, across the cloth: no names behind it.
+    // The big jump's cloth is no deeper than this and 20 m long: its name is on the curtain below.
     if (best && k.big) return { ...best, what: "plain", from: best.to };
     if (best) return { ...best, what: "names", from: best.to - best.n * best.size };
     const p = at(0.5, false);
@@ -303,6 +303,33 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
         });
         return hem;
     };
+    /** The big jump's own: a sponsor's cloth straight down from the edge of side `s` to the snow, its name once and as large as fits. */
+    const curtain = (s) => {
+        const v = s * (hw + 0.34), from = L * 0.42, to = L - 0.08, hang = 0.55, foot = (u) => base(X(u, v), Z(u, v)) - 0.1;
+        const head = (u) => base(X(u, s * edge), Z(u, s * edge)) + prof(u) - hang, right = L - 1.75;
+        let h = 2;
+        while (h > 0.5 && head(right - 6 * h) - foot(right - 6 * h) - 0.1 < 1.25 * h + 0.1) h -= 0.02;
+        const mid = right - 3 * h, n = far ? 10 : 20;
+        kit.brand(brand, WORDMARK, { lit: 0.3 });
+        kit.sheet(n, 1, (i, j, o) => {
+            const u = from + ((to - from) * i) / n, t = head(u), y = j ? t : Math.min(t - 0.02, foot(u)), q = (u - mid) / (6 * h) + 0.5;
+            o[0] = X(u, v); o[1] = y; o[2] = Z(u, v);
+            o[3] = s * cy; o[4] = 0; o[5] = -s * sy;
+            o[6] = s < 0 ? 1 - q : q; o[7] = 1 - (t - y - 0.13 * h) / h;
+        });
+        // How big it is, by the lip as on every kicker.
+        const [p0, q0, p1, q1] = kit.ware.meta.prints["size" + sizeOf(k)], size = 1.05, first = L - 0.28 - size;
+        kit.look({ tint: paint, rough: 0.62, kind: CLOTH, lit: 0.3 });
+        kit.sheet(1, 1, (i, j, o) => {
+            const u = first + size * i, t = s < 0 ? 1 - i : i;
+            o[0] = X(u, v + s * 0.03); o[1] = head(first) - 0.16 - size * (1 - j) + (head(first + size) - head(first)) * i; o[2] = Z(u, v + s * 0.03);
+            o[3] = s * cy; o[4] = 0; o[5] = -s * sy;
+            o[6] = p0 + (p1 - p0) * t; o[7] = q0 + (q1 - q0) * j;
+        });
+        kit.look({ tint: PAINT.steel, rough: 0.5, metal: 0.4 });
+        kit.sweep("galv", Array.from({ length: n + 1 }, (_, i) => { const u = from + ((to - from) * i) / n; return [X(u, v), head(u), Z(u, v)]; }), round(0.035, 6));
+        for (let u = to; u > from; u -= 2.6) kit.sweep("galv", [[X(u, v), head(u), Z(u, v)], [X(u, s * (edge + 0.1)), head(u) + 0.12, Z(u, s * (edge + 0.1))]], round(0.02, 4), { up: [0, 1, 0], caps: false });
+    };
     const steel = round(0.021, far ? 4 : 7), at = (u, v, up) => [X(u, v), ride(Math.min(u, L - 1e-4), v) + up, Z(u, v)];
     for (const s of [-1, 1]) {
         const a = s * edge, b = s * (tall ? low : hw - FOOT), c = s * out;
@@ -380,6 +407,7 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
         const end = [];
         for (let i = 0; i <= 6; i++) end.push(at(L - 0.02, a + ((s * (hw + 0.02) - a) * i) / 6, -0.013));
         kit.sweep("galv", end, steel, { up: [sy, 0, cy] });
+        if (k.big && brand >= 0 && brand < HOUSE) curtain(s);
         if (!led) continue;
         // The light: a tube in a dark channel just under the edge.
         const kind = led === "pink" ? PINK_TUBE : CYAN_TUBE, run = [], cup = [], lit = L * Math.sqrt(0.07 / H);

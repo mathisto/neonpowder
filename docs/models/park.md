@@ -44,13 +44,25 @@ unchanged. The art is described in `art/brands/WIRING.md`.
 | Kicker | One sponsor each, one for all of a line. A sixth stay Neon Powder's, a sixth have bars only | The banner behind the size and the chevrons, which keep the dye's color; and a skirt under the lip on kickers over 1.35 m |
 | Built ramp | The same shares | The same places |
 | Rail, box | Four in ten, by the sponsor of their line or cell | A cloth laced between two legs where there is room for it; a box's side plates take the cloth's color |
-| Race course | One title sponsor | A flag on the outside of each checkpoint mast, "presented by" under the start and the finish, the back of both arches |
+| Race course | One title sponsor | Three pairs of feather flags from behind the start to the lights, a flag on the outside of each checkpoint mast, "presented by" under the start and the finish, the back of both arches |
 | Midnight jam | One sponsor shares the front of the stage, and has the box; the fence mixes them | Of six panels three are names, one a pattern, two ours |
-| The big jump | One sponsor | Under OVERSHOOT, and a skirt |
+| The big jump | One sponsor | Under OVERSHOOT, a skirt, a cloth down each side of the ramp, a strip under every distance board, and feather flags along the approach |
+| Halfpipe | One sponsor for each 120 m | A panel on both decks at the top, low banners along the back of the decks, feather flags at the ends and every 40 m |
+| Beside kickers, rails, ponds, tunnels and runs | The kicker's own sponsor, or one for the cell | Feather flags in pairs, or three in a row along the edge of a run |
+| Light tower | One each. A sixth keep our initials | The pad, with the name running up all four sides |
 
 The name on a banner is as large as the cloth that shows allows, from 13 cm up. Where none fits, as on most kickers of size
-1, the bars stay. Slalom flags carry no sponsor: their two colors and their number are what a racer reads. Light towers
-keep our initials on their pads.
+1, the bars stay. Slalom flags carry no sponsor: their two colors and their number are what a racer reads.
+
+**Flags and staked banners** are cloth on thin poles that bend, and nobody can hit them. `dressing.js` says where they stand, from
+the features of each cell and a hash of its own, so nothing else on the mountain moves. They keep clear of every run-in,
+ramp, rail, landing, pipe, whale, slalom, lift, light tower and tree, and of the start area. A race's lanes and a ramp
+put up later push them out. Between z = 20 and 3,000 m, down the middle of a groomed run, a flag or banner is near and in
+view about 70% of the way; the longest stretch without one was 145 m.
+
+A flag is one sheet. Its `uv` run along the name, and the shader turns them round when they come out mirrored on the screen,
+so it reads from both sides and needs no second print. The wave is in both vertex shaders and grows with the vertex's
+occlusion, which a flag uses for how loose its cloth is there. Its shadow does not wave.
 
 In the shader a sponsor's print is kind 6 (`BRAND`). Brand and mark are packed where `metal` would be, `uv` runs 0 to 1 over
 the mark, and one texture, `brandTex`, joins the seven the material had. `Kit.panel` lays a flat panel and `Kit.brand` sets
@@ -77,7 +89,8 @@ and the panel's shader draws seams, stitches, straps and creases.
 | `art/park/build.py`, `steel.py` | The modeled pieces, near and far, and their maps |
 | `game/src/render/parkware/parkware.js` | Loading, the material, `ParkMesh`, and `Kit`, which merges strips and pieces |
 | `rails.js`, `ramps.js`, `towers.js`, `race.js` beside it | One builder for each kind |
-| `sponsors.js` beside it | Who sponsors which kicker, rail, course and panel |
+| `sponsors.js` beside it | Who sponsors which kicker, rail, course, panel and tower |
+| `dressing.js`, `flags.js` beside it | Where the flags and staked banners stand, and how they are made |
 | `game/src/features/rivals/backRows.js` | The rail jam's back rows |
 | `game/src/terrain/railMeshes.js` | Which rails, kickers and ramps are drawn |
 | `game/src/world/night.js` | Which towers are drawn |
@@ -160,6 +173,18 @@ They cost less than these runs can tell. The banners of the two nearest big jump
 prepass; everything else is in meshes that were there. Riding 190 m past rails three times sent 40, 54 and 147 pieces to the
 GPU, as before, and as many kilobytes to within 0.3%.
 
+The flags came later the same day. They are in meshes that were drawn already, so a frame has as many draws as before: 185
+to 204 at four places. We rode 10 s past three places and counted what went to the GPU:
+
+| Ride from | Pieces before, after | kB before, after | Most in a frame before, after |
+| --- | --- | --- | --- |
+| (-60, 260) | 31, 33 | 2,706, 2,789 | 205, 232 |
+| (80, 500) | 32, 33 | 2,936, 2,959 | 193, 193 |
+| (-200, 900) | 117, 72 | 9,438, 6,019 | 3,695, 193 |
+
+The 3.7 MB was one resend of all the rails' pieces, when they outgrew their buffers. The rails' mesh now has room from the start for
+128,000 vertices, where a crowded stretch has 82,000.
+
 ## Rebuilding
 
     python art/park/trims.py
@@ -181,7 +206,7 @@ chase camera about 60 m up the hill.
 
 ## Not done
 
-- The halfpipe has no coping or trim.
+- The halfpipe has banners behind its decks, but no coping.
 - The back rows bounce as they did, but their arms do not move.
 - When the set of pieces near the rider changes, that frame spends about 4 to 7 ms on the merged mesh. The old rails
   spent under 1 ms by day and up to 3 ms at night.
