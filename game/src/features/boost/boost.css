@@ -38,7 +38,12 @@
 .hud-card[data-grade="signature"].on { animation: boost-card 380ms cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes boost-card { from { transform: scale(1.7) rotate(-3deg); } }
 
-@media (max-width: 760px) { .boost-state { font-size: 16px; } .boost-near { font-size: 20px; } }
+/* On a phone the trick log runs under the middle: sit above it. */
+@media (max-width: 760px) {
+    .boost-state { font-size: 16px; }
+    .boost-near { font-size: 20px; }
+    .boost-near, .boost-call { position: relative; bottom: 110px; }
+}
 @media (prefers-reduced-motion: reduce) {
     .boost[data-state="full"] .boost-bar, .boost.gain .boost-bar > i,
     .hud-card[data-grade="signature"].on { animation: none; }

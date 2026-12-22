@@ -56,7 +56,7 @@ points a second.
 | Right | Ceiling Fan | Cross-legged under a board spinning on one hand | 5,000 | 1.0 s |
 | Diagonal | Moonlighter | A cartwheel with the board circling the rider | 7,000 | 1.3 s |
 
-With the stick at rest, the spin or flip under way picks the trick. Repeats lose points like any other trick.
+A press with less than 85% of the trick's air left does nothing. With the stick at rest, the spin or flip under way picks the trick. Repeats lose points like any other trick.
 
 ## Where the code is
 
@@ -69,3 +69,34 @@ With the stick at rest, the spin or flip under way picks the trick. Repeats lose
 Other features can read `game.features.by.boost`: `tank`, `active`, `full`, `add(amount, why)`, `nearMisses` (this
 frame's) and `signature` (the trick in the air, or an empty string).
 
+## What was tested
+
+All of it ran headless, through `tools/probe.mjs`, on 2026-12-22.
+
+- **Tank.** A scripted rider that only carves and hops with a spin and a grab filled it in 36, 40 and 43 s on three
+  lines, with one or two bails on each. On a fourth line three bails kept it short of full after 60 s. Its landings alone
+  bring in about two tanks a minute, so half a minute of riding without a bail is enough.
+- **Burn.** 4.0 s and a top speed of 42 to 44 m/s at 30, 60 and 144 fps. The rider's own thrust and limit read 0 and 36
+  afterward.
+- **Kickers.** Eight park kickers at each frame rate: 112 to 115 m on average with boost, 64 to 68 m without. Every lip
+  launched. Six of the 24 boosted flights ended in a crash, against two of 24 without; we did not trace each one.
+- **Built ramps.** 28 ramps (24 throw over an obstacle, 4 up to a cable) at 32, 36, 40 and 44 m/s, on the center line and
+  1 m off it, at the three frame rates. The launch refused any throw over 14 m, and at 40 m/s and up that sent riders
+  into the light tower behind three ramps. The limit is now 20 m, and every throw clears its own obstacle. At 44 m/s, 10
+  of 144 flights hit something else more than 30 m on. At 32 m/s it was 7.
+- **Solid things.** 72 runs straight at tree trunks at up to 44 m/s, 24 at each frame rate: all 72 crashed. An earlier
+  version of the check, which let the rider drift sideways, once counted a run that got by at 144 fps. We think he drifted
+  past the trunk, but that run was not recorded; the check now prints the closest approach if it happens again. Poles were
+  not tested this way.
+- **Halfpipe and rails.** With boost the speed in the pipe reached 30 m/s against 23, airs stayed under 2 m, and nobody
+  bailed. Five rails were ridden to the end at each frame rate, at up to 26.5 m/s against 22.5.
+- **Looks.** Screenshots of the burn and all six tricks by day and night, the meter, the cards, and a 390 px screen.
+- **Cost.** About 0.23 ms of CPU a frame while burning. GPU time was not measured.
+
+## Not done, not tested
+
+- Sounds and rumble have not been heard or felt by anyone; the probe runs muted and without a pad. The pad buttons were
+  checked only for the text they show.
+- Friends in a multiplayer room see the rider's normal pose during a signature trick.
+- Windows offers Sticky Keys after five quick taps of Shift. The game cannot turn that off.
+- Reduced motion drops the camera kick, shake, wider view and meter pulse. Slow motion stays. This was not run.

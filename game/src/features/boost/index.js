@@ -52,8 +52,8 @@ const NEAR_FILL = 0.05;
 /** Seconds to the next one that keep a streak going. */
 const NEAR_STREAK = 1.8;
 
-/** Below this much air left a press in the air is only a boost for the landing, s. */
-const AIR_MIN = 0.6;
+/** With less than this share of the air a trick needs left, the press does not start it. */
+const AIR_SHARE = 0.85;
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -155,9 +155,12 @@ class Boost {
         const air = !ch.grounded && !ch.rail && !ch.captor && ch.bail <= 0;
         if (this.sig.open && (ch.captor || (ch.grounded && !ch.report))) this.sig.cancel();
         let took = false;
-        if (this.full && air && !this.sig.trick && input.signaturePressed && this.airLeft() > AIR_MIN) {
-            this._startSignature();
-            took = true;
+        if (this.full && air && !this.sig.trick && input.signaturePressed) {
+            const T = pick(input, ch);
+            if (this.airLeft() > needs(T) * AIR_SHARE) {
+                this._startSignature(T);
+                took = true;
+            }
         }
         if (this.sig.trick) {
             const was = this.sig.done;
@@ -201,7 +204,7 @@ class Boost {
             if (!ch.pipeRide.active) this._cap = CAP;
         }
         if (this.burning && ch.rail) ch._railSpeed = Math.max(ch._railSpeed, Math.min(RAIL_MAX, ch._railSpeed + RAIL_THRUST * h));
-        if (!this.active) this._cap = Math.max(0, this._cap - CAP_FALL * h);
+        if (!this.active || ch.pipeRide.active) this._cap = Math.max(0, this._cap - CAP_FALL * h);
         const cap = Math.max(0, this._cap - ch.ext.cap);
         this._applied = { thrust, cap };
         ch.ext.thrust += thrust;
@@ -318,8 +321,8 @@ class Boost {
         this.fx.ring(p.x, p.y, p.z, ch.groundNormal, 3.4, MAGENTA, 0.35);
     }
 
-    _startSignature() {
-        const ch = this.ch, rig = this.game.rig, T = pick(input, ch);
+    _startSignature(T) {
+        const ch = this.ch, rig = this.game.rig;
         this.tank = 0;
         this.full = this.active = this._latch = false;
         this.sig.start(T);
@@ -511,11 +514,14 @@ class Boost {
         // Over the jump bar: near misses, and the signature trick when there is air for it.
         const region = this.game.hud.region("bottom");
         if (this._nearShow > 0) this._nearShow -= dt;
-        const near = this._nearShow > 0;
+        // A first-ride tip has that place while it is up.
+        const tip = !!this.game.coach.current;
+        const near = this._nearShow > 0 && !tip;
         if (near !== !!this.nearEl.parentNode) near ? region.appendChild(this.nearEl) : this.nearEl.remove();
         const s = this.sig, ch = this.ch;
         let call = "";
-        if (s.open || s.done) call = s.done ? "Land it" : s.trick.name;
+        if (tip) call = "";
+        else if (s.open || s.done) call = s.done ? "Land it" : s.trick.name;
         else if (this.full && !ch.grounded && !ch.rail && ch.bail <= 0 && !ch.captor && this.airLeft() > NEED) call = SIG_KEY[pad];
         if (call !== this._call) {
             this._call = call;
@@ -526,6 +532,7 @@ class Boost {
 }
 
 const SIG_KEY = { keys: "Shift", classic: "LB + RB", advanced: "L3 + R3" };
-/** Air the shortest trick needs, s. */
-const NEED = OUT + IN * HOME + Math.min(...Object.values(TRICKS).map((t) => t.hold));
+/** Air a trick needs, s, and the shortest one. */
+const needs = (T) => OUT + T.hold + IN * HOME;
+const NEED = Math.min(...Object.values(TRICKS).map(needs));
 const _rim = { r: 1, g: 1, b: 1 };

@@ -44,13 +44,21 @@ export default async ({ run }) => {
                 && g.park.kickerHeight(t.x, t.z - 6) < 0.01);
             o.lone = lone.length;
             o.near = [];
+            o.nearCrash = [];
             for (const [i, gap] of [0.3, 0.9, 2.2].entries()) {
                 const t = lone[i % lone.length];
                 fill(0.1);
                 b._recent.length = 0;
                 await go(t.x + t.trunk + 0.35 + gap, t.z - 9, { speed: 24 });
+                const x = ch.position.x;
                 let n = 0;
-                await g.ride(0.8, { fps, each: () => { n += b.nearMisses.filter((m) => m.x === t.x && m.z === t.z).length; } });
+                await g.ride(0.8, { fps, each: () => {
+                    // On a straight line, whatever the slope does.
+                    ch.position.x = x;
+                    ch.velocity.x = 0;
+                    if (ch.crashReport) o.nearCrash.push([gap, ch.crashReport.what]);
+                    n += b.nearMisses.filter((m) => m.x === t.x && m.z === t.z).length;
+                } });
                 o.near.push([gap, n]);
             }
 
@@ -60,23 +68,37 @@ export default async ({ run }) => {
                 await go(t.x + 0.1 * tries, t.z - 8.3 - 0.31 * tries, { speed: 44 });
                 b._cap = 44;
                 tries++;
+                const x = ch.position.x, was = hits;
+                let near = [99];
                 await g.ride(0.6, { fps, each: () => {
-                    ch.velocity.x = 0;
+                    const p = ch.position, d = Math.hypot(p.x - t.x, p.z - t.z);
+                    if (d < near[0]) near = [d, p.x - t.x, p.y - ch.groundY, ch.speed].map((v) => +v.toFixed(2));
                     if (ch.crashReport) hits++;
-                    return !!ch.crashReport || ch.position.z > t.z + 3;
+                    else if (p.z < t.z) {
+                        p.x = x;
+                        ch.velocity.x = 0;
+                    }
+                    return !!ch.crashReport || p.z > t.z + 3;
                 } });
+                if (hits === was) o.past = [...(o.past || []), near];
                 ch.bail = 0;
             }
             o.solid = [hits, tries];
 
             // A signature trick landed, and one still going when the snow arrives.
-            for (const [name, vy] of [["landed", 14], ["short", 4]]) {
+            // Clear of trees: these are about the landing.
+            const collide = g.trees.collide;
+            g.trees.collide = () => {};
+            for (const [name, vy] of [["landed", 14], ["short", 8]]) {
                 await go(x0, (z += 60), { speed: 20 });
                 fill(1);
                 g.tricks.resetForRun();
                 ch.launchFrom("jump", 0, vy, 20);
                 let ev = null;
-                await g.ride(8, { fps, drive: (i, t) => { i.moveX = -1; i.signaturePressed = t > 0.1 && !b.signature; }, each: () => {
+                await g.ride(8, { fps, drive: (i, t) => { i.moveX = -1; i.signaturePressed = t > 0.1 && !b.signature;
+                    // Held on far too long.
+                    i.signatureHeld = name === "short";
+                }, each: () => {
                     ev = g.tricks.events.find((e) => e.kind === "land" || e.kind === "bail") || ev;
                     return !!ev;
                 } });
@@ -84,6 +106,7 @@ export default async ({ run }) => {
                 await g.ride(1);
                 ch.bail = 0;
             }
+            g.trees.collide = collide;
             o.free = [ch.unfinished, ch.pose, g.timeScale];
         }
         out.errors = g.features.list.filter((e) => e.errors).map((e) => e.name);
@@ -96,10 +119,10 @@ export default async ({ run }) => {
         want(Math.abs(o.burn - 4) < 0.2, `${fps} fps: a full tank burned ${o.burn} s`);
         want(o.top > 41 && o.top < 44.5, `${fps} fps: top speed ${o.top}`);
         want(o.ext[0] === 0 && o.ext[1] === 36, `${fps} fps: the rider kept ${o.ext}`);
-        want(o.near[0][1] >= 1 && o.near[1][1] >= 1 && o.near[2][1] === 0, `${fps} fps: near misses ${JSON.stringify(o.near)}`);
-        want(o.solid[0] === o.solid[1] && o.solid[1] > 2, `${fps} fps: trunks stopped ${o.solid}`);
+        want(o.near[0][1] >= 1 && o.near[1][1] >= 1 && o.near[2][1] === 0, `${fps} fps: near misses ${JSON.stringify([o.near, o.nearCrash])}`);
+        want(o.solid[0] === o.solid[1] && o.solid[1] > 2, `${fps} fps: trunks stopped ${o.solid}, past ${JSON.stringify(o.past)}`);
         want(o.landed.kind === "land" && /Pocket Watch/.test(o.landed.name) && o.landed.points > 5000, `${fps} fps: landed ${JSON.stringify(o.landed)}`);
-        want(o.short.kind === "bail" && o.short.tank === 0, `${fps} fps: short ${JSON.stringify(o.short)}`);
+        want(o.short.kind === "bail" && /Pocket Watch/.test(o.short.name) && o.short.tank === 0, `${fps} fps: short ${JSON.stringify(o.short)}`);
         want(!o.free[0] && !o.free[1] && o.free[2] === 1, `${fps} fps: left over ${o.free}`);
     }
     want(!r.errors.length, "features with errors: " + r.errors);
