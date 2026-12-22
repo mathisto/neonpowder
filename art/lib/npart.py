@@ -274,7 +274,7 @@ def save_image(p, name, quality=90):
 
 # Streams that fit a byte a number, and the steps in 1 (one for all, or one per item).
 BYTES = {"boneIdx": 1, "boneWt": 255, "slot": 1, "sway": (16, 255)}
-_KIND = {"f32": np.float32, "i16": np.int16, "u16": np.uint16, "u8": np.uint8, "u32": np.uint32}
+_KIND = {"f32": np.float32, "i8": np.int8, "i16": np.int16, "u16": np.uint16, "u8": np.uint8, "u32": np.uint32}
 
 
 def arrays(o, extra=None):
@@ -319,6 +319,8 @@ def export(name, parts, meta=None):
             e = {"items": items, "count": len(a)}
             if k == "index":
                 kind = "u16" if a.max(initial=0) < 65536 else "u32"
+            elif a.dtype in (np.int8, np.uint8, np.uint16):
+                kind = {"int8": "i8", "uint8": "u8", "uint16": "u16"}[a.dtype.name]  # as they are: bone numbers, packed colors
             elif k == "normal":
                 kind, a = "i16", np.round(np.clip(a, -1, 1) * 32767)
                 e["scale"] = [1 / 32767] * items

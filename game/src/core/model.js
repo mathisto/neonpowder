@@ -15,7 +15,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
-const TYPES = { f32: Float32Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array, u32: Uint32Array };
+const TYPES = { f32: Float32Array, i8: Int8Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array, u32: Uint32Array };
 
 /**
  * @param {ArrayBuffer} buf

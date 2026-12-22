@@ -8,11 +8,13 @@ three weapons that are more than a snowball.
 A true twin, 1.56 m long, 0.302 m at the tips and 0.254 m at the waist, with 4 mm of camber and tips that kick up
 75 mm. It is a sandwich 16.5 mm thick: base, steel edge, a sidewall with a core of light, topsheet. The topsheet has a
 gloss coat, a stomp pad, inserts, and snow packed around the bindings and dusted toward the tips. The sidewall light is
-nicked where edges wear.
+nicked where edges wear. At night it fills the sidewall. In sun it thins to a line, which leaves the steel edge to
+catch the light.
 
 Each binding has a baseplate, a disc with four bolts, a heel hoop, a highback with forward lean, and ankle and toe
 straps with ladders and ratchets. The stance is 0.50 m wide with both feet turned out 12 degrees, the same both ways,
-so the board looks right ridden switch. The highbacks take their color from the edge light.
+so the board looks right ridden switch. The highbacks take their color from the edge light, and
+the whole binding is lit a little by it, so straps and plates still read in shade and at night.
 
 **Boots and bindings** share one set of numbers, `game/src/character/stance.js`. `plantFoot` puts each foot in the
 board's own frame, edge angle included, and `figure.js` uses it whenever the rider is strapped in. Riding switch turns
@@ -23,13 +25,21 @@ bindings each frame, after everything that moves either, so nothing has to tell 
 hound or a replay. The open shape is a second set of positions in the mesh, blended in the vertex shader.
 
 **Designs.** `features/goals/boardArt.js` draws all nine at load, a topsheet and a base for each, as shapes in the
-game's palette. Ids, names and unlock rules are unchanged. The goals page shows both sides.
+game's palette. A topsheet is loud from each tip to about 440 mm in and quiet between the feet, where the legs hide it.
+From the chase camera the deck is about 60 pixels long on a straight run and seen nearly edge on, so shapes under 40 mm
+are lost. The shader also caps how much sky the print mirrors at that angle. Ids, names and unlock rules are unchanged. The goals page shows both sides.
 
 ## The other riders
 
 `game/src/npc/gear.js` draws boards, skis and poles as thin instances, a near and a far mesh of each, switching at
 15 m. Positions come from the crowd's transform texture, so clip replays move them too. A hash of the rider's palette
 picks one of eight mask designs, and the palette's gear, trim and jacket colors fill it. A rider keeps the same board.
+
+## Friends in multiplayer
+
+A friend takes a crowd slot, so they ride crowd gear. The network messages carry a name and a color but no board
+design, so the board comes from those two and stays the same for that friend. When all 20 slots are taken the friend is
+drawn as the simple block figure (`net/remotePuppet.js`), on a board lent by `CrowdGear.lend`.
 
 ## Weapons
 
@@ -39,7 +49,7 @@ position, length and reach are as before. The snowball and the glint are unchang
 ## Shading
 
 `shaders/gear.*.wgsl` with `character/gearMaterial.js` shades all of it. A slot number per vertex selects the material,
-so the whole board is one draw. The `board` shader still draws rails, pylons, gates and remote riders and was not
+so the whole board is one draw. The `board` shader still draws rails, pylons, gates and the block figure's body, and was not
 edited.
 
 ## Numbers
@@ -62,7 +72,8 @@ Frame cost at 1920x1080, old and new builds run in turn three times each, median
 | Fixed camera 5 m behind, 20 riders | 2.82, 3.04, 2.59 | 2.68, 4.72, 2.60 | 167 to 171 | 187 to 191 |
 | Close on the board, no riders | 1.59, 1.61, 1.58 | 1.65, 1.61, 1.61 | 159 | 159 |
 
-Other programs shared the GPU, which is the likely cause of the 4.72. The crowd's gear is now its own set of meshes, so
+The times are from before the second pass on topsheets and binding light, and were not taken again. Other programs
+shared the GPU, which is the likely cause of the 4.72. The crowd's gear is now its own set of meshes, so
 draw calls go up by as much as 24. Triangles on the crowd went down by about 10,000. The game's triangle count leaves
 out the player's board, before and after.
 
@@ -78,6 +89,9 @@ ignores every `.webp`, so a rebuilt map needs `git add -f`.
 
 - `npx eslint .`, `npm test` and `tools/smoke.mjs`.
 - The goals, boost, hunt, hunt-replay, clips, machines, machines-replay, rivals and daily checks.
+- Pictures of all nine topsheets from the game's own chase camera, carving and straight.
+- The together check fails if a friend on a full hill has no board.
+- The review and party checks, for the edge light and the crowd.
 - Pictures of every design on the snow and in the air, day and night, a carve, riding switch, a grab from both sides,
   the board thrown clear by the hound, the three weapons in hand and on the snow, and the daily run's ghost.
 - Pictures at four moments of all six signature tricks. The straps open as the board leaves and stay open in the hand.
@@ -87,6 +101,7 @@ ignores every `.webp`, so a rebuilt map needs `git add -f`.
 ## Not done
 
 - The crowd's straps do not open when a rider loses a board.
-- Remote riders in multiplayer keep the old block board.
+- A friend does not see the design you earned. That needs a new field in the network messages.
+- On a straight run in deep snow, spray and the angle hide most of any topsheet.
 - No check fails if a boot drifts out of its binding. The distances above were measured once, by hand.
 - The bindings were fitted to the old boots. New boots of another width or sole height need `stance.js` and a rebuild.
