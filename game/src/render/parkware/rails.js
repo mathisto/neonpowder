@@ -61,6 +61,13 @@ export function railKit(r, far = false, color = PAINT.cyan) {
     let post = 0;
     for (const [x, y, z, g] of r.posts) {
         const ground = g + 0.3, tilt = fall(post++), snow = (a, b) => tilt * (a * r.hx + b * r.hz);
+        // Snow trodden round the foot, but not at the head: a feed ramp's steep back
+        // is there, and a patch of it would stand out from the slope.
+        const foot = (px, py, pz, a) => {
+            const m = seat(snow, 0, 0, a);
+            kit.put("foot" + F, px, py, pz, m);
+            if (post > 1 && Math.abs(tilt) < 0.45) kit.put("packed" + F, px, py, pz, m);
+        };
         // The way the bar runs over this leg.
         const s = Math.hypot(x - r.x0, z - r.z0);
         let i = 0;
@@ -71,7 +78,7 @@ export function railKit(r, far = false, color = PAINT.cyan) {
             const m = aim(d);
             kit.put("saddle" + F, x, y, z, m);
             leg(kit, x - m[3] * 0.15, y - 0.15, z - m[5] * 0.15, ground, color, far);
-            kit.put("foot" + F, x - m[3] * 0.15, ground - 0.01, z - m[5] * 0.15, seat(snow, 0, 0, yaw + s));
+            foot(x - m[3] * 0.15, ground - 0.01, z - m[5] * 0.15, yaw + s);
             continue;
         }
         // A box stands on trestles: two legs, a bearer under the frame, a brace.
@@ -81,7 +88,7 @@ export function railKit(r, far = false, color = PAINT.cyan) {
         for (const k of [-1, 1]) {
             const px = x + rx * w * k, pz = z + rz * w * k;
             leg(kit, px, under, pz, ground, color, far);
-            kit.put("foot" + F, px, ground - 0.012, pz, seat(snow, 0, 0, yaw + s + k * 1.3));
+            foot(px, ground - 0.012, pz, yaw + s + k * 1.3);
         }
         if (under - ground > 0.22) {
             kit.look({ ...STEEL, tint: color, lit: 0.1 });

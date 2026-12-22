@@ -30,6 +30,9 @@ var formMap: texture_2d<f32>;
 var formMapSampler: sampler;
 var paintMap: texture_2d<f32>;
 var paintMapSampler: sampler;
+// The hill's snow grain: normal x, y, and cavity.
+var detailTex: texture_2d<f32>;
+var detailTexSampler: sampler;
 
 uniform cameraPos: vec3f;
 uniform sunDir: vec3f;
@@ -63,6 +66,20 @@ const SHADOW_FAR: f32 = 130.0;
 /// What the tubes give off by day, against the sun.
 const DAY_LED: f32 = 0.10;
 
+fn grain(p: vec2f, k: f32, dx: vec2f, dy: vec2f) -> vec3f {
+    let d = textureSampleGrad(detailTex, detailTexSampler, p * k, dx * k, dy * k).xy * 2.0 - 1.0;
+    return vec3f(d, sqrt(max(0.0, 1.0 - dot(d, d))));
+}
+
+/// The hill's grain at one scale, laid on from above and, where it is steep, from the sides.
+fn snowDetail(world: vec3f, N: vec3f, k: f32, steep: f32, dx: vec3f, dy: vec3f) -> vec3f {
+    let top = grain(world.xz, k, dx.xz, dy.xz);
+    if (steep < 0.01) { return top; }
+    let w = abs(N);
+    let all = grain(world.xy, k, dx.xy, dy.xy) * w.z + grain(world.zy, k, dx.zy, dy.zy) * w.x + top * w.y;
+    return normalize(mix(top, all / (w.x + w.y + w.z), steep));
+}
+
 /// Packed snow, lit as the terrain is (see snow.fragment.wgsl).
 fn snowLight(world: vec3f, N: vec3f, V: vec3f, L: vec3f, albedo: vec3f, ao: f32, shadow: f32, NdL: f32, NdV: f32) -> vec3f {
     const INV_PI: f32 = 0.31830988618;
@@ -92,6 +109,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let trim = code > 15.5;
     let kind = select(code, code - 16.0, trim);
     let snow = kind > 6.5;
+    let cloth = kind > 3.5 && kind < 4.5;
     const INV_PI: f32 = 0.31830988618;
     let sun = uniforms.sunRadiance;
     let far = smoothstep(4.0, 28.0, input.vViewDist);
@@ -115,8 +133,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         ao *= form.b;
         albedo *= input.vTint.rgb;
     }
-    // The maps' snow, as bright as the hill's.
-    if (snow) { albedo *= vec3f(1.07, 1.05, 1.03); }
+    // The maps' snow, as bright as the hill's where it is groomed.
+    if (snow) { albedo *= vec3f(1.042, 1.021, 1.007); }
+    if (cloth) {
+        // Printed: the map has tones, from ink over the cloth's own dye to white.
+        let ink = mix(vec3f(0.030, 0.016, 0.060), vec3f(0.92, 0.030, 0.40), input.vMat.y);
+        albedo = mix(mix(ink, input.vTint.rgb, clamp(paint.r * 2.0, 0.0, 1.0)), vec3f(0.80, 0.80, 0.84), clamp(paint.r * 2.0 - 1.0, 0.0, 1.0));
+        metal = 0.0;
+        rough = input.vMat.x;
+    }
     // What is near white on a coated thing is frost: it does not shine.
     let lo = min(albedo.r, min(albedo.g, albedo.b));
     if (kind < 0.5) { rough = max(rough, 0.8 * smoothstep(0.30, 0.50, lo) * (1.0 - metal)); }
@@ -131,7 +156,27 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let m = max(dot(T, T), dot(B, B));
     if (m > 1e-16 && dot(n2, n2) > 4e-4) {
         let s = sign(dot(dp1, c2)) * inverseSqrt(m);
-        N = normalize(T * (n2.x * s) + B * (n2.y * s) + N * sqrt(max(0.04, 1.0 - dot(n2, n2))));
+        // A strip is squeezed across: on snow, whose combed ridges run along it, give that back.
+        let k = select(1.0, min(sqrt(m / max(dot(B, B), 1e-16)), 4.0), snow && trim);
+        N = normalize(T * (n2.x * s) + B * (n2.y * s * k) + N * sqrt(max(0.04, 1.0 - dot(n2, n2))));
+    }
+
+    if (snow) {
+        // The hill's grain over it, as snow.fragment.wgsl lays it on.
+        let px = max(length(vec2f(length(dp1.xz), length(dp2.xz))), 1e-4);
+        let steep = smoothstep(0.25, 0.6, 1.0 - geoN.y);
+        var d = vec3f(0.0, 0.0, 1.0);
+        let up = vec3f(0.0, 0.0, 1.0);
+        let f0 = 1.0 - smoothstep(0.004, 0.02, px);
+        if (f0 > 0.001) { d = blendNormalRNM(d, mix(up, snowDetail(world, geoN, 7.5, steep, dp1, dp2), f0)); }
+        let f1 = 1.0 - smoothstep(0.02, 0.12, px);
+        if (f1 > 0.001) { d = blendNormalRNM(d, mix(up, snowDetail(world, geoN, 1.7, steep, dp1, dp2), f1 * 0.85)); }
+        let f2 = 1.0 - smoothstep(0.1, 0.7, px);
+        if (f2 > 0.001) { d = blendNormalRNM(d, mix(up, snowDetail(world, geoN, 0.31, steep, dp1, dp2), f2 * 0.6)); }
+        let side = normalize(cross(select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(N.y) > 0.99), N));
+        N = normalize(N + side * d.x + cross(N, side) * d.y);
+        let cavity = textureSampleGrad(detailTex, detailTexSampler, world.xz * 1.7, dp1.xz * 1.7, dp2.xz * 1.7).z;
+        ao *= mix(1.0, cavity, 0.35 * (1.0 - smoothstep(0.02, 0.25, px)));
     }
 
     let NdL = dot(N, L);
@@ -144,7 +189,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     var col = vec3f(0.0);
     if (snow) {
-        col = snowLight(world, N, V, L, albedo, ao, shadow, NdL, NdV);
+        if (NdL > 0.0) {
+            let H = normalize(V + L);
+            col = sun * distributionGGX(clamp(dot(N, H), 0.0, 1.0), 0.58) * visSmithGGXCorrelated(NdV, NdL, 0.58)
+                * fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), vec3f(0.028)) * NdL * shadow * ao;
+        }
+        col += snowLight(world, N, V, L, albedo, ao, shadow, NdL, NdV);
     } else {
         let f0 = mix(vec3f(0.045), albedo, metal);
         let base = albedo * (1.0 - metal);
@@ -192,7 +242,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     );
 
     // Light goes on after the haze: a lit line still reads through fog.
-    if (kind > 0.5 && !snow) {
+    if (kind > 0.5 && !snow && !cloth) {
         let dim = 1.0 / (1.0 + input.vViewDist * 0.004);
         // Glass: brightest where it is looked at square, and clips are dark.
         let core = (0.45 + 0.55 * NdV) * select(1.0, clamp(albedo.g * 1.4 + albedo.r * 0.6, 0.0, 1.0), trim);

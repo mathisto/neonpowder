@@ -224,7 +224,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // Groomed runs and whales are smooth: no sastrugi on either (terrain/groom.js).
     let groomF = groomField(world.xz);
-    let groomed = 1.0 - smoothstep(-0.6, 0.4, groomF.x);
+    // The park's dye, and with it the kickers' decks: combed too, along the ramp.
+    let pw = length(fwidth(world.xz)) * 0.7;
+    var paint = parkPaint(world.xz, pw);
+    let onDeck = parkDeck.x > 0.01;
+    let groomed = max(1.0 - smoothstep(-0.6, 0.4, groomF.x), parkDeck.x);
     var whaleBody = 0.0;
     if (groomF.x < 4.0) { whaleBody = whaleField(world.xz).y; }
     let smoothSnow = max(groomed, whaleBody);
@@ -306,27 +310,28 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let keep = groomed * (1.0 - whaleBody)
             * (1.0 - smoothstep(0.05, 0.4, compression))
             * (1.0 - smoothstep(0.004, 0.035, deformDepth));
-        let fpX = max(length(vec2f(ddxW.x, ddyW.x)), 1e-4);
-        let v = groomF.y;
+        let across = select(vec2f(1.0, 0.0), parkDeck.zw, onDeck);
+        let fpX = max(length(vec2f(dot(ddxW.xz, across), dot(ddyW.xz, across))), 1e-4);
+        let v = select(groomF.y, parkDeck.y, onDeck);
         let passIdx = floor(v / GROOM_PASS_W); // `pass` is reserved in WGSL
-        let passH = groomHash(i32(passIdx), i32(groomF.z), 67);
+        let passH = select(groomHash(i32(passIdx), i32(groomF.z), 67), 0.0, onDeck);
 
         const LAM: f32 = 0.045;
         const AMP: f32 = 0.0055;
         let fadeC = 1.0 - smoothstep(LAM * 0.22, LAM * 0.7, fpX);
         if (fadeC > 0.001) {
             let s = fract(v / LAM + passH * 7.0);
-            grad.x += -4.0 * AMP * (2.0 * s - 1.0) / LAM * keep * fadeC;
+            grad += across * (-4.0 * AMP * (2.0 * s - 1.0) / LAM * keep * fadeC);
         }
         let ds = (fract(v / GROOM_PASS_W + 0.5) - 0.5) * GROOM_PASS_W;
-        let fadeS = 1.0 - smoothstep(0.12, 0.6, fpX);
+        let fadeS = select(1.0 - smoothstep(0.12, 0.6, fpX), 0.0, onDeck);
         let seam = 0.014 * exp(-(ds * ds) / (0.2 * 0.2));
         grad.x += -2.0 * ds / (0.2 * 0.2) * seam * keep * fadeS;
 
         // Far off the ridges are gone, but the passes still read: the cats run
         // up and down in turn, so neighboring passes catch the light differently.
         let alt = select(-1.0, 1.0, (i32(passIdx) & 1) == 0);
-        passTint = 1.0 + (0.022 * alt + 0.012 * (passH - 0.5)) * keep;
+        passTint = select(1.0 + (0.022 * alt + 0.012 * (passH - 0.5)) * keep, 1.0, onDeck);
         corduroy = keep;
     }
 
@@ -450,8 +455,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Dyed park markings. Carving through them breaks the dye up, and loose
     // snow thrown onto them covers it.
     {
-        let pw = length(fwidth(world.xz)) * 0.7;
-        var paint = parkPaint(world.xz, pw);
         let marks = landmarkPaint(world.xz, pw, uniforms.hillRecord);
         if (marks.a > paint.a) { paint = marks; }
         if (paint.a > 0.001) {

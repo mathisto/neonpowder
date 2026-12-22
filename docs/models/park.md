@@ -9,15 +9,20 @@ machines.
 **Kickers.** The terrain is drawn from a height map with a value every half meter, so a kicker's lip came out round and
 up to 28 cm lower than the lip a rider leaves. A skin of packed snow now covers the parts that need an edge: the last
 meter up to the lip, a groomed band down each side, and the raked face behind. The dye is soaked into its own strips.
-On kickers over 0.9 m, a banner in the dye's color hangs from a steel pipe down each flank and disappears into raked snow.
-The middle of the deck stays the terrain's own snow, so tracks still show on it.
+The middle of the deck stays the terrain's own snow, so tracks still show on it. Both are combed up the ramp in step: the
+skin takes its grain from the terrain's map (`snowGrain`), and the snow shader finds the deck through `parkDeck`.
 
-**Built ramps**, at the cables and over the obstacles, get the whole deck. Their banner is violet and a light tube
+On kickers over 0.9 m, a printed banner in the dye's color hangs from a steel pipe down each flank. It carries the name
+in two rows, and at the lip three chevrons and the kicker's size, 1 to 4. The drawn terrain differs from the steep flank by
+up to 20 cm, which cut the cloth's foot into teeth. `bank` in `ramps.js` works out where that snow comes through and packs
+a strip of snow along the banner just above it, so the cloth ends in one line.
+
+**Built ramps**, at the cables and over the obstacles, get the whole deck. Their banner is violet, printed in white and pink, and a light tube
 runs along both sides and across the lip, cyan for a cable and pink for a gap. `lifts._rampGeo` only records the color;
 the park draws the ramp from the list given to `setBuilt`.
 
 **Rails** are 9 cm square bars with round corners, on saddles, painted legs and flanged feet with snow packed around
-them. Boards have worn a stripe of bare steel along the top. A hooded tube runs under each edge. **Boxes** have a printed
+them, except at the head of a rail, where the feed ramp stands. Boards have worn a stripe of bare steel along the top. A hooded tube runs under each edge. **Boxes** have a printed
 plastic sheet screwed down between two coping pipes, violet side plates and trestle legs.
 
 **Light towers** are tapered galvanized masts with a laced crash pad, step bolts and a conduit. A pylon has a braced
@@ -26,7 +31,12 @@ them easy to miss. A tube up the uphill side does that now.
 
 **Race gates** are truss arches dressed in printed cloth, with sandbags on the feet. The start has three lamps in hoods.
 Checkpoints are violet masts with a lantern, and chevrons of tube on a stayed boom. The rail jam gets a tread-plate deck
-and a cloth fence.
+and a cloth fence, printed like the banners.
+
+**The jam's back rows** are 66 people in twelve standing poses: both arms up, clapping, filming, ringing a cowbell, shouting,
+arms folded, hands in pockets, leaning on the fence. The bodies come from `render/people` (see `machines.md`), and
+`features/rivals/backRows.js` places them. They stand where the tubes stood and bounce in the same three groups, the quiet
+ones less. Those who lean have stepped sideways to the fence.
 
 **Slalom flags** keep their cloth physics. Their poles gained a screw-in base, a spring, a ferrule and a mound of snow,
 and the panel's shader draws seams, stitches, straps and creases.
@@ -39,6 +49,7 @@ and the panel's shader draws seams, stitches, straps and creases.
 | `art/park/build.py`, `steel.py` | The modeled pieces, near and far, and their maps |
 | `game/src/render/parkware/parkware.js` | Loading, the material, `ParkMesh`, and `Kit`, which merges strips and pieces |
 | `rails.js`, `ramps.js`, `towers.js`, `race.js` beside it | One builder for each kind |
+| `game/src/features/rivals/backRows.js` | The rail jam's back rows |
 | `game/src/terrain/railMeshes.js` | Which rails, kickers and ramps are drawn |
 | `game/src/world/night.js` | Which towers are drawn |
 
@@ -56,11 +67,12 @@ in the park. Each skin was measured by itself, so a rail that starts over its fe
 | Surface | Drawn minus ridden, near | Beyond 60 m |
 | --- | --- | --- |
 | Rails and boxes, coping included | 0.00 cm | not measured |
-| Kicker and ramp, last 60 cm to the lip | 0.2 to 1.0 cm | -0.6 to 1.0 cm |
-| Kicker and ramp, dyed side band | -1.0 to 1.2 cm | -1.0 to 1.2 cm |
-| Built ramp, deck | 0.4 to 1.2 cm | 0.4 to 1.2 cm |
+| Kicker, lip and dyed side band | 0.3 to 1.2 cm | -0.1 to 1.2 cm |
+| Built ramp, deck | 0.3 to 1.3 cm | -0.6 to 1.3 cm |
 
-The skin lies 6 mm proud on purpose. The side band and the ramp deck pass the 1 cm we aimed for by 2 mm at worst.
+The skin lies 6 mm proud on purpose, and passes the 1 cm we aimed for by 3 mm at worst. The flanks are not that close. On
+the steep outer 44 cm of a kicker the banked snow stands up to 22 cm above what is ridden, where the terrain already stood
+up to 20 cm above it.
 
 ## Numbers
 
@@ -69,13 +81,14 @@ The skin lies 6 mm proud on purpose. The side band and the ramp deck pass the 1 
 | Rail with its legs | 2,600 to 5,400 | 760 to 1,570 |
 | Box | about 3,160 | about 1,130 |
 | Feed ramp | 670 | 510 |
-| Kicker | about 1,900 | 880 to 1,270 |
-| Built ramp | 2,560 | 1,630 to 1,730 |
+| Kicker | about 2,570 | about 1,600 |
+| Built ramp | about 3,280 | about 2,060 |
+| Someone in the back rows | about 5,300 | 1,100 past 6 m, 300 past 20 m |
 | Spot tower | 2,490 | 620, then 190 |
 | Pylon | 4,820 | 820, then 340 |
 
-Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 221 KB, `park.webp` 243 KB and
-`park-paint.webp` 147 KB.
+Rails, ramps and kickers switch at 60 m. Towers switch at 34 m and 110 m. `park.npm` is 231 KB, `park.webp` 192 KB and
+`park-paint.webp` 161 KB.
 
 Rails, kickers and ramps are one mesh, as the rails were before: 45,000 to 67,000 triangles where the old mesh had
 2,000. The towers went from about 2,500 to 26,000, still one draw, and they now cast shadows and lie in the depth
@@ -93,6 +106,16 @@ milliseconds:
 
 Other programs shared the GPU, so runs of one build differ by up to 1 ms. The new build averages 0.0 to 0.4 ms more in
 each scene, which these runs cannot tell from noise.
+
+The banners, the combed decks and the crowd came later and were measured the same way, three runs of each build:
+
+| Scene | Before | After |
+| --- | --- | --- |
+| At a large kicker, day | 9.6, 9.3, 9.3 | 8.9, 9.7, 9.9 |
+| On the jam's stage, night | 12.5, 11.6, 11.7 | 12.4, 11.7, 12.9 |
+
+From the top of the stage the crowd went from 7,600 triangles in 3 draws to 20,600 in 14, not counting shadows. Posing it
+takes about 0.1 s behind the loading screen and 7 MB.
 
 ## Rebuilding
 
@@ -116,8 +139,9 @@ chase camera about 60 m up the hill.
 ## Not done
 
 - The halfpipe has no coping or trim.
-- The jam's back rows of spectators are still plain tubes.
-- A flank banner's lower edge follows the terrain's coarse triangles, so it looks ragged on small kickers.
+- The back rows bounce as they did, but their arms do not move.
+- On a small kicker only a hand's width of banner is clear of the snow, and on any kicker the names sink into it toward the
+  foot.
 - When the set of pieces near the rider changes, that frame spends about 4 to 7 ms on the merged mesh. The old rails
   spent under 1 ms by day and up to 3 ms at night.
-- The packed snow round a rail's foot sticks out as a pale chip where the feed ramp beside it is steep.
+- The chevrons at the lip cut the row of names off in the middle of a word.

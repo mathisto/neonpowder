@@ -600,6 +600,14 @@ fn parkCell(ci: i32, cj: i32, p: vec2f) -> f32 {
 // up from a distance. Kickers are colored by size (green small, blue medium,
 // red large); rails and their feeds are yellow. Returns rgb and coverage.
 // u, v: the feature's frame; lead: how far up the approach the dashes run.
+// The snow of a kicker's deck is packed and combed. Which way, for the snow
+// shader: how much of a deck this is, the place across it, and across's x and z.
+var<private> parkDeck: vec4f = vec4f(0.0);
+fn kickDeck(u: f32, v: f32, L: f32, W: f32, yaw: f32) {
+    let on = smoothstep(-0.8, 0.8, u) * (1.0 - smoothstep(L, L + 0.1, u)) * (1.0 - smoothstep(W * 0.5 - 0.5, W * 0.5 - 0.2, abs(v)));
+    if (on > parkDeck.x) { parkDeck = vec4f(on, v, cos(yaw), -sin(yaw)); }
+}
+
 fn kickPaint(u: f32, v: f32, L: f32, H: f32, W: f32, rail: bool, pw: f32, lead: f32) -> vec4f {
     if (u < -lead || u > L + 4.0 || abs(v) > W) { return vec4f(0.0); }
 
@@ -649,6 +657,7 @@ fn parkLinePaint(ci: i32, hj: i32, half: f32, p: vec2f, pw: f32) -> vec4f {
         let uu = u - sl.x;
         if (uu < -sl.w || uu > 24.0) { continue; }
         let k = parkLineDims(sl.y, f.w);
+        kickDeck(uu, v, k.x, k.z, f.z);
         let c = kickPaint(uu, v, k.x, k.y, k.z, sl.y <= 0.0, pw, sl.w);
         if (c.a > best.a) { best = c; }
     }
@@ -661,6 +670,7 @@ fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     if (mark.x != 0) {
         let k = landmarkKicker(mark, ci, cj);
         if (k.z == 0.0) { return vec4f(0.0); }
+        kickDeck(p.y - k.y, p.x - k.x, JUMP_KICK.x, JUMP_KICK.z, 0.0);
         return kickPaint(p.y - k.y, p.x - k.x, JUMP_KICK.x, JUMP_KICK.y, JUMP_KICK.z, false, pw, 112.0);
     }
     if (parkIsPipe(ci, cj)) { return vec4f(0.0); }
@@ -680,6 +690,7 @@ fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     let d = p - vec2f(kx, kz);
     let u = d.x * sin(yaw) + d.y * cos(yaw);
     let v = d.x * cos(yaw) - d.y * sin(yaw);
+    kickDeck(u, v, L, W, yaw);
     return kickPaint(u, v, L, H, W, rail, pw, 48.0);
 }
 

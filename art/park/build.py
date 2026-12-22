@@ -69,7 +69,7 @@ for a in (0.25, 0.75):
     d = np.array([np.cos(a * np.pi * 2), 0, np.sin(a * np.pi * 2)])
     add(plate("steel", [(0.035, -0.175), (0.052, -0.104), (0.075, -0.104), (0.042, -0.175)] if a < 0.5 else [(-0.035, -0.175), (-0.042, -0.175), (-0.075, -0.104), (-0.052, -0.104)], -0.004, 0.004, "x", 0.0), group=g, far=1)
 
-# `foot`: origin on the snow. A flange and gussets half sunk in a packed heap.
+# `foot`: origin on the snow. A flange and gussets; `packed` is the snow trodden round it.
 g = "foot"
 add(lathe("steel", [(0.052, 0.006), (0.043, 0.020), (0.043, 0.110), (0.034, 0.110)], (0, 0, 0), "y", 12), group=g, far=2)
 add(rbox("steel", (0, 0.004, 0), (0.12, 0.007, 0.12), 0.006, 1), group=g, far=1)
@@ -81,7 +81,7 @@ for i in range(4):
     for s in (-1, 1):
         if s > 0:
             bolt((np.cos(a + 0.785) * 0.135, 0.010, np.sin(a + 0.785) * 0.135), "y", 0.012, 0.014, g)
-add(heap([(0.02, -0.04, 0.24, 0.055), (-0.16, 0.09, 0.15, 0.040), (0.17, 0.12, 0.13, 0.030), (0.05, -0.20, 0.12, 0.034)]), atlas=True, detail=packed, paint=snowy, group=g, far=2, dense=0.45, frost=0, wear=0)
+add(heap([(0.02, -0.04, 0.24, 0.055), (-0.16, 0.09, 0.15, 0.040), (0.17, 0.12, 0.13, 0.030), (0.05, -0.20, 0.12, 0.034)]), atlas=True, detail=packed, paint=snowy, group="packed", far=2, dense=0.45, frost=0, wear=0)
 
 # `heap`: only the snow, for posts of other sizes: about 1 m across.
 add(heap([(0.0, 0.0, 0.46, 0.14), (-0.30, 0.16, 0.26, 0.10), (0.32, 0.10, 0.24, 0.085), (0.06, -0.34, 0.24, 0.10), (0.12, 0.36, 0.20, 0.06)], -0.12, 0.034, 300), atlas=True, detail=packed, paint=snowy, group="heap", far=2, dense=0.4, frost=0, wear=0)
@@ -317,11 +317,24 @@ def lens_white(c):
 
 add(lathe("white", [(0, -0.072), (0.25, -0.060), (0.42, -0.03), (0.44, 0.0)], (0, 0, 0), "z", 24, angle=60), atlas=True, detail=fresnel, paint=lens_white, group=g, far=2, dense=0.8, frost=0, wear=0)
 
+# ---------------------------------------------------------------- held up in the crowd
+# Origin in the glove, +y up, the back of a phone toward +z.
+g = "phone"
+add(rbox("ink", (0, 0.075, 0), (0.078, 0.040, 0.005), 0.004, 1), group=g, far=2)
+add(rbox("lamp", (0, 0.075, -0.0055), (0.072, 0.035, 0.001), 0.0005, 1), group=g, far=2)
+add(rbox("cyan", (0.055, 0.090, 0.0055), (0.008, 0.008, 0.001), 0.0005, 1), group=g, far=2)
+g = "bell"
+add(tube("strap", [(-0.035, 0.055, 0), (-0.035, 0.0, 0), (0.035, 0.0, 0), (0.035, 0.055, 0)], 0.008, 5), group=g, far=2)
+add(plate("magenta", [(-0.045, 0.055), (0.045, 0.055), (0.075, 0.190), (-0.075, 0.190)], [-0.030, -0.030, -0.050, -0.050], [0.030, 0.030, 0.050, 0.050], "z", 0.0), group=g, far=2)
+add(rbox("white", (0, 0.183, 0), (0.077, 0.008, 0.052), 0.002, 1), group=g, far=2)
+for q in ("cyan", "pink"):
+    add(tube(q, [(0, -0.05, 0), (0, 0.26, 0)], 0.013, 6), group="stick_" + q, far=2)
+
 GROUPS = list(dict.fromkeys(p["group"] for p in M.parts))
 for g in GROUPS:
     log(g, sum(sum(len(f.vertices) - 2 for f in p["o"].data.polygons) for p in M.parts if p["group"] == g), "tris")
 #: Where each piece goes for a picture of them all.
-SPOT = {"saddle": (-1.3, 0.5, 0), "foot": (-1.3, 0, 0), "heap": (-2.6, 0, 0.3), "head": (0, 1.2, 0), "yoke": (0, 1.2, 0), "crossarm": (0, 2.2, -0.3),
+SPOT = {"packed": (-1.3, 0, 0), "phone": (1.9, 0.3, 0.6), "bell": (2.1, 0.3, 0.6), "stick_cyan": (2.3, 0.3, 0.6), "stick_pink": (2.4, 0.3, 0.6), "saddle": (-1.3, 0.5, 0), "foot": (-1.3, 0, 0), "heap": (-2.6, 0, 0.3), "head": (0, 1.2, 0), "yoke": (0, 1.2, 0), "crossarm": (0, 2.2, -0.3),
         "sleeve": (1.4, 0, -0.4), "ballast": (0, 0, 0.6), "beacon": (2.4, 1.2, 0), "hood": (2.6, 0.55, 0.9), "lens": (2.6, 0.55, 0.9)}
 OUT = os.path.join(SCRATCH, "park")
 os.makedirs(OUT, exist_ok=True)
@@ -334,7 +347,7 @@ M.paint(ao_samples=20)
 LEVELS = {}
 for g in GROUPS:
     LEVELS[g] = (g, 0, 1)
-for g, r in (("foot", 0.45), ("saddle", 0.5), ("head", 0.3), ("yoke", 0.5), ("crossarm", 0.3), ("sleeve", 0.4), ("ballast", 0.35), ("beacon", 0.5)):
+for g, r in (("foot", 0.45), ("packed", 0.45), ("saddle", 0.5), ("head", 0.3), ("yoke", 0.5), ("crossarm", 0.3), ("sleeve", 0.4), ("ballast", 0.35), ("beacon", 0.5)):
     LEVELS[g + "Far"] = (g, 2, r)
 parts = {n: M.level(*a) for n, a in LEVELS.items()}
 log("levels", {k: len(v["index"]) // 3 for k, v in parts.items()})

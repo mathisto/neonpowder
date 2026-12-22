@@ -5,7 +5,7 @@
  * plain boxes had it.
  */
 
-import { bar, BEACON, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, PLAIN, round, seat } from "./parkware.js";
+import { bar, BEACON, CLOTH, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, PLAIN, round, seat } from "./parkware.js";
 
 const UPHILL = [0, 0, -1];
 const GALV = { tint: [0.80, 0.82, 0.88], rough: 0.45, metal: 0.35 };
@@ -174,7 +174,7 @@ export function deckKit(kit, y, x, z, top, hw = 2.4) {
             const g = y(e, z + dz);
             if (top - g < 0.2) continue;
             kit.look(GALV).sweep("galv", [[e, g - 0.4, z + dz], [e, top - 0.05, z + dz]], round(0.05, 9), { up: [0, 0, 1], caps: false });
-            kit.put("foot", e, g - 0.01, z + dz, seat(y, e, z + dz, dz));
+            for (const p of ["foot", "packed"]) kit.put(p, e, g - 0.01, z + dz, seat(y, e, z + dz, dz));
         }
         kit.look(GALV);
         kit.sweep("galv", [[e, top - 0.15, z - 6], [e, y(e, z - 0.4) + 0.15, z - 0.4]], round(0.024, 7));
@@ -199,7 +199,9 @@ export function fencePanel(kit, y, xa, za, xb, zb, color, i) {
     const l = Math.hypot(xb - xa, zb - za), dx = (xb - xa) / l, dz = (zb - za) / l;
     const ya = y(xa, za), yb = y(xb, zb), nx = dz, nz = -dx, named = i % 3 === 1;
     const [r0, r1] = kit.row("banner"), [u0, v0, u1, v1] = kit.ware.meta.prints.name;
-    kit.look({ tint: named ? [1, 1, 1] : i % 3 ? [0.09, 0.035, 0.24] : color === "pink" ? PAINT.pink : [0.03, 0.42, 0.55], rough: 0.65, lit: 0.55 });
+    // Printed over and over with the name, or once and large.
+    const tint = i % 3 ? [0.09, 0.035, 0.24] : color === "pink" ? PAINT.pink : [0.03, 0.42, 0.55];
+    kit.look(named ? { rough: 0.65, lit: 0.55 } : { tint, rough: 0.65, metal: i % 3 ? 1 : 0, kind: CLOTH, lit: 0.55 });
     // Both sides are seen: the print must read from each, so each has its own.
     for (const s of [-1, 1]) {
         kit.sheet(6, 3, (p, q, o) => {

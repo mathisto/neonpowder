@@ -146,6 +146,22 @@ export default async ({ page, run, log }) => {
         });
         if (c) await look("cat", [c[0], c[1] + 1.4, c[2]], [7, 1.5, 6], 0.7);
     }
+    if (want("cabin")) {
+        // Square to its doors, for the racks: one side, then the other.
+        for (const [name, k] of [["cabin-right", 1], ["cabin-left", -1]]) {
+            const m = await run(async () => {
+                const g = SNOWFLOW, { gondolas } = g.features.by.machines, { gondolaAt } = await import("/src/features/machines/place.js");
+                const G = [2, -2, 3, -3].map((n) => gondolaAt(n, 0, g.park)).find(Boolean);
+                studio.on = false;
+                await put(G.x + 12, 640); await g.ride(0.5, { drive: (i) => { i.brake = 1; } });
+                const c = gondolas.cabins.filter((c) => !c.turning).sort((a, b) => Math.abs(a.body.m[14] - 650) - Math.abs(b.body.m[14] - 650))[0];
+                return [...c.body.m];
+            });
+            const of = (x, y, z) => [0, 1, 2].map((r) => m[r] * x + m[4 + r] * y + m[8 + r] * z);
+            const at = of(1.3 * k, -1.7, 0).map((v, r) => v + m[12 + r]);
+            await look(name, at, of(3.4 * k, 0.4, 1.6), 0.8, 0.05);
+        }
+    }
     // The park's pieces: ONLY=park, or park-rail, park-night and so on.
     if (ONLY.some((o) => o.startsWith("park"))) await (await import("./studio-park.mjs")).default({ run, look, want, log });
     return "done";

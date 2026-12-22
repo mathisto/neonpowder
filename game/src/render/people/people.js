@@ -1,5 +1,6 @@
 /**
- * People aboard the machines: on the chairs, in the cabins, at the controls.
+ * People aboard the machines, on the chairs, in the cabins and at the controls,
+ * and the crowd at the rail jam (features/rivals/backRows.js).
  *
  * Each load (loads.js) is posed once behind the loading screen, from the same
  * clothes as the crowd (crowd.npm) and the same boards and skis (gear.npm),
@@ -104,6 +105,11 @@ export class People {
 export function build({ crowd, gear }, people, level) {
     const out = { position: [], normal: [], uv: [], who: [], bind: [], idle: [], index: [] };
     people.forEach((p, i) => {
+        // Things without anyone on them: boards and skis in a rack.
+        if (p.things) {
+            for (const g of p.things) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, null);
+            return;
+        }
         const k = solve(p.pose), st = assemble(crowd, lookCode(p.look, p.gear === "ski" ? "ski" : "board"), level ? 1 : 0);
         const { pos, nrm } = bend(st, k.skin), base = out.position.length / 3, n = st.count;
         for (let v = 0; v < n; v++) {
@@ -147,7 +153,8 @@ function addGear(out, part, m, i, k) {
         out.who.push(GEAR_SLOT[slot[v]] ?? SLOT.LEATHER, i, IS_GEAR, 0);
         // Along and across for the design; the base is told from the top by its height.
         out.bind.push(p[v * 3], slot[v] === 1 ? 1 : 0, p[v * 3 + 2]);
-        idle(out.idle, at, 0, k, 0, 1);
+        if (k) idle(out.idle, at, 0, k, 0, 1);
+        else out.idle.push(0, 0, 0, 0);
     }
     for (const v of index) out.index.push(base + v);
 }

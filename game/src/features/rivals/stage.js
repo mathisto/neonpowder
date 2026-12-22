@@ -13,11 +13,11 @@
 import { Rail, Park } from "../../terrain/park.js";
 import { RailMeshes } from "../../terrain/railMeshes.js";
 import { pisteCenter, pisteHalfWidth } from "../../world/trees.js";
-import { aabb, apply, geo, tube } from "../../world/lifts.js";
 import { openSnow } from "./courses.js";
 import { Kit, ParkMesh } from "../../render/parkware/parkware.js";
 import { deckKit, fencePanel } from "../../render/parkware/race.js";
-import { BEACON, CYAN, glowOf, Neon, PINK, STRIP } from "./neon.js";
+import { CYAN, glowOf, PINK } from "./neon.js";
+import { BackRows } from "./backRows.js";
 
 export const HALF_W = 10.5;
 /** Where a pass is over, and where the crowd at the bottom stands. */
@@ -44,27 +44,25 @@ export class Stage {
     constructor(game) {
         this.game = game;
         const { scene, sky, shadows, depthPass, night } = game;
-        this.neon = new Neon(game);
-        this.crowdMat = this.neon.material("jamCrowd");
+        this.crowd = new BackRows(game);
         this.stage = new ParkMesh("jamStage", game, { cascades: 2 });
         this.mat = this.stage.material;
         this.steel = this.stage.mesh;
         this.steel.setEnabled(false);
-        this.rows = [0, 1, 2].map((i) => this.neon.mesh("jamCrowd" + i, this.crowdMat, 1));
         /** What the park needs to be for its contact test and its mesh: my rails only. */
         this.set = { rails: new Map(), version: 0 };
         this.railMeshes = new RailMeshes(scene, sky, shadows, /** @type {any} */ (this.set));
         this.railMeshes.registerPrepass(depthPass);
         this.railMeshes.mesh.setEnabled(false);
         this.source = { railContact: (...a) => Park.prototype.railContact.apply(this.set, a) };
-        this.materials = [...this.neon.materials, this.mat, this.railMeshes.material];
+        this.materials = [...this.crowd.materials, this.mat, this.railMeshes.material];
         this.night = night;
         this.up = false;
     }
 
     async warmUp() {
         await this.stage.warmUp();
-        await this.neon.warmUp("rail jam crowd", this.rows[0]);
+        await this.crowd.warmUp();
         this.railMeshes.mesh.setEnabled(true);
         await this.railMeshes.warmUp();
         this.railMeshes.mesh.setEnabled(false);
@@ -135,7 +133,7 @@ export class Stage {
         this._fence(kit, y);
         this.stage.fill(kit);
         this.steel.setEnabled(true);
-        this._crowd(y);
+        this.people = this.crowd.place(site, y, { half: HALF_W, bottom: BOTTOM, taken: FRONT });
         const lamp = (v, u, tv, tu, tH = 0.6, h = 9.5) => ({
             key: "jam" + v + "," + u, spot: true, power: 2.6, x: site.x + v, z: site.z + u, h, tx: site.x + tv, tz: site.z + tu, tH,
         });
@@ -161,7 +159,7 @@ export class Stage {
         this.set.version++;
         this.railMeshes.mesh.setEnabled(false);
         this.steel.setEnabled(false);
-        for (const m of this.rows) m.setEnabled(false);
+        this.crowd.clear();
         this.night.only = null;
     }
 
@@ -179,37 +177,6 @@ export class Stage {
         }
     }
 
-    /** The back rows: plain dark figures, some holding a light, in three groups that bounce apart. */
-    _crowd(y) {
-        const { x, z } = this.site;
-        const coats = [[0.16, 0.02, 0.05], [0.02, 0.05, 0.16], [0.02, 0.12, 0.05], [0.18, 0.09, 0.01], [0.09, 0.02, 0.14], [0.03, 0.03, 0.035]];
-        const gs = this.rows.map(() => geo());
-        let seed = 1;
-        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-        const person = (g, px, pz, toX, toZ) => {
-            const b = y(px, pz) - 0.05, s = 0.92 + 0.16 * rnd(), c = coats[Math.floor(rnd() * coats.length)];
-            const l = Math.hypot(toX - px, toZ - pz) || 1, fx = (toX - px) / l, fz = (toZ - pz) / l, rx = fz, rz = -fx;
-            for (const q of [-0.11, 0.11]) tube(g, px + rx * q, b, pz + rz * q, px + rx * q * 0.8, b + 0.82 * s, pz + rz * q * 0.8, 0.09, 0.11, 6, [0.02, 0.02, 0.03]);
-            tube(g, px, b + 0.78 * s, pz, px, b + 1.42 * s, pz, 0.21, 0.24, 8, c, 0, true);
-            tube(g, px, b + 1.5 * s, pz, px, b + 1.76 * s, pz, 0.13, 0.11, 8, coats[Math.floor(rnd() * coats.length)], 0, true);
-            const up = rnd();
-            for (const q of [-1, 1]) {
-                const sx = px + rx * q * 0.26, sz = pz + rz * q * 0.26, raised = q > 0 ? up > 0.35 : up > 0.7;
-                const hx = sx + rx * q * 0.12 + fx * 0.2, hz = sz + rz * q * 0.12 + fz * 0.2, hy = b + (raised ? 1.95 : 0.95) * s;
-                tube(g, sx, b + 1.36 * s, sz, hx, hy, hz, 0.07, 0.05, 5, c);
-                if (raised && rnd() < 0.55) aabb(g, hx, hy + 0.06, hz, 0.05, 0.07, 0.05, rnd() < 0.5 ? CYAN : PINK, rnd() < 0.7 ? STRIP : BEACON);
-            }
-        };
-        let n = 0;
-        const put = (v, u) => person(gs[n++ % 3], x + v, z + u, x + v * 0.1, z + u - (u > BOTTOM ? 14 : 2));
-        for (const s of [-1, 1]) {
-            for (let u = 27; u < 104; u += 2.3 + rnd() * 1.6) put(s * (HALF_W + 2.6 + rnd() * 1.6), u);
-        }
-        for (let v = -10; v < 10; v += 1.1 + rnd() * 0.7) put(v, BOTTOM + 1.8 + rnd() * 1.6);
-        this.rows.forEach((m, i) => { apply(m, gs[i]); m.setEnabled(true); });
-        this.people = n;
-    }
-
     /**
      * @param {number} t seconds
      * @param {number} hype 0..1
@@ -222,8 +189,6 @@ export class Stage {
         this.railMeshes.material.setFloat("glow", sun * (0.045 + 0.03 * beat));
         this.mat.setFloat("glow", glowOf(this.night, 1 + 0.5 * hype + 0.9 * beat));
         this.stage.push(this.game.rig.camera.position);
-        this.neon.glow(this.crowdMat, 1 + 1.6 * hype * (0.5 + 0.5 * Math.sin(t * 9)) + beat);
-        const h = 0.02 + 0.2 * hype * hype + 0.22 * beat;
-        this.rows.forEach((m, i) => { m.position.y = h * Math.abs(Math.sin(t * (4.6 + i * 0.35) + i * 2.1)); });
+        this.crowd.draw(t, hype, beat);
     }
 }
