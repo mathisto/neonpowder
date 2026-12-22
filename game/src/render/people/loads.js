@@ -65,6 +65,21 @@ const folded = () => [{ at: [0.12, 1.14, 0.20], dir: [1, 0.12, 0], thumb: [0, 0.
 
 const person = (x, y, z, pose, look, indoors = true) => ({ at: [x, y, z], yaw: pose.yaw || 0, pose, look, gear: "none", indoors });
 
+const outside = (pose, look) => [person(0, 0, 0, pose, look, false)];
+/** Both arms alike: `at` for the right, the rest mirrored with it. */
+const both = (at, dir, thumb, elbow) => [-1, 1].map((e) => ({ at: [at[0] * e, at[1], at[2]], dir: [dir[0] * e, dir[1], dir[2]], thumb: [thumb[0] * e, thumb[1], thumb[2]], elbow: [elbow[0] * e, elbow[1], elbow[2]] }));
+const pocket = (e) => both([0.24, 0.94, 0.09], [-0.25, -1, 0.35], [-0.4, 0, 1], [1, -0.1, -0.7])[e];
+/** Bent over the jam's fence, forearms along its top; the fence runs `RAIL` ahead of them. */
+export const RAIL = 0.16;
+const leaning = (o) => ({
+    ...standing(0, o), hip: [0, 0.88, -0.30], pelvis: [0, 0.30, 0], chest: [0, 0.52, 0],
+    feet: [{ at: [-0.14, 0.09, -0.24], turn: [-0.25, 0, 0] }, { at: [0.13, 0.12, -0.52], turn: [0.2, 0.35, 0] }],
+});
+/** A ski standing in a cabin's rack, its base to its pair's; a board leaning outside it, bindings out. `k`: 1 on the +x side. */
+const RACK = -2.43;
+const standSki = (x, z, face) => ({ part: "ski", m: [-face, 0, 0, 0, 0, 0, face, 0, 0.02, 1, 0, 0, x, RACK + 0.86, z, 1] });
+const pair = (x, z) => ({ indoors: false, things: [standSki(x, z - 0.004, -1), standSki(x + 0.004, z + 0.004, 1)] });
+
 const L = (hat, top, legs = "baggy", pack = 0, build = 0, height = 1) => ({ hat, top, legs, pack, build, height });
 const FLOOR = -2.63;
 
@@ -114,6 +129,27 @@ export const LOADS = {
         person(0.60, FLOOR, 0.42, standing(1.8, { head: [0.35, 0, 0], hands: [reach(-0.20, 1.34, 0.28), down(0.27)] }), L("hood", "shell", "baggy", 0, 0, 0.97)),
     ],
 
+    // In the racks on a cabin's doors (art/machines/cabin.py): three pairs of skis and a board.
+    racks: [
+        pair(1.268, 1.20), pair(1.268, 1.465), pair(-1.272, -1.20),
+        { indoors: false, things: [{ part: "board", m: [0, 0, 1, 0, 1, 0, 0, 0, 0.03, 1, 0, 0, 1.345, RACK + 0.78, -1.32, 1] }] },
+        pair(-1.272, 1.195),
+    ],
+
+    // At the rail jam, one to a load. Boots on y = 0, facing +z.
+    jamArms: outside(standing(0, { chest: [0, -0.10, 0], head: [0, -0.12, 0], hands: both([0.31, 1.84, 0.05], [0.2, 1, 0.05], [-1, 0, 0.2], [1, -0.1, 0.2]) }), L("beanie", "puffer")),
+    jamFists: outside(standing(0, { chest: [0.10, -0.06, 0.05], head: [0, -0.06, 0], hands: both([0.27, 1.70, 0.17], [0, 1, 0.05], [-1, 0, -0.2], [1, -0.7, 0.3]) }), L("helmet", "shell", "baggy", 0, 1)),
+    jamClap: outside(standing(0, { chest: [0, 0.08, 0], head: [0, 0.04, 0], hands: both([0.045, 1.33, 0.33], [-0.12, 0.8, 0.6], [0, 0.4, -1], [1, -0.6, 0]) }), L("hair", "puffer", "slim", 0, -1, 0.97)),
+    jamClapHigh: outside(standing(0, { chest: [0, -0.04, 0], head: [0, -0.08, 0], hands: both([0.045, 1.74, 0.26], [-0.12, 1, 0.1], [0, 0, -1], [1, -0.1, 0.1]) }), L("beanie", "vest", "baggy")),
+    jamFilm: outside(standing(0, { chest: [0, 0, 0], head: [0, 0, 0], hands: both([0.085, 1.60, 0.37], [-0.2, 0.9, 0.35], [-1, 0.3, 0], [1, -1, 0]) }), L("hood", "shell")),
+    jamBell: outside(standing(0, { chest: [-0.12, -0.04, -0.05], head: [0.05, -0.05, 0], hands: [pocket(0), { at: [0.29, 1.78, 0.14], dir: [0, 1, 0.1], thumb: [-1, 0, 0], elbow: [1, -0.4, 0.2] }] }), L("helmet", "vest", "baggy", 0, 0, 1.02)),
+    jamLight: outside(standing(0, { chest: [-0.15, -0.02, -0.06], head: [0.08, -0.05, 0], hands: [down(-0.27), { at: [0.27, 1.85, 0.08], dir: [0.1, 1, 0], thumb: [-1, 0, 0], elbow: [1, 0, 0.2] }] }), L("hair", "shell", "slim", 0, -1, 0.96)),
+    jamShout: outside(standing(0, { chest: [0, 0.10, 0], head: [0, -0.04, 0], hands: both([0.10, 1.50, 0.17], [-0.35, 0.7, 0.5], [-0.3, 0.6, -0.6], [1, -0.7, 0.1]) }), L("beanie", "shell", "baggy", 0, 1, 1.02)),
+    jamPockets: outside(standing(0, { chest: [0.06, 0, 0], head: [-0.15, 0.05, 0], hands: [pocket(0), pocket(1)] }), L("hood", "puffer", "baggy", 0, 0, 1.01)),
+    jamFolded: outside(standing(0, { head: [0.15, 0.03, 0], hands: folded() }), L("helmet", "puffer", "slim", 0, 0, 0.98)),
+    jamLean: outside(leaning({ head: [0.12, -0.02, 0], hands: [{ at: [0.05, 1.12, 0.21], dir: [1, -0.05, 0.25], thumb: [0, 0.4, 1], elbow: [-1, -0.6, 0.3] }, { at: [-0.04, 1.15, 0.19], dir: [-1, -0.05, 0.25], thumb: [0, 0.4, 1], elbow: [1, -0.6, 0.3] }] }), L("beanie", "shell")),
+    jamLean2: outside(leaning({ head: [-0.4, -0.04, 0], hands: both([0.17, 1.12, 0.28], [-0.3, -0.35, 0.9], [-1, 0.2, 0], [1, -0.8, -0.2]) }), L("helmet", "vest", "slim", 0, -1, 0.99)),
+
     // Snowcat: both hands on the wheel, right over the seat (art/machines/cat.py).
     driver: [{
         at: [0.34, 0, 0], look: L("hair", "vest", "slim", 0, 0, 0.86), gear: "none", indoors: true,
@@ -139,3 +175,6 @@ export const LOADS = {
         person(-0.4, 1.09, -1.6, standing(-1.4, { head: [-0.4, 0.05, 0], hands: folded() }), L("hair", "shell", "slim", 0, -1, 0.96)),
     ],
 };
+
+/** Where someone at the jam holds something up (park.npm's pieces), in their own frame. */
+export const HELD = { jamArms: [0.335, 1.93, 0.055], jamLight: [0.28, 1.94, 0.08], jamFilm: [0, 1.62, 0.42], jamBell: [0.29, 1.87, 0.15] };

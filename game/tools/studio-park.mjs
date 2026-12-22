@@ -158,6 +158,16 @@ export default async ({ run, look, want, log }) => {
         await look("park-jam", await height([s.x, 0, s.z + 34], 0.6), [4, 13, -28], 0.95);
         await look("park-jam-deck", await height([s.x, 0, s.z - 3], 1.6), [8, 2, 8], 0.8);
         await look("park-jam-rails", await height([s.x, 0, s.z + 36], 0.4), [4, 4, -7], 0.9);
+        // The crowd: down one side from the fence, and the bottom row; the day's light shows them best.
+        const heads = await run(() => SNOWFLOW.features.by.rivals.jamMode.stage.crowd.list.map((p) => [p.x, p.y + 1.2, p.z]));
+        const side = heads.filter((p) => p[0] > s.x + 10 && p[2] > s.z + 48 && p[2] < s.z + 72), low = heads.filter((p) => p[2] > s.z + 120);
+        const mid = (l) => l[l.length >> 1];
+        for (const n of ["", "-day"]) {
+            if (n) await run(async () => { SNOWFLOW.night.setEnabled(false, true); });
+            await look("park-jam-side" + n, mid(side), [-4.2, 2.3, -4], 0.9);
+            await look("park-jam-bottom" + n, mid(low), [1.5, 2.0, -5.5], 0.95);
+        }
+        await run(async () => { SNOWFLOW.night.setEnabled(true, true); });
         await look("park-jam-gap", await height([s.x - 5, 0, s.z + 76], 0.8), [5, 1.6, -8], 0.9);
         await run(async () => { SNOWFLOW.runs.quit(); await SNOWFLOW.ride(0.2); });
     }

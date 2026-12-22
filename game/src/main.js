@@ -35,6 +35,7 @@ import { loadPeople } from "./character/build.js";
 import { SnowContact } from "./character/snowContact.js";
 import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
+import { snowGrain } from "./render/parkware/parkware.js";
 import { TrickSystem } from "./character/tricks.js";
 import { Hud } from "./ui/hud.js";
 import { Drifthound } from "./npc/drifthound.js";
@@ -192,6 +193,7 @@ async function boot() {
     character.tracks = tracks;
     const park = terrain.heightfield.park;
     character.park = park;
+    snowGrain(terrain.detailTex);
     const rails = new RailMeshes(scene, sky, shadows, park);
     rails.registerPrepass(depthPass);
     // Trick names, points, combos and all-time records, and the HUD for them.

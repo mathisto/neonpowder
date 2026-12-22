@@ -27,8 +27,8 @@ import vert from "./parkware.vertex.wgsl?raw";
 import frag from "./parkware.fragment.wgsl?raw";
 import pre from "./parkwarePrepass.vertex.wgsl?raw";
 
-/** What a vertex is; the shader reads it as `mat.z`. */
-export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, LAMP = 5, SNOW = 7;
+/** What a vertex is; the shader reads it as `mat.z`. Of printed cloth, `metal` is how pink its ink is. */
+export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, CLOTH = 4, LAMP = 5, SNOW = 7;
 /** Added for a trim: its blue channel is how bare it is, not occlusion. */
 const TRIM = 16;
 
@@ -48,6 +48,13 @@ const noCull = (m) => { m.backFaceCulling = false; return m; };
 
 const _splits = new Vector4();
 let ware = null;
+let grain = null;
+
+/** The hill's own snow grain (terrain.js `detailTex`), for the snow on the hardware. Before any is made. */
+export function snowGrain(texture) {
+    grain = texture;
+}
+
 
 /** The model, its maps and its strips; one load however many ask. */
 export function loadParkware(scene) {
@@ -105,11 +112,12 @@ export class ParkMesh {
                 "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength", "sssStrength", "sssRadius",
                 "glow", "glowColor", "beaconColor", ...SPELL_LIGHT_UNIFORMS,
             ],
-            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "formMap", "paintMap"],
+            samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "formMap", "paintMap", "detailTex"],
             shaderLanguage: ShaderLanguage.WGSL,
         });
         noCull(m);
         m.setTexture("skyLUT", this.sky.lut);
+        m.setTexture("detailTex", grain);
         this.shadows.maps.forEach((t, i) => m.setTexture("cascade" + i, t));
         m.setColor3("glowColor", new Color3(0.1, 0.9, 1.0));
         m.setColor3("beaconColor", new Color3(1.0, 0.1, 0.62));

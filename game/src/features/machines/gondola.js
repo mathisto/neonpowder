@@ -377,6 +377,8 @@ export class Gondolas {
             kit.cabinBody.add(m, d);
             kit.cabinBody.mark(cab.number, 0);
             kit.cabinGlass.add(m, d);
+            kit.cabinRacks.add(m, d);
+            kit.cabinRacks.mark((cab.number * 3) % OUTFITS, 0);
             const riders = kit.cabinRiders[cab.alt ? 0 : 1];
             riders.add(m, d);
             riders.mark((cab.number * 7) % OUTFITS, cab.number * 1.7);

@@ -23,6 +23,8 @@ S = 2048
 LONG = 4.0          # m of a strip over the whole width
 PX = S / LONG       # texels a meter, along
 GUTTER = 4
+FONT = os.path.join(ROOT, "game", "public", "fonts")
+NAME = "sedgwick-ave-display/sedgwick-ave-display-latin-400.woff2"
 rng = np.random.default_rng(5)
 
 STEEL = np.array([0.40, 0.41, 0.44])
@@ -198,46 +200,49 @@ def galv(s):
     s.H = 0.00012 * field(s, 0.03, 0.03, 36)
 
 
-@strip("banner", 160, 1.0)
+def tone(v):
+    """Printed cloth keeps a tone for a color: 0 the dark ink, 0.5 the cloth's own dye, 1 white (parkware.fragment.wgsl, CLOTH)."""
+    return np.repeat((np.clip(v, 0.004, 1) ** 2.2)[..., None], 3, axis=2)
+
+
+@strip("banner", 192, 1.0)
 def banner(s):
-    """Cloth hung from a rail (y = h) and laced at the foot: a webbing hem, brass eyes, folds that run from them."""
+    """
+    Cloth hung from a rail (y = h): a webbing hem with eyes, folds that run from
+    them, a stripe, and the name over and over in two staggered rows. It reads
+    the same from either end, so one strip does for both sides of a ramp.
+    """
     d = s.h - s.y
     eye = s.near(0.5, 0.25)
     # Pull: folds fan out from every eye and die away down the cloth.
-    for y0, way in ((d, 1), (s.y, 0.7)):
-        a = np.arctan2(eye, y0 + 0.05)
-        r = np.hypot(eye, y0 + 0.02)
-        s.H += way * 0.012 * np.cos(a * 11 + 0.6 * np.sin(s.x * 9)) * np.exp(-(r / 0.26) ** 1.4) * step(0.03, 0.12, r) * np.cos(eye * 2 * np.pi) ** 2
+    a, r = np.arctan2(eye, d + 0.05), np.hypot(eye, d + 0.02)
+    s.H += 0.012 * np.cos(a * 11 + 0.6 * np.sin(s.x * 9)) * np.exp(-(r / 0.26) ** 1.4) * step(0.03, 0.12, r) * np.cos(eye * 2 * np.pi) ** 2
     s.H += 0.007 * field(s, 0.20, 0.5, 41) + 0.0022 * field(s, 0.05, 0.22, 42)
-    s.C *= (0.97 + 0.03 * field(s, 0.3, 0.3, 43))[..., None]
-    # Weave, only just.
     s.H += 0.00015 * np.sin(s.x * 2 * np.pi * 128) * np.sin(s.y * 2 * np.pi * 60)
-    # Hazard hatch along the foot, as on the slalom flags.
-    hatch = step(0.004, -0.004, np.abs(((s.x * 1.0 + s.y * 0.8) % 0.125) - 0.0625) - 0.031)
-    band = step(0.004, -0.004, np.abs(s.y - 0.155) - 0.055)
-    s.C = mix(s.C, INK, hatch * band)
-    for y0 in (0.035, s.h - 0.035):
-        k = step(0.003, -0.003, np.abs(s.y - y0) - 0.032)
-        s.C = mix(s.C, s.C * 0.50, k * 0.9)
-        s.H += k * 0.0018
-        for off in (-0.026, 0.026):
-            st = (np.abs(s.y - y0 - off) < 0.0035) & ((s.x * 40) % 1 < 0.6)
-            s.C[st] = 0.85
-            s.H[st] += 0.0006
-        e = np.hypot(eye, s.y - y0)
-        ring = step(0.003, 0.0, np.abs(e - 0.015) - 0.006)
-        s.C = mix(s.C, np.array([0.55, 0.48, 0.32]), ring)
-        s.bare = np.maximum(s.bare, ring)
-        s.H += ring * 0.002
-        hole = step(0.0105, 0.008, e)
-        s.C = mix(s.C, INK, hole)
+    t = np.full(s.shape, 0.5)
+
+    def ink(v, k):
+        t[:] = t * (1 - k) + v * k
+    # Picture rows run down, the strip's run up.
+    w, n = int(PX), s.shape[0]
+    for y0, h, v, off in ((0.50, 0.33, 1.0, 0), (0.10, 0.33, 0.0, w // 2)):
+        word = lettering((w, n), "Neon Powder", (18, n * (1 - y0 - h), w - 36, n * h), NAME, fill=True)[::-1]
+        ink(v, np.roll(np.tile(word, (1, S // w)), off, 1))
+    k = step(0.004, -0.004, d - 0.075)
+    ink(0.0, k)
+    ink(1.0, step(0.004, -0.004, np.abs(d - 0.100) - 0.009))
+    s.H += k * 0.0018
+    for y0 in (0.012, 0.064):
+        ink(0.8, ((np.abs(d - y0) < 0.0035) & ((s.x * 40) % 1 < 0.6)).astype(float))
+    e = np.hypot(eye, d - 0.038)
+    ring = step(0.003, 0.0, np.abs(e - 0.015) - 0.006)
+    ink(0.7, ring)
+    s.bare = ring
+    s.H += ring * 0.002
     # Where two cloths are sewn together.
-    w = np.abs(s.near(2.0))
-    s.H += 0.0022 * step(0.018, 0.014, w)
-    s.dark *= 1 - 0.35 * step(0.004, 0.0, np.abs(w - 0.018))
-    st = (np.abs(w - 0.011) < 0.003) & ((s.y * 40) % 1 < 0.6)
-    s.C[st] = np.minimum(s.C[st] * 0.55 + 0.25, 1)
-    s.C = mix(s.C, np.array([0.80, 0.84, 0.90]), step(0.9, 2.3, field(s, 0.05, 0.05, 44) + 1.2 * step(0.35, 0.0, s.y)) * 0.55)
+    q = np.abs(s.near(2.0))
+    s.H += 0.0022 * step(0.018, 0.014, q)
+    s.C = tone(t)
 
 
 @strip("rake", 128, 1.0)
@@ -254,15 +259,12 @@ def rake(s):
     s.C *= (0.90 + 0.10 * step(0.0, 0.55, tine))[..., None]
 
 
-@strip("cord", 128, 0.64)
+@strip("cord", 128, 0.63)
 def cord(s):
-    """Groomed snow: ridges along the ride."""
-    t = (s.y / 0.04) % 1
-    r = np.sin(np.pi * t)
-    broke = step(0.6, 1.9, field(s, 0.10, 0.05, 61))
-    s.H = 0.007 * r * (1 - 0.8 * broke) + 0.0030 * field(s, 0.014, 0.012, 62) + 0.004 * field(s, 0.2, 0.15, 63)
-    s.C[:] = SNOW * (0.97 + 0.03 * np.tanh(field(s, 0.06, 0.06, 64)))[..., None]
-    s.C *= (0.91 + 0.09 * np.maximum(r, broke))[..., None]
+    """Groomed snow, fourteen ridges along the ride: the shape snow.fragment.wgsl gives them. The shader adds the grain."""
+    t = (s.y / 0.045) % 1
+    s.H = 0.0055 * (1 - (2 * t - 1) ** 2)
+    s.C[:] = SNOW
 
 
 @strip("neon", 24, 0.10)
@@ -320,15 +322,15 @@ def tread(s):
 
 # ---------------------------------------------------------------- the prints
 
-FONT = os.path.join(ROOT, "game", "public", "fonts")
 #: Where each print is on its page, in texels from its top left: x, y, w, h.
 PRINTS = {
     "start": (0, 0, 1024, 150), "finish": (0, 150, 1024, 150), "name": (0, 300, 1024, 170),
-    "checks": (0, 470, 512, 192), "arrows": (512, 470, 512, 192), "park": (0, 662, 512, 362), "cap": (512, 662, 362, 362),
+    "checks": (0, 470, 512, 192), "arrows": (512, 470, 512, 192), "park": (0, 662, 512, 362), "size1": (512, 662, 180, 180), "size2": (693, 662, 180, 180), "size3": (512, 843, 180, 180), "size4": (693, 843, 180, 180),
+    "chevron": (874, 662, 150, 64),
 }
 
 
-def lettering(size, words, box, font="barlow/barlow-latin-800.woff2", track=0.0, slant=0.0):
+def lettering(size, words, box, font="barlow/barlow-latin-800.woff2", track=0.0, slant=0.0, fill=False):
     """Words set to fill `box` (x, y, w, h) of a picture `size`: a mask, 0 to 1."""
     k = 4
     im = Image.new("L", (size[0] * k, size[1] * k), 0)
@@ -345,7 +347,7 @@ def lettering(size, words, box, font="barlow/barlow-latin-800.woff2", track=0.0,
     t = t.crop(t.getbbox())
     bx, by, bw, bh = [v * k for v in box]
     s = min(bw / t.width, bh / t.height)
-    t = t.resize((int(t.width * s), int(t.height * s)), Image.LANCZOS)
+    t = t.resize((int(bw), int(bh)) if fill else (int(t.width * s), int(t.height * s)), Image.LANCZOS)
     im.paste(t, (int(bx + (bw - t.width) / 2), int(by + (bh - t.height) / 2)))
     return np.asarray(im.resize(size, Image.BOX), float) / 255
 
@@ -399,7 +401,7 @@ def prints():
         put(name, art, len(word))
     x, y, w, h = PRINTS["name"]
     art = np.ones((h, w, 3)) * VIO
-    m = lettering((w, h), "Neon Powder", (150, 14, w - 300, h - 34), "sedgwick-ave-display/sedgwick-ave-display-latin-400.woff2")
+    m = lettering((w, h), "Neon Powder", (150, 14, w - 300, h - 34), NAME)
     glow = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(9)), float) / 255
     art = mix(art, PINK * 0.55, glow * 0.8)
     art = mix(art, PINK * 1.15, m)
@@ -419,13 +421,21 @@ def prints():
     yy, xx = np.mgrid[0:h, 0:w].astype(float)
     q = np.maximum(np.abs(xx - w / 2) - w / 2 + 20, np.abs(yy - h / 2) - h / 2 + 20)
     art = mix(art, CYAN, step(1, -1, np.abs(q) - 4))
-    m = lettering((w, h), "Neon", (60, 60, w - 120, 130), "sedgwick-ave-display/sedgwick-ave-display-latin-400.woff2")
+    m = lettering((w, h), "Neon", (60, 60, w - 120, 130), NAME)
     n = lettering((w, h), "POWDER PARK", (60, 230, w - 120, 60), track=0.08)
     art = mix(mix(art, PINK * 1.1, m), WHITE, n)
     a, c, b = cloth(w, h, 13, False)
     C[y:y + h, x:x + w] = art
-    x, y, w, h = PRINTS["cap"]
-    C[y:y + h, x:x + w] = 0.5
+    # On a kicker's cloth, in tones: how big it is, one to four, and one chevron that points to the right.
+    for i in "1234":
+        x, y, w, h = PRINTS["size" + i]
+        fig = lettering((w, h), i, (30, 14, w - 60, h - 28), slant=0.12)
+        out = np.asarray(Image.fromarray((fig * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(13)), float) / 255
+        C[y:y + h, x:x + w] = tone(np.where(out > 0.5, 0.0, 0.5) * (1 - fig) + fig)
+    x, y, w, h = PRINTS["chevron"]
+    yy, xx = np.mgrid[0:h, 0:w].astype(float)
+    q = (xx + np.abs(yy - h / 2 + 0.5) * 1.1) % w
+    C[y:y + h, x:x + w] = tone(step(1.2, -1.2, np.abs(q - w / 2) - w * 0.24))
     gy, gx = np.gradient(H)
     n = np.dstack([-gx * 0.5, gy * 0.5, np.ones((P, P))])
     n /= np.linalg.norm(n, axis=2)[..., None]

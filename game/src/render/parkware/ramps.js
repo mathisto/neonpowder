@@ -9,18 +9,24 @@
  * face behind it, a band down each side with its dyed line, and the banner that
  * hangs over the flank. The middle of the deck stays the terrain's own snow, so
  * tracks show on it. A built ramp stands on nothing and gets all of it.
+ *
+ * On a steep flank the drawn terrain and the profile differ by up to half a
+ * meter, one way and the other. Snow is banked against the banner's foot, high
+ * enough to cover what comes through, so the cloth ends in one line.
  */
 
 import { kickerHeight } from "../../terrain/park.js";
-import { bar, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, round, SNOW } from "./parkware.js";
+import { bar, CLOTH, CYAN_TUBE, GLASS, Kit, PAINT, PINK_TUBE, round, SNOW } from "./parkware.js";
 
 /** How proud of the ridden surface the skin lies, m. */
 export const PROUD = 0.006;
 /** From the side of the deck in to where its edge is cut, and out to the banner's foot, m. */
-const EDGE = 0.42, FOOT = 0.04;
+const EDGE = 0.42, FOOT = 0.04, BUILT_FOOT = -0.14;
 /** The dyed side line's width inside the edge, and how far in the skin goes, m. */
 const DYE = 0.26, INNER = 1.0;
 const UP_LIP = 0.95;
+/** The terrain's height map has a value every so far, at the middle of each step, m. */
+const TEXEL = 0.5;
 
 /** The dye, as terrain/park.js `kickPaint` has it. */
 const LIME = [0.45, 0.92, 0.08], VIOLET = [0.42, 0.14, 0.98], MAGENTA = [0.95, 0.08, 0.62], CYAN = [0.02, 0.80, 0.96];
@@ -42,6 +48,23 @@ function breaks(a, b, step, extra = []) {
     return out.sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 1e-5);
 }
 
+/** A kicker's height as the terrain draws it: its height map's values, smoothed (heightfield.js `baseAt`). */
+function drawnHeight(k, x, z) {
+    const fx = x / TEXEL - 0.5, fz = z / TEXEL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz);
+    const w = (t) => [(1 - t) ** 3 / 6, (4 - 6 * t * t + 3 * t ** 3) / 6, (1 + 3 * t + 3 * t * t - 3 * t ** 3) / 6, t ** 3 / 6];
+    const wx = w(fx - ix), wz = w(fz - iz);
+    let sum = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) sum += wx[i] * wz[j] * kickerHeight(k, (ix + i - 0.5) * TEXEL, (iz + j - 0.5) * TEXEL);
+    return sum;
+}
+
+/** Each value no higher than any it was near, and no corners. */
+function settle(list, r) {
+    const near = (l, i, f) => f(...l.slice(Math.max(0, i - r), i + r + 1));
+    const low = list.map((_, i) => near(list, i, Math.min));
+    return low.map((_, i) => near(low, i, (...q) => q.reduce((a, b) => a + b) / q.length));
+}
+
 /**
  * @param {any} k a kicker, as park.js describes it
  * @param {(x: number, z: number) => number} base the ground without it
@@ -61,9 +84,9 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     const prof = (u) => (u <= L ? H * (u / L) ** 2 : H * (1 - (u - L) / back));
     const wide = (v) => { const t = clamp(Math.abs(v) - hw + 0.7, 0, 1); return 1 - t * t * (3 - 2 * t); };
 
-    /** A piece of the surface from (u0, v0) to (u1, v1); `face` 1 if it is behind the lip. */
-    const patch = (u0, u1, nu, v0, v1, nv, row, map, lift = null, face = 0) => {
-        const [r0, r1] = kit.row(row), e = face ? 1e-4 : -1e-4;
+    /** A piece of the surface from (u0, v0) to (u1, v1); `face` 1 if it is behind the lip, `off` meters square off it. */
+    const patch = (u0, u1, nu, v0, v1, nv, row, map, lift = null, face = 0, off = 0) => {
+        const [r0, r1] = typeof row === "string" ? kit.row(row) : row, e = face ? 1e-4 : -1e-4;
         kit.sheet(nv, nu, (i, j, o) => {
             const u = u0 + ((u1 - u0) * j) / nu, v = v0 + ((v1 - v0) * i) / nv;
             const q = Math.abs(u - L) < 1e-6 ? u + e : u;
@@ -73,7 +96,7 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
             const l = Math.hypot(1, du, dv);
             const nx = -(du * sy + dv * cy) / l, nz = -(du * cy - dv * sy) / l;
             const up = PROUD + (lift ? lift(u, v) : 0);
-            o[0] = X(u, v); o[1] = ride(q, v) + up; o[2] = Z(u, v);
+            o[0] = X(u, v) + nx * off; o[1] = ride(q, v) + up + off / l; o[2] = Z(u, v) + nz * off;
             o[3] = nx; o[4] = 1 / l; o[5] = nz;
             const m = map(u, v);
             o[6] = m[0]; o[7] = r0 + (r1 - r0) * clamp(m[1], 0, 1);
@@ -83,7 +106,8 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     const snow = (tint = WHITE, lit = 0) => kit.look({ tint, rough: 0.9, kind: SNOW, lit });
 
     // ------------------------------------------------------------ the deck
-    // Groomed up the ramp: ridges run the way it is ridden, 0.64 m to a strip.
+    // Groomed up the ramp: ridges run the way it is ridden, 0.63 m to a strip, in
+    // step with those the terrain shader combs into the middle (`parkDeck`).
     const edge = hw - EDGE, line = edge - DYE, inner = led ? 0 : Math.max(0, hw - INNER);
     const foot = led ? 0 : L * 0.3;
     const us = led ? breaks(0, L, 0.5, [L - 0.45, L - 0.05]) : breaks(foot, L, 0.5, [L - UP_LIP, L - 0.6, L - 0.45, L - 0.05]);
@@ -103,8 +127,8 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
             if (!led && um < L - UP_LIP && vm < inner) continue;
             const dyed = vm > line || (um > L - 0.45 && um < L - 0.05);
             snow(dyed ? dye : WHITE, dyed && led ? 0.5 : 0);
-            const s = Math.floor((v0 + v1) / 2 / 0.64) * 0.64;
-            patch(u0, u1, 1, v0, v1, vm > line ? roll : 1, "cord", (u, v) => [u / 4, (v - s) / 0.64], sink);
+            const s = Math.floor((v0 + v1) / 2 / 0.63) * 0.63;
+            patch(u0, u1, 1, v0, v1, vm > line ? roll : 1, "cord", (u, v) => [u / 4, (v - s) / 0.63], sink);
         }
     }
 
@@ -124,21 +148,78 @@ export function rampKit(k, base, { led = null, far = false } = {}) {
     }
 
     // ------------------------------------------------- the flanks and trim
-    const drop = H * (wide(edge) - wide(hw - FOOT));
+    /** How far down the cloth from its head a place is, m. */
+    const down = (u, v) => Math.hypot(prof(Math.min(u, L)) * (wide(edge) - wide(v)), Math.abs(v) - edge);
+    const low = hw - (led ? BUILT_FOOT : FOOT);
     const paint = led ? [0.17, 0.060, 0.42] : dye.map((v) => v * 0.92);
     const tall = H > 0.9, nu = Math.max(4, Math.ceil((L - foot) / (far ? 1.2 : 0.6)));
+    /** Snow banked along the banner's foot on side `s`; how far out the cloth is bare to, by u. */
+    const bank = (s) => {
+        const step = 0.3, n = Math.round((L - foot) / step), du = (L - foot) / n;
+        const high = (u, v) => (led ? 0 : drawnHeight(k, X(u, v), Z(u, v)));
+        const rows = Array.from({ length: n + 1 }, (_, i) => foot + i * du);
+        const bare = settle(rows.map((u) => {
+            let v = edge;
+            while (v < low && high(u, s * (v + 0.02)) + 0.015 < prof(u) * wide(v + 0.02)) v += 0.02;
+            return v;
+        }), Math.round(0.3 / du)).map((v) => clamp(v, edge + 0.05, low));
+        const hem = (u) => { const q = clamp((u - foot) / du, 0, n - 1e-6), i = Math.floor(q); return bare[i] + (bare[i + 1] - bare[i]) * (q - i); };
+        // Round the corner at the lip it runs out into the cut face.
+        rows.push(L + 0.12, L + 0.3, L + 0.45);
+        const m = far ? 4 : 7, at = rows.map((u) => {
+            const v0 = hem(u), y0 = prof(u) * wide(v0), wide_ = hw + 0.6 - v0, line = [];
+            for (const w of far ? [-0.02, 0.03, 0.18, 0.42, wide_] : [-0.02, 0.03, 0.08, 0.14, 0.22, 0.32, (0.32 + wide_) / 2, wide_]) {
+                const v = v0 + w, x = X(u, s * v), z = Z(u, s * v);
+                // A small lip, then as steep as the flank: no more snow than it takes.
+                const heap = y0 + 0.012 - 1.5 * prof(u) * Math.max(0, w - 0.03);
+                const dug = Math.max(w > wide_ - 0.01 ? 0.09 : 0, u > L + 0.4 ? 0.12 : u < foot + 0.01 ? 0.05 : 0);
+                line.push([x, base(x, z) + Math.max(heap, prof(u) * wide(v) + 0.012, high(u, s * v) + 0.02) - dug, z]);
+            }
+            return line;
+        });
+        const [r0, r1] = kit.row("rake");
+        snow();
+        kit.sheet(m, rows.length - 1, (i, j, o) => {
+            const p = at[j][i], e = at[j][Math.min(m, i + 1)], w = at[j][Math.max(0, i - 1)], f = at[Math.min(rows.length - 1, j + 1)][i], g = at[Math.max(0, j - 1)][i];
+            const ax = e[0] - w[0], ay = e[1] - w[1], az = e[2] - w[2], bx = f[0] - g[0], by = f[1] - g[1], bz = f[2] - g[2];
+            const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1);
+            o[0] = p[0]; o[1] = p[1]; o[2] = p[2];
+            o[3] = nx / l; o[4] = ny / l; o[5] = nz / l;
+            o[6] = rows[j] / 4; o[7] = r0 + (r1 - r0) * clamp(i / m, 0.02, 0.98);
+        });
+        return hem;
+    };
     const steel = round(0.021, far ? 4 : 7), at = (u, v, up) => [X(u, v), ride(Math.min(u, L - 1e-4), v) + up, Z(u, v)];
     for (const s of [-1, 1]) {
-        const a = s * edge, b = s * (hw - FOOT), c = s * out;
+        const a = s * edge, b = s * (tall ? low : hw - FOOT), c = s * out;
         if (tall) {
-            kit.look({ tint: paint, rough: 0.62, lit: led ? 0.35 : 0 });
-            patch(foot, L, nu, a, b, far ? 2 : 5, "banner", (u, v) => [((u - L) * s) / 4, 1 - (prof(Math.min(u, L)) * (wide(edge) - wide(v))) / drop], (u) => (u < foot + 0.4 ? -0.02 : 0));
+            const cloth = () => kit.look({ tint: paint, rough: 0.62, metal: led ? 1 : 0, kind: CLOTH, lit: led ? 0.35 : 0 });
+            const hem = bank(s);
+            // Printed so that the upper row of names stands clear of the snow.
+            const size = clamp(down(L * 0.8, hem(L * 0.8)) / 0.56, 0.45, 1.6);
+            cloth();
+            patch(foot, L, nu, a, b, far ? 2 : 5, "banner", (u, v) => [((u - L) * s) / (4 * size), 1 - down(u, v) / size], (u) => (u < foot + 0.4 ? -0.02 : 0));
+            // At the lip, how big it is, and chevrons on the way to it.
+            const high = clamp(down(L - 0.5, hem(L - 0.5)) - 0.17 * size, 0.16, 0.52 * size), top = 0.125 * size;
+            const { prints } = kit.ware.meta, number = led ? 0 : k.H > 2.7 ? 4 : k.H < 1.6 ? 1 : k.H < 2.1 ? 2 : 3;
+            let end = L - 0.10;
+            const plate = (name, w, mirrored) => {
+                const [p0, q0, p1, q1] = prints[name], from = end - w, m = mirrored && s < 0;
+                // The cloth's own slope, from one depth to the other.
+                const vAt = (d) => { let lo = edge, hi = low; for (let i = 0; i < 12; i++) { const q = (lo + hi) / 2; if (down(L - 0.5, q) < d) lo = q; else hi = q; } return lo; };
+                patch(from, end, far ? 1 : 3, s * vAt(top), s * vAt(top + high), far ? 1 : 3, [q0, q1],
+                    (u, v) => { const t = (u - from) / w; return [p0 + (p1 - p0) * (m ? 1 - t : t), 1 - (down(u, v) - top) / high]; }, null, 0, 0.022);
+                end = from;
+            };
+            cloth();
+            if (number) plate("size" + number, high, true);
+            for (let i = 0; i < 3; i++) plate("chevron", high * 0.75, false);
         } else {
             snow();
             patch(foot, L, nu, a, b, 4, "rake", (u, v) => [u / 4, (Math.abs(b) - Math.abs(v)) / 0.5], sink);
         }
         snow();
-        patch(foot, L, nu, b, c, 2, "rake", (u, v) => [u / 4, (out - Math.abs(v)) * 1.6 * (0.3 + (u / L) ** 2)], (u, v) => (Math.abs(v) > out - 0.01 ? -0.05 : 0));
+        if (!tall) patch(foot, L, nu, b, c, 2, "rake", (u, v) => [u / 4, (out - Math.abs(v)) * 1.6 * (0.3 + (u / L) ** 2)], (u, v) => (Math.abs(v) > out - 0.01 ? -0.05 : 0));
         if (!tall) continue;
         // A tube of steel along the banner's head, and one down its end at the lip.
         kit.look({ tint: PAINT.steel, rough: 0.5, metal: 0.4 });
