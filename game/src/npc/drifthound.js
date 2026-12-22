@@ -10,33 +10,32 @@
  * Drifthound about 30 m/s. It bursts out of the snow already running at
  * RISE_PACE of the rider's speed and settles to its pace over RAMP_T.
  *
+ * A hunt can bring its own pace: `surface({ pace })` takes the share of that
+ * speed as a function of the gap (features/hunt sets it from the clock).
+ *
  * What slows it: it runs straight at the rider and never steers around
  * anything, so trees and lift towers stagger it, and so does a rider in its
  * path (it bowls a standing one over, and trips on one already down). The
  * rider's swings, shoves and snowballs land on it through the fight system
  * (combat.js): each hit staggers it, and enough of them (GRIT) knock it down.
+ * A lunge that misses costs it its footing too.
  *
- * Endings. Caught (it lunges inside LUNGE_RANGE; a rider high enough in the
- * air goes over the top): the rider is knocked down and it leaves. A lead of
- * ESCAPE_GAP, or CHASE_T seconds without being caught, shakes it off for
- * ESCAPE_POINTS. Either way it sinks back into the snow and comes again after
- * a while of riding (WAIT_*).
+ * Endings. It lunges inside LUNGE_RANGE, and a rider high enough in the air
+ * goes over the top. A catch calls `onCatch`, and features/hunt/kill.js does
+ * the rest. A lead of ESCAPE_GAP, or CHASE_T seconds without being caught,
+ * shakes it off for ESCAPE_POINTS, and it sinks back into the snow.
  *
- * The body is built from the chairlifts' geometry helpers and drawn with their
- * shader (lit, fogged, shadowed), on its own copy of the material so its eyes
- * (the beacon mask, magenta) and the ice along its spine and horns (the glow
- * mask, cyan) glow by day as well as at night.
+ * When it hunts is `mode`: "timed" (features/hunt starts it in the runs that
+ * ask for it), "always" (in free riding too, after a while of riding) or "off".
+ *
+ * The body and its rig are features/hunt/houndBody.js.
  */
 
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 import { rumble } from "../core/input.js";
 import { whenReady } from "../core/gpuUtil.js";
-import { geo, aabb, tube, apply } from "../world/lifts.js";
+import { HoundRig } from "../features/hunt/houndBody.js";
 
 // ------------------------------------------------------------------ tuning
 
@@ -89,6 +88,9 @@ const STAGGER_BOWL = 0.45;
 const STAGGER_TRIP = 1.4;
 const STAGGER_DOWN = 3.0;
 const STAGGER_SLOW = 0.25;
+const STAGGER_MISS = 0.55;
+/** On a rail the rider stands higher than CATCH_DY: it jumps for them. */
+const CATCH_RAIL = 3.4;
 
 /** The straight-tuck terminal speed (controller.js: CRUISE, TUCK, SLOPE_PULL, DRAG, RIDE_MAX). */
 function tuckTerminal(slope, snowDrag) {
@@ -97,145 +99,8 @@ function tuckTerminal(slope, snowDrag) {
     return Math.min(36, Math.sqrt(Math.max(0, thrust - 0.9) / k));
 }
 
-// ---------------------------------------------------------------- the body
-
-const FUR = [0.84, 0.86, 0.94];
-const FUR_TIP = [0.95, 0.96, 1.0];
-const FUR_DARK = [0.42, 0.4, 0.55];
-const SKIN = [0.16, 0.1, 0.2];
-const MOUTH = [0.32, 0.03, 0.12];
-const TOOTH = [0.96, 0.95, 0.9];
-const ICE = [0.55, 0.9, 1.0];
-const EYE = [1.0, 0.15, 0.65];
-
-/** A UV ellipsoid. */
-function blob(g, cx, cy, cz, rx, ry, rz, c, a = 0, seg = 10) {
-    const base = g.pos.length / 3;
-    const rings = Math.max(4, seg >> 1);
-    for (let i = 0; i <= rings; i++) {
-        const v = (i / rings) * Math.PI, sv = Math.sin(v), cv = Math.cos(v);
-        for (let j = 0; j <= seg; j++) {
-            const u = (j / seg) * Math.PI * 2, su = Math.sin(u), cu = Math.cos(u);
-            const nx = sv * cu, ny = cv, nz = sv * su;
-            g.pos.push(cx + rx * nx, cy + ry * ny, cz + rz * nz);
-            const l = Math.hypot(nx / rx, ny / ry, nz / rz) || 1;
-            g.nrm.push(nx / rx / l, ny / ry / l, nz / rz / l);
-            g.col.push(c[0], c[1], c[2], a);
-        }
-    }
-    for (let i = 0; i < rings; i++) {
-        for (let j = 0; j < seg; j++) {
-            const p = base + i * (seg + 1) + j, q = p + seg + 1;
-            g.idx.push(p, q, p + 1, p + 1, q, q + 1);
-        }
-    }
-}
-
-/** A deterministic random stream, so the beast looks the same every time. */
-function rng(seed) {
-    let s = seed >>> 0;
-    return () => {
-        s = (s * 1664525 + 1013904223) >>> 0;
-        return s / 4294967296;
-    };
-}
-
-/**
- * Shaggy fur over an ellipsoid: tapered tufts along the surface normal, swept
- * back (-z) and down, longer on the back and the neck ruff.
- */
-function fur(g, cx, cy, cz, rx, ry, rz, n, len, rnd, opt = {}) {
-    for (let i = 0; i < n; i++) {
-        const u = rnd() * Math.PI * 2, v = Math.acos(1 - 2 * rnd());
-        const nx = Math.sin(v) * Math.cos(u), ny = Math.cos(v), nz = Math.sin(v) * Math.sin(u);
-        if (opt.skipBelow !== undefined && ny < opt.skipBelow) continue;
-        const bx = cx + rx * nx * 0.95, by = cy + ry * ny * 0.95, bz = cz + rz * nz * 0.95;
-        const L = len * (0.5 + 0.5 * rnd()) * (1 + 0.4 * Math.max(0, ny));
-        // Hanging fur: out a little, mostly down and back.
-        let dx = nx * 0.55, dy = ny * 0.25 - 0.8, dz = nz * 0.55 - (opt.sweep ?? 0.9) * 0.6;
-        const l = Math.hypot(dx, dy, dz) || 1;
-        dx /= l; dy /= l; dz /= l;
-        const tip = rnd() < 0.18 ? FUR_DARK : rnd() < 0.5 ? FUR_TIP : FUR;
-        tube(g, bx, by, bz, bx + dx * L, by + dy * L, bz + dz * L, 0.08 + 0.05 * rnd(), 0.02, 5, tip, 0, false);
-    }
-}
-
-function torsoGeo() {
-    const g = geo(), r = rng(11);
-    blob(g, 0, 0, 0, 0.72, 0.55, 1.12, FUR, 0, 14);
-    // Shoulder hump and the neck ruff.
-    blob(g, 0, 0.18, 0.55, 0.66, 0.5, 0.55, FUR, 0, 12);
-    fur(g, 0, 0, 0, 0.72, 0.55, 1.12, 260, 0.34, r);
-    fur(g, 0, 0.18, 0.62, 0.66, 0.52, 0.55, 130, 0.42, r, { sweep: 1.3 });
-    // A ridge of ice shards down the spine: the glow mask.
-    for (let i = 0; i < 9; i++) {
-        const z = 0.85 - i * 0.22, h = 0.16 + 0.12 * Math.sin((i / 8) * Math.PI);
-        const y = 0.52 + 0.14 * Math.cos(((z - 0.2) / 1.2) * 1.3);
-        tube(g, 0, y, z, 0, y + h, z - 0.12, 0.06, 0.005, 4, ICE, 1, false);
-    }
-    return g;
-}
-
-function headGeo() {
-    const g = geo(), r = rng(23);
-    blob(g, 0, 0, 0.3, 0.4, 0.34, 0.46, FUR, 0, 12);
-    // Muzzle, nose, and the upper teeth along it.
-    aabb(g, 0, -0.08, 0.72, 0.2, 0.13, 0.18, SKIN);
-    aabb(g, 0, 0.02, 0.9, 0.09, 0.05, 0.03, SKIN);
-    for (let i = 0; i < 5; i++) {
-        const z = 0.58 + i * 0.07;
-        for (const s of [-1, 1]) tube(g, s * 0.16, -0.18, z, s * 0.15, -0.3 - (i === 4 ? 0.06 : 0), z + 0.01, 0.025, 0.004, 4, TOOTH, 0, false);
-    }
-    // Eyes: the beacon mask, set deep under a heavy brow.
-    for (const s of [-1, 1]) {
-        aabb(g, s * 0.2, 0.1, 0.62, 0.06, 0.035, 0.03, EYE, 2);
-        aabb(g, s * 0.2, 0.17, 0.6, 0.11, 0.04, 0.08, FUR_DARK);
-    }
-    // Horns of ice, curling back.
-    for (const s of [-1, 1]) {
-        tube(g, s * 0.22, 0.26, 0.25, s * 0.42, 0.52, 0.05, 0.07, 0.04, 5, ICE, 1, true);
-        tube(g, s * 0.42, 0.52, 0.05, s * 0.5, 0.58, -0.35, 0.04, 0.005, 5, ICE, 1, false);
-    }
-    fur(g, 0, 0, 0.25, 0.4, 0.34, 0.42, 70, 0.22, r, { sweep: 1.1 });
-    return g;
-}
-
-function jawGeo() {
-    const g = geo();
-    aabb(g, 0, -0.04, 0.24, 0.17, 0.05, 0.24, SKIN);
-    aabb(g, 0, 0.0, 0.2, 0.14, 0.02, 0.2, MOUTH);
-    for (let i = 0; i < 4; i++) {
-        const z = 0.1 + i * 0.08;
-        for (const s of [-1, 1]) tube(g, s * 0.13, 0.0, z, s * 0.13, 0.1, z, 0.02, 0.004, 4, TOOTH, 0, false);
-    }
-    return g;
-}
-
-function upperLegGeo() {
-    const g = geo(), r = rng(37);
-    tube(g, 0, 0.08, 0, 0, -0.52, 0.02, 0.2, 0.14, 8, FUR, 0, true);
-    fur(g, 0, -0.18, 0, 0.2, 0.34, 0.2, 40, 0.2, r, { sweep: 0.6 });
-    return g;
-}
-
-function lowerLegGeo() {
-    const g = geo(), r = rng(41);
-    tube(g, 0, 0, 0, 0, -0.5, 0.06, 0.13, 0.1, 8, FUR, 0, false);
-    fur(g, 0, -0.2, 0.02, 0.13, 0.28, 0.13, 22, 0.14, r, { sweep: 0.3 });
-    // A broad paw and black claws.
-    blob(g, 0, -0.54, 0.12, 0.16, 0.08, 0.22, FUR_DARK, 0, 8);
-    for (const s of [-1, 0, 1]) tube(g, s * 0.08, -0.56, 0.3, s * 0.09, -0.62, 0.42, 0.025, 0.004, 4, SKIN, 0, false);
-    return g;
-}
-
-function tailGeo() {
-    const g = geo(), r = rng(53);
-    tube(g, 0, 0, 0, 0, 0.1, -0.75, 0.16, 0.05, 6, FUR, 0, true);
-    fur(g, 0, 0.05, -0.38, 0.16, 0.14, 0.4, 40, 0.24, r, { sweep: 1.4 });
-    return g;
-}
-
 const _n = new Vector3();
+const _p = new Vector3();
 
 export class Drifthound {
     /**
@@ -259,8 +124,19 @@ export class Drifthound {
             sfx: o.sfx, spray: o.spray, rig: o.rig, night: o.night || null,
         });
         this.name = "the Drifthound";
-        this.enabled = true;
-        /** "away" | "rising" | "chase" | "feast" | "leaving" */
+        /** "timed" | "always" | "off" */
+        this.mode = "timed";
+        /** Set by features/hunt: the rider is free riding, where "always" lets it hunt. */
+        this.roams = false;
+        /** Set by features/hunt: what a catch does, `(nx, nz) => void`. */
+        this.onCatch = null;
+        /** Set by features/hunt: a forepaw or hind paw landing, `(foot, position) => void`. */
+        this.onStep = null;
+        /** The hunt it is on: { pace, escape, points }, or null for its own. */
+        this.hunt = null;
+        /** Pose values that win over the run's own, set by the kill. */
+        this.act = null;
+        /** "away" | "rising" | "chase" | "kill" | "leaving" */
         this.state = "away";
         this.wait = WAIT_FIRST;
         this.t = 0;
@@ -303,70 +179,38 @@ export class Drifthound {
         return Math.max(0, this.grit / GRIT);
     }
 
-    setEnabled(v) {
-        this.enabled = !!v;
-        if (!this.enabled && this.state !== "away") this._gone(WAIT_FIRST);
+    /** @param {"timed" | "always" | "off"} mode */
+    setMode(mode) {
+        this.mode = mode;
+        if (mode === "off" && this.state !== "away" && this.state !== "kill") this._gone(WAIT_FIRST);
+    }
+
+    /** It hunts at all. A mode that wants the hill to itself keeps `mode`, sets "off", and puts it back. */
+    get enabled() {
+        return this.mode !== "off";
     }
 
     // ---------------------------------------------------------------- body
 
     _build(lifts, shadows, depth) {
-        const scene = this.scene;
-        // Its own copy of the lifts' material: same shader, its own glow.
-        this.material = lifts._makeMaterial("drifthound", true);
-        lifts.extraMaterials.push(this.material);
-        const depthMat = (c) => {
-            const m = new ShaderMaterial(
-                "drifthoundDepth" + c, scene, { vertex: "liftDepth", fragment: "terrainDepth" },
-                {
-                    attributes: ["position"], uniforms: ["world", "lightViewProjection"],
-                    shaderLanguage: ShaderLanguage.WGSL, defines: ["BOARD_CASCADE " + c],
-                }
-            );
-            m.backFaceCulling = false;
-            return m;
+        this.rig3d = new HoundRig(this.scene, lifts, shadows, depth);
+        this.material = this.rig3d.material;
+        this.root = this.rig3d.root;
+        this.meshes = this.rig3d.meshes;
+        this._pose = {
+            phase: 0, run: 0, crouch: 0, lean: 0, neck: 0, nod: 0, yaw: 0, tilt: 0, jaw: 0, twist: 0, paws: null,
+            ground: (x, z) => {
+                const s = Math.sin(this.heading), c = Math.cos(this.heading);
+                return this.terrain.heightAt(this.x + s * z + c * x, this.z + c * z - s * x) - this.y - z * this._grade;
+            },
         };
-        const pre = new ShaderMaterial(
-            "drifthoundPrepass", scene, { vertex: "liftPrepass", fragment: "prepassMoving" },
-            { attributes: ["position"], uniforms: ["world", "viewProjection"], shaderLanguage: ShaderLanguage.WGSL }
-        );
-        pre.backFaceCulling = false;
-
-        this.root = new TransformNode("drifthound", scene);
-        this.root.rotationQuaternion = new Quaternion();
-        const part = (name, g, parent, x, y, z) => {
-            const m = new Mesh("drifthound-" + name, scene);
-            apply(m, g);
-            m.material = this.material;
-            m.isPickable = false;
-            m.alwaysSelectAsActiveMesh = true;
-            m.parent = parent;
-            m.position.set(x, y, z);
-            m.rotationQuaternion = new Quaternion();
-            shadows.registerCaster(m, depthMat, 2);
-            depth.registerCaster(m, pre);
-            return m;
-        };
-        this.body = part("torso", torsoGeo(), this.root, 0, 1.2, 0);
-        this.head = part("head", headGeo(), this.body, 0, 0.22, 1.02);
-        this.jaw = part("jaw", jawGeo(), this.head, 0, -0.2, 0.42);
-        this.tail = part("tail", tailGeo(), this.body, 0, 0.15, -1.05);
-        const up = upperLegGeo(), lo = lowerLegGeo();
-        this.legs = [
-            [0.48, -0.2, 0.72, 0], [-0.48, -0.2, 0.72, 0.35],
-            [0.46, -0.18, -0.72, Math.PI], [-0.46, -0.18, -0.72, Math.PI + 0.35],
-        ].map(([x, y, z, ph], i) => {
-            const u = part("leg" + i, up, this.body, x, y, z);
-            const l = part("shin" + i, lo, u, 0, -0.52, 0.02);
-            return { u, l, ph };
-        });
-        this.meshes = [this.body, this.head, this.jaw, this.tail, ...this.legs.flatMap((L) => [L.u, L.l])];
-        this.root.setEnabled(false);
+        this._grade = 0;
+        this._turn = 0;
     }
 
     async warmUp() {
         this.root.setEnabled(true);
-        await whenReady(this.material, "drifthound", [this.body, false]);
+        await whenReady(this.material, "drifthound", [this.rig3d.chest, false]);
         this.root.setEnabled(false);
     }
 
@@ -379,16 +223,15 @@ export class Drifthound {
         this._noteT -= dt;
         const p = this.player;
         if (this.state === "away") {
-            if (!this.enabled) return;
+            if (this.mode !== "always" || !this.roams) return;
             if (p.speed > WAIT_SPEED && p.bail <= 0) this.wait -= dt;
-            if (this.wait <= 0 && p.grounded && !p.rail && p.bail <= 0) this._surface();
+            if (this.wait <= 0 && p.grounded && !p.rail && p.bail <= 0) this.surface();
             return;
         }
         if (this.state === "rising") this._rise(dt);
         else if (this.state === "chase") this._chase(dt);
-        else if (this.state === "feast") this._feast(dt);
         else if (this.state === "leaving") this._leave(dt);
-        this._sync();
+        if (this.state !== "away" && this.state !== "kill") this.sync(dt);
     }
 
     /** Points and log lines, into the trick system's events (after its update). */
@@ -406,14 +249,21 @@ export class Drifthound {
         this._notes.push([text, tone]);
     }
 
-    /** Up out of the snow behind the rider. */
-    _surface() {
+    /**
+     * Up out of the snow behind the rider.
+     * @param {object | null} [hunt] its own terms: `pace(gap)` the share of the
+     *   straight-tuck speed, `escape` seconds before it gives up (0: never),
+     *   `points` for shaking it off, `back` how far behind it comes up
+     */
+    surface(hunt = null) {
+        this.hunt = hunt;
+        this.act = null;
         const p = this.player, v = p.velocity;
         let dx = v.x, dz = v.z;
         const l = Math.hypot(dx, dz);
         if (l < 1) { dx = Math.sin(p.facing); dz = Math.cos(p.facing); } else { dx /= l; dz /= l; }
         const hf = this.terrain.heightfield;
-        let back = SPAWN_BACK;
+        let back = hunt?.back ?? SPAWN_BACK;
         while (back > 25 && !hf.covers(p.position.x - dx * back, p.position.z - dz * back)) back -= 10;
         const side = (Math.random() - 0.5) * 16;
         this.x = p.position.x - dx * back + dz * side;
@@ -434,7 +284,7 @@ export class Drifthound {
         this._puff(40, 4);
         this.sfx.beast?.("roar", this._level(1.2));
         rumble(0.4, 0.3, 400);
-        this._note("The Drifthound is coming. Tuck to outrun it.", "bail");
+        this._note(hunt?.note ?? "The Drifthound is coming. Tuck to outrun it.", "bail");
     }
 
     /** Bursting up out of the snow at a run. */
@@ -469,7 +319,8 @@ export class Drifthound {
         const slope = Math.hypot(_n.x, _n.z);
         const term = tuckTerminal(slope, p.snowDrag || 1);
         const ramp = Math.min(1, this._stateT / RAMP_T);
-        let want = Math.max(MIN_SPEED, term * (RAMP_FROM + (PACE - RAMP_FROM) * ramp));
+        const pace = this.hunt?.pace ? this.hunt.pace(this.gap) : PACE;
+        let want = Math.max(MIN_SPEED, term * (RAMP_FROM + (pace - RAMP_FROM) * ramp));
         // Out of the snow it keeps up with the rider until it finds its pace.
         if (ramp < 1) want = Math.max(want, p.speed * RISE_PACE * (1 - ramp));
         if (this.stagger > 0) want *= STAGGER_SLOW;
@@ -480,8 +331,8 @@ export class Drifthound {
 
         // Aim a little ahead of the rider, more the further off it is.
         const g = this._gapNow();
-        const lead = Math.min(0.6, g / 40);
-        const tx = p.position.x + p.velocity.x * lead, tz = p.position.z + p.velocity.z * lead;
+        const aim = Math.min(0.6, g / 40);
+        const tx = p.position.x + p.velocity.x * aim, tz = p.position.z + p.velocity.z * aim;
         this._face(dt, this.stagger > 0 ? TURN * 0.4 : TURN, Math.atan2(tx - this.x, tz - this.z));
         this.x += Math.sin(this.heading) * this.speed * dt;
         this.z += Math.cos(this.heading) * this.speed * dt;
@@ -494,6 +345,7 @@ export class Drifthound {
         const dx = p.position.x - this.x, dz = p.position.z - this.z;
         const d = Math.hypot(dx, dz);
         if (this.lunge > 0) this._closest = Math.min(this._closest, d);
+        const down = p.bail > 0 && d < 3.2 && this._stateT > 0.6;
         if (d < LUNGE_RANGE && this.lunge <= 0 && this.lungeCd <= 0 && this.stagger <= 0 && p.bail <= 0) {
             this.lunge = LUNGE_T;
             this.lungeCd = LUNGE_CD + LUNGE_T;
@@ -501,16 +353,18 @@ export class Drifthound {
             this.sfx.beast?.("snap", this._level(1));
         }
         const above = p.position.y - this.terrain.heightAt(p.position.x, p.position.z);
-        if (this.lunge > 0 && d < CATCH_R && above < CATCH_DY && p.bail <= 0 && this.stagger <= 0) {
+        const caught = this.lunge > 0 && d < CATCH_R && above < (p.rail ? CATCH_RAIL : CATCH_DY);
+        // Down already (a tree, a fight): it has what it came for.
+        if ((caught || (down && above < CATCH_DY)) && this.stagger <= 0 && !p.captor) {
             this._catch(dx / (d || 1), dz / (d || 1));
             return;
         }
         if (this.lunge <= 0 && this._closest < DODGE_R && p.bail <= 0) {
-            this._closest = 1e9;
             this._pending.push({ text: "Dodged the Drifthound", points: DODGE_POINTS });
-        } else if (this.lunge <= 0) {
-            this._closest = 1e9;
+            this._staggered(STAGGER_MISS);
+            this._puff(12, 3);
         }
+        if (this.lunge <= 0) this._closest = 1e9;
 
         // Growls as it closes.
         this._growl -= dt;
@@ -519,41 +373,33 @@ export class Drifthound {
             this.sfx.beast?.("growl", this._level(0.8));
         }
 
-        if (p.bail > 0 && d < 12) {
-            // Down already (a tree, a fight): it has what it came for.
-            this._feastStart();
-        } else if (this.chaseT > ESCAPE_GRACE && (g > ESCAPE_GAP || this.chaseT > CHASE_T)) {
-            this._pending.push({ text: "Shook off the Drifthound", points: ESCAPE_POINTS });
-            this._leaveStart(WAIT_ESCAPED, true);
+        const long = this.hunt ? this.hunt.escape || 1e9 : CHASE_T;
+        const lead = this.hunt?.lead ?? ESCAPE_GAP;
+        if (this.chaseT > ESCAPE_GRACE && (g > lead || this.chaseT > long)) {
+            const pts = this.hunt?.points ?? ESCAPE_POINTS;
+            if (pts) this._pending.push({ text: "Shook off the Drifthound", points: pts });
+            this.leave(WAIT_ESCAPED);
         }
     }
 
     _catch(nx, nz) {
-        const p = this.player;
-        p.crash("Caught by the Drifthound", nx, nz, this.rig);
-        // crash() picks a site from the impact; from behind, a mauling goes for the back.
-        if (p.crashReport) p.crashReport.site = Math.random() < 0.6 ? "back" : "shoulder";
-        this.rig.addTrauma?.(0.6);
-        rumble(1, 1, 450);
-        this.sfx.beast?.("maul", 1);
-        this._feastStart();
-    }
-
-    _feastStart() {
         this._closest = 1e9;
         this.lunge = 0;
-        this.state = "feast";
-        this._stateT = 0;
+        this.stagger = 0;
         this.wait = WAIT_CAUGHT;
+        if (this.onCatch) {
+            this.state = "kill";
+            this._stateT = 0;
+            this.onCatch(nx, nz);
+        } else {
+            this.player.crash("Caught by the Drifthound", nx, nz, this.rig);
+            this.leave(WAIT_CAUGHT);
+        }
     }
 
-    _feast(dt) {
-        this._stateT += dt;
-        this.speed = Math.max(0, this.speed - 20 * dt);
-        this.x += Math.sin(this.heading) * this.speed * dt;
-        this.z += Math.cos(this.heading) * this.speed * dt;
-        this.y = this.terrain.heightAt(this.x, this.z);
-        if (this._stateT > 1.6) this._leaveStart(WAIT_CAUGHT, true);
+    /** Give up the hunt: a howl, and back into the snow. */
+    leave(wait = WAIT_ESCAPED) {
+        this._leaveStart(wait, true);
     }
 
     _leaveStart(wait, howl) {
@@ -582,6 +428,8 @@ export class Drifthound {
         this.wait = wait;
         this.speed = 0;
         this.gap = 0;
+        this.hunt = null;
+        this.act = null;
         this.ch.bail = 1;
         this.ch.position.y = -1e4;
         this.root.setEnabled(false);
@@ -591,6 +439,7 @@ export class Drifthound {
         let d = target - this.heading;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
+        this._turn += (Math.max(-1, Math.min(1, d * 2)) - this._turn) * Math.min(1, dt * 5);
         this.heading += Math.max(-rate * dt, Math.min(rate * dt, d));
     }
 
@@ -700,10 +549,12 @@ export class Drifthound {
 
     // ---------------------------------------------------------------- pose
 
-    /** Root on the snow, the gallop, the jaw; and the body the fight system sees. */
-    _sync() {
-        const dt = this.scene.getEngine().getDeltaTime() / 1000 || 0.016;
-        const ch = this.ch;
+    /**
+     * Root on the snow, the gallop, the jaw; and the body the fight system
+     * sees. The kill calls it with its own clock and its own `act`.
+     */
+    sync(dt) {
+        const ch = this.ch, rig = this.rig3d, o = this._pose;
         ch.position.x = this.x; ch.position.y = this.y; ch.position.z = this.z;
         ch.velocity.x = Math.sin(this.heading) * this.speed;
         ch.velocity.z = Math.cos(this.heading) * this.speed;
@@ -712,40 +563,61 @@ export class Drifthound {
 
         // Pitch with the slope under it, along its heading.
         const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-        const ahead = this.terrain.heightAt(this.x + fx, this.z + fz) - this.terrain.heightAt(this.x - fx, this.z - fz);
-        const pitch = -Math.atan2(ahead, 2);
+        const rise = (this.terrain.heightAt(this.x + fx, this.z + fz) - this.terrain.heightAt(this.x - fx, this.z - fz)) / 2;
+        this._grade = rise;
         this._shake = Math.max(0, this._shake - dt * 1.5);
-        const roll = this._shake * 0.25 * Math.sin(this.t * 31);
-        Quaternion.FromEulerAnglesToRef(pitch, this.heading, roll, this.root.rotationQuaternion);
-        this.root.position.set(this.x, this.y - this._sink * 2.2, this.z);
+        const run = Math.min(1, this.speed / 14);
+        const roll = this._shake * 0.25 * Math.sin(this.t * 31) - this._turn * 0.16 * run;
+        Quaternion.FromEulerAnglesToRef(-Math.atan(rise), this.heading, roll, this.root.rotationQuaternion);
+        this.root.position.set(this.x, this.y - this._sink * 2.9, this.z);
 
-        // Gallop: a rotary gait, the stride from the speed.
-        const run = Math.min(1, this.speed / 12);
-        this._phase += dt * (2.2 + this.speed / 2.6);
-        const ph = this._phase;
-        const bob = 0.09 * Math.abs(Math.sin(ph)) * run;
-        this.body.position.y = 1.2 + bob;
-        Quaternion.FromEulerAnglesToRef(0.07 * Math.sin(ph) * run, 0, 0, this.body.rotationQuaternion);
-        for (const L of this.legs) {
-            const s = Math.sin(ph + L.ph);
-            Quaternion.FromEulerAnglesToRef(-0.75 * s * run, 0, 0, L.u.rotationQuaternion);
-            const knee = Math.max(0, Math.sin(ph + L.ph + 1.4)) * 1.1 * run;
-            Quaternion.FromEulerAnglesToRef(L.ph > 1 ? -knee : knee, 0, 0, L.l.rotationQuaternion);
+        // A gallop: longer bounds, more than quicker ones, as it speeds up.
+        this._phase += dt * run * (7 + this.speed * 0.3);
+        o.phase = this._phase;
+        o.run = run;
+        const chase = this.state === "chase";
+        const near = chase ? Math.max(0, 1 - this.gap / 16) : 0;
+        const lunge = this.lunge > 0 ? 1 : 0;
+        const howl = this.state === "leaving" && this._stateT < 1.6 ? 1 : 0;
+        const k = Math.min(1, dt * 10);
+        const to = (key, v) => { o[key] += (v - o[key]) * k; };
+        to("jaw", lunge ? 1.0 : howl ? 0.55 : 0.16 + 0.4 * near + 0.05 * Math.sin(this.t * 5));
+        to("neck", howl ? -0.75 : 0.32 - 0.1 * lunge);
+        to("nod", howl ? -0.6 : -0.16 - 0.3 * lunge);
+        to("lean", howl ? -0.12 : -0.12 * lunge + 0.06 * run);
+        to("crouch", howl ? 0.1 : 0.14 * run + 0.05);
+        o.yaw = this._shake * 0.5 * Math.sin(this.t * 23) + this._turn * 0.25;
+        o.tilt = this._shake * 0.3 * Math.sin(this.t * 19);
+        o.twist = 0;
+        o.paws = null;
+        if (this.act) Object.assign(o, this.act);
+        rig.solve(o);
+
+        if (this._sink <= 0.05 && this.speed > 1) {
+            for (let i = 0; i < 4; i++) {
+                if (!rig.legs[i].step) continue;
+                rig.foot(i, _p);
+                this.terrain.deform?.brush(_p.x, _p.z, 0.3, 0.16, 0.05, 0.8, 0);
+                if (this.gap < 60 || this.state === "kill") this._kick(_p, i);
+                this.onStep?.(i, _p);
+            }
         }
-        // Head low and forward in the hunt; the jaw opens as it closes in.
-        const near = this.state === "chase" ? Math.max(0, 1 - this.gap / 14) : 0;
-        const wantJaw = this.lunge > 0 ? 0.75 + 0.15 * Math.sin(this.t * 40)
-            : this.state === "leaving" && this._stateT < 1.4 ? 0.6 : 0.12 + 0.35 * near;
-        this._jaw += (wantJaw - this._jaw) * Math.min(1, dt * 12);
-        const howl = this.state === "leaving" && this._stateT < 1.4 ? -0.7 : 0;
-        Quaternion.FromEulerAnglesToRef(0.15 + howl - 0.08 * Math.sin(ph) * run + this._shake * 0.3 * Math.sin(this.t * 23), 0, 0, this.head.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(this._jaw, 0, 0, this.jaw.rotationQuaternion);
-        Quaternion.FromEulerAnglesToRef(0.3 + 0.25 * Math.sin(ph * 0.5), 0.35 * Math.sin(ph * 0.5), 0, this.tail.rotationQuaternion);
 
         // Eyes and ice glow by day too; at night as bright as the rails (night.js).
         const n = this.night;
         const sun = (n && n._daySun) || 17;
         this.material.setFloat("glow", sun * (0.03 + 0.02 * (n ? n.amount : 0)));
+    }
+
+    /** Snow thrown back off a paw. */
+    _kick(p, i) {
+        const s = this.spray, v = this.speed;
+        const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+        for (let k = 0; k < (i < 2 ? 5 : 3); k++) {
+            const a = (Math.random() - 0.5) * 2.4;
+            s?.emit(p.x, p.y, p.z, fx * v * 0.35 + fz * a, 1 + Math.random() * 2.6, fz * v * 0.35 - fx * a,
+                0.04 + Math.random() * 0.07, 0.4 + Math.random() * 0.6, 0, 3);
+        }
     }
 }
 

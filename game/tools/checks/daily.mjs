@@ -17,7 +17,7 @@ export default async ({ run, page, log }) => {
     // ---- the daily run, twice: the first counts, the second is practice
     const day = await run(async () => {
         const g = SNOWFLOW, d = g.features.by.daily, out = { runs: [] };
-        g.hound.setEnabled(false);
+        g.hound.setMode("off");
         out.url = location.search;
         await g.ride(0.1);
         out.brief = d.briefing.isOpen;
@@ -89,7 +89,7 @@ export default async ({ run, page, log }) => {
         const g = SNOWFLOW, d = g.features.by.daily, out = {};
         g.stop();
         g.menu.setQuality("balanced");
-        g.hound.setEnabled(false);
+        g.hound.setMode("off");
         await g.ride(0.1);
         out.text = d.briefing.dialog.innerText;
         out.injected = document.querySelectorAll(".daily-brief img, .daily-tags img").length;

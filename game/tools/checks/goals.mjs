@@ -9,7 +9,7 @@ export default async ({ run, shot, log }) => {
         const g = SNOWFLOW, G = g.features.by.goals;
         const T = (globalThis.T = {});
         g.npcs.setCount(0);
-        g.hound.setEnabled(false);
+        g.hound.setMode("off");
         /** Stand at (x, z), leave at (vx, vy, vz) and fly to the landing. */
         T.fly = async (x, z, vx, vy, vz, { fps = 60, drive = null, stop = null } = {}) => {
             const there = g.placeRider(x, z, { facing: Math.atan2(vx, vz), speed: 10 });

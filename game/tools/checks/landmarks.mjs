@@ -10,7 +10,7 @@ export default async ({ run, log }) => {
     await run(async () => {
         const G = SNOWFLOW, L = G.features.by.landmarks, ch = G.character;
         G.npcs.setCount(0);
-        G.hound.setEnabled(false);
+        G.hound.setMode("off");
         const { landmarksIn } = await import("/src/world/reserve.js");
         const sites = {};
         for (const s of landmarksIn(0, 400, 40, 2500)) sites[s.kind] ??= s;

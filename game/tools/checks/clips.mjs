@@ -38,7 +38,7 @@ export default async ({ run, log }) => {
             }
         };
 
-        g.hound.setEnabled(false);
+        g.hound.setMode("off");
         g.tricks.records = {};
         await g.ride(2, { drive: (i) => { i.tuck = 1; } });
         // One long clean air, whatever the snow does here.

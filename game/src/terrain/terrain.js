@@ -111,11 +111,11 @@ export class Terrain {
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "riderXZ", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize", "hillRecord", "tunnelBore",
-                    ...SPELL_LIGHT_UNIFORMS,
+                    "bloodWin", ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: [
                     "heightTex", "auxTex", "detailTex", "skyLUT",
-                    "cascade0", "cascade1", "cascade2", "deformTex",
+                    "cascade0", "cascade1", "cascade2", "deformTex", "bloodTex",
                 ],
                 shaderLanguage: ShaderLanguage.WGSL,
             }

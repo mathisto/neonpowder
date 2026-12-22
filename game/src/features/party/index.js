@@ -177,9 +177,9 @@ export class Party {
     _hill(ours) {
         const { npcs, hound, menu } = this.g;
         if (ours && !this.saved) {
-            this.saved = { count: npcs.count, hound: hound.enabled, menu: menu?.opts.hound };
+            this.saved = { count: npcs.count, hound: hound.mode, menu: menu?.opts.hound };
             npcs.count = 0;
-            hound.setEnabled(false);
+            hound.setMode("off");
         } else if (!ours && this.saved) {
             const s = this.saved;
             this.saved = null;
@@ -188,7 +188,7 @@ export class Party {
             npcs._started = true;
             while (npcs.riders.length > npcs.count) npcs._remove(npcs.riders[npcs.riders.length - 1]);
             // As it was, unless the menu's switch was turned while we had it off.
-            hound.setEnabled(menu && menu.opts.hound !== s.menu ? menu.opts.hound === "on" : s.hound);
+            hound.setMode(menu && menu.opts.hound !== s.menu ? menu.opts.hound : s.hound);
         }
     }
 
@@ -197,7 +197,7 @@ export class Party {
         const { npcs, hound, rig } = this.g;
         // Someone changed "Other riders" or the Drifthound in the menu: that is for afterwards.
         if (npcs.count !== 0) { this.saved.count = npcs.count; npcs.count = 0; }
-        if (hound.enabled) hound.setEnabled(false);
+        if (hound.enabled) hound.setMode("off");
         if (npcs.riders.length <= this.bots.length) return;
         const cam = rig.camera.position, v = rig.camera.getViewMatrix().m;
         for (let i = npcs.riders.length - 1; i >= 0; i--) {

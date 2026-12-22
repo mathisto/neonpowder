@@ -22,7 +22,7 @@ const STORE = "neonpowder.options.v1";
 const SNOW_BASE = S.snowfall;
 const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
-    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy", snow: 1, hound: "on",
+    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy", snow: 1, hound: "timed",
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
 };
@@ -105,7 +105,8 @@ export class PauseMenu {
         set("snowfall", SNOW_BASE * o.snow);
         this.npcs?.setCount(o.riders);
         this.combat?.setMode(o.fights);
-        this.hound?.setEnabled(o.hound === "on");
+        if (o.hound === "on") o.hound = "timed"; // saved before it came with the clock
+        this.hound?.setMode(o.hound);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -202,8 +203,8 @@ export class PauseMenu {
                 ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
             ], (v) => this.combat.setMode(v))] : []),
             ...(this.hound ? [this._select("Drifthound", "hound", [
-                ["on", "Hunts you"], ["off", "Off"],
-            ], (v) => this.hound.setEnabled(v === "on"))] : []),
+                ["timed", "Timed runs"], ["always", "Timed runs and free riding"], ["off", "Off"],
+            ], (v) => this.hound.setMode(v))] : []),
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
             this._range("Snowfall", "snow", 0, 5, 0.25, (v) => set("snowfall", SNOW_BASE * v),
                 (v) => (v === 0 ? "Off" : Math.round(v * 100) + "%")),

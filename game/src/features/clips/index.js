@@ -198,7 +198,7 @@ class Clips {
         if (!(dt > 0) || !this.enabled) return;
         const g = this.game;
         if (!g.tricks.events.length) return;
-        const m = judge(g.tricks.events, g.character, g.tricks.records, g.hound?.state === "feast");
+        const m = judge(g.tricks.events, g.character, g.tricks.records, g.hound?.state === "kill");
         if (m) this._propose(m);
     }
 

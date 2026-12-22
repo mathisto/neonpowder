@@ -34,6 +34,7 @@ const GRACE = 8;
  *   value?: (runs: Runs) => number,             what is ranked; the score by default
  *   format?: (v: number) => string,             how that reads on the results screen
  *   lowWins?: boolean,                          a race: the smallest value is the best
+ *   hound?: boolean,                            the Drifthound comes for the last stretch (features/hunt)
  *   board?: () => string,                       a separate history (the day, the course)
  *   title?: (ev: any) => string,                heading of the results screen
  *   rows?: (runs: Runs, ev: any) => [string, string][],  its own lines, above the usual stats
@@ -54,7 +55,7 @@ export function registerMode(m) {
 registerMode({
     id: "score", name: "Timed run", order: 0,
     blurb: "Score as much as you can before the clock runs out.",
-    seconds: () => S.runSeconds,
+    seconds: () => S.runSeconds, hound: true,
 });
 
 export class Runs {

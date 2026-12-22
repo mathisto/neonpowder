@@ -2,7 +2,7 @@
 //   npm run probe -- tools/checks/ext.mjs
 export default async ({ run }) => run(async () => {
     const g = SNOWFLOW, b = g.features.by.boost, out = [];
-    g.hound.setEnabled(false);
+    g.hound.setMode("off");
     for (let i = 0; i < 4; i++) {
         b.tank = 1;
         await g.ride(4, { drive: (inp) => { inp.tuck = 1; inp.boostHeld = true; inp.boost = true; } });

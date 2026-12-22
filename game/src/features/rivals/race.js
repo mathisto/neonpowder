@@ -373,8 +373,8 @@ export class RaceMode {
     /** What the race takes from the mountain, and gives back in `_return`. */
     _borrow() {
         const { npcs, hound, character } = this.game;
-        this.kept = { count: npcs.count, hound: hound.enabled, captor: character.captor };
-        hound.setEnabled(false);
+        this.kept = { count: npcs.count, hound: hound.mode, captor: character.captor };
+        hound.setMode("off");
         npcs.count = Math.min(npcs.count, AMBIENT) + 3;
         // Everyone else goes: the rider is about to be somewhere else.
         for (let i = npcs.riders.length - 1; i >= 0; i--) npcs._remove(npcs.riders[i]);
@@ -385,7 +385,7 @@ export class RaceMode {
         for (let i = npcs.riders.length - 1; i >= 0; i--) if (npcs.riders[i].guest) npcs._remove(npcs.riders[i]);
         // The menu's own settings win over what was found: they may have changed during the race.
         npcs.setCount(menu?.opts.riders ?? this.kept.count);
-        hound.setEnabled(menu?.opts.hound ? menu.opts.hound === "on" : this.kept.hound);
+        hound.setMode(menu?.opts.hound ?? this.kept.hound);
         if (this.phase === "gate") character.captor = null;
     }
 

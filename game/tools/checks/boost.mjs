@@ -4,7 +4,7 @@ export default async ({ run }) => {
     const r = await run(async () => {
         const g = SNOWFLOW, ch = g.character, b = g.features.by.boost, out = {};
         g.npcs.setCount(0);
-        g.hound.setEnabled?.(false);
+        g.hound.setMode("off");
         // The clock stands still between rides, and moving the rider takes a frame.
         const go = async (...a) => {
             const p = g.placeRider(...a);

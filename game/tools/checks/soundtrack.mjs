@@ -5,7 +5,7 @@ export default async ({ run, log }) => {
     // ------------------------------------------------ what counts as an air
     const music = await run(async () => {
         const g = SNOWFLOW, ch = g.character, st = g.features.by.soundtrack;
-        g.hound.setEnabled(false);
+        g.hound.setMode("off");
         g.npcs.setCount(0);
         g.sfx._start();
         // The clock is stopped, so the move only happens while time is ridden.

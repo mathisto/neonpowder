@@ -202,8 +202,8 @@ export class JamMode {
     /** What the jam takes from the mountain, and gives back in `_end`. */
     _borrow() {
         const { npcs, hound, night, music, tricks } = this.game;
-        this.kept = { count: npcs.count, hound: hound.enabled, night: night.enabled, gain: tricks.gain.all };
-        hound.setEnabled(false);
+        this.kept = { count: npcs.count, hound: hound.mode, night: night.enabled, gain: tricks.gain.all };
+        hound.setMode("off");
         npcs.setCount(0);
         if (!night.enabled) {
             const saved = remembered();
@@ -228,7 +228,7 @@ export class JamMode {
             remember(this.kept.saved);
         }
         npcs.setCount(menu?.opts.riders ?? this.kept.count);
-        hound.setEnabled(menu?.opts.hound ? menu.opts.hound === "on" : this.kept.hound);
+        hound.setMode(menu?.opts.hound ?? this.kept.hound);
         music.setVolume(menu?.opts.music ?? 1);
     }
 
