@@ -110,7 +110,7 @@ def fus_detail(P, N):
     h = np.where(s, groove(d1, 0.007, 0.007) + groove(d2, 0.007, 0.007), 0)
     h = h + groove(windows(P) - 0.030, 0.006, 0.005)
     g = rrect2(z, y, -0.42, 2.56, 0.40, 0.095, 0.03)
-    h = h + np.where(s & (x < 0.6), louvers(z, g, 0.05, 0.014) + groove(g - 0.014, 0.006, 0.005), 0)
+    h = h + np.where(s & (x < 0.6), louvers(z, g, 0.05, 0.005) + groove(g - 0.014, 0.006, 0.005), 0)
     # Frames round the boom, with a row of rivets each side of the seam.
     for q in (-1.55, -2.45, -3.95, -5.05):
         h = h + groove(z - q, 0.006, 0.006)
