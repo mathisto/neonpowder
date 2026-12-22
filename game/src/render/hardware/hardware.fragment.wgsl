@@ -8,19 +8,31 @@
 #include<snowShading>
 #include<snowAtmosphere>
 #include<snowSpellLights>
+#ifdef HARD_MARKED
+#include<brandMark>
+#endif
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
 varying vMat: vec4f;
 varying vViewDist: f32;
-#ifdef HARD_NUMBER
+#ifdef HARD_MARKED
 varying vPlace: vec4f;
-varying vFacing: vec3f;
+varying vFacing: vec4f;
+varying vBrand: f32;
+var brandTex: texture_2d<f32>;
+var brandTexSampler: sampler;
 var numerals: texture_2d<f32>;
 var numeralsSampler: sampler;
 /// On walls facing x, then z: along, up, height of a figure, how far out the wall is.
 uniform plates: array<vec4f, 2>;
+/// Three to a decal, in the order `packDecals` in hardware.js puts them.
+uniform decals: array<vec4f, 24>;
+/// What the fleet's magenta and violet become under a sponsor. w: 0 it stays, 1 this color, 2 the brand's cloth.
+uniform repaint: array<vec4f, 2>;
+/// 1 once the sponsors' sheet is here.
+uniform branded: f32;
 #endif
 
 var skyLUT: texture_2d<f32>;
@@ -68,10 +80,13 @@ uniform spellLightCount: f32;
 const SHADOW_FAR: f32 = 110.0;
 /// The lamp inside a cab.
 const CAB_LAMP: vec3f = vec3f(1.0, 0.72, 0.42);
+/// `violet` and `magenta` in art/machines/hard.py.
+const FLEET_VIOLET: vec3f = vec3f(0.050, 0.018, 0.140);
+const FLEET_MAGENTA: vec3f = vec3f(0.560, 0.012, 0.250);
 /// What the light bars give off by day, against the sun.
 const DAY_LED: f32 = 0.10;
 
-#ifdef HARD_NUMBER
+#ifdef HARD_MARKED
 /// How much of this point a two-figure number covers. `foot` is a pixel, meters.
 fn numberAt(p: vec3f, n: vec3f, number: f32, foot: f32) -> f32 {
     let side = abs(n.x) > abs(n.z);
@@ -90,6 +105,82 @@ fn numberAt(p: vec3f, n: vec3f, number: f32, foot: f32) -> f32 {
     let lod = log2(max(foot / k * 16.0, 1.0));
     return textureSampleLevel(numerals, numeralsSampler, vec2f((f32(digit) * 5.0 + 1.0 + x) / 50.0, (1.0 + at.y) / 8.0), lod).r;
 }
+
+/// A sponsor's paint: its color, how much of the point it covers, and how pale what is under it must be to be frost on top of it.
+struct Decal { color: vec3f, cover: f32, frost: f32 }
+
+/// The sponsor's paint on this point.
+/// `p` and `n` are on the model, `px` and `py` how p runs over the screen, and
+/// `hand` is -1 on a mirrored copy, whose lettering has to be turned back.
+fn decalAt(p: vec3f, n: vec3f, px: vec3f, py: vec3f, hand: f32, brand: i32, style: i32) -> Decal {
+    let foot = max(length(px), length(py));
+    for (var i = 0; i < 24; i += 3) {
+        let how = uniforms.decals[i + 2];
+        let mode = i32(how.x);
+        if (mode == 0) { break; }
+        if (i32(how.z) != style) { continue; }
+        let at = uniforms.decals[i];
+        let ground = uniforms.decals[i + 1];
+        // Meters from the mark's middle, to the right and up as someone reads it, and the way each runs.
+        var q = vec2f(0.0);
+        var right = vec3f(0.0);
+        var above = vec3f(0.0, 1.0, 0.0);
+        if (mode == 1) {        // walls facing x
+            let s = sign(p.x);
+            if (n.x * s < 0.6 || abs(p.x) < at.w) { continue; }
+            right = vec3f(0.0, 0.0, s);
+            q = vec2f((p.z - at.x) * s, p.y - at.y);
+        } else if (mode == 2 || mode == 3) { // walls facing z, or -z alone
+            let s = sign(p.z);
+            if (n.z * s < 0.6 || abs(p.z) < at.w || (mode == 3 && s > 0.0)) { continue; }
+            right = vec3f(-s, 0.0, 0.0);
+            q = vec2f((at.x - p.x) * s, p.y - at.y);
+        } else if (mode == 4) { // round a post, read from +z and from -z
+            let s = select(-1.0, 1.0, p.z >= 0.0);
+            let r = length(p.xz);
+            if (r < at.w || abs(n.y) > 0.7) { continue; }
+            right = vec3f(-p.z, 0.0, p.x) / r;
+            q = vec2f(-atan2(p.x * s, abs(p.z)) * how.w, p.y - at.y);
+        } else if (mode == 5) { // a deck at each end, read by whoever comes up it
+            let s = sign(p.z);
+            if (n.y < 0.5 || abs(p.z) < at.w) { continue; }
+            right = vec3f(-s, 0.0, 0.0);
+            above = vec3f(0.0, 0.0, -s * how.w);
+            q = vec2f(-p.x * s, (at.y - abs(p.z)) * how.w);
+        } else {                // all round a box: `how.w` from the middle of one wall to the next
+            if (abs(n.y) > 0.8) { continue; }
+            let side = abs(n.x) > abs(n.z);
+            let s = select(sign(p.z), sign(p.x), side);
+            right = select(vec3f(-s, 0.0, 0.0), vec3f(0.0, 0.0, s), side);
+            q = vec2f(dot(p, right) + how.w * (select(1.0, 0.0, side) + select(2.0, 0.0, s > 0.0)), p.y - at.y);
+        }
+        let g = abs(vec2f(select(q.x, 0.0, mode == 6), q.y - ground.w)) - ground.xy + ground.z;
+        let edge = length(max(g, vec2f(0.0))) + min(max(g.x, g.y), 0.0) - ground.z;
+        if (edge > 0.5 * foot && ground.x > 0.0) { continue; }
+        let cover = clamp(0.5 - edge / max(foot, 1e-5), 0.0, 1.0);
+        // Decks, cabins and seats have pale paint of their own, which the sponsor's goes over.
+        let frost = select(select(0.30, 0.56, mode == 2 || mode >= 5), 2.0, mode == 3);
+        let kind = i32(how.y);
+        let turn = vec2f(hand, 1.0);
+        q *= turn;
+        let dx = vec2f(dot(px, right), dot(px, above)) * turn;
+        let dy = vec2f(dot(py, right), dot(py, above)) * turn;
+        if (kind < 0) { return Decal(brandCloth(brand), cover, frost); }
+        if (kind == BRAND_PATTERN) {
+            // Halflight's is a view and does not repeat upward: one of it from top to bottom.
+            let tall = at.z * select(1.0, 2.0, brand == 0);
+            let tile = vec2f(2.0 * tall, tall);
+            return Decal(brandPattern(brandTex, brandTexSampler, brand, vec2f(q.x, q.y - ground.w + ground.y) / tile, dx / tile, dy / tile), cover, frost);
+        }
+        let size = at.z * vec2f(select(select(1.0, 3.0, kind == BRAND_LOCKUP), 6.0, kind == BRAND_WORDMARK), 1.0);
+        if (ground.x <= 0.0) {
+            let m = brandMark(brandTex, brandTexSampler, brand, kind, q / size + 0.5, dx / size, dy / size);
+            return Decal(m.rgb, m.a, frost);
+        }
+        return Decal(brandPrint(brandTex, brandTexSampler, brand, kind, q / size + 0.5, dx / size, dy / size), cover, frost);
+    }
+    return Decal(vec3f(0.0), 0.0, 2.0);
+}
 #endif
 
 @fragment
@@ -100,7 +191,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var geoN = normalize(input.vNormal);
     var N = geoN;
     var rough = max(input.vMat.x, 0.05);
-    let metal = input.vMat.y;
+    var metal = input.vMat.y;
     let kind = input.vMat.z;
     const INV_PI: f32 = 0.31830988618;
     let sun = uniforms.sunRadiance;
@@ -136,12 +227,39 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let hi = max(albedo.r, max(albedo.g, albedo.b));
     rough = max(rough, 0.85 * max(smoothstep(0.30, 0.50, lo) * (1.0 - input.vMat.y), (1.0 - smoothstep(0.035, 0.075, hi)) * 0.75));
 
-#ifdef HARD_NUMBER
-    if (kind < 0.5 && input.vViewDist < 90.0) {
+#ifdef HARD_MARKED
+    let onx = dpdx(input.vPlace.xyz);
+    let ony = dpdy(input.vPlace.xyz);
+    if (kind < 0.5) {
         // Under the frost, over the paint.
-        let on = numberAt(input.vPlace.xyz, input.vFacing, input.vPlace.w, max(length(dp1), length(dp2))) * (1.0 - smoothstep(0.30, 0.50, lo));
-        albedo = mix(albedo, vec3f(0.66, 0.68, 0.75), on);
-        rough = mix(rough, 0.45, on);
+        let bare = 1.0 - smoothstep(0.30, 0.50, lo);
+        var pale = false;
+        let tag = i32(floor(input.vBrand + 0.5));
+        if (tag >= 0 && uniforms.branded > 0.5 && metal < 0.7) {
+            let brand = tag % 16;
+            let cloth = brandCloth(brand);
+            // The fleet's two colors, unmixed from the wear, the frost and the white lines over them.
+            for (var i = 0; i < 2; i++) {
+                let to = uniforms.repaint[i];
+                if (to.w < 0.5) { continue; }
+                let k = clamp(select((albedo.b - 1.125 * albedo.g) / 0.120, (albedo.r - albedo.b) / 0.310, i == 0), 0.0, 1.0);
+                albedo = max(albedo + (select(to.rgb, cloth, to.w > 1.5) - select(FLEET_VIOLET, FLEET_MAGENTA, i == 0)) * k, vec3f(0.0));
+                pale = pale || (to.w > 1.5 && k > 0.5);
+            }
+            let d = decalAt(input.vPlace.xyz, input.vFacing.xyz, onx, ony, input.vFacing.w, brand, tag / 16);
+            // Not over rubber and grilles.
+            let on = d.cover * smoothstep(0.035, 0.075, hi) * (1.0 - smoothstep(d.frost, d.frost + 0.15, lo));
+            albedo = mix(albedo, d.color, on);
+            rough = mix(rough, 0.55, on);
+            metal *= 1.0 - on;
+            // On a pale cloth a pale number would be lost.
+            pale = (pale || on > 0.5) && dot(cloth, vec3f(0.2126, 0.7152, 0.0722)) > 0.2;
+        }
+        if (input.vViewDist < 90.0) {
+            let on = numberAt(input.vPlace.xyz, input.vFacing.xyz, input.vPlace.w, max(length(dp1), length(dp2))) * bare;
+            albedo = mix(albedo, select(vec3f(0.66, 0.68, 0.75), vec3f(0.012, 0.011, 0.017), pale), on);
+            rough = mix(rough, 0.45, on);
+        }
     }
 #endif
     // Black trim shows only what it mirrors, and a low sun is orange: keep it black.

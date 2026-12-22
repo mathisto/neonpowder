@@ -43,9 +43,40 @@ export const CABIN_BOXES = [{ x0: -1.25, x1: 1.25, z0: -2.4, z1: 2.4, y0: CABIN.
 /** Half the skids' spacing, their half-length, and the main rotor: height over the skids, radius. */
 export const SKID = { x: 1.42, z: 2.35 };
 export const ROTOR = { y: 3.35, z: 0.1, r: 4.7, rate: 31 };
-/** Where each snowcat's and each cabin's own number is painted: on its sides, on its ends (render/hardware, `numbered`). */
-const CAT_NUMBER = [[-2.10, 1.255, 0.235, 0.4], [0, 0, 0, 0]];
-const CABIN_NUMBER = [[0, -0.60, 0.17, 0.9], [0, -2.12, 0.30, 2.2]];
+/**
+ * What the game paints on them (render/hardware, `marked`): each snowcat's and
+ * each cabin's own number, on its sides and on its ends, and the sponsors.
+ */
+const CAT_MARKS = {
+    numbers: [[-2.10, 1.255, 0.235, 0.4], [0, 0, 0, 0]],
+    decals: [
+        // Up the ramps, for whoever is about to ride over it, and under the doors.
+        { on: "deck", at: [0, 3.95], out: 3.0, run: 1.17, mark: "lockup", tall: 0.62, ground: [1.05, 0.39, 0.06] },
+        { on: "x", at: [0.40, 1.11], out: 0.8, mark: "wordmark", tall: 0.145, ground: [0.50, 0.082, 0.02] },
+    ],
+};
+/** A cabin's sponsor has its waist, or on some lines all of it. */
+export const WAIST = 0, WRAP = 1;
+const CABIN_MARKS = {
+    numbers: [[0, -0.60, 0.17, 0.9], [0, -2.17, 0.30, 2.0]],
+    repaint: { magenta: "cloth" },
+    decals: [
+        { style: WAIST, on: "z", at: [0, -1.80], out: 1.9, mark: "wordmark", tall: 0.24, ground: [0.95, 0.42, 0.08, -0.27] },
+        { style: WAIST, on: "x", at: [1.42, -2.08], out: 0.8, mark: "lockup", tall: 0.36, ground: [0.56, 0.19] },
+        { style: WAIST, on: "x", at: [-1.42, -2.08], out: 0.8, mark: "lockup", tall: 0.36, ground: [0.56, 0.19] },
+        { style: WRAP, on: "z", at: [0, -1.80], out: 1.9, mark: "wordmark", tall: 0.24, ground: [0.86, 0.40, 0.10, -0.24] },
+        { style: WRAP, on: "x", at: [0, -0.60], out: 0.8, mark: null, ground: [0.26, 0.115, 0.05] },
+        { style: WRAP, on: "round", at: [0, -1.52], out: 0, run: 3.375, mark: "pattern", tall: 1.125, ground: [9, 1.125] },
+    ],
+};
+const PYLON_MARKS = [{ on: "post", at: [0, 1.95], out: 0.66, run: 0.80, mark: "lockup", tall: 0.50, ground: [3, 1.1, 0.01] }];
+/** The helicopter is Longabout's, in its navy and its coral. */
+const HELI_MARKS = {
+    repaint: { magenta: [1.0, 0.159, 0.084], violet: [0.010, 0.036, 0.120] },
+    decals: [
+        { on: "x", at: [-1.58, 2.11], out: 0.1, mark: "wordmark", tall: 0.22 },
+    ],
+};
 export const HELI_BOXES = [
     { x0: -0.72, x1: 0.72, z0: -2.0, z1: 2.5, y0: 0.72, y1: 2.6 },
     { x0: -0.2, x1: 0.2, z0: -6.6, z1: -2.0, y0: 1.4, y1: 2.3 },
@@ -77,8 +108,8 @@ export class Kit {
         this.towers = new Hardware("line", game);
         this.models = [this.cat, this.heli, this.cabin, this.towers];
         const cat = this.cat, people = lifts.people;
-        cat.numbered(CAT_NUMBER);
-        this.catBody = cat.set([["body0", 17], ["body1", 60], ["body2", 700]], 8, { number: true });
+        cat.marked(CAT_MARKS);
+        this.catBody = cat.set([["body0", 17], ["body1", 60], ["body2", 700]], 8, { marked: true });
         this.catDriver = people.on(cat, "driver", [8, 60], 8);
         this.catGlass = cat.set([["glass", 60]], 8, { glass: true });
         this.catWheels = cat.set([["wheel0", 17], ["wheel1", 60]], 96);
@@ -87,25 +118,27 @@ export class Kit {
         this.catCleats = cat.set([["cleat", 60]], 512, { shadow: false });
         this.catCleatsSnowy = cat.set([["cleatSnow", 32], ["cleat", 60]], 256, { shadow: false });
         const heli = this.heli;
-        this.heliBody = heli.set([["body0", 45], ["body1", 1500]], 1);
+        heli.marked(HELI_MARKS);
+        this.heliBody = heli.set([["body0", 45], ["body1", 1500]], 1, { marked: true });
         this.heliGlass = heli.set([["glass", 45]], 1, { glass: true });
         this.heliPilot = people.on(heli, "pilot", [10, 45, 140], 1);
         this.heliHub = heli.set([["hub", 300]], 1);
         this.heliBlades = heli.set([["blades", 300]], 1, { ghost: true });
         const cabin = this.cabin;
-        cabin.numbered(CABIN_NUMBER);
+        cabin.marked(CABIN_MARKS);
+        this.towers.marked({ decals: PYLON_MARKS });
         this.materials = [this.lineMaterial, ...this.models.flatMap((m) => m.materials)];
-        this.cabinBody = cabin.set([["body0", 16], ["body1", 60], ["body2", 700]], 96, { number: true });
+        this.cabinBody = cabin.set([["body0", 16], ["body1", 60], ["body2", 700]], 96, { marked: true });
         this.cabinGlass = cabin.set([["glass", 60]], 24, { glass: true });
         /** Two loads of passengers. */
         this.cabinRacks = people.on(cabin, "racks", [14, 60], 24);
         this.cabinRiders = ["cabin0", "cabin1"].map((r) => people.on(cabin, r, [9, 30, 90], 24));
-        const line = this.towers, still = { moving: false, cascades: 3 };
-        this.towerBase = line.set([["base0", NEAR]], 16, still);
+        const line = this.towers, still = { moving: false, cascades: 3 }, padded = { ...still, marked: true };
+        this.towerBase = line.set([["base0", NEAR]], 16, padded);
         this.towerPole = line.set([["pole0", NEAR]], 16, still);
         this.towerHead = line.set([["head0", NEAR], ["head1", MID]], 32, still);
-        this.towerMast = line.set([["mast1", MID]], 32, { ...still, from: NEAR });
-        this.tower = line.set([["tower2", 900]], 64, { ...still, from: MID });
+        this.towerMast = line.set([["mast1", MID]], 32, { ...padded, from: NEAR });
+        this.tower = line.set([["tower2", 900]], 64, { ...padded, from: MID });
         this.station = line.set([["station0", 30], ["station1", MID], ["station2", 900]], 16, still);
         this.stationGlass = line.set([["sglass", MID]], 8, { glass: true });
         this.stationCrew = people.on(line, "station", [9, 50], 8, still);

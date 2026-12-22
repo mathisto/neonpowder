@@ -7,6 +7,8 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CELL_X, hash } from "../../terrain/park.js";
 import { OUTFITS } from "../../render/people/people.js";
+import { nameTag } from "../../render/hardware/hardware.js";
+import { brandIndex } from "../../brands/brands.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { CAT_BLOCK, PASS, catLine, catRuns } from "./place.js";
 import { CAT_BOXES, CAT_LINE, CAT_RAMP, CAT_RAMP_TOP } from "./meshes.js";
@@ -23,6 +25,8 @@ const LOOKUPS = 2;
 /** Where the ground is read under a cat, m ahead and to the side. */
 const WHEEL_Z = 2.0;
 const WHEEL_X = 1.4;
+/** Whose names are on them: the ones who make tools, and the ones who make wax. */
+const CREWS = [brandIndex("clacker"), brandIndex("slicks")];
 /** Snow off the tiller: grains a second, near the camera only. */
 const TILL_RATE = 26;
 const TILL_NEAR = 90;
@@ -100,6 +104,7 @@ export class Cats {
             number: 1 + Math.floor(hash(run.ci, Math.round(run.z0), 192) * 40),
             period: (2 * len) / SPEED + (2 * arc) / SPEED_TURN,
             start: hash(run.ci, Math.round(run.z0), 191),
+            name: nameTag(CREWS[hash(run.ci, Math.round(run.z0), 193) < 0.5 ? 0 : 1]),
             x: catLine(run.ci, run.z0), z: run.z0, y: 0, yaw: 0, dist: 0, till: 0, ready: false,
             rail: new BodyRail(body, CAT_LINE.map(([z, y]) => [0, y, z]), {
                 styleTag: "Snowcat", entry: 3, minSpeed: 2.5, worth: 2, bonus: 150,
@@ -219,7 +224,7 @@ const _w = new Float32Array(16);
 /** One cat and its running gear, turned by the ground it has covered (`c.dist`), so a replay turns them too. */
 function drawCat(kit, c, m, d) {
     kit.catBody.add(m, d);
-    kit.catBody.mark(c.number, 0);
+    kit.catBody.mark(c.number, c.name);
     kit.catDriver.add(m, d);
     kit.catDriver.mark(c.number % OUTFITS, c.number);
     kit.catGlass.add(m, d);

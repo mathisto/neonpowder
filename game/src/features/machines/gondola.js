@@ -13,7 +13,9 @@ import { BLOCK, COL, OVER_L, CableRail, Lifts, geo, tube, apply } from "../../wo
 import { OUTFITS } from "../../render/people/people.js";
 import { Body, BodyRail, slideDir, pushOut } from "./body.js";
 import { RAMP_THROW, gondolaAt } from "./place.js";
-import { CABIN, CABIN_BOXES, STATION } from "./meshes.js";
+import { CABIN, CABIN_BOXES, STATION, WAIST, WRAP } from "./meshes.js";
+import { nameTag } from "../../render/hardware/hardware.js";
+import { sponsorOf } from "../../brands/brands.js";
 
 /** Cabin speed, m/s, and the spacing on the cable, m. */
 export const CABIN_V = 5;
@@ -37,6 +39,8 @@ const LEFT_FOR = 1.2;
 /** A line adjusts its pace for a ramp's rider from this far off, to keep cabins this far from their way, m. */
 const PACE_FROM = 75;
 const PACE_GAP = 11;
+/** Share of the lines whose cabins wear their sponsor's pattern all over, besides the one beside the first big jump. */
+const P_WRAP = 0.45;
 /** Height the ramps throw the board over the cable, m. */
 const RAMP_OVER = 1.3;
 
@@ -122,6 +126,9 @@ export class Gondolas {
                 if (!G || live.has(G.key) || !near(G, p)) continue;
                 live.set(G.key, G);
                 G.cpu = -1;
+                const brand = sponsorOf("gondola", [k, j]);
+                G.name = nameTag(brand);
+                G.cabinName = nameTag(brand, G.first || hash(k, j, 211) < P_WRAP ? WRAP : WAIST);
                 this._dirty = true;
             }
         }
@@ -375,7 +382,7 @@ export class Gondolas {
         for (const cab of cabins) {
             const m = cab.body.m, d = kit.cabin.distance(m[12], m[14]);
             kit.cabinBody.add(m, d);
-            kit.cabinBody.mark(cab.number, 0);
+            kit.cabinBody.mark(cab.number, cab.G.cabinName);
             kit.cabinGlass.add(m, d);
             kit.cabinRacks.add(m, d);
             kit.cabinRacks.mark((cab.number * 3) % OUTFITS, 0);
@@ -395,9 +402,12 @@ export class Gondolas {
             } else {
                 const h = (s.yr - s.gy) / kit.towers.meta.pole;
                 kit.towerBase.stand(d, s.x, s.gy, s.z);
+                kit.towerBase.mark(0, s.G.name);
                 kit.towerPole.stand(d, s.x, s.gy, s.z, 1, h);
                 kit.towerMast.stand(d, s.x, s.gy, s.z, 1, h);
+                kit.towerMast.mark(0, s.G.name);
                 kit.tower.stand(d, s.x, s.gy, s.z, 1, h);
+                kit.tower.mark(0, s.G.name);
                 kit.towerHead.stand(d, s.x, s.yr, s.z);
             }
         }

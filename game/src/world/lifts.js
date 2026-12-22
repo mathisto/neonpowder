@@ -52,7 +52,8 @@ import { hash } from "../terrain/park.js";
 import { coursesIn } from "./slalom.js";
 import { spotFor } from "./night.js";
 import { reserveCuts } from "./reserve.js";
-import { Hardware } from "../render/hardware/hardware.js";
+import { Hardware, nameTag } from "../render/hardware/hardware.js";
+import { sponsorOf } from "../brands/brands.js";
 import { People, OUTFITS } from "../render/people/people.js";
 
 import liftVert from "../shaders/lift.vertex.wgsl?raw";
@@ -95,6 +96,14 @@ const MID = 100;
 const TOWER_FAR = 900;
 /** The safety bar's hinge in the chair's frame, and how far it swings up (radians). */
 const BAR = { y: -1.83, z: -0.36, up: 1.9 };
+
+/** Where a lift's sponsor is painted: across the slats of a chair's back, four seats wide or two, and round the towers' pads. */
+const QUAD = 0, DOUBLE = 1, PAD = 2;
+const LIFT_MARKS = [
+    { style: QUAD, on: "-z", at: [0, -2.115], out: 0.33, mark: "wordmark", tall: 0.35, ground: [1.17, 0.265] },
+    { style: DOUBLE, on: "-z", at: [0, -2.115], out: 0.33, mark: "lockup", tall: 0.36, ground: [0.59, 0.265] },
+    { style: PAD, on: "post", at: [0, 1.59], out: 0.47, run: 0.57, mark: "lockup", tall: 0.35, ground: [2, 0.95, 0.01, -0.23] },
+];
 
 /** Cable magnetism: lateral reach, window above and below the rope (m), heading (cos). */
 const CABLE_REACH = 1.0;
@@ -567,24 +576,25 @@ export class Lifts {
 
         // Chairs, towers and terminals: models, with levels of detail.
         const hw = this.hardware = new Hardware("lift", { scene, sky, shadows, lifts: this });
-        const still = { moving: false, cascades: 3 };
+        hw.marked({ decals: LIFT_MARKS });
+        const still = { moving: false, cascades: 3 }, padded = { ...still, marked: true };
         const of = (name, near, mid, far, cap, o) => hw.set([[name + near[0], near[1]], [name + mid[0], mid[1]], [name + far[0], far[1]]], cap, o);
         const seat = (n) => ({
-            chair: of("chair" + n, ["a", 13], ["b", 48], ["c", CHAIR_FAR], CHAIR_CAP),
+            chair: of("chair" + n, ["a", 13], ["b", 48], ["c", CHAIR_FAR], CHAIR_CAP, { marked: true }),
             bar: hw.set([[`bar${n}a`, 13], [`bar${n}b`, 90]], 48),
         });
         this._quads = seat(4);
         this._doubles = seat(2);
         // A tower near by is its parts; farther off a mast and a head; then one piece.
-        this._base = hw.set([["base0", NEAR]], 16, still);
+        this._base = hw.set([["base0", NEAR]], 16, padded);
         this._pole = hw.set([["pole0", NEAR]], 16, still);
         this._arm = hw.set([["arm0", NEAR]], 16, still);
         this._train = hw.set([["train0", NEAR]], 32, still);
         this._sheave = hw.set([["sheave", NEAR]], 128, { cascades: 1 });
         this._digits = Array.from({ length: 10 }, (_, i) => hw.set([["n" + i, NEAR]], 16, { shadow: false, prepass: false }));
-        this._mast = hw.set([["mast1", MID]], 64, { ...still, from: NEAR });
+        this._mast = hw.set([["mast1", MID]], 64, { ...padded, from: NEAR });
         this._head = hw.set([["head1", MID]], 64, { ...still, from: NEAR });
-        this._tower = hw.set([["tower2", TOWER_FAR]], 256, { ...still, from: MID });
+        this._tower = hw.set([["tower2", TOWER_FAR]], 256, { ...padded, from: MID });
         this._drive = hw.set([["drive0", NEAR]], 4, still);
         this._canopy = hw.set([["canopy0", NEAR]], 4, still);
         this._term = hw.set([["term1", MID], ["term2", TOWER_FAR]], 32, { ...still, from: NEAR });
@@ -664,7 +674,9 @@ export class Lifts {
         const key = k + "," + j;
         if (!this._defs.has(key)) {
             if (this._defs.size > 600) this._defs.clear();
-            this._defs.set(key, liftAt(k, j, this.park));
+            const L = liftAt(k, j, this.park);
+            if (L) L.brand = sponsorOf("lift", [k, j]);
+            this._defs.set(key, L);
         }
         return this._defs.get(key);
     }
@@ -1023,6 +1035,7 @@ export class Lifts {
                 const d = this.hardware.distance(at.x, at.z);
                 const seats = L.quad ? this._quads : this._doubles;
                 seats.chair.add(b, d);
+                seats.chair.mark(0, nameTag(L.brand, L.quad ? QUAD : DOUBLE));
                 seats.bar.addTurned(b, 0, BAR.y, BAR.z, loaded ? 0 : BAR.up, 1, d);
                 if (loaded) {
                     const h = hash(L.k * 977 + L.j, c, 96) * OUTFITS, load = seats.loads[alt ? 1 : 0][h % 1 < 0.5 ? 0 : 1];
@@ -1068,14 +1081,17 @@ export class Lifts {
                 this._operator.mark(Math.floor(hash(s.L.k * 977 + s.L.j, s.end, 97) * OUTFITS), x);
                 continue;
             }
-            const h = (yr - 0.78 - gy) / pole;
+            const h = (yr - 0.78 - gy) / pole, whose = nameTag(s.L.brand, PAD);
             if (d > NEAR) {
                 this._mast.stand(d, x, gy, z, 1, h);
+                this._mast.mark(0, whose);
                 this._head.stand(d, x, yr, z, k);
                 this._tower.stand(d, x, gy, z, k, (yr - gy) / (pole + 0.78));
+                this._tower.mark(0, whose);
                 continue;
             }
             this._base.stand(d, x, gy, z);
+            this._base.mark(0, whose);
             this._pole.stand(d, x, gy, z, 1, h);
             this._arm.stand(d, x, yr, z, k);
             for (const e of [-1, 1]) {

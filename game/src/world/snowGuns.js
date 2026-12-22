@@ -28,7 +28,8 @@ import { whenReady } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { whalesIn } from "../terrain/groom.js";
-import { Hardware } from "../render/hardware/hardware.js";
+import { Hardware, nameTag } from "../render/hardware/hardware.js";
+import { sponsorOf } from "../brands/brands.js";
 import plumeVert from "../shaders/snowGunPlume.vertex.wgsl?raw";
 
 /** Most plumes drawn at once, and grains in each. Matches the shader's arrays. */
@@ -45,6 +46,9 @@ const FALL = 2.2;
 const FALL_TAU = 0.3;
 /** Wraps the plume clock at a whole number of every gun's cycle, near enough. */
 const TIME_WRAP = 3600;
+
+/** A small plate on each side of the barrel, behind the trunnion. */
+const GUN_MARKS = [{ on: "x", at: [-0.42, 0], out: 0.2, mark: "badge", tall: 0.40, ground: [0.23, 0.23, 0.05] }];
 
 /** The fan's turn, radians a second. */
 const FAN_RATE = 23;
@@ -93,10 +97,11 @@ export class SnowGuns {
         const hw = this.hardware = new Hardware("gun", {
             scene: o.scene, sky: o.lifts.sky, shadows: o.shadows, lifts: o.lifts, night: o.night, depthPass: o.depthPass,
         });
+        hw.marked({ decals: GUN_MARKS });
         o.night.addConsumers(...hw.materials);
         const still = { moving: false, cascades: 3 };
         this._stand = hw.set([["stand0", 18], ["stand1", 60], ["stand2", REACH * 1.5]], 32, still);
-        this._barrel = hw.set([["barrel0", 18], ["barrel1", 60], ["barrel2", REACH * 1.5]], 32, still);
+        this._barrel = hw.set([["barrel0", 18], ["barrel1", 60], ["barrel2", REACH * 1.5]], 32, { ...still, marked: true });
         this._fan = hw.set([["fan", 40]], 8, { shadow: false });
 
         this.plume = buildPlumeMesh(this.scene);
@@ -165,7 +170,7 @@ export class SnowGuns {
             const key = w.ci + "," + w.cj;
             keep.add(key);
             if (!this.active.has(key)) {
-                this.active.set(key, { w, key, ok: false });
+                this.active.set(key, { w, key, ok: false, name: nameTag(sponsorOf("snow-gun", [w.ci, w.cj])) });
                 this._dirty = true;
             }
         }
@@ -217,6 +222,7 @@ export class SnowGuns {
             _aim[8] = dx * ce; _aim[9] = se; _aim[10] = dz * ce;
             _aim[12] = x; _aim[13] = g.gy + MOUTH_H; _aim[14] = z;
             this._barrel.add(_aim, d);
+            this._barrel.mark(0, g.name);
             const fan = this._fan.next(d);
             if (!fan) continue;
             const { buf: b, o } = fan, a = (this._t * FAN_RATE) % (2 * Math.PI), c = Math.cos(a), n = Math.sin(a), back = hw.meta.fan;
