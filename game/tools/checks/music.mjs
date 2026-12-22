@@ -12,7 +12,6 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/* eslint-env browser */
 async function inPage({ wav }) {
     const SR = 48000;
     // The same noise every time.
@@ -310,7 +309,7 @@ const browser = await chromium.launch({ executablePath: exe, headless: true, arg
 try {
     const page = await browser.newPage();
     page.on("pageerror", (e) => console.error("page:", e.message));
-    page.on("console", (m) => m.type() === "error" && console.error("page:", m.text()));
+    page.on("console", (m) => m.type() === "error" && !/favicon/.test(m.location().url) && console.error("page:", m.text()));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/blank`);
     const { out, wavs } = await page.evaluate(inPage, { wav: !!wav });
     console.log(JSON.stringify(out).replace(/("(?:air|beat|colors|clicks|peaks)":\{)/g, "\n$1").replace(/(\},)/g, "$1\n  "));

@@ -2,12 +2,12 @@
 
     python tools/beats.py public/music/*.ogg      (needs numpy, and ffmpeg on the path)
 
-Tempo: onset strength (the rise in log magnitude, summed over frequency, every 2.9 ms), then the
-tempo whose beat and half-beat pulses line up best with it over the whole track, searched to
-0.002 BPM. A steady sequenced track gives a sharp peak; `lock` is the share of beats with an onset
-within 25 ms of the grid. Offset: where on the beat grid the low band (under 160 Hz) rises.
-Downbeat: which beat of four carries the most low-band onset and harmonic change, with the margin
-over the next best (under 0.1 is a guess). Key: folded spectrum against the Krumhansl profiles.
+bpm       onset strength (the rise in log magnitude, summed over frequency, every 2.9 ms), then the tempo
+          whose beat and half-beat pulses line up best with it over the whole track, to 0.002 BPM.
+beat_ms   where the average beat's highs have half risen, against a grid that starts at the file's
+          first sample. Within a few ms of 0 the file starts on a beat.
+sections  the beats where the sound changes most. Multiples of 16 mean beat 0 is a bar's first.
+key       the folded spectrum against the Krumhansl key profiles, best three.
 """
 import re
 import subprocess
@@ -60,9 +60,9 @@ def analyze(path):
         w = 2j * np.pi * t * bpm / 60
         return abs(both @ np.exp(-w)) + 0.7 * abs(both @ np.exp(-2 * w)) + 0.4 * abs(both @ np.exp(-4 * w))
 
-    grid = np.arange(80, 180, max(0.02, 1.5 / dur))
-    s = np.array([pulse(b) for b in grid])
-    top = grid[np.argsort(s)[::-1]]
+    tempi = np.arange(80, 180, max(0.02, 1.5 / dur))
+    s = np.array([pulse(b) for b in tempi])
+    top = tempi[np.argsort(s)[::-1]]
     peaks = []
     for b in top:
         if all(abs(b - p) > 2 for p in peaks):
@@ -73,32 +73,33 @@ def analyze(path):
     bpm = fine[np.argmax([pulse(b) for b in fine])]
     beat = 60 / bpm
 
-    # Offset: fold the low band onto one beat, then the rise nearest to where the fold peaks.
-    bins = 240
-    fold = np.bincount(((t / beat) % 1 * bins).astype(int) % bins, low, bins)
-    fold = np.convolve(np.tile(fold, 3), np.hanning(9), "same")[bins:2 * bins]
-    off = (np.argmax(fold) + 0.5) / bins * beat
+    # The grid from the first sample: when the average beat's highs (2 to 12 kHz) have half risen.
+    spec, fx = np.fft.rfft(x), np.fft.rfftfreq(len(x), 1 / SR)
 
-    beats = np.arange(off, dur - 0.05, beat)
-    hits = [low[np.abs(t - b) < 0.05].max() if (np.abs(t - b) < 0.05).any() else 0 for b in beats]
-    near = 0
-    for b in beats:
-        k = np.where(np.abs(t - b) < 0.12)[0]
-        near += abs(t[k[np.argmax(both[k])]] - b) < 0.025
+    def level(lo, hi):
+        y = np.fft.irfft(spec * ((fx > lo) & (fx < hi)), len(x))
+        return np.sqrt(np.convolve(y * y, np.ones(132) / 132, "same"))
 
-    # Harmony per beat, for the downbeat and the key.
+    per_beat = beat * SR
+    grid = (np.arange(int(len(x) / per_beat) - 1) * per_beat).astype(int)
+    win = np.arange(int(-0.03 * SR), int(0.05 * SR))
+    rise = level(2000, 12000)[np.clip(grid[:, None] + win, 0, len(x) - 1)].mean(0)
+    base = rise[:300].min()
+    off = win[np.argmax(rise > (base + rise.max()) / 2)] / SR
+
+    # Sections: where the spectrum of eight beats differs most from the eight after.
+    ff = np.stack([np.log1p(np.abs(np.fft.rfft(x[k:k + 8192] * np.hanning(8192), 8192))[:400])
+                   for k in grid if k + 8192 < len(x)])
+    new = np.array([np.linalg.norm(ff[k - 8:k].mean(0) - ff[k:k + 8].mean(0)) if 8 <= k < len(ff) - 8 else 0
+                    for k in range(len(ff))])
+    sections = sorted(int(k) for k in np.argsort(new)[::-1][:8]) if len(ff) > 32 else []
+
+    # The key, from the whole track.
     big = spectra(x, 8192, 2048)
     fb = np.fft.rfftfreq(8192, 1 / SR)
-    tb = np.arange(len(big)) * 2048 / SR
     ok = (fb > 55) & (fb < 2000)
     pc = (np.round(12 * np.log2(fb[ok] / 440)).astype(int) + 9) % 12
     ch = np.stack([np.sqrt(big[:, ok])[:, pc == k].sum(1) for k in range(12)], 1)
-    per = np.stack([ch[(tb >= b) & (tb < b + beat)].sum(0) for b in beats])
-    per /= per.sum(1, keepdims=True) + 1e-9
-    change = np.concatenate([[0], np.abs(np.diff(per, axis=0)).sum(1)])
-    hits = np.array(hits)
-    score = np.array([hits[k::4].mean() / hits.mean() + change[k::4].mean() / change.mean() for k in range(4)])
-    order = np.argsort(score)[::-1]
     c = (ch / (ch.sum(1, keepdims=True) + 1e-9)).mean(0)
     keys = [(np.corrcoef(np.roll(p, k), c)[0, 1], NAMES[k] + m) for k in range(12) for p, m in ((MAJ, ""), (MIN, "m"))]
     keys.sort(reverse=True)
@@ -107,14 +108,12 @@ def analyze(path):
     lufs = float(re.search(r"Input Integrated:\s+(-?[\d.]+)", log)[1])
     return {
         "seconds": round(dur, 4), "bpm": round(float(bpm), 3), "others": [round(float(p), 1) for p in peaks[1:]],
-        "offset": round(float(off), 4), "lock": round(near / len(beats), 2),
-        "downbeat": int(order[0]), "margin": round(float(score[order[0]] - score[order[1]]), 2),
-        "scores": [round(float(v), 2) for v in score], "bars": round(dur / beat / 4, 3),
+        "beat_ms": round(float(off) * 1000, 1), "sections": sections, "bars": round(dur / beat / 4, 3),
         "key": [f"{n} {r:.2f}" for r, n in keys[:3]], "lufs": lufs,
     }
 
 
-for p in sys.argv[1:]:
+for p in sys.argv[1:] if __name__ == "__main__" else []:
     print(p)
     for k, v in analyze(p).items():
         print(f"   {k:9} {v}")

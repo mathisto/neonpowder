@@ -140,7 +140,7 @@ export class Aurora {
         this.left = LENGTH;
         this.swell = 1;
         this._warned = false;
-        this.game.hud.card("gap", "Aurora hour", "Clears pay double", "Lighter gravity for a minute");
+        this.game.hud._card_("gap", "Aurora hour", "Clears pay double", "Lighter gravity for a minute", null);
         this.game.rig.addTrauma?.(0.12);
         this.hooks.onPeak();
     }
@@ -148,7 +148,8 @@ export class Aurora {
     /** Before the scene renders: the sky, and the clock. */
     draw() {
         this.game.sky.swell = this.swell;
-        const show = this.active;
+        // The card says it first.
+        const show = this.active && this.left < LENGTH - 3;
         if (show !== this._shown) {
             this._shown = show;
             if (show) this.game.hud.region("top")?.append(this.el);

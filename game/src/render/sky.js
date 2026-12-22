@@ -142,6 +142,7 @@ export class Sky {
                     "farHaze",
                     "night",
                     "aurora",
+                    "auroraSwell",
                     "ditherOffset",
                 ],
                 samplers: ["skyLUT"],
@@ -405,6 +406,7 @@ export class Sky {
         m.setFloat("night", nightAmt);
         _aurora.set(S.auroraStrength + SWELL_SKY * this.swell, S.auroraNeon + (1 - S.auroraNeon) * this.swell, S.starBrightness, this._auroraTime);
         m.setVector4("aurora", _aurora);
+        m.setFloat("auroraSwell", this.swell);
         // Golden-ratio steps: each frame's dither fills the gaps of the last,
         // so TAA converges it. A fixed pattern when TAA is off.
         this._frame = (this._frame + 1) % 4096;
@@ -439,14 +441,14 @@ export class Sky {
     /**
      * The aurora hour's light on the snow: green down the fall line, with cyan
      * and magenta to either side that swing slowly across it, so the two faces
-     * of every ripple and track take different colors.
+     * of every ripple and track take different colors. Each takes its turn to lead.
      */
     _swellSH(sh, k) {
         const a = this._auroraTime * 0.21;
         for (let i = 0; i < 3; i++) {
             const c = SWELL_LIGHT[i], dir = a + (i * 2 * Math.PI) / 3;
             const x = Math.sin(dir), z = Math.cos(dir);
-            const w = k * SWELL_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * (0.5 + 0.17 * i) + i * 2));
+            const w = k * SWELL_FILL * (0.6 + 0.4 * Math.sin(this._auroraTime * 0.16 - i * 2.1));
             for (let b = 0; b < 3; b++) {
                 const v = w * c[b];
                 sh[b] += v * 0.8862;
@@ -473,9 +475,9 @@ const _aurora = new Vector4(0, 0, 0, 0);
 /** Mean radiance of the aurora's fill on the snow, at strength 1. */
 const AURORA_FILL = 0.004;
 /** The aurora hour: strength added to the sky's, and the three lights it lays on the snow. */
-const SWELL_SKY = 2.2;
-const SWELL_FILL = 0.03;
-const SWELL_LIGHT = [[0.08, 1.0, 0.35], [0.05, 0.6, 1.0], [0.95, 0.1, 0.75]];
+const SWELL_SKY = 5;
+const SWELL_FILL = 1.6;
+const SWELL_LIGHT = [[0.02, 1.0, 0.32], [0.0, 0.5, 0.85], [0.95, 0.02, 0.65]];
 /** Must match FAR_PARALLAX in ridge.wgsl. */
 const FAR_PARALLAX = 0.2;
 

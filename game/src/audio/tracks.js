@@ -5,7 +5,7 @@
  * `tools/beats.py` measures the numbers offline. All four are sequenced to an
  * exact tempo and start on the first beat of a bar at their first sample, so a
  * beat is at k * 60 / bpm seconds: the average onset in each file sits within
- * 2 ms of that grid.
+ * 5 ms of that grid.
  *
  *   bpm    beats a minute; four beats to a bar in every track
  *   root   the key note's frequency in the sub range, Hz, for the landing hit

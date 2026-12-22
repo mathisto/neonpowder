@@ -32,6 +32,8 @@ uniform night: f32;
 /// x strength, y neon (0 natural, 1 full palette), z star brightness,
 /// w accumulated aurora time (seconds times the speed setting).
 uniform aurora: vec4f;
+/// The aurora hour, 0..1: curtains fill the sky from the horizon to overhead.
+uniform auroraSwell: f32;
 /// Per-frame offset for the aurora's step dither, so TAA resolves it; zero
 /// when TAA is off, which leaves a fixed pattern instead of a crawling one.
 uniform ditherOffset: f32;
@@ -236,7 +238,7 @@ fn auroraMarch(dir: vec3f, t: f32, jitter: f32, neon: f32) -> vec3f {
         // farther curtains keep stacking down to the horizon.
         let bc = c - (4.2 + 1.2 * sin(t * 0.013));
         let band = select(exp(-bc * bc / 10.0), 0.6 + 0.4 * exp(-bc / 4.0), bc > 0.0)
-                 + 0.8 * exp(-(c - 0.3) * (c - 0.3) / 3.0);
+                 + 0.8 * exp(-(c - 0.3) * (c - 0.3) / 3.0) + 0.5 * uniforms.auroraSwell;
 
         let cc = c + drift.y;
         let k = floor(cc / SPACING + 0.5);
@@ -252,7 +254,7 @@ fn auroraMarch(dir: vec3f, t: f32, jitter: f32, neon: f32) -> vec3f {
         if (band * sheet < 0.003) { continue; }
 
         // How strong this curtain is here: a slow patchy envelope, and a pulse.
-        let env = band * smoothstep(0.22, 0.80, vnoise2(vec2f(s * 0.09 + t * 0.006, k * 1.71 + 3.0)));
+        let env = band * smoothstep(0.22 - 0.3 * uniforms.auroraSwell, 0.80 - 0.35 * uniforms.auroraSwell, vnoise2(vec2f(s * 0.09 + t * 0.006, k * 1.71 + 3.0)));
         if (env * sheet < 0.003) { continue; }
         let pulse = 0.65 + 0.35 * sin(vnoise1(s * 0.11 + k * 4.0) * 6.28 + t * 0.37);
 
@@ -274,7 +276,11 @@ fn auroraMarch(dir: vec3f, t: f32, jitter: f32, neon: f32) -> vec3f {
         let wAlt = smoothstep(0.0, 0.03, ue) * exp(-ue * decay);
 
         let dens = sheet * env * pulse * rays * flick * wAlt;
-        acc += auroraRamp(ue, neon) * dens * dh * min(invY, 7.0);
+        // The aurora hour: some stretches of curtain burn magenta and violet
+        // from the hem up, and drift along it.
+        let hot = uniforms.auroraSwell * smoothstep(0.48, 0.70, vnoise1(s * 0.27 + k * 2.7 - t * 0.045));
+        let ramp = mix(auroraRamp(ue, neon), mix(vec3f(1.0, 0.05, 0.55), vec3f(0.45, 0.12, 1.0), smoothstep(0.02, 0.35, ue)), hot);
+        acc += ramp * dens * dh * min(invY, 7.0);
     }
     return acc * fade;
 }
