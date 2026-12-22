@@ -123,6 +123,8 @@ export class PostChain {
 
         /** Eased focal distance, metres. Tracks the spring arm. */
         this.focusDist = 6.2;
+        /** A film lens for a replay, or null: { start, full } m of the far blur, `coc` as a share of the frame height. */
+        this.lens = null;
 
         this._frame = 0;
         this._historyValid = 0;
@@ -163,7 +165,7 @@ export class PostChain {
         this.bloomC = this._pass("snowBloomBlur", 0.0625, ["srcTexel"], [],
             Constants.TEXTURETYPE_HALF_FLOAT);
         this.dof = this._pass("snowDof", 0.0625,
-            ["invRes", "enabled", "focusDist", "maxCoc"], ["sceneTex", "depthTex"],
+            ["invRes", "enabled", "focusDist", "maxCoc", "farStart", "farFull"], ["sceneTex", "depthTex"],
             Constants.TEXTURETYPE_HALF_FLOAT);
         this.composite = this._pass("snowTonemap", 1.0,
             ["exposure", "contrast", "mode", "grainAmount", "time", "vignette",
@@ -307,13 +309,16 @@ export class PostChain {
 
         this.dof.onApply = (e) => {
             e.setVector2("invRes", this._invRes);
-            e.setFloat("enabled", S.dof ? 1 : 0);
+            const lens = this.lens;
+            e.setFloat("enabled", S.dof || lens ? 1 : 0);
+            e.setFloat("farStart", lens ? lens.start : 130);
+            e.setFloat("farFull", lens ? lens.full : 620);
             e.setFloat("focusDist", this.focusDist);
             // Scaled to the frame height, so the look does not change with
             // resolution or with the resolution-scale slider. 0.0024 is 3.5 px
             // at 1440p; against the pass's own 1.5 px early-out only pixels past
             // roughly three hundred metres run a gather at all.
-            e.setFloat("maxCoc", this.engine.getRenderHeight() * 0.0024);
+            e.setFloat("maxCoc", this.engine.getRenderHeight() * (lens ? lens.coc : 0.0024));
             e.setTexture("sceneTex", this.history[this._k]);
             e.setTexture("depthTex", depthTex);
         };
