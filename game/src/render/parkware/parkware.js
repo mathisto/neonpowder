@@ -23,7 +23,7 @@ import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { Color3, Vector2, Vector4 } from "@babylonjs/core/Maths/math";
+import { Color3, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../../core/settings.js";
 import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
@@ -33,6 +33,8 @@ import { loadBrands } from "../../brands/brands.js";
 import vert from "./parkware.vertex.wgsl?raw";
 import frag from "./parkware.fragment.wgsl?raw";
 import pre from "./parkwarePrepass.vertex.wgsl?raw";
+import preFrag from "./parkwarePrepass.fragment.wgsl?raw";
+import soft from "./parkwareSoft.wgsl?raw";
 
 /** What a vertex is; the shader reads it as `mat.z`. Of printed cloth, `metal` is how pink its ink is. */
 export const PLAIN = 0, CYAN_TUBE = 1, BEACON = 2, PINK_TUBE = 3, CLOTH = 4, LAMP = 5, BRAND = 6, SNOW = 7;
@@ -58,12 +60,12 @@ let prepass = null;
 const noCull = (m) => { m.backFaceCulling = false; return m; };
 
 const _splits = new Vector4();
-/** Seconds the flags have flown, and how hard; one answer for all of a frame's passes. */
-const _breeze = new Vector2();
+/** Seconds the flags have flown, how hard, and the grain of their fade by the camera; one answer for all of a frame's passes. */
+const _breeze = new Vector3();
 let _frame = -1;
 function breeze(scene) {
     const f = scene.getFrameId();
-    if (f !== _frame) { _frame = f; _breeze.set((performance.now() / 1000) % 1000, Math.min(1.6, S.windStrength)); }
+    if (f !== _frame) { _frame = f; _breeze.set((performance.now() / 1000) % 1000, Math.min(1.6, S.windStrength), S.taa ? f % 64 : 0); }
     return _breeze;
 }
 let ware = null;
@@ -98,6 +100,8 @@ function shaders() {
     s.parkwareVertexShader = vert;
     s.parkwarePixelShader = frag;
     s.parkwarePrepassVertexShader = pre;
+    s.parkwarePrepassPixelShader = preFrag;
+    ShaderStore.IncludesShadersStoreWGSL.parkwareSoft = soft;
 }
 
 /** A mesh of hardware with its material, shadows and depth. Empty until `fill`. */
@@ -158,7 +162,7 @@ export class ParkMesh {
 
     /** @param {import("../depthPass.js").DepthPass} depthPass */
     registerPrepass(depthPass) {
-        prepass ||= noCull(new ShaderMaterial("parkPrepass", this.scene, { vertex: "parkwarePrepass", fragment: "prepass" }, {
+        prepass ||= noCull(new ShaderMaterial("parkPrepass", this.scene, { vertex: "parkwarePrepass", fragment: "parkwarePrepass" }, {
             attributes: ["position", "normal", "mat"], uniforms: ["world", "viewProjection", "cameraPos", "breeze"], shaderLanguage: ShaderLanguage.WGSL,
         }));
         depthPass.registerCaster(this.mesh, prepass);
@@ -250,8 +254,8 @@ export class ParkMesh {
     push(cameraPos, m = this.material) {
         const { sky, shadows: sh } = this;
         prepass?.setVector3("cameraPos", cameraPos);
-        prepass?.setVector2("breeze", breeze(this.scene));
-        m.setVector2("breeze", _breeze);
+        prepass?.setVector3("breeze", breeze(this.scene));
+        m.setVector3("breeze", _breeze);
         m.setVector3("cameraPos", cameraPos);
         m.setVector3("sunDir", sky.sunDir);
         m.setColor3("sunRadiance", sky.sunRadiance);
@@ -394,14 +398,17 @@ export class Kit {
      */
     look({ tint = PAINT.white, rough = 0.42, metal = 0, kind = PLAIN, ao = 1, lit = 0 } = {}) {
         this._tint = [byte(Math.sqrt(tint[0])), byte(Math.sqrt(tint[1])), byte(Math.sqrt(tint[2])), byte(lit)];
-        this._mat = [byte(rough), byte(metal), (kind + TRIM) * 8, byte(ao)];
+        this._mat = [byte(rough), byte(metal), (kind + TRIM) * 8 + (this.soft ? 1 : 0), byte(ao)];
         return this;
     }
+
+    /** While true, `look` and `brand` make what fades out close to the camera. */
+    soft = false;
 
     /** The next vertices are a sponsor's print: `brand` 0 to 12, `piece` one of WORDMARK, LOCKUP, PATTERN, BADGE, DYED, FEATHER; `onSnow`: it lies on a sheet of SNOW. */
     brand(brand, piece = WORDMARK, { rough = 0.65, lit = 0, onSnow = false } = {}) {
         this._tint = [255, 255, 255, byte(lit)];
-        this._mat = [byte(rough), brand + piece * 16 + (onSnow ? 128 : 0), (BRAND + TRIM) * 8, 255];
+        this._mat = [byte(rough), brand + piece * 16 + (onSnow ? 128 : 0), (BRAND + TRIM) * 8 + (this.soft ? 1 : 0), 255];
         return this;
     }
 

@@ -64,6 +64,11 @@ A flag is one sheet. Its `uv` run along the name, and the shader turns them roun
 so it reads from both sides and needs no second print. The wave is in both vertex shaders and grows with the vertex's
 occlusion, which a flag uses for how loose its cloth is there. Its shadow does not wave.
 
+Close to the camera they get out of the way: from 4 m the cloth, its pole and its stakes thin out in a dither, and at 1.8 m
+they are gone. `Kit.soft` marks what does this, in the lowest bit of the vertex's kind. The test is in `parkwareSoft.wgsl`,
+and the color pass and the depth prepass both include it. The shadow stays. Along a pipe the flags stand behind the deck,
+2 m clear of a rider on its middle, except where something else leaves no room.
+
 In the shader a sponsor's print is kind 6 (`BRAND`). Brand and mark are packed where `metal` would be, `uv` runs 0 to 1 over
 the mark, and one texture, `brandTex`, joins the seven the material had. `Kit.panel` lays a flat panel and `Kit.brand` sets
 the look for any other shape. Two rules came out of it:

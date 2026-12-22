@@ -1,6 +1,7 @@
 /**
  * Soft dressing, as a snow event has it: feather flags on whippy poles, and low
- * banners staked in the snow. None of it is solid. Where it goes is dressing.js's.
+ * banners staked in the snow. None of it is solid, and it fades out within 4 m of the
+ * camera (`Kit.soft`). Where it goes is dressing.js's.
  *
  * A flag is one sheet that reads from both sides. Its uv lie along the name, which
  * runs up the flag: u is how far across from the middle, by the name's height, and
@@ -29,6 +30,8 @@ export function featherFlag(kit, x, g, z, brand, { yaw = 0, size = 1 } = {}) {
     // Seen from up the hill the pole is on the left and the cloth flies to the right, +x.
     const c = Math.cos(yaw), s = Math.sin(yaw), W = FLAG.W;
     const at = (a, h, off = 0) => [x + ((a - W / 2) * c + off * s) * size, g + h * size, z + (-(a - W / 2) * s + off * c) * size];
+    const was = kit.soft;
+    kit.soft = true;
     const path = [at(0, -0.3), at(0, 1.4)], scale = [1, 0.8];
     for (let i = 0; i <= 6; i++) {
         const h = FLAG.BEND + (FLAG.TOP - FLAG.BEND) * Math.sin((i / 6) * Math.PI * 0.5);
@@ -48,6 +51,7 @@ export function featherFlag(kit, x, g, z, brand, { yaw = 0, size = 1 } = {}) {
         // How freely it moves there.
         kit._mat[3] = Math.round(255 * Math.min(1, (a - l) / W) * (0.55 + 0.45 * rows[j]));
     });
+    kit.soft = was;
     return kit;
 }
 
@@ -94,6 +98,7 @@ export function brandPad(kit, x, g, z, brand, half, from, to) {
 /** One cluster of dressing (dressing.js) as it stands on the snow. */
 export function dressingKit(d, y) {
     const kit = new Kit(900);
+    kit.soft = true;
     for (const f of d.flags) featherFlag(kit, f.x, y(f.x, f.z), f.z, d.brand, f);
     for (const b of d.banners) stakedBanner(kit, y, b.xa, b.za, b.xb, b.zb, d.brand, { piece: b.wide ? WORDMARK : LOCKUP, high: b.high });
     return kit.trim();

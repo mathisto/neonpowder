@@ -11,7 +11,7 @@ attribute tint: vec4f;
 uniform world: mat4x4f;
 uniform viewProjection: mat4x4f;
 uniform cameraPos: vec3f;
-uniform breeze: vec2f;
+uniform breeze: vec3f;
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
@@ -38,7 +38,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     vertexOutputs.vNormal = (uniforms.world * vec4f(vertexInputs.normal, 0.0)).xyz;
     if (feather) {
         let n = vertexOutputs.vNormal;
-        let blown = flutter(w.xyz, vertexInputs.mat.w, uniforms.breeze);
+        let blown = flutter(w.xyz, vertexInputs.mat.w, uniforms.breeze.xy);
         w = vec4f(w.xyz + n * blown.x, 1.0);
         vertexOutputs.vNormal = normalize(n - vec3f(-n.z, 0.0, n.x) * blown.y * step(0.001, vertexInputs.mat.w));
     }

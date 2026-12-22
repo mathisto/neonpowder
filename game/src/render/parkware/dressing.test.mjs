@@ -43,6 +43,15 @@ test("banners along a pipe leave its deck free by the coping", () => {
     for (const c of pipes) for (const b of c.banners) for (const x of [b.xa, b.xb]) assert.ok(Math.abs(x - c.x) > PIPE_LIP + 1.1, c.key);
 });
 
+test("most flags along a pipe pass 2 m from the middle of its deck", () => {
+    let clear = 0, near = 0;
+    for (const c of all.filter((c) => c.banners.length)) for (const f of c.flags) {
+        // 0.5 m: half the cloth and its turn.
+        if (Math.abs(f.x - c.x) - 0.5 - (PIPE_LIP + 1.75) >= 2) clear++; else near++;
+    }
+    assert.ok(clear > 100 && near < clear * 0.1, `${clear} clear, ${near} near`);
+});
+
 test("the same place has the same dressing, whichever rectangle asks", () => {
     const some = new Map([...dressingIn(-60, 700, 60, 1500)].map((c) => [c.key, c]));
     assert.ok(some.size > 5);

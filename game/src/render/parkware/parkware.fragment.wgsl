@@ -10,6 +10,7 @@
 #include<snowAtmosphere>
 #include<snowSpellLights>
 #include<brandMark>
+#include<parkwareSoft>
 
 varying vWorld: vec3f;
 varying vNormal: vec3f;
@@ -39,6 +40,7 @@ var brandTex: texture_2d<f32>;
 var brandTexSampler: sampler;
 
 uniform cameraPos: vec3f;
+uniform breeze: vec3f;
 uniform sunDir: vec3f;
 uniform sunRadiance: vec3f;
 uniform shR: array<vec4f, 9>;
@@ -105,6 +107,7 @@ fn snowLight(world: vec3f, N: vec3f, V: vec3f, L: vec3f, albedo: vec3f, ao: f32,
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let world = input.vWorld;
+    if (softGone(input.vMat.z, world - uniforms.cameraPos, input.position.xy, uniforms.breeze.z)) { discard; }
     let V = normalize(uniforms.cameraPos - world);
     let L = uniforms.sunDir;
     let geoN = normalize(input.vNormal);

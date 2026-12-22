@@ -58,10 +58,11 @@ class Made {
         /** @type {Banner[]} */ this.banners = [];
     }
 
-    /** Flags at all of these places [x, z], or none. */
+    /** Flags at all of these places [x, z], or none. Are they there? */
     stand(at, ok, size = 1) {
-        if (!at.every(([x, z]) => ok(x, z))) return;
+        if (!at.every(([x, z]) => ok(x, z))) return false;
         for (const [x, z] of at) this.flags.push({ x, z, size, yaw: (chance(Math.round(x), Math.round(z), 1) - 0.5) * 0.5 });
+        return true;
     }
 }
 
@@ -86,18 +87,18 @@ function besideFeature(k, ok) {
 
 function besidePipe(k, ok) {
     const c = new Made("d" + k.key, sponsorOf("kicker", [k.ci, k.cj]), k.x, k.z + 40), free = (x, z) => ok(x, z, k);
-    const pair = (u, v) => c.stand([[k.x - v, k.z + u], [k.x + v, k.z + u]], free);
-    const deck = PIPE_LIP + 2.6;
+    // Behind the deck, 2 m clear of who rides along its middle; on its edge where there is no room.
+    const pair = (u) => [4.3, 3, 2.6].some((v) => c.stand([-1, 1].map((m) => [k.x + m * (PIPE_LIP + v), k.z + u]), free));
     if (k.top) {
         // Who comes down the hill reads the ends of the decks first.
         for (const m of [-1, 1]) {
             const x = k.x + m * (PIPE_LIP + 2.9);
             if (free(x, k.z + 7)) c.banners.push({ xa: x - 1.7, za: k.z + 7, xb: x + 1.7, zb: k.z + 7, high: 1.0, wide: false });
         }
-        pair(3, deck);
+        pair(3);
     }
     for (let u = k.top ? 34 : 14; u < k.L - 12; u += 40) {
-        pair(u, deck + 0.4);
+        pair(u);
         // Along the back of both decks, two names and then snow: the deck by the coping is
         // where riders drop in and come down.
         for (const m of [-1, 1]) {
@@ -109,7 +110,7 @@ function besidePipe(k, ok) {
             }
         }
     }
-    if (k.bot) pair(k.L - 4, deck);
+    if (k.bot) pair(k.L - 4);
     return c;
 }
 
