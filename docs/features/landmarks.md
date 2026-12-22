@@ -78,14 +78,16 @@ Events are ready before any feature's `score`.
 | Jump, tucked, at 30, 60 and 144 fps | 265, 272 and 273 m, 7.8 to 8.0 s, all clean landings |
 | Ground known ahead of a flight | 300 m ahead on every frame |
 | Pond, entered at 74 to 100 km/h | Crossed at 30, 60 and 144 fps |
-| Pond, entered at 63 km/h, or carved all the way | Sank, came up and rode away from the shore |
+| Pond, entered at 63 km/h, or carved hard | Sank, came up and rode away from the shore |
 | Tunnel at 30, 60 and 144 fps, and along the wall | Through at floor level, camera at most 1.9 m over the floor |
 | Jump inside the tunnel | Stopped by the roof, no bail |
 | Over the top, and in by the roof | On the whale, and down to the floor |
+| 28 other riders passing the pond in a minute | 6 touched the water, 3 sank |
 | Placement before and after, about 32,000 cells | No change away from a landmark |
 | CPU time a frame, all five phases | 0.10 ms |
 
-Flight figures in the table above come from the game's own rider code on the jump's center line, without the renderer.
+The flight figures were ridden in the game, except the perfect pop. That one comes from the rider code run alone on an
+earlier build.
 
 Not tested: a gamepad, the graphics cost of the tunnel's cut in the snow shader, other players over the network at a
 landmark, and flights with the boost feature, which lives on another branch.
