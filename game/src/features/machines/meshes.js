@@ -74,7 +74,7 @@ const PYLON_MARKS = [{ on: "post", at: [0, 1.95], out: 0.66, run: 0.80, mark: "l
 const HELI_MARKS = {
     repaint: { magenta: [1.0, 0.159, 0.084], violet: [0.010, 0.036, 0.120] },
     decals: [
-        { on: "x", at: [-1.58, 2.11], out: 0.1, mark: "wordmark", tall: 0.22 },
+        { on: "x", at: [-1.50, 2.08], out: 0.1, mark: "lockup", tall: 0.36 },
     ],
 };
 export const HELI_BOXES = [
