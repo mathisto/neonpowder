@@ -37,7 +37,14 @@ export default async ({ run, page, log }) => {
             let start = null;
             await g.ride(seconds, {
                 fps,
-                drive: (i, s) => { i.tuck = 1; i.jumpHeld = s % 3 > 1.6 && s % 3 < 2.1; i.moveX = Math.sin(s) * 0.5; },
+                drive: (i, s) => {
+                    i.tuck = 1;
+                    i.jumpHeld = s % 3 > 1.6 && s % 3 < 2.1;
+                    // Short ollies no longer guarantee enough rotation to score.
+                    // Bank a deliberate grab so a personal-best line is saved.
+                    i.grab = g.character.grounded ? 0 : 1;
+                    i.moveX = g.character.grounded ? Math.sin(s) * 0.5 : 0;
+                },
                 each: () => {
                     // The first live step is one frame past the start.
                     if (!start && d.recorder.on) {
@@ -50,7 +57,7 @@ export default async ({ run, page, log }) => {
             await g.ride(0.1);
             await new Promise((r) => setTimeout(r, 100));
             out.runs.push({
-                fps, n, t: d.recorder.t, x: b.x[0], z: b.z[0], speed: b.speed, npcs: start,
+                fps, n, score:d.recorder.last.score, t: d.recorder.t, x: b.x[0], z: b.z[0], speed: b.speed, npcs: start,
                 board: g.runs.history.at(-1).board, title: g.results.titleEl.textContent,
                 card: document.querySelector(".daily-card-text")?.textContent, cards: document.querySelectorAll(".daily-card").length,
                 scored: localStorage.getItem("neonpowder.daily.v1"),
@@ -82,6 +89,8 @@ export default async ({ run, page, log }) => {
     must(b.cards === 1 && b.card.includes("practice") && a.card.includes("?go=daily"), "one card, with the link to the daily", b.card);
     must(day.link.length < 1200, "nine seconds make a short link", day.link.length);
     must(!day.errors, "no errors in the feature");
+
+    must(day.runs.some(r => r.score > 0), "the rider banked a scored line", day.runs.map(r=>r.score));
 
     // ---- the link, opened fresh
     await follow(day.link);

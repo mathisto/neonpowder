@@ -23,6 +23,9 @@ export default async ({ run, log, shot }) => {
             // The same course at night must keep the daytime trajectory.
             g.night.setEnabled(alt,true);
             const event = g.features.by.soundtrack.aurora;
+            // Ride again queues a request that is consumed on the next tick.
+            if (alt) await g.ride(1,{fps, each:()=>g.runs.state==="run"});
+            if (g.runs.state!=="run" || g.runs.mode.id!=="mill") throw Error("Timed run did not start");
             if (alt && event.start()) throw Error("Timed Mill Creek admitted reduced gravity");
             await g.ride(210,{fps, drive:i=>{
                 const z = c.position.z, x = c.position.x;
