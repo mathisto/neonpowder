@@ -75,6 +75,9 @@ export class Heli {
             const r = new BodyRail(this.body, [[s * SKID.x, 0, -SKID.z], [s * SKID.x, 0, SKID.z]], {
                 styleTag: "Skid", entry: 0, minSpeed: 0, friction: 15, worth: 1.5, bonus: 1500, shake: 1.5,
                 reach: 0.95, above: 0.9, below: 0.7,
+                // A crouched dismount must fit under the rotor. Keep the
+                // relative rise below a meter, even on a climbing skid.
+                dismountPop: 5.2,
             });
             r.machine = this;
             r.side = s;
@@ -360,7 +363,8 @@ export class Heli {
     }
 
     railContact(px, py, pz, pos, vel, vy, grounded) {
-        if (!this.here || grounded || this.body.fresh || Math.abs(pos.x - this.p.x) > 8 || Math.abs(pos.z - this.p.z) > 8) return null;
+        // A skid moving up into a rising board must not pick it up.
+        if (!this.here || grounded || vy > 0 || this.state === "leave" || this.body.fresh || Math.abs(pos.x - this.p.x) > 8 || Math.abs(pos.z - this.p.z) > 8) return null;
         for (const r of this.rails) {
             const hit = r.contact(px, py, pz, pos, vel, vy, grounded);
             if (hit) {
@@ -375,17 +379,31 @@ export class Heli {
         if (!this.here || this.body.fresh) return;
         const p = ch.position;
         if (Math.abs(p.x - this.p.x) > 9 || Math.abs(p.z - this.p.z) > 9) return;
-        // Down through the rotor. Not while it slides in under the rider: that contact is the skid's.
-        if (this.state === "catch" || (this.state === "leave" && this.t < 0.7)) return;
+        // Allow the skid to slide underneath a descending rider. A rider
+        // jumping up into the disc still hits it, even during interception.
+        const catching = this.state === "catch" || (this.state === "leave" && this.t < 0.7);
         if (ch.bail <= 0) {
-            const y0 = this.body.into(was.x, was.y, was.z, _v, this.body.p).y - ROTOR.y;
+            const a = this.body.into(was.x, was.y, was.z, _a, this.body.p);
             const q = this.body.into(p.x, p.y, p.z, _v);
-            if (y0 > 0 && q.y <= ROTOR.y && Math.hypot(q.x, q.z - ROTOR.z) < ROTOR.r) {
-                const l = Math.hypot(q.x, q.z) || 1, m = this.body.m;
-                ch.crash("Hit the rotor", (m[0] * q.x + m[8] * q.z) / l, (m[2] * q.x + m[10] * q.z) / l, rig);
-                return;
+            const up = ch.vy > 0 && !ch.grounded && a.y < ROTOR.y && q.y >= ROTOR.y;
+            if (up || (!catching && a.y > ROTOR.y && q.y <= ROTOR.y)) {
+                // Test at the plane crossing, including the helicopter's
+                // translation and tilt between simulation samples.
+                const t = (ROTOR.y - a.y) / (q.y - a.y);
+                const x = a.x + (q.x - a.x) * t, z = a.z + (q.z - a.z) * t - ROTOR.z;
+                const d = Math.hypot(x, z), m = this.body.m;
+                if (d < ROTOR.r) {
+                    if (up) {
+                        p.y = Math.max(ch.groundY, was.y);
+                        ch.vy = -Math.min(ch.vy * 0.15, 2);
+                    }
+                    ch.crash("Hit the rotor", d ? (m[0] * x + m[8] * z) / d : m[0],
+                        d ? (m[2] * x + m[10] * z) / d : m[2], rig);
+                    return;
+                }
             }
         }
+        if (catching) return;
         pushOut(this.body, HELI_BOXES, ch, rig, "Hit a helicopter");
     }
 

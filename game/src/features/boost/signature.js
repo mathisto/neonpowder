@@ -182,7 +182,7 @@ export const TRICKS = {
 
 /** Which trick the stick asks for; with the stick at rest, the rotation under way. */
 export function pick(input, ch) {
-    let x = input.moveX + input.spinAxis, z = input.moveZ + input.flipAxis;
+    let x = (input.airX ?? input.moveX) + input.spinAxis, z = input.moveZ + input.flipAxis;
     if (Math.abs(x) < 0.4 && Math.abs(z) < 0.4) {
         x = Math.abs(ch.spinRate) > 2 ? Math.sign(ch.spinRate) : 0;
         z = Math.abs(ch.flipRate) > 2 ? -Math.sign(ch.flipRate) : 0;

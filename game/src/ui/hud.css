@@ -1,3 +1,11 @@
+/* Up and down corrections move the needle along that same axis.
+   Leave side-to-side balance horizontal for rails and Classic presses. */
+.hud[data-preset] .hud-balance.fore-aft {
+    left: calc(50% + min(18vw, 148px));
+    bottom: 29%;
+    width: clamp(78px, 15vh, 138px);
+    transform: translateX(-50%) rotate(-90deg);
+}
 /* Keep Neon Powder's trick artwork. Quiet supporting information while riding. */
 .hud[data-preset] { --hud-scale: 1; }
 .hud[data-preset] [hidden] { display: none !important; }

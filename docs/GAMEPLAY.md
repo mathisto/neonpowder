@@ -61,22 +61,21 @@ whole run can be ridden with the mouse alone: steer with the right button held, 
 left. The game reads every connected gamepad and ignores one until it sends input, because Windows (and
 Steam's controller proxy) can list a silent device ahead of the pad in hand.
 
-The table shows the Classic pad scheme, which copies SSX: the left stick does everything in the air. The
-Advanced scheme is the default. It gives each rotation its own control, so spin and flip can be held at
-different strengths:
+The table shows the Classic pad scheme. The left stick handles both air rotations in Classic.
+Advanced is the default. It separates steering and weight from spins and flips.
 
 | Action | Advanced pad |
 |---|---|
 | Spin clockwise, counterclockwise (seen from above) | RB, LB |
-| Lean forward | RT: up to three quarters of the pull tucks, a full squeeze is a nose manual; a front flip in the air |
-| Lean back | LT: up to three quarters brakes, a full squeeze is a tail manual; a backflip in the air |
+| Lean forward | RT tucks. Squeeze fully for a nose manual. In the air, press for a front flip. |
+| Lean back | LT brakes. Squeeze fully for a tail manual. In the air, press for a backflip. |
+| Balance a manual | Hold the trigger. Nudge the left stick opposite the needle, up or down. |
+| Tip the airborne board | Left stick up or down |
 | Power carve | Left stick left or right plus the bumper on the same side |
 | Nose, Tail grab | L3, R3 (the bumpers are busy spinning) |
 
-Trigger pressure sets the flip speed, and the left stick still spins and flips on top of the buttons. A
-trigger held through takeoff does not flip until it is let off, the same latch the stick has, so tucking into
-a jump does not throw a front flip. In Advanced the stick's forward and back do nothing on the snow, so a
-carve cannot start a manual by accident. The scheme is saved between sessions.
+Trigger pressure sets the flip speed. If you held the trigger during takeoff, release it before pressing
+again to flip. The game remembers your controller preset between sessions.
 
 ## Decisions
 
@@ -93,10 +92,10 @@ carve cannot start a manual by accident. The scheme is saved between sessions.
   keeps a held charge; let go in the air and the jump fires on touchdown.
 - **A held stick does not trick off a bump.** Holding W to tuck, or a carve, over a mogul used to throw a
   flip or spin. Now an axis held at takeoff does nothing in the air until it returns near center. A
-  deliberate jump still lets a held carve pre-wind the spin, as in SSX; W and S always need a fresh press.
-- **Rotation finishes itself.** Releasing the stick carries a spin to the next 180 and a flip to the next 360,
-  as SSX does. The skill is timing the input against the airtime. Spins run at 720°/s and flips at 576°/s,
-  so a 360 fits a charged jump on the open slope and bigger spins need a kicker.
+  deliberate jump lets a held spin control start a turn. W and S always need a fresh press.
+- **Rotation finishes itself.** Let go to carry a spin to the next 180 and a flip to the next 360.
+  On a flat jump you can pitch the board and spin at up to 315°/s, enough for a clean charged 360.
+  A kicker or a natural drop with 4 m of clearance opens full spins at 720°/s and flips at 576°/s.
 - **Forgiving landings.** Within 26° of a clean angle lands clean, within 54° lands sketchy (18% speed
   lost, half points), beyond that bails. Holding a grab into the landing makes it sketchy.
 - **Names follow real composition:** direction, flip family and count, spin, grab. For example "BS Double
@@ -266,7 +265,8 @@ These are there in every mode that leaves room for them:
 - **Manuals.** A lean puts the board on one end, Tony Hawk style. The front end is the nose riding regular and
   the tail riding switch. A manual holds the chain open, so it links an air to the next one, and one held
   0.4 s or longer scores by its length. A balance needle drifts away from center, faster the longer the press
-  lasts; steering pushes it back. With no correction it reaches an end in 2 to 3 s (1.8 to 2.9 s measured)
+  lasts. Use the left stick up and down in Advanced, or left and right in Classic. On a keyboard,
+  keep holding Q or E and tap the tuck or brake binding to correct up or down. With no correction it reaches an end in 2 to 3 s (1.8 to 2.9 s measured)
   and the rider washes out, losing the chain. A hop off a bump under 0.4 s does not end it. Leaving a manual on the front end with a
   jump is a nollie, which names and lifts the first trick of the air ("Nollie BS 360"), or scores on its own.
 - **Slalom.** Some of the park's empty cells hold a course of 6 to 8 gates, 16 m apart down the fall line and

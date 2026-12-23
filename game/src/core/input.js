@@ -5,22 +5,22 @@ export { setInputContext, getInputContext } from './bindings.js';
  * Raw input state. Everything lands in one mutable struct that systems poll —
  * no events fired into game code, no per-frame allocation.
  *
- * Scheme (see docs/research/05-controls.md for the research behind it):
+ * Advanced (see docs/research/rider-controls.md):
  *
  *   action            gamepad (standard mapping)     keyboard + mouse
- *   steer / spin      left stick X                   A / D (or arrows)
+ *   steer / spin      left stick X / LB and RB       A / D (or arrows)
  *   tuck / brake      RT / LT                        W / S on the snow
- *   flips             left stick Y in the air        W / S in the air
+ *   flips             RT and LT in the air           W / S in the air
  *   jump              hold A to crouch, release      hold Space, release
  *   transfer          D-pad down on a rising wall    F
  *   grabs             X indy, B melon, Y method,     J indy, K melon, L method,
- *                     RB nose, LB tail               I nose, U tail, left click indy
+ *                     L3 nose, R3 tail               I nose, U tail
  *   look              right stick                    mouse (click to capture)
  *   hold the view     -                              hold right mouse button
  *   recenter view     right stick click              (automatic after 1.2 s)
  *
- * The left stick does double duty on purpose, as in SSX: on the snow it
- * carves, in the air it rotates. The right stick stays on the camera.
+ * Advanced uses the left stick for steering and fore/aft weight.
+ * Classic keeps stick rotations. Both keep the camera on the right stick.
  */
 const SCHEME_KEY = "corduroy.padScheme.v1";
 export const input = {
@@ -40,6 +40,11 @@ export const input = {
      * Q), - onto the back (stick down, E). Kept apart from W/S, which tuck.
      */
     lean: 0,
+    // Advanced separates steering from air tricks. Null falls back to
+    // normal steering for Classic, keyboard, AI and scripted riders.
+    airX: null,
+    weight: 0,
+    pressBalance: null,
     /**
      * Power carve, Advanced only: -1 or +1 while the stick and the bumper on
      * the same side are both held on the snow. A much tighter turn that bleeds
@@ -83,7 +88,7 @@ export const input = {
     /** One frame: the scheme was just switched. */
     schemeChanged: false,
     /**
-     * Air rotation from buttons, added to the stick in the air: +1 spins
+     * Air rotation from buttons in Advanced: +1 spins
      * clockwise seen from above (RB), +1 flips forward (RT). Advanced only.
      */
     spinAxis: 0,
@@ -160,6 +165,8 @@ function clearGameplayState() {
     input.nightPressed = false;
     input.runPressed = false;
     input.lean = 0;
+    input.airX = input.pressBalance = null;
+    input.weight = 0;
     input.powerCarve = 0;
     input.tuck = 0;
     input.brake = 0;
@@ -498,7 +505,7 @@ export function pollInput(climbing = false) {
         if (adv) {
             // Advanced: the triggers lean. Most of the pull tucks (RT) or
             // brakes (LT); squeezing all the way puts the board on the nose or
-            // the tail. Stick forward and back do nothing on the snow.
+            // the tail. Stick Y balances the press.
             tuck = Math.max(tuck, Math.min(1, rt / TRIG_FULL));
             brake = Math.max(brake, Math.min(1, lt / TRIG_FULL));
             if (trigLean > 0 && rt < LEAN_OFF) trigLean = 0;
@@ -543,8 +550,12 @@ export function pollInput(climbing = false) {
         if (b(12) && !(seen.claimed && !shift && dir === 12)) input.zoomDelta -= dt * 1.4;
         if (b(13) && !(seen.claimed && !shift && dir === 13)) input.zoomDelta += dt * 1.4;
     }
+    // Preserve X for rail balance even when the board is off the snow.
+    // Rotations use the keyboard/mouse contribution alone in Advanced.
+    input.airX = adv && lx ? x : null;
+    input.weight = adv && ly ? -ly : 0;
     x += lx;
-    z -= ly;
+    if (!adv) z -= ly;
     // stick up is negative Y
     input.lookX += rx * STICK_LOOK * dt;
     input.lookY += ry * STICK_LOOK * 0.6 * dt;
@@ -583,6 +594,8 @@ export function pollInput(climbing = false) {
         lean = -ly;
     }
     input.lean = lean;
+    input.pressBalance = adv && trigLean ? input.weight
+        : down('manualNose') || down('manualTail') ? Number(down('tuck')) - Number(down('brake')) : null;
     input.powerCarve = powerCarve;
     // Start / Menu / + opens the pause menu (the scheme switch lives there).
     if (pMenu && !prevPadMenu) {

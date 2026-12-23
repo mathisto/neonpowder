@@ -215,7 +215,18 @@ export function createControlsView({ coach } = {}) {
         }
         if (action.id === "transfer") detail.append(element("p", "Press while climbing a wall to land on the deck. Without enough speed, you return to the wall.", "ctl-semantics"));
         if (device === "gamepad" && currentBindings(action.id).some((b) => /\bL3\b|\bR3\b/i.test(b?.label || ""))) detail.append(element("p", "Click the stick straight down.", "ctl-muted"));
-        if (device === "gamepad" && input.scheme === "advanced" && /^manual/.test(action.id)) detail.append(element("p", "Squeeze fully to start a manual. Ease off to finish.", "ctl-semantics"));
+        if (/^manual/.test(action.id)) {
+            const line = device !== "gamepad"
+                ? `Hold the manual and tap ${bindings.bindingLabel("tuck", { device: "keyboard" })} or ${bindings.bindingLabel("brake", { device: "keyboard" })} to center the needle.`
+                : input.scheme === "advanced"
+                    ? "Hold the trigger fully. If the needle rises, pull the left stick down. If it drops, push up. Release the trigger to finish."
+                    : "Hold the stick forward or back. Nudge left or right to center the needle.";
+            detail.append(element("p", line, "ctl-semantics"));
+        }
+        if (/^flip/.test(action.id)) {
+            const extra = device === "gamepad" && input.scheme === "advanced" ? " Push the left stick up or down to tip the board." : "";
+            detail.append(element("p", "Use a ramp or a drop for flips. A flat hop only tips the board." + extra, "ctl-semantics"));
+        }
     }
     function sync(force = false) {
         const focused = document.activeElement;

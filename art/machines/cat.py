@@ -435,7 +435,10 @@ def ramp(pts, sgn):
         pack = step(0.56, 0.72, fbm(np.column_stack([x * 3, s * 1.6, s * 0]), 41, 4) + 0.10 * step(0.55, 0.1, np.abs(x - 0.75)))[:, None] * up[:, None] * 0.92
         c.col[:] = c.col * (1 - pack) + np.array([0.66, 0.70, 0.78]) * pack
     ends = top + bot[::-1]
-    add(plate("grip", ends, 0.006, HW - 0.02, r=0.010, seg=1), atlas=True, mirror=True, detail=detail, paint=paint, far=2, dense=0.8, frost=0.3, plain=lambda c, n: n[:, 1] < 0.3)
+    # Preserve the thin plate even at the 10% cut. Decimating the two
+    # faces together folds the underside into the tread at riding distance.
+    add(plate("grip", ends, 0.006, HW - 0.02, r=0.010, seg=1), atlas=True, mirror=True, detail=detail, paint=paint, far=2, keep=10,
+        dense=0.8, frost=0.3, plain=lambda c, n: n[:, 1] < 0.3)
     under = [(HW - 0.07, y - 0.13, z) for z, y in P]
     under[0] = (HW - 0.07, P[0][1] - 0.02, P[0][0] - sgn * 0.35)
     add(sweep("violet", under, rrect(0.030, 0.062, 0.008, 1)), mirror=True, far=1)

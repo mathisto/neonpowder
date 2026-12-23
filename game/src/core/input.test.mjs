@@ -145,6 +145,52 @@ test('Advanced and Classic preserve trigger and manual controls', () => {
     i.setScheme('advanced');
 });
 
+test('Advanced isolates weight from rotation while Classic keeps stick tricks', () => {
+    releaseAll();
+    i.setScheme('advanced');
+    const pad = { index: 2, id: 'weight', connected: true, axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    pads = [pad];
+    poll();
+    pad.buttons[7] = { pressed: true, value: 1 };
+    pad.axes[1] = -1;
+    poll();
+    assert.equal(i.input.lean, 1);
+    assert.equal(i.input.pressBalance, 1);
+    pad.axes[1] = 1;
+    assert.equal(poll().pressBalance, -1);
+    i.latchTricks(false);
+    b.setInputContext('air');
+    pad.axes[1] = 0;
+    assert.equal(poll().flipAxis, 0);
+    pad.buttons[7] = { pressed: false, value: 0 };
+    poll();
+    pad.axes[0] = pad.axes[1] = 0.7;
+    poll();
+    assert.ok(i.input.weight < -0.5);
+    assert.equal((i.input.airX ?? i.input.moveX) + i.input.spinAxis, 0);
+    assert.equal(i.input.moveZ + i.input.flipAxis, 0);
+    pad.buttons[7] = { pressed: true, value: 1 };
+    pad.buttons[5] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(i.input.spinAxis, 1);
+    assert.equal(i.input.flipAxis, 1);
+    releaseAll();
+    i.setScheme('classic');
+    pad.axes.fill(0);
+    pad.buttons.forEach(b => { b.pressed = false; b.value = 0; });
+    pads = [pad];
+    poll();
+    b.setInputContext('air');
+    pad.axes[0] = pad.axes[1] = 0.7;
+    poll();
+    assert.equal(i.input.airX, null);
+    assert.ok(i.input.moveX > 0.5 && i.input.moveZ < -0.5);
+    assert.equal(i.input.weight, 0);
+    releaseAll();
+    i.setScheme('advanced');
+});
+
 test('modifier, mouse and wheel remaps dispatch and global menu actions remain available', () => {
     releaseAll();
     b.setBinding('mute', 0, { type: 'key', codes: ['ControlLeft', 'KeyJ'] });

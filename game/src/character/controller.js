@@ -8,9 +8,8 @@
  *
  * Air. Ballistic. Air comes from a jump (hold to crouch and charge, release to
  * pop), from a kicker's lip, or from
- * the ground falling away faster than gravity can follow. In the air the left
- * stick (or A/D and W/S) rotates the rider, SSX-style: sideways spins, forward
- * and back flips, diagonals go off-axis. Let go and the rotation finishes to the
+ * the ground falling away faster than gravity can follow. Bumpers spin,
+ * triggers flip. Classic uses the stick. Combine axes to go off-axis. Let go and the rotation finishes to the
  * next landable angle by itself; the skill is having enough air for it. Grab
  * buttons hold a grab. The landing is judged on how far the rotation is from a
  * clean angle: clean, sketchy (speed lost) or bail.
@@ -112,11 +111,15 @@ const LOOK_T = 0.12;
 const LIFT_GAP = 0.12;
 
 /**
- * Air rotation, rad/s at full stick: 720 deg/s spins, 576 deg/s flips. A 360
- * fits in a charged jump on the open slope; a 1080 needs a kicker.
+ * Full-feature rotation, rad/s: 720 deg/s spins, 576 deg/s flips.
+ * A charged open-slope ollie fits one 360. Big tricks need a feature.
  */
 const SPIN_MAX = Math.PI * 4;
 const FLIP_MAX = Math.PI * 3.2;
+const OLLIE_SPIN = Math.PI * 1.75;
+// A full charge reaches 3.30 m above a constant grade. Another 0.7 m
+// of space under the board distinguishes a natural lip or a drop.
+const TRICK_CLEARANCE = 4;
 /** Slowest a released rotation finishes at, rad/s. */
 const FINISH_MIN = Math.PI * 1.4;
 /** Stick past this counts as rotation input. */
@@ -139,7 +142,7 @@ function fallWeight(seconds) {
 
 // Manuals (nose and tail presses on the snow). Lean forward or back to ride on
 // one end; a balance needle falls away from center faster the longer the press
-// lasts, and steering pushes it back. Hitting either end washes the rider out.
+// lasts, and shifting weight pushes it back. Hitting either end washes the rider out.
 /** Board pitch at full press, radians. */
 const PRESS_ANGLE = 0.2;
 /** Contact point: the end of the board that stays on the snow, metres from center. */
@@ -432,7 +435,7 @@ export class CharacterController {
         // The mouse only looks around (see CameraRig), it never steers.
         const steer = bailing ? 0 : Scalar.Clamp(input.moveX, -1, 1);
         this._pressStep(h, steer, bailing, rig);
-        // On one end the board barely turns: steering mostly holds the balance.
+        // A shorter contact edge limits steering on one end.
         // A power carve turns two and a half times as hard.
         this.powerCarve = this.grounded && !this.pressDir && !bailing && this.speed > 3 ? input.powerCarve : 0;
         const turnK = this.pressDir ? 0.35 : this.powerCarve ? POWER_TURN : 1;
@@ -478,6 +481,13 @@ export class CharacterController {
                 this.pushHop(this.hopGain(c));
                 this.vy = (this._groundVy + (JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * this.ext.jump) * (perfect ? PERFECT_LIFT : 1);
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
+                if (this.launch === "jump") {
+                    // Sample once, near the apex of a full charge. A natural
+                    // takeoff can earn a flip even without an authored kicker.
+                    const t = 0.62, p = this.position, v = this.velocity;
+                    const floor = this.terrain.heightAt(p.x + v.x * t, p.z + v.z * t);
+                    this._ollie = p.y + this.vy * t - 0.5 * GRAVITY * this.ext.gravity * t * t - floor < TRICK_CLEARANCE;
+                }
                 this.jump.perfect = perfect;
                 this.perfect = perfect;
                 if (perfect) {
@@ -664,9 +674,11 @@ export class CharacterController {
         if (this.pressDir && this.grounded) {
             this.pressTime += h;
             // An inverted pendulum: it falls away from center, faster as the
-            // press goes on; steering pushes the needle the way you steer.
+            // press goes on. Advanced and keyboard can balance fore/aft
+            // independently of steering. Classic keeps its horizontal axis.
+            const adjust = input.pressBalance ?? steer;
             const fall = BAL_FALL * (1 + BAL_GROW * this.pressTime);
-            this._balV += (this.balance * fall + (Math.random() - 0.5) * BAL_NOISE + steer * BAL_STEER) * h;
+            this._balV += (this.balance * fall + (Math.random() - 0.5) * BAL_NOISE + adjust * BAL_STEER) * h;
             this._balV *= Math.exp(-BAL_DAMP * h);
             this.balance += this._balV * h;
             if (Math.abs(this.balance) >= 1) this._washOut(rig);
@@ -765,6 +777,8 @@ export class CharacterController {
             this._charge = 0;
         }
         this.launch = why;
+        this._ollie = false;
+        this._trim = 0;
         // A launch kicker (a cable kicker, a ramp before a tower or a stand of
         // trees) sets its own throw; null on any other kicker.
         if (why === "kicker") {
@@ -828,7 +842,12 @@ export class CharacterController {
         const ix = bailing || this._latchX ? 0 : ax;
         const iy = bailing || this._latchZ ? 0 : -az; // stick back (S) = backflip = +flip
         const spinIn = Math.abs(ix) > ROT_IN ? ix : 0;
-        const flipIn = Math.abs(iy) > ROT_IN ? iy : 0;
+        if (j.maxClear >= TRICK_CLEARANCE) this._ollie = false;
+        // A small pop can be boned out, never auto-completed into a flip.
+        // Weight changes the board pitch without adding scored rotation.
+        const trim = bailing ? 0 : (input.weight || (this._ollie ? -iy : 0));
+        this._trim = expDamp(this._trim, trim * 0.28, 12, h);
+        const flipIn = !this._ollie && Math.abs(iy) > ROT_IN ? iy : 0;
 
         // One air can hold several tricks: a new rotation started after the
         // last one finished is a new part ("BS 360, then a Backflip").
@@ -842,7 +861,7 @@ export class CharacterController {
             j.parts.push(part);
         }
 
-        const s = rotate(this.spin, this.spinRate, spinIn, SPIN_MAX, Math.PI, h);
+        const s = rotate(this.spin, this.spinRate, spinIn, this._ollie ? OLLIE_SPIN : SPIN_MAX, Math.PI, h);
         this.spin = s.angle;
         this.spinRate = s.rate;
         const f = rotate(this.flip, this.flipRate, flipIn, FLIP_MAX, Math.PI * 2, h);
@@ -1185,12 +1204,16 @@ export class CharacterController {
             if (spin !== 0) this.spinRate = -Math.sign(spin) * FINISH_MIN;
             // A pop goes up off the rail, whatever its slope; rolling off
             // the end keeps the rail's own line.
-            this.vy = hop ? Math.max(vy, 0) + JUMP_TAP + (JUMP_FULL - JUMP_TAP) * c * (0.55 + 0.45 * c) : vy + 1.0;
+            const pop = JUMP_TAP + ((r.dismountPop ?? JUMP_FULL) - JUMP_TAP) * c * (0.55 + 0.45 * c);
+            // Keep a skid dismount relative to the aircraft. A sudden
+            // clearance correction on the aircraft is not a launch ramp.
+            const base = r.dismountPop ? Math.min(4, vy) : vy;
+            this.vy = hop ? (r.dismountPop ? base : Math.max(base, 0)) + pop : base + 1.0;
             // Stick left or right at the release: hop that way, RAIL_SIDE_HOP
             // at full stick. The flight lasts until the rider comes back down
             // to the height the rope has fallen to by then.
             if (hop && Math.abs(steer) > RAIL_SIDE_MIN) {
-                const T = Math.max(0.3, (2 * (this.vy - vy)) / (GRAVITY * this.ext.gravity));
+                const T = Math.max(0.3, (2 * (this.vy - base)) / (GRAVITY * this.ext.gravity));
                 const k = (Math.abs(steer) - RAIL_SIDE_MIN) / (1 - RAIL_SIDE_MIN);
                 const lat = Math.sign(steer) * (0.35 + 0.65 * k) * RAIL_SIDE_HOP / T;
                 const f = r.moving ? this.facing : Math.atan2(vx, vz);
@@ -1335,12 +1358,14 @@ export class CharacterController {
             const t = Scalar.Clamp(Math.min((this._fallAge - 0.42) / 0.48, this.bail / 0.56), 0, 1);
             this.crashRoll = this._fallSide * 1.81 * t * t * (3 - 2 * t);
         } else if (!this.bail) this._fallSide = 0;
-        this.trickActive = this.spin !== 0 || this.flip !== 0 || this.crashRoll !== 0;
+        const trim = !this.grounded && !this.rail && !this.captor && !this.bail
+            ? (this._trim || 0) * Scalar.Clamp((this.position.y - this.groundY) / 0.6, 0, 1) : 0;
+        this.trickActive = this.spin !== 0 || this.flip !== 0 || this.crashRoll !== 0 || Math.abs(trim) > 0.001;
         if (this.trickActive) {
             const n = this.boardNormal;
             _r.set(Math.cos(this.facing), 0, -Math.sin(this.facing));
             Matrix.RotationAxisToRef(n, this.spin, _ms);
-            Matrix.RotationAxisToRef(_r, -this.flip, _mf);
+            Matrix.RotationAxisToRef(_r, trim - this.flip, _mf);
             _ms.multiplyToRef(_mf, this.trickMatrix);
             if (this.crashRoll) {
                 _r.set(Math.sin(this.facing), 0, Math.cos(this.facing));
@@ -1472,11 +1497,11 @@ export function partsReport(j, spinEnd, flipEnd) {
  * in the direction it was going, then stops there.
  */
 /**
- * Air rotation input: the stick plus the Advanced scheme's buttons (bumpers
- * spin, triggers flip), clamped to one axis's worth.
+ * Air rotation input: Classic stick or Advanced buttons (bumpers
+ * spin, triggers flip), with keyboard and mouse available in either scheme.
  */
 function rotX() {
-    return Math.max(-1, Math.min(1, input.moveX + input.spinAxis));
+    return Math.max(-1, Math.min(1, (input.airX ?? input.moveX) + input.spinAxis));
 }
 function rotZ() {
     return Math.max(-1, Math.min(1, input.moveZ + input.flipAxis));
