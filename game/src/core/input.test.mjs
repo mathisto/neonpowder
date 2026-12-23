@@ -374,3 +374,27 @@ test('transfer supports keyboard rebinding and fresh wall presses in either cont
     b.resetBindings();
     releaseAll();
 });
+
+test('controller artwork follows deliberate input, disconnects and manual override in menus', () => {
+    releaseAll();
+    menu = true;
+    const pad = (index, id) => ({ index, id, connected: true, axes: [0, 0, 0, 0], buttons: [{ pressed: false, value: 0 }] });
+    const xbox = pad(0, 'Xbox Wireless Controller'), sony = pad(1, 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)');
+    pads = [xbox, sony];
+    poll();
+    assert.equal(b.getGlyphFamily(), 'xbox');
+
+    sony.buttons[0] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(b.getGlyphFamily(), 'playstation');
+    assert.equal(b.bindingLabel('jump'), 'Cross');
+    b.setGlyphPreference('nintendo');
+    assert.equal(b.bindingLabel('jump'), 'B');
+    pads = [xbox];
+    poll();
+    assert.equal(b.getGlyphFamily(), 'nintendo');
+    b.setGlyphPreference('auto');
+    assert.equal(b.getGlyphFamily(), 'xbox');
+    releaseAll();
+    assert.equal(b.getGlyphFamily(), 'generic');
+});

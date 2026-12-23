@@ -214,11 +214,50 @@ export function resetBindings() {
 export const isCustomized = () => ACTIONS.some(a => !equal(store.bindings[a.id], a.defaultKeys.map(normalize)));
 export const getPresetState = (scheme = bindingScheme) => ({ name: isCustomized() ? 'custom' : scheme, base: scheme, custom: isCustomized() });
 
-function formatPadLabel(label, family) {
-    if (!family) return label;
-    const names = { generic: { A: 'South', B: 'East', X: 'West', Y: 'North' }, xbox: { A: 'A', B: 'B', X: 'X', Y: 'Y' }, playstation: { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2' }, nintendo: { A: 'B', B: 'A', X: 'Y', Y: 'X', LB: 'L', RB: 'R', LT: 'ZL', RT: 'ZR' } }[family];
-    if (!names) return label;
-    return label.split(' / ')[0].replace(/\b(A|B|X|Y|LB|RB|LT|RT)\b/g, token => names[token] ?? token);
+// Gamepad.id varies by browser. Prefer USB vendor IDs over driver names.
+// Standard mapping defines button *positions*, never a physical brand.
+export function detectPadFamily(id = '') {
+    const vendor = /(?:^|\bvendor\s*:\s*|\bvid_)(?:0x)?([a-f\d]{4})(?:[-:\s,&]|$)/i.exec(id)?.[1]?.toLowerCase();
+    if (vendor === '054c') return 'playstation';
+    if (vendor === '057e') return 'nintendo';
+    if (vendor === '045e') return 'xbox';
+    if (/dual[\s-]*(shock|sense)|playstation|\bps[345]\b|sony.*controller/i.test(id)) return 'playstation';
+    if (/nintendo|switch.*(?:pro|controller)|joy[\s-]*con|^pro controller$/i.test(id)) return 'nintendo';
+    if (/xbox|xinput|x-box/i.test(id)) return 'xbox';
+    return 'generic';
+}
+
+const padNames = {
+    generic: { A: 'Button 1', B: 'Button 2', X: 'Button 3', Y: 'Button 4', View: 'Select', Menu: 'Start' },
+    xbox: {},
+    playstation: { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Menu: 'Options', View: 'Share' },
+    nintendo: { A: 'B', B: 'A', X: 'Y', Y: 'X', LB: 'L', RB: 'R', LT: 'ZL', RT: 'ZR', View: 'Minus', Menu: 'Plus' },
+};
+const glyphKey = 'neonpowder.controls.glyphs';
+let preferredFamily = 'auto', detectedFamily = 'generic';
+try {
+    const saved = storage?.getItem(glyphKey);
+    if (Object.hasOwn(padNames, saved)) preferredFamily = saved;
+} catch { /* Detection still works without storage. */ }
+
+export const getGlyphPreference = () => preferredFamily;
+export const getGlyphFamily = () => preferredFamily === 'auto' ? detectedFamily : preferredFamily;
+export function setGlyphPreference(value) {
+    if (preferredFamily === value || (value !== 'auto' && !Object.hasOwn(padNames, value))) return;
+    preferredFamily = value;
+    try { storage?.setItem(glyphKey, value); } catch { /* Session only. */ }
+    notifyBindings();
+}
+export function updatePadFamily(id) {
+    const next = detectPadFamily(id);
+    if (detectedFamily === next) return;
+    detectedFamily = next;
+    if (preferredFamily === 'auto') notifyBindings();
+}
+
+export function formatPadLabel(label, family = getGlyphFamily()) {
+    const names = padNames[family] ?? padNames.generic;
+    return label.split(' / ')[0].replace(/\b(A|B|X|Y|LB|RB|LT|RT|Menu|View)\b/g, token => names[token] ?? token);
 }
 
 export function formatBinding(b, { glyphFamily } = {}) {

@@ -104,7 +104,7 @@ test('atomic undo and per-action reset do not silently introduce conflicts', asy
     assert.equal(b.undoBindings(), true);
     assert.deepEqual(b.getBindings('turnRight')[0], key('KeyA'));
     b.resetBindings();
-    assert.equal(b.formatBinding({ type: 'pad', label: 'A / Cross' }, { glyphFamily: 'generic' }), 'South');
+    assert.equal(b.formatBinding({ type: 'pad', label: 'A / Cross' }, { glyphFamily: 'generic' }), 'Button 1');
     assert.equal(b.formatBinding({ type: 'pad', label: 'X / Square' }, { glyphFamily: 'nintendo' }), 'Y');
 });
 
@@ -124,4 +124,18 @@ test('blur releases a completed chord capture gate so a pad can resume', async()
     fire('blur');
     assert.equal(b.getCapture().phase, 'idle');
     assert.equal(b.getInputContext(), 'ground');
+});
+
+test('gamepad names work across browser IDs without guessing ambiguous controllers', async () => {
+    const { detectPadFamily, formatPadLabel } = await import('./bindings.js');
+    for (const [family, ids] of Object.entries({
+        xbox: ['Xbox One', 'XInput STANDARD GAMEPAD', '045e-0b13-Controller'],
+        nintendo: ['Nintendo Switch Pro Controller', 'Joy-Con (L)', '057e-2009-Pro Controller'],
+        playstation: ['DualSense Wireless Controller', 'DUALSHOCK 4', '054c-09cc-Wireless Controller'],
+        generic: ['', 'Wireless Controller', 'USB Gamepad (Vendor: 1234 Product: 054c)'],
+    })) for (const id of ids) assert.equal(detectPadFamily(id), family, id);
+    assert.equal(formatPadLabel('X + B + Y / Square + Circle + Triangle', 'playstation'), 'Square + Circle + Triangle');
+    assert.equal(formatPadLabel('LT + RT', 'nintendo'), 'ZL + ZR');
+    assert.equal(formatPadLabel('Menu / Start', 'nintendo'), 'Plus');
+    assert.equal(formatPadLabel('View / Back', 'playstation'), 'Share');
 });

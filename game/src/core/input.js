@@ -1,4 +1,4 @@
-import { transferControl, initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength, dispatchAction } from './bindings.js';
+import { transferControl, initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, updatePadFamily, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength, dispatchAction } from './bindings.js';
 export { setInputContext, getInputContext } from './bindings.js';
 
 /**
@@ -410,6 +410,9 @@ export function pollInput(climbing = false) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const connected = pads.filter(p => p?.connected);
     input.padConnected = connected.length > 0;
+    // An idle second pad should neither steal the prompts nor be selected
+    // as the active device. Preview the first connected layout until input.
+    let labelPad = connected.find(p => p.id === input.padId) ?? connected[0];
     if (wasConnected && !input.padConnected) {
         flushInput();
         cancelCapture();
@@ -437,8 +440,8 @@ export function pollInput(climbing = false) {
         seen.buttons = pad.buttons.map(b => b.pressed);
         if (deliberateAxis)seen.intentAxes = pad.axes.slice();
         if (deliberateButton || deliberateAxis) {
+            labelPad = pad;
             noteDevice('gamepad');
-            input.padId = pad.id;
         }
         if (!seen.live) {
             const pressed = pad.buttons.some((bt) => bt.pressed);
@@ -454,9 +457,6 @@ export function pollInput(climbing = false) {
         if (!riding) continue;
         livePad = true;
         pBack = pBack || b(8);
-        if (pad.buttons.some((bt) => bt.pressed) || Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE) {
-            input.padId = pad.id;
-        }
         // Sticks: the pad pushed furthest wins, rather than summing two.
         let [sx, sy] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
         seen.x = sx;
@@ -613,6 +613,10 @@ export function pollInput(climbing = false) {
     input.attackPressed = !!(pressed & 1);
     input.shovePressed = !!(pressed & 2);
     input.throwPressed = !!(pressed & 4);
+    if (input.padId !== labelPad?.id) {
+        input.padId = labelPad?.id;
+        updatePadFamily(input.padId);
+    }
     input.lastDevice = getLastDevice();
     input.pad = input.padConnected && input.lastDevice === 'gamepad';
     if (!riding)suppressInput();
