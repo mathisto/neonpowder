@@ -282,6 +282,32 @@ function lineFeatures(ci, cj, half, out) {
 
 const _cells = new Map();
 const CELL_CACHE = 8192;
+// Broad phase for the many fixed-site ground queries when the CPU mirror
+// moves. A cell's nine source tiles are immutable. Built ramps remain live.
+const candidates = new Map();
+function kickerCandidates(ci, cj) {
+    const key = ci * 100003 + cj;
+    let list = candidates.get(key);
+    if (list) return list;
+    list = [];
+    const x = ci * CELL_X, z = cj * CELL_Z;
+    for (let j = cj - 1; j <= cj + 1; j++) {
+        for (let i = ci - 1; i <= ci + 1; i++) {
+            for (const k of cellFeatures(i, j)) {
+                if (k.pipe || k.runout) continue;
+                const end = k.L + Math.max(0.8, 0.7 * k.H);
+                const dx = Math.sin(k.yaw) * end, dz = Math.cos(k.yaw) * end;
+                const pad = k.W * 0.5 + 0.31;
+                const x0 = k.x + Math.min(0, dx) - pad, x1 = k.x + Math.max(0, dx) + pad;
+                const z0 = k.z + Math.min(0, dz) - pad, z1 = k.z + Math.max(0, dz) + pad;
+                if (x1 >= x && x0 <= x + CELL_X && z1 >= z && z0 <= z + CELL_Z) list.push({ k, x0, x1, z0, z1 });
+            }
+        }
+    }
+    if (candidates.size >= CELL_CACHE) candidates.clear();
+    candidates.set(key, list);
+    return list;
+}
 
 /**
  * Every feature in cell (ci, cj): none, one kicker or rail, a pipe, or some of
@@ -816,11 +842,8 @@ export class Park {
     kickerHeight(x, z) {
         const ci = Math.floor(x / CELL_X), cj = Math.floor(z / CELL_Z);
         let h = 0;
-        for (let j = -1; j <= 1; j++) {
-            for (let i = -1; i <= 1; i++) {
-                const f = cellFeatures(ci + i, cj + j);
-                for (let n = 0; n < f.length; n++) h = Math.max(h, kickerHeight(f[n], x, z));
-            }
+        for (const a of kickerCandidates(ci, cj)) {
+            if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) h = Math.max(h, kickerHeight(a.k, x, z));
         }
         const b = this.builtNear(x, z);
         for (let i = 0; i < b.length; i++) h = Math.max(h, kickerHeight(b[i], x, z));

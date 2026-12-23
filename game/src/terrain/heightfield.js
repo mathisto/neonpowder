@@ -29,7 +29,7 @@ import { ProceduralTexture } from "@babylonjs/core/Materials/Textures/Procedural
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Park, kickerHeight, pipeBakeHeight, pipeCell, CELL_X, CELL_Z, PIPE_LIP } from "./park.js";
+import { Park, kickerHeight, pipeCell, pipeEnvelope, pipeProfile, CELL_X, CELL_Z, PIPE_LIP, PIPE_DEPTH } from "./park.js";
 import { S } from "../core/settings.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { bakeOnce } from "../core/gpuUtil.js";
@@ -54,6 +54,7 @@ export class Heightfield {
         this.park.hf = this;
         /** Bumped each time the CPU mirror moves; rails rebuild on it. */
         this.cpuVersion = 0;
+        this.refreshAge = 2;
         this.scene = scene;
         this.origin = new Vector2(-WORLD_SIZE / 2, AHEAD - WORLD_SIZE / 2);
         this.size = WORLD_SIZE;
@@ -147,7 +148,18 @@ export class Heightfield {
      * @param {number} x @param {number} z rider position
      */
     follow(x, z) {
-        if (this._busy) return;
+        // Ground queries always use the complete current mirror. Let existing
+        // flag and light caches re-seat on successive ticks so their mesh
+        // work doesn't coincide with lift clearance and rail collision.
+        if (this.refreshAge < 2) this.refreshAge = this.covers(x, z, 200) ? this.refreshAge + 1 : 2;
+        if (this._busy) {
+            const resume = this._resumeMirror;
+            this._resumeMirror = null;
+            // When simulation outruns GPU completion, protect the 200 m
+            // landing preview. Only enlarge reads as the old window runs out.
+            if (resume) resume(this.covers(x, z, 300) ? 64 : this.covers(x, z, 260) ? 512 : Infinity);
+            return;
+        }
         const half = this.size / 2;
         const cx = this.origin.x + half;
         const cz = this.origin.y + half - AHEAD;
@@ -169,7 +181,7 @@ export class Heightfield {
         this.recenters++;
         countEvent("terrain recenters");
 
-        this._readback(x, z)
+        this._readback(x, z, this.covers(x, z, 240))
             .catch((e) => console.warn("[heightfield] readback failed", e))
             .finally(() => { this._busy = false; });
     }
@@ -178,7 +190,7 @@ export class Heightfield {
      * Mirror a CPU_SPAN window of the bake around (x, z) to the CPU.
      * @param {number} x @param {number} z
      */
-    async _readback(x, z) {
+    async _readback(x, z, streaming = false) {
         const t = this.texelWorld;
         const span = Math.round(CPU_SPAN / t);
         let tx = Math.round((x - CPU_SPAN / 2 - this.origin.x) / t);
@@ -188,113 +200,43 @@ export class Heightfield {
         const ox = this.origin.x + tx * t;
         const oz = this.origin.y + tz * t;
 
-        const raw = await this.heightTex.readPixels(0, 0, null, true, false, tx, tz, span, span);
-        if (!raw) {
-            console.warn("[heightfield] readback failed; grounding will be flat");
-            return;
-        }
-        const src = /** @type {Float32Array} */ (raw);
-        countEvent("terrain readbacks");
-        countEvent("terrain readback bytes", src.byteLength);
-
-        // Derived rather than assumed. `readPixels` may hand back the texture's
-        // own channel count or a widened RGBA copy depending on the backend, and
-        // getting this wrong does not throw — it silently shears the grounding
-        // field, which then shows up as the character sinking into slopes.
-        const stride = Math.max(1, Math.round(src.length / (span * span)));
-
-        // Take the park's kickers back out: the CPU adds them exactly in
-        // `heightAt`, so its smoothed grid carries only the landform.
-        if (this.park) {
-            const x1 = ox + span * t, z1 = oz + span * t;
-            for (const k of this.park.featuresIn(ox, oz, x1, z1)) {
-                if (k.pipe || k.runout) continue;
-                const r = k.L + Math.max(0.8, 0.7 * k.H) + k.W;
-                const i0 = Math.max(0, Math.floor((k.x - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((k.x + r - ox) / t));
-                const j0 = Math.max(0, Math.floor((k.z - r - oz) / t)), j1 = Math.min(span - 1, Math.ceil((k.z + r - oz) / t));
-                for (let j = j0; j <= j1; j++) {
-                    const wz = oz + (j + 0.5) * t;
-                    for (let i = i0; i <= i1; i++) {
-                        const kh = kickerHeight(k, ox + (i + 0.5) * t, wz);
-                        if (kh > 0) src[(j * span + i) * stride] -= kh;
-                    }
-                }
-            }
-            // And the halfpipes, as the bake stored them (prefiltered). The
-            // flattened landform under them stays: it is smooth.
-            const ci0 = Math.floor(ox / CELL_X), ci1 = Math.floor(x1 / CELL_X);
-            const cj0 = Math.floor(oz / CELL_Z), cj1 = Math.floor(z1 / CELL_Z);
-            for (let cj = cj0; cj <= cj1; cj++) {
-                for (let ci = ci0; ci <= ci1; ci++) {
-                    if (!pipeCell(ci, cj)) continue;
-                    const xc = (ci + 0.5) * CELL_X, r = PIPE_LIP + 1;
-                    const i0 = Math.max(0, Math.floor((xc - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((xc + r - ox) / t));
-                    const j0 = Math.max(0, Math.floor((cj * CELL_Z - oz) / t)), j1 = Math.min(span - 1, Math.ceil(((cj + 1) * CELL_Z - oz) / t));
-                    for (let j = j0; j <= j1; j++) {
-                        const wz = oz + (j + 0.5) * t;
-                        for (let i = i0; i <= i1; i++) {
-                            const ph = pipeBakeHeight(ox + (i + 0.5) * t, wz);
-                            if (ph !== 0) src[(j * span + i) * stride] -= ph;
-                        }
-                    }
-                }
-            }
-        }
-
-        // Keep only R, at half resolution: 1 m spacing is ample for grounding
-        // and avoids holding 67 MB resident forever.
-        //
-        // Averaged as a 2x2 box rather than point-sampled. Point-sampling texel
-        // 2x puts the sample at world (x + 0.25) while `heightAt` reconstructs
-        // as though it sat at (x + 0.5), and a quarter-texel shift on a steep
-        // dune face sinks the character into the surface. The box filter lands
-        // the sample exactly on the centre `heightAt` assumes.
         const res = span / 2;
-        const dst = new Float32Array(res * res);
-        for (let y = 0; y < res; y++) {
-            const r0 = y * 2 * span;
-            const r1 = (y * 2 + 1) * span;
-            for (let x = 0; x < res; x++) {
-                const c0 = x * 2;
-                const c1 = c0 + 1;
-                dst[y * res + x] =
-                    (src[(r0 + c0) * stride] + src[(r0 + c1) * stride] +
-                     src[(r1 + c0) * stride] + src[(r1 + c1) * stride]) * 0.25;
+        const dst = this._spareMirror || new Float32Array(res * res);
+        const mirror = { dst, ox, oz, span, t, res, lo: Infinity, hi: -Infinity, rlo: Infinity, rhi: -Infinity };
+        const park = this.park;
+        mirror.kickers = park ? Array.from(park.featuresIn(ox, oz, ox + span * t, oz + span * t)) : [];
+        // A moving rider still has at least 240 m of valid ground. Stage one
+        // strip per follow tick instead of mapping 32 MiB in one callback.
+        // Initial placement and long jumps need their grounding immediately.
+        let rows = streaming ? 64 : span;
+        for (let row = 0; row < span; row += rows) {
+            if (row) {
+                const budget = await new Promise(resolve => { this._resumeMirror = resolve; });
+                rows = Math.min(span - row, budget);
             }
+            if (this._disposed) return;
+            // Only the first copy must flush the two bake passes.
+            const raw = await this.heightTex.readPixels(0, 0, null, row === 0, false, tx, tz + row, span, rows);
+            if (this._disposed) return;
+            if (!raw?.length) throw Error("Empty heightfield readback");
+            countEvent("terrain readback bytes", raw.byteLength);
+            countEvent("terrain strips");
+            reduceStrip(mirror, raw, row, rows, !!park);
         }
-
+        // Never expose a mix of two coordinate frames to rendering or physics.
+        this._spareMirror = this.heightCPU;
         this.heightCPU = dst;
         this.cpuRes = res;
         this.cpuOrigin.set(ox, oz);
         this.cpuSize = span * t;
         this.cpuTexel = this.cpuSize / res;
+        this.minHeight = mirror.lo;
+        this.maxHeight = mirror.hi;
+        this.minRelief = mirror.rlo;
+        this.maxRelief = mirror.rhi;
+        this.refreshAge = streaming ? 0 : 2;
         this.cpuVersion++;
-
-        // Actual relief, for anything that needs to bound the world vertically —
-        // the shadow cascades size their light volume from it. Measured rather
-        // than assumed, because the bake's amplitude is a tunable and a bound
-        // that is quietly wrong clips geometry out of the depth map.
-        let lo = Infinity;
-        let hi = -Infinity;
-        // Relief above the slope plane, which is what stays bounded on an
-        // endless downhill; absolute height is only bounded per window.
-        let rlo = Infinity;
-        let rhi = -Infinity;
-        for (let y = 0; y < res; y++) {
-            const z = oz + (y + 0.5) * this.cpuTexel;
-            for (let x = 0; x < res; x++) {
-                const v = dst[y * res + x];
-                if (v < lo) lo = v;
-                if (v > hi) hi = v;
-                const r = v + SLOPE_GRADE * z;
-                if (r < rlo) rlo = r;
-                if (r > rhi) rhi = r;
-            }
-        }
-        this.minHeight = lo;
-        this.maxHeight = hi;
-        this.minRelief = rlo;
-        this.maxRelief = rhi;
+        countEvent("terrain readbacks");
     }
 
     /**
@@ -369,6 +311,10 @@ export class Heightfield {
     }
 
     dispose() {
+        this._disposed = true;
+        this._resumeMirror?.();
+        this._resumeMirror = null;
+        this._spareMirror = null;
         for (const t of this.mill?.textures || []) t.dispose();
         this.heightTex.dispose();
         this.auxTex.dispose();
@@ -390,4 +336,72 @@ function bsplineWeights(t, out) {
 
 function clampi(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
+}
+
+// Strip rows are paired at the original half-meter phase. Preserve the
+// Float32 writes and addition order of the full-window grounding mirror.
+export function reduceStrip(m, src, row, rows, park) {
+    const { ox, oz, t, span, res, dst } = m;
+    const stride = src.length / (span * rows);
+    if (![1, 2, 4].includes(stride)) throw Error("Unexpected height texture channels");
+    const last = row + rows - 1;
+    for (const k of m.kickers) {
+        if (k.pipe || k.runout) continue;
+        const r = k.L + Math.max(0.8, 0.7 * k.H) + k.W;
+        const j0 = Math.max(row, Math.floor((k.z - r - oz) / t)), j1 = Math.min(last, Math.ceil((k.z + r - oz) / t));
+        if (j0 > j1) continue;
+        const i0 = Math.max(0, Math.floor((k.x - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((k.x + r - ox) / t));
+        for (let j = j0; j <= j1; j++) {
+            const wz = oz + (j + 0.5) * t;
+            for (let i = i0; i <= i1; i++) {
+                const kh = kickerHeight(k, ox + (i + 0.5) * t, wz);
+                if (kh > 0) src[((j - row) * span + i) * stride] -= kh;
+            }
+        }
+    }
+    // Within this narrow band even the outer filter taps lie in the
+    // same column. Resolve the cell and envelope once per row. Retain the
+    // original inclusive boundary rows where neighboring pipe cells meet.
+    const endX = Math.floor((ox + span * t) / CELL_X);
+    const endZ = Math.min(Math.floor((oz + span * t) / CELL_Z), Math.floor((oz + last * t) / CELL_Z));
+    if (park) for (let cj = Math.max(Math.floor(oz / CELL_Z), Math.floor((oz + row*t) / CELL_Z) - 1); cj <= endZ; cj++) {
+        const j0 = Math.max(row, Math.floor((cj * CELL_Z - oz) / t)), j1 = Math.min(last, Math.ceil(((cj + 1) * CELL_Z - oz) / t));
+        if (j0 > j1) continue;
+        for (let ci = Math.floor(ox / CELL_X); ci <= endX; ci++) {
+            if (!pipeCell(ci, cj)) continue;
+            const xc = (ci + 0.5) * CELL_X, r = PIPE_LIP + 1;
+            const i0 = Math.max(0, Math.floor((xc - r - ox) / t)), i1 = Math.min(span - 1, Math.ceil((xc + r - ox) / t));
+            for (let j = j0; j <= j1; j++) {
+                const wz = oz + (j + 0.5) * t, cell = Math.floor(wz / CELL_Z);
+                if (cell !== cj && !pipeCell(ci, cell)) continue;
+                const e = pipeEnvelope(ci, cell, wz);
+                if (!e) continue;
+                const at = i => e * (pipeProfile(ox + (i + 0.5) * t - xc) - PIPE_DEPTH);
+                let left = at(i0 - 1), middle = at(i0);
+                for (let i = i0; i <= i1; i++) {
+                    const right = at(i + 1);
+                    const ph = (8 * middle - left - right) / 6;
+                    if (ph !== 0) src[((j - row) * span + i) * stride] -= ph;
+                    left = middle;
+                    middle = right;
+                }
+            }
+        }
+    }
+    let { lo, hi, rlo, rhi } = m;
+    for (let j = 0; j < rows; j += 2) {
+        const y = (row + j) / 2, z = oz + (y + 0.5) * (2 * t);
+        const slope = SLOPE_GRADE * z;
+        const pitch = span * stride;
+        for (let x = 0, i = j * pitch; x < res; x++, i += 2 * stride) {
+            const v = Math.fround((src[i] + src[i+stride] + src[i+pitch] + src[i+pitch+stride]) * 0.25);
+            dst[y * res + x] = v;
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+            const relief = v + slope;
+            if (relief < rlo) rlo = relief;
+            if (relief > rhi) rhi = relief;
+        }
+    }
+    Object.assign(m, { lo, hi, rlo, rhi });
 }

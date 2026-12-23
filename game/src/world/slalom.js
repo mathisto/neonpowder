@@ -235,6 +235,9 @@ export class Slalom {
 
     _place(p) {
         const hf = this.terrain.heightfield;
+        // Keep existing sites active while lifts refresh. Include discovery
+        // in this delay: the new far edge can reveal whole courses or towers.
+        if (this._cpuVersion >= 0 && this.terrain.heightfield.refreshAge < 1) return;
         const keep = new Set();
         for (const c of coursesIn(p.x - 150, p.z - 80, p.x + 150, p.z + 300)) {
             if (!hf.covers(c.gates[0].x, c.z0) || !hf.covers(c.gates[c.gates.length - 1].x, c.z1)) continue;
@@ -257,9 +260,16 @@ export class Slalom {
         }
         if (hf.cpuVersion !== this._cpuVersion) {
             this._cpuVersion = hf.cpuVersion;
-            for (const c of this.courses.values()) for (const f of c.flags) f.reground(this._ground);
-            for (const s of this.slots) s.dirty = !!s.course;
-            this._dirty = true;
+            // An overlapping course often has exactly the same pole heights.
+            // Refresh physics for every flag, upload only changed courses.
+            for (const c of this.courses.values()) {
+                let moved = false;
+                for (const f of c.flags) if (f.reground(this._ground)) moved = true;
+                if (moved && c.slot) {
+                    c.slot.dirty = true;
+                    this._dirty = true;
+                }
+            }
         }
         if (this._dirty) {
             this._dirty = false;

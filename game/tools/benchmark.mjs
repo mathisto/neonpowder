@@ -10,7 +10,7 @@
 import { writeFileSync } from "node:fs";
 
 export default async ({ run, log, shot }) => {
-    const report = await run(async ({ seconds, night, x, z, mode, npcs, effects }) => {
+    const report = await run(async ({ seconds, night, x, z, mode, npcs, effects, detail }) => {
         const g = SNOWFLOW;
         if (effects) {
             g.music.update = () => {};
@@ -39,6 +39,19 @@ export default async ({ run, log, shot }) => {
             try { return original.apply(this, args); }
             finally { totals[name] = (totals[name] || 0) + performance.now() - start; calls[name] = (calls[name] || 0) + 1; }
         });
+        const hf = g.terrain.heightfield;
+        let timings = {};
+        if (detail) {
+            for (const name of ["lifts","night","guns","slalom","rails","park","trees","npcs","terrain","figure","features"]) {
+                const key = name === "features" ? "run" : "update";
+                wrap(g[name], key, function(original, args) {
+                    const label = name === "features" ? "features." + args[0] : name;
+                    const t = performance.now();
+                    try { return original.apply(this, args); }
+                    finally { timings[label] = (timings[label] || 0) + performance.now() - t; }
+                });
+            }
+        }
         // Counts the dynamic vertex upload API's requested data bytes, including
         // backing capacity when Babylon uploads it. Excludes textures, indices,
         // uniforms, initial buffers and driver padding; not total GPU traffic.
@@ -86,7 +99,7 @@ export default async ({ run, log, shot }) => {
                 ch.grounded = true; ch.facing = Math.atan2(ch.velocity.x, 30); ch.vy = -8.1;
                 g.terrain.normalAt(ch.position.x, ch.position.z, ch.boardNormal);
             } };
-            if (mode === "forced") g.character.captor = captor;
+            if (mode === "forced" || mode === "loop") g.character.captor = captor;
             const drive = (i, t) => { i.tuck = 1; i.moveX = Math.sin(t * 0.7) * 0.06; };
             // Timestamp reporting is wall-time throttled. Warm for at least a
             // second of wall time, rather than six seconds of synthetic time.
@@ -105,15 +118,36 @@ export default async ({ run, log, shot }) => {
             perf.resetEvents?.();
             const samples = [], start = performance.now();
             const at = { x: g.character.position.x, z: g.character.position.z };
-            await g.ride(seconds, { render: true, drive, each: () => {
-                samples.push({ cpu: systemMs["cpu total"], submit: systemMs["cpu submit"],
+            let end = performance.now();
+            timings = {};
+            const record = () => {
+                const now = performance.now();
+                samples.push({ stepMs: now - end, version: hf.cpuVersion, timings: detail ? timings : undefined,
+                    cpu: systemMs["cpu total"], submit: systemMs["cpu submit"],
                     character: systemMs["cpu character"], board: systemMs["cpu board"],
                     gpu: g.perfStats.gpuMs, draws: g.perfStats.drawCalls,
                     uploadBytes, uploadCalls, place: totals._place, pipelines,
                     x: g.character.position.x, z: g.character.position.z,
                     cameraX: g.rig.camera.position.x, cameraY: g.rig.camera.position.y, cameraZ: g.rig.camera.position.z,
                     recenter: g.terrain.heightfield.recenters, events: perf.events ? { ...perf.events.counts } : undefined });
-            } });
+                end = now;
+                if (detail) timings = {};
+            };
+            if (mode === "loop") {
+                // Use the normal browser-driven engine. Count actual render
+                // callbacks, including any gaps between simulation steps.
+                await new Promise(resolve => {
+                    const observer = engine.onEndFrameObservable.add(() => {
+                        record();
+                        if (performance.now() - start >= seconds * 1000) {
+                            engine.onEndFrameObservable.remove(observer);
+                            g.stop();
+                            resolve();
+                        }
+                    });
+                    g.resume();
+                });
+            } else await g.ride(seconds, { render: true, drive, each: record });
             const wallMs = performance.now() - start;
             const summary = (values) => {
                 const a = values.filter(Number.isFinite).sort((a, b) => a - b);
@@ -124,12 +158,20 @@ export default async ({ run, log, shot }) => {
                 format: 2, conditions: { mode, npcs, effects, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
                     quality: g.menu.opts.quality, start: at, end: { x: g.character.position.x, z: g.character.position.z } },
                 limitations: ["CPU total is measured work, not sum of overlapping markers or synthetic ride timestep.",
-                    mode === "forced" ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
+                    mode !== "ride" ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
                     "Reject baseline/candidate timing comparisons if route endpoints differ. Crowds and asynchronous terrain readbacks can affect workload.",
                     "Night phase timers are nested: _place includes _raise/_rebuild; do not add these phase totals.",
                     "GPU values are rolling asynchronous timestamp averages, not per-frame percentiles; zero means unavailable.",
                     "Dynamic vertex upload API bytes exclude textures, indices, uniforms and initial allocations.",
-                    "Hidden uncapped browser includes host interference; run solo and alternate A-B-B-A. Wall time includes scheduling/readback waits."],
+                    "Hidden browser includes host interference. Run solo and alternate A-B-B-A. Wall time includes scheduling/readback waits.",
+                    mode === "loop" ? "End-of-frame callback intervals, not physical display presentation." : "Scripted steps include a timer yield and do not measure FPS."],
+                ...(mode === "loop" ? {
+                    callbackHz: samples.length * 1000 / wallMs,
+                    gapsOver25ms: samples.filter(s => s.stepMs > 25).length,
+                } : {}),
+                overBudget: samples.filter(s => s.cpu > 1000 / 60).length,
+                // Includes the harness timer yield, queueing and async work. Not display FPS.
+                stepMs: summary(samples.map(s => s.stepMs)),
                 frames: samples.length, wallMs, cpuMs: summary(samples.map((s) => s.cpu)), submitMs: summary(samples.map((s) => s.submit)),
                 characterMs: summary(samples.map((s) => s.character)), boardMs: summary(samples.map((s) => s.board)),
                 gpuRollingMs: summary(samples.map((s) => s.gpu).filter((v) => v > 0)), draws: summary(samples.map((s) => s.draws)),
@@ -138,7 +180,7 @@ export default async ({ run, log, shot }) => {
             };
         } finally { if (perf.events) perf.events.enabled = false; Math.random = random; for (const undo of restore.reverse()) undo(); }
     }, { seconds: Number(process.env.SECONDS || 8), night: process.env.NIGHT !== "0", x: Number(process.env.X || 38), z: Number(process.env.Z || 160),
-        effects: process.env.EFFECTS === "1", mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
+        detail: process.env.DETAIL === "1", effects: process.env.EFFECTS === "1", mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
     if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2) + "\n");
     if (process.env.SHOT) await shot(process.env.SHOT);
     const { samples, ...summary } = report;

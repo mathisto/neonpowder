@@ -6,7 +6,7 @@
  */
 
 import { loadParkware, ParkMesh, parkware } from "../render/parkware/parkware.js";
-import { dressingIn, freeSnow } from "../render/parkware/dressing.js";
+import { dressingIn, freeSnow, warmDressing } from "../render/parkware/dressing.js";
 import { dressingKit } from "../render/parkware/flags.js";
 import { railKit } from "../render/parkware/rails.js";
 import { rampKit } from "../render/parkware/ramps.js";
@@ -44,6 +44,7 @@ export class RailMeshes {
     constructor(scene, sky, shadows, park) {
         this.scene = scene;
         this.park = park;
+        this._warmColumn = -4;
         // A crowded stretch has 82,000 vertices: with room for it from the start, all is never sent again on the way.
         this.ware = new ParkMesh("rails", { scene, sky, shadows }, { room: { v: 128000, i: 300000 } });
         this.mesh = this.ware.mesh;
@@ -72,6 +73,10 @@ export class RailMeshes {
         const { park } = this, hf = park.hf;
         this.ware.push(cameraPos);
         if (!parkware()) return;
+        if (hf?.refreshAge >= 2) {
+            warmDressing(cameraPos.x, cameraPos.z + FLAG_AHEAD, this._warmColumn, this._free);
+            if (++this._warmColumn > 4) this._warmColumn = -4;
+        }
         const moved = Math.abs(cameraPos.x - this._x) > 12 || Math.abs(cameraPos.z - this._z) > 12;
         if (!moved && !this._more && park.version === this._version && park.built === this._built && hf?.cpuVersion === this._cpu) return;
         this._x = cameraPos.x; this._z = cameraPos.z;

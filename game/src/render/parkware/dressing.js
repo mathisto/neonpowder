@@ -178,3 +178,12 @@ export function* dressingIn(x0, z0, x1, z1, ok = freeSnow) {
         }
     }
 }
+
+// The next full row can cost several ms of placement tests. Warm one
+// column per tick in the same caches used by dressingIn. No meshes or
+// buffers are created, and a miss still computes synchronously as before.
+export function warmDressing(x, z, column, ok) {
+    const i = Math.floor(x / CELL_X) + column, j = Math.floor(z / CELL_Z) + 1;
+    hosted(i, j, ok);
+    row(i, j, ok);
+}

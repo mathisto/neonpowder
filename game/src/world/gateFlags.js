@@ -314,10 +314,12 @@ export class GateFlag {
 
     /** Re-seat on new ground heights: the CPU terrain mirror moved. */
     reground(ground) {
+        let moved = false;
         this.slope = (ground(this.cx, this.cz + 1.5) - ground(this.cx, this.cz - 1.5)) / 3;
         for (const [i, P] of this.poles.entries()) {
             const dy = ground(P.bx, P.bz) + PIVOT - P.by;
             if (Math.abs(dy) < 1e-4) continue;
+            moved = true;
             P.by += dy;
             // Shift that side of the panel with it, fading across.
             for (let j = 0; j < NY; j++) {
@@ -330,6 +332,7 @@ export class GateFlag {
                 }
             }
         }
+        return moved;
     }
 
     /**

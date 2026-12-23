@@ -516,6 +516,51 @@ function packGeo(g) {
     };
 }
 
+// Rope meshes contain only uncapped hexagonal tubes. Allocate once at
+// the exact vertex count. Index topology and vertex order match tube().
+const ropeRing = Array.from({length: 7}, (_, i) => {
+    const t = (i / 6) * Math.PI * 2;
+    return [Math.cos(t), Math.sin(t)];
+});
+function ropeMesh(L) {
+    let segments = 0;
+    for (let i = 0; i < L.H.length; i++) {
+        if (Number.isNaN(L.H[i])) continue;
+        if (!i || i === L.H.length - 1) segments += 28;
+        if (i && !Number.isNaN(L.H[i - 1])) segments += 2 * SEGS;
+    }
+    const n = segments * 14;
+    return { pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), col: new Float32Array(n * 4),
+        idx: new Uint32Array(segments * 36), vertices: 0, indices: 0 };
+}
+
+function ropeSegment(g, ax, ay, az, bx, by, bz) {
+    let dx = bx - ax, dy = by - ay, dz = bz - az;
+    const length = Math.hypot(dx, dy, dz) || 1;
+    dx /= length; dy /= length; dz /= length;
+    let ex = Math.abs(dy) < 0.9 ? -dz : 1, ez = Math.abs(dy) < 0.9 ? dx : 0;
+    const el = Math.hypot(ex, 0, ez);
+    ex /= el; ez /= el;
+    const fx = dy * ez, fy = dz * ex - dx * ez, fz = -dy * ex;
+    const { pos, nrm, col, idx } = g;
+    let k = g.indices;
+    for (let i = 0; i <= 6; i++) {
+        const cs = ropeRing[i][0], sn = ropeRing[i][1];
+        const nx = ex * cs + fx * sn, ny = fy * sn, nz = ez * cs + fz * sn;
+        const v = g.vertices, p = v * 3, c = v * 4;
+        pos[p] = ax + nx * ROPE_R; pos[p+1] = ay + ny * ROPE_R; pos[p+2] = az + nz * ROPE_R;
+        pos[p+3] = bx + nx * ROPE_R; pos[p+4] = by + ny * ROPE_R; pos[p+5] = bz + nz * ROPE_R;
+        nrm[p] = nrm[p+3] = nx; nrm[p+1] = nrm[p+4] = ny; nrm[p+2] = nrm[p+5] = nz;
+        col[c] = col[c+4] = ROPE[0]; col[c+1] = col[c+5] = ROPE[1]; col[c+2] = col[c+6] = ROPE[2];
+        if (i < 6) {
+            idx[k++] = v; idx[k++] = v+1; idx[k++] = v+3;
+            idx[k++] = v; idx[k++] = v+3; idx[k++] = v+2;
+        }
+        g.vertices += 2;
+    }
+    g.indices = k;
+}
+
 /** The haul rope round a terminal's bull wheel. */
 function wheelRope(g, L, z, gy) {
     const { x, half } = L;
@@ -523,7 +568,7 @@ function wheelRope(g, L, z, gy) {
     const N = 28;
     for (let i = 0; i < N; i++) {
         const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
-        tube(g, x + Math.cos(a0) * half, wy, z + Math.sin(a0) * half, x + Math.cos(a1) * half, wy, z + Math.sin(a1) * half, ROPE_R, ROPE_R, 6, ROPE);
+        ropeSegment(g, x + Math.cos(a0) * half, wy, z + Math.sin(a0) * half, x + Math.cos(a1) * half, wy, z + Math.sin(a1) * half);
     }
 }
 
@@ -882,7 +927,7 @@ export class Lifts {
                 " r" + ramps.map((r) => r.span).join(",") + " o" + overs.map((k) => k.z.toFixed(1)).join(",");
             const fresh = L._sig !== sig;
             if (fresh) L._sig = sig;
-            const g = fresh ? geo() : null;
+            const g = fresh ? ropeMesh(L) : null;
             const { x, half, sites } = L;
             const n = sites.length;
             for (let i = 0; i < n; i++) {
@@ -920,8 +965,7 @@ export class Lifts {
                     }
                     if (g) {
                         for (let s = 0; s < SEGS; s++) {
-                            tube(g, xs[s], ys[s] - ROPE_R, zs[s], xs[s + 1], ys[s + 1] - ROPE_R, zs[s + 1],
-                                ROPE_R, ROPE_R, 6, ROPE);
+                            ropeSegment(g, xs[s], ys[s] - ROPE_R, zs[s], xs[s + 1], ys[s + 1] - ROPE_R, zs[s + 1]);
                         }
                     }
                     this.rails.push(new CableRail(xs, ys, zs, L, i, side));
@@ -943,7 +987,7 @@ export class Lifts {
                 built.push(k);
                 if (g) this._rampGeo(g, k, SEAT_QUAD, 7);
             }
-            if (g) L._geo = packGeo(g);
+            if (g) L._geo = g;
             parts.push(L._geo);
         }
         // Over ramps from the other systems, each cached the same way.
@@ -961,6 +1005,14 @@ export class Lifts {
             }
             parts.push(r._geo);
         }
+        // The collision objects and kickers above are live even if the mesh
+        // didn't change. Empty ramp parts carry no lift vertices.
+        const visible = parts.filter(q => q.idx.length);
+        if (this._parts?.length === visible.length && visible.every((q, i) => q === this._parts[i])) {
+            this.park.setBuilt(built);
+            return;
+        }
+        this._parts = visible;
         // Splice the lifts into one mesh.
         let nv = 0, ni = 0;
         for (const q of parts) { nv += q.pos.length / 3; ni += q.idx.length; }

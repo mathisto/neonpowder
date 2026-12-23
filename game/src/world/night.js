@@ -351,6 +351,9 @@ export class Night {
             this._rebuild();
             return;
         }
+        // Keep existing sites active while lifts refresh. Include discovery
+        // in this delay: the new far edge can reveal whole courses or towers.
+        if (this._cpuVersion >= 0 && this.terrain.heightfield.refreshAge < 2) return;
         const ci0 = Math.floor((rider.x - 160) / PX), ci1 = Math.floor((rider.x + 160) / PX);
         const cj0 = Math.floor((rider.z - 90) / PZ), cj1 = Math.floor((rider.z + 260) / PZ);
         const keep = this._keep;
