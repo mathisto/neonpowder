@@ -26,6 +26,7 @@ import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { latchTricks, input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
+import { BASIN } from "../core/course.js";
 import { PipeRide } from "./pipeRide.js";
 import { groomSD, whaleUnder } from "../terrain/groom.js";
 
@@ -196,6 +197,7 @@ export class CharacterController {
      */
     constructor(terrain) {
         this.terrain = terrain;
+        this.basin = BASIN;
         /** Controls: null reads the pad; an AI rider sets its own (see `bindControls`). */
         this.input = null;
 
@@ -525,6 +527,7 @@ export class CharacterController {
         const gy = this.terrain.heightAt(this.position.x, this.position.z);
         this.terrain.normalAt(this.position.x, this.position.z, this.groundNormal);
         this.groundY = gy;
+        let leftCrest = false;
 
         if (this.grounded) {
             // The snow's own vertical speed under a board moving at this
@@ -547,7 +550,21 @@ export class CharacterController {
             this.position.y = gy;
             this._groundVy = gvy;
             this.boardNormal.copyFrom(this.groundNormal);
-            if (this.speed > 8 && ahead < ballistic - LIFT_GAP) {
+            if (this.basin && this.speed > 8 && !bailing && ahead < ballistic - 0.02) {
+                // This lip can still point downhill. Project the previous
+                // contact along its true tangent rather than the softened
+                // board normal and release only when it clears the snow.
+                const gravity = GRAVITY * this.ext.gravity;
+                const dx = 0.003 * this.velocity.x, dz = 0.003 * this.velocity.z;
+                const tangent = (this.terrain.heightAt(px + dx, pz + dz) - this.terrain.heightAt(px - dx, pz - dz)) / 0.006;
+                const contact = py + (tangent - gravity * h * 0.5) * h;
+                if (contact > gy && py + (tangent - gravity * (h + T) * 0.5) * (h + T) > ahead + 0.015) {
+                    this.position.y = contact;
+                    this.vy = tangent - gravity * h;
+                    this._takeOff("crest");
+                    leftCrest = true;
+                }
+            } else if (!this.basin && this.speed > 8 && ahead < ballistic - LIFT_GAP) {
                 this.vy = gvy;
                 const k = this.park?.kickerAt(this.position.x, this.position.z);
                 this._takeOff(k ? "kicker" : "crest");
@@ -568,10 +585,11 @@ export class CharacterController {
             }
         }
 
-        if (!this.grounded) {
+        if (!this.grounded && !leftCrest) {
             this.airTime += h;
-            this.vy -= GRAVITY * this.ext.gravity * h;
-            this.position.y += this.vy * h;
+            const dv = GRAVITY * this.ext.gravity * h;
+            this.vy -= dv;
+            this.position.y += (this.vy + (this.basin ? dv * 0.5 : 0)) * h;
             this._airStep(h);
             this.pipeRide.airStep(h);
             // Coming down onto a rail?
