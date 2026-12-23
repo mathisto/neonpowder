@@ -116,7 +116,19 @@ export default async ({ run, page, shot, log }) => {
         (await import("/src/ui/hudSettings.js")).setHudSetting("textScale", 1);
         SNOWFLOW.menu.showPage("Gear"); SNOWFLOW.menu.showPage("Gaps"); SNOWFLOW.menu.close();
     });
-    if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ layouts }, null, 2) + "\n");
+    await run(async () => {
+        const bindings = await import("/src/core/bindings.js");
+        bindings.clearBinding("pause", 0);
+        bindings.clearBinding("pause", 1);
+        await SNOWFLOW.ride(0.1);
+        const rect = document.querySelector(".ride-pause").getBoundingClientRect();
+        if (rect.left < 0 || rect.top < 0 || rect.height < 44 || Math.abs(innerWidth - rect.right - 16) > 1) {
+            throw new Error("Pause recovery button must remain fully visible at the upper right");
+        }
+    });
+    await button("Pause").click();
+    assert.equal(await run(() => SNOWFLOW.menu.isOpen), true, "Pause button must recover access after keyboard pause bindings are cleared");
+    if (process.env.CONTROLS_REPORT) writeFileSync(process.env.CONTROLS_REPORT, JSON.stringify({ layouts }, null, 2) + "\n");
     log("controls passed"); return { layouts };
     } finally {
         if (viewport) await page.setViewportSize(viewport);

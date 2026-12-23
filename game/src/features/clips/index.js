@@ -92,7 +92,11 @@ class Clips {
 
         addOption({ page: "Game", kind: "check", key: "replays", label: "Replays", def: true, apply: (v) => this._enable(v) });
 
-        onAction('replay',()=>{this._want=true;});
+        onAction('replay', () => {
+            // Results and the replay panel keep their shortcut. The pause
+            // menu owns its own focus; capture is suppressed by bindings.
+            if (!this.game.menu?.isOpen) this._want = true;
+        });
     }
 
     async _warmUp() {

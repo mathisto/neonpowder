@@ -10,6 +10,7 @@ Open the pause menu with Escape, P or Menu/Start, then choose Controls for the f
 controller or keyboard/mouse diagrams. The table below lists defaults. Keyboard and mouse bindings can
 have a primary and alternate assignment, be cleared or reset, and are saved locally. Conflicts are
 resolved explicitly; ground and air actions can share a key. Classic and Advanced remain controller presets.
+The on-screen Pause button keeps the menu reachable if both keyboard pause bindings are cleared.
 
 | Action | Gamepad (standard mapping) | Keyboard and mouse |
 |---|---|---|

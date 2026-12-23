@@ -7,7 +7,10 @@ export default async ({ run, log }) => {
     const r = await run(async () => {
         const g = SNOWFLOW, c = g.features.by.clips, ch = g.character;
         const fail = (m) => { throw new Error(m); };
-        const press = () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyV" }));
+        const press = () => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyV" }));
+            window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyV" }));
+        };
         const V = (p) => [p.x, p.y, p.z];
         const sum = (a) => {
             const u = new Uint32Array(a.buffer, a.byteOffset, a.length);
@@ -102,6 +105,9 @@ export default async ({ run, log }) => {
             URL.revokeObjectURL(el.src);
         }
 
+        press();
+        if (!c._want) fail("the replay panel lost its bound save shortcut");
+        c._want = false; // Check the shortcut without initiating a download.
         c.backBtn.click();
         // The step that lets go of the world also moves it, so read the state
         // there, before the rider does.
@@ -123,7 +129,7 @@ export default async ({ run, log }) => {
         await g.ride(0.2);
         if (c.best?.info.title !== "Marked") fail("the marked moment is not the best of the run");
         if (!g.results.isOpen || c.bestBtn.hidden) fail("no button on the results screen");
-        c.bestBtn.click();
+        press(); // The results dialog must retain the bound replay shortcut.
         await until("film", 400);
         if (g.results.isOpen) fail("the results cover the replay");
         press();

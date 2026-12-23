@@ -28,3 +28,5 @@ The previous loading legend already faded after six seconds of wall time. Script
 ## Validation boundaries
 
 Exercise free ride, events, danger, enlarged text, hidden HUD, rebinding and reload, keyboard focus and controller navigation in the actual game. Inspect bright snow and night scenes. Check menu composition at narrow and desktop sizes. Automated DOM and input checks do not establish human screen-reader, motor-accessibility or physical-controller acceptance.
+
+The static UI audit flagged the existing dark `#14082c` HUD text shadow. It remains intentional: the edge keeps the game's bright expressive type readable over snow and preserves the approved artwork. The new menu uses opaque surfaces and measured text/focus contrast. Static source checks alone do not establish rendered contrast or usable navigation.

@@ -34,7 +34,7 @@ const rows = [
     ['night', 'Toggle night', 'System', ['ground', 'air'], 'press', [key('KeyT')], 'D-pad right'],
     ['pause', 'Pause / resume', 'System', ['global'], 'press', [key('Escape'), key('KeyP')], 'Menu / Start'],
     ['overlay', 'Technical settings', 'System', ['global'], 'press', [key('F1'), key('Backquote')], '—'],
-    ['replay', 'Save replay clip', 'System', ['ground', 'air'], 'press', [key('KeyV')], '—'],
+    ['replay', 'Save replay clip', 'System', ['global'], 'press', [key('KeyV')], '—'],
     ['mute', 'Mute sound', 'Audio', ['ground', 'air'], 'press', [key('KeyM')], '—'],
     ['nextTrack', 'Next music track', 'Audio', ['ground', 'air'], 'press', [key('KeyN')], 'View / Back'],
 ];

@@ -405,8 +405,8 @@ export class Hud {
             }
         }
 
-        if (this._pad !== input.pad && this._pad !== null) {
-            this.padNote.textContent = input.pad
+        if (this._pad !== input.padConnected && this._pad !== null) {
+            this.padNote.textContent = input.padConnected
                 ? "Controller connected: " + shortPadName(input.padId)
                 : "Controller disconnected";
             this.padNote.classList.add("on");
@@ -424,7 +424,7 @@ export class Hud {
             this.padNote.classList.add("on");
             this._padNote = 4;
         }
-        this._pad = input.pad;
+        this._pad = input.padConnected;
         this._attention();
         if (this._pendingCard && hudAttention.priority === "riding") {
             const card = this._pendingCard;

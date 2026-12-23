@@ -211,6 +211,11 @@
     #nogpu.show { display: grid; }
     #nogpu b { color: var(--frost); font-weight: 700; }
 
+    button.ride-pause { position: fixed; top: 16px; right: 16px; z-index: 60; min-height: 44px;
+        min-width: 64px; opacity: 0.88; }
+    .ride-pause[hidden] { display: none; }
+    .ride-pause:focus-visible { opacity: 1; box-shadow: 0 0 0 5px var(--ink); }
+
     /* -------------------------------------------------------------- hud */
     /* HUD: heavy type inside a tight dark edge (--hud-edge), so it reads on bright snow. */
     /* Riding through a snow gun's plume (src/world/snowGuns.js sets the opacity). */

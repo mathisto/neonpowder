@@ -13,6 +13,7 @@
  */
 
 import { input, rumble } from "../../core/input.js";
+import { bindingLabel } from "../../core/bindings.js";
 import { B_HAND_R } from "../../character/figure.js";
 import { MODES, registerMode } from "../../game/runs.js";
 import { addOption } from "../../ui/options.js";
@@ -872,10 +873,10 @@ export class Party {
                     mine ? `${this.g.combat.mode === "off" ? "Touch someone" : "Touch, shove or snowball someone"} · ${secs(me.time)}`
                         : me.immune > 0 ? `Safe for ${Math.ceil(me.immune)} s · ${place}` : `${d} m away · ${place}, ${secs(me.time)} as it`, mine);
             } else if (b.state === BALL.rest) hud.line("Next one soon", `${lives} · ${place}`, false);
-            else if (b.state === BALL.fly && !mine && g.riders[b.to] === me) hud.line("Incoming", `Dodge it, jump it, or catch it with ${input.pad ? "Y" : "L"}`, false, "hot");
+            else if (b.state === BALL.fly && !mine && g.riders[b.to] === me) hud.line("Incoming", `Dodge it, jump it, or catch it with ${bindingLabel("throw", { scheme: input.scheme })}`, false, "hot");
             else if (mine) {
                 hud.line(b.state === BALL.held ? "You have it" : b.state === BALL.fly ? "It is in the air" : "Missed: it comes back",
-                    b.state === BALL.held ? `Throw it with ${input.pad ? "Y" : "L"}${this.aimAt ? ` at ${this._name(this.aimAt)}` : ""} · ${lives}` : lives,
+                    b.state === BALL.held ? `Throw it with ${bindingLabel("throw", { scheme: input.scheme })}${this.aimAt ? ` at ${this._name(this.aimAt)}` : ""} · ${lives}` : lives,
                     b.state === BALL.held, b.heat > 0.6 ? "hot" : "");
             } else hud.line(`${held ? held.name : "Nobody"} has it`, `${d} m away · ${lives} · ${place}`, false);
         }

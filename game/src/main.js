@@ -345,6 +345,15 @@ async function boot() {
         recordsView: () => recordsView(tricks), historyView: () => historyView(hud) });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
+    // Rebinding may clear both pause keys. Keep a small mouse-accessible route
+    // back to Controls, independent of the riding HUD's visibility preference.
+    const pauseButton = document.createElement("button");
+    pauseButton.type = "button";
+    pauseButton.className = "dv-button ride-pause";
+    pauseButton.textContent = "Pause";
+    pauseButton.hidden = true;
+    pauseButton.addEventListener("click", () => menu.open());
+    document.body.append(pauseButton);
     game.menu = menu;
     game.results = results;
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
@@ -433,6 +442,7 @@ async function boot() {
             suppressInput();
             dt = 0;
         }
+        pauseButton.hidden = menu.isOpen || results.isOpen || held || overlay.visible;
         autoQuality.update(dtMs, dt > 0);
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are

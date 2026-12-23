@@ -124,7 +124,7 @@ export default async ({ run, page, log }) => {
         out.hud = d._hud.textContent;
         g.runs.finish("", { bank: true });
         await g.ride(0.1);
-        out.rows = document.querySelector(".pr-stats").textContent;
+        out.rows = g.results.dialog.querySelector(".pr-stats").textContent;
         g.results.close();
         // The same race again: the ghost starts over with the rider.
         g.runs.start();
