@@ -3,6 +3,46 @@ All sources released on Freesound under CC0 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 Openverse discovery, Freesound HQ preview excerpts. Mono 32 kHz, cuts, gain, filtering, fades and loop splices. Times in seconds. Hashes identify the source previews.
 
+cheer.mp3    19 Football Crowd - Reaction To Goal.flac by D.jones
+https://freesound.org/people/D.jones/sounds/528799/
+Offset 2.24, length 4.4, source SHA256 06b918aa8986ac38bd5f189f0038b08f4194760f36801f5e588093cd842a6235
+
+wake.mp3    back of ferry boat.wav by mrmayo
+https://freesound.org/people/mrmayo/sounds/74916/
+Offset 3, length 5.1, source SHA256 690a3dede8d6d0b33254506560c8ddcb253ea5bd623dda8c9e28a2b2a955e274
+
+splash.mp3    Splash 1 by lurpsis
+https://freesound.org/people/lurpsis/sounds/444017/
+Offset 0.09, length 1.23, source SHA256 a48ccc41ca96ee481a35cdf9c135905d2b4e33cb37172000a1a2aac1398abcc2
+
+brush.mp3    Rustling leaves.wav by Scottrex05
+https://freesound.org/people/Scottrex05/sounds/593492/
+Offset 2.12, length 0.53, source SHA256 53ccafb12c4026a8211b28d0f83e332c0cc40b4cacce328562f172c0e6985847
+
+bubbles.mp3    Water Paddle Splashing rowing in a canoe by egeexyz
+https://freesound.org/people/egeexyz/sounds/702386/
+Offset 1.1, length 1.3, source SHA256 b78364529e88a882340fecdb67fecb05ca9fb845136e4a942f0b5aeebb647683
+
+rail.mp3    elevator moving scraping metal sliding.wav by vestibule-door
+https://freesound.org/people/vestibule-door/sounds/669706/
+Offset 18.25, length 3.22, source SHA256 92e700f0be990374b0ec9446ad2e0ffbb941a42cd29ce0f954e1bec7fe3464b5
+
+rotor.mp3    Helicopter hovering over Yukon River by SoundsLikeYukon
+https://freesound.org/people/SoundsLikeYukon/sounds/824994/
+Offset 1.2, length 7, source SHA256 fdfe8e5ed9f932c2579b6b0ac2f8f5545d95c194dbc5ba353d7b50e42bacf86f
+
+diesel.mp3    Diesel idle 1.wav by C-V
+https://freesound.org/people/C-V/sounds/565598/
+Offset 0.4, length 5.5, source SHA256 e84df501f5575b6ad40ce2391181ba3a8b1e87d1d2370651293fd1f8bf029cdd
+
+gun.mp3    Snow Cannon at Tallinn Song Festival Grounds with Passing Snow Tractor by inspire153
+https://freesound.org/people/inspire153/sounds/843392/
+Offset 35, length 6, source SHA256 5fb4d33f388bb79c4a08747cf334c02c8ae8eb67488cb7d1d16f84f853d267d2
+
+slab.mp3    G43-04-AvalancheRockslide.wav by craigsmith
+https://freesound.org/people/craigsmith/sounds/438683/
+Offset 3, length 7.5, source SHA256 ee2456f2b85a284f39840641d2f5ed31c522d4a7422f43642d186be4c6db97b8
+
 alpine.mp3    mountain wind heavy strong gusts Swiss Alps.flac by kyles
 https://freesound.org/people/kyles/sounds/454092/
 Offset 1, length 10, source SHA256 2205b22f08b43c5f4bbee344a62c3d3717938cd65d5cc1db2c3c20576d338013

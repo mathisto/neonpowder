@@ -1,4 +1,4 @@
-/** Sounds of the races and the jam, all from the game's own oscillators and noise. */
+/** Race signals and crowd response in the jam. */
 
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
 
@@ -16,13 +16,14 @@ export class RivalSound {
         if (!this.ready) return;
         const s = this.game.sfx;
         for (const ev of m.events) {
+            if (!s.arcadeCues && ev.kind !== "count" && ev.kind !== "go") continue;
             if (ev.kind === "count") {
                 s._tone(392, 0.16, 0.2, "square");
                 s._tone(196, 0.2, 0.14, "triangle");
             } else if (ev.kind === "go") {
                 s._tone(784, 0.5, 0.2, "square");
                 s._tone(392, 0.5, 0.14, "sawtooth");
-                if (ev.start === "perfect") [1175, 1568, 2093].forEach((f, i) => s._tone(f, 0.2, 0.1, "triangle", 0.06 + i * 0.05));
+                if (s.arcadeCues && ev.start === "perfect") [1175, 1568, 2093].forEach((f, i) => s._tone(f, 0.2, 0.1, "triangle", 0.06 + i * 0.05));
             } else if (ev.kind === "gate") {
                 const f = SCALE[Math.min(SCALE.length - 1, ev.gate)];
                 s._tone(f, 0.18, 0.13, "triangle");
@@ -72,6 +73,8 @@ export class RivalSound {
         b.band[0].frequency.setTargetAtTime(480 + 260 * loud, t, 0.2);
         b.band[1].frequency.setTargetAtTime(980 + 420 * loud, t, 0.2);
         for (const ev of m.events) {
+            if (ev.kind === "cheer" && s.field?.hit("cheer", 0.16 + ev.k * 0.38, 1.05, 3)) continue;
+            if (!s.arcadeCues && ev.kind !== "drop") continue;
             if (ev.kind === "cheer") {
                 const n = 2 + Math.round(6 * ev.k);
                 for (let i = 0; i < n; i++) this._call(0.03 + 0.03 * ev.k, 0.02 + Math.random() * 0.45, 1);

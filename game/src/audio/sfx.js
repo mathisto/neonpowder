@@ -1,8 +1,8 @@
 import { onAction, getInputContext } from '../core/bindings.js';
 /**
- * Web Audio layers and a snow impact sample.
+ * Field recordings, foley, and fallback Web Audio layers.
  *
- * Continuous layers follow the rider every frame:
+ * FieldAudio drives the primary mix. Legacy fallback layers follow the rider:
  *   wind     band-passed noise whose pitch and level climb with speed, louder
  *            and brighter in the air, gusting slowly, panned by how fast the
  *            rider is turning so it swings across the ears through a carve.
@@ -141,20 +141,39 @@ export class Sfx {
         }
 
         // ---- spin whoosh
-        this.spinGain = gain(ctx, 0, this.master);
+        this.spinGain = gain(ctx, 0, this.field.out);
         this.spinBp = filter(ctx, "bandpass", 500, 1.4, this.spinGain);
-        this._loop(this.spinBp);
+        const spinNoise = this._loop(this.spinBp);
+        this.field.ready.then(() => {
+            if (!this.field.buffers.alpine) return;
+            const spin = ctx.createBufferSource();
+            spin.buffer = this.field.buffers.alpine;
+            spin.loop = true;
+            spin.connect(this.spinBp);
+            spin.start(0, 3);
+            spinNoise.stop();
+        });
 
 
         // ---- other riders: a few panned carve voices, handed to whoever is nearest.
         this.others = [];
         for (let i = 0; i < OTHER_VOICES; i++) {
             const pan = ctx.createStereoPanner();
-            pan.connect(this.master);
+            pan.connect(this.field.out);
             const g = gain(ctx, 0, pan);
             const bp = filter(ctx, "bandpass", 900, 0.8, g);
-            this._loop(bp);
+            const noise = this._loop(bp);
             this.others.push({ pan, g, bp });
+            this.field.ready.then(() => {
+                if (!this.field.buffers.edge) return;
+                const edge = ctx.createBufferSource();
+                edge.buffer = this.field.buffers.edge;
+                edge.loop = true;
+                edge.playbackRate.value = 0.92 + 0.06 * i;
+                edge.connect(bp);
+                edge.start(0, i * 1.7);
+                noise.stop();
+            });
         }
     }
 
@@ -176,6 +195,10 @@ export class Sfx {
     snowGun(level, inside) {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== "running") return;
+        if (this.field.nearby("gun", 0.59 * level, 1 - 0.24 * inside)) {
+            this.gunGain?.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+            return;
+        }
         if (!this.gunGain) {
             this.gunGain = gain(ctx, 0, this.master);
             this.gunLp = filter(ctx, "lowpass", 1400, 0.6, this.gunGain);
@@ -234,7 +257,8 @@ export class Sfx {
 
         // Grind.
         const rail = ch.rail ? 1 : 0;
-        this.grindGain.gain.setTargetAtTime(rail * (recorded.steel ? 0.055 : 0.32), t, rail ? 0.01 : 0.05);
+        this.field.nearby("rail", rail * (0.4 + sp * 0.64), 0.94 + sp * 0.48);
+        this.grindGain.gain.setTargetAtTime(recorded.rail ? 0 : rail * 0.32, t, rail ? 0.01 : 0.05);
         if (rail) {
             const f = 0.8 + Math.min(1, ch.speed / 20) * 0.5;
             this.grindOsc[0].frequency.setTargetAtTime(311 * f, t, 0.05);
@@ -259,7 +283,7 @@ export class Sfx {
         }
         // Perfect pop: a bright rising chime; the landing boost gets a whoosh.
         if (this.arcadeCues && ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
-        if (ch.boostStart) this._burst(0.35, 900, 0.5, "bandpass");
+        if (ch.boostStart && !this.field.hit("splat", 0.24, 0.66)) this._burst(0.35, 900, 0.5, "bandpass");
         if (ch.bermHop > 0 && !this.field.hit("soft", ch.bermHop * 0.48, 1.19)) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
         if (ch.landImpact > 0 && !ch.bailHit) {
             const i = Math.min(1, ch.landImpact / 14);
@@ -352,7 +376,7 @@ export class Sfx {
             if (!n) { v.g.gain.setTargetAtTime(0, t, 0.15); continue; }
             const sp = Math.min(1, n.ch.speed / 18);
             const edge = 0.4 + 0.6 * Math.min(1, Math.abs(n.ch.carve) * 1.4);
-            v.g.gain.setTargetAtTime(0.45 * sp * edge * n.att, t, 0.08);
+            v.g.gain.setTargetAtTime((this.field.buffers.edge ? 1.2 : 0.45) * sp * edge * n.att, t, 0.08);
             // Distance takes the top off, as air does.
             v.bp.frequency.setTargetAtTime((800 + 900 * edge) * (1 - 0.55 * n.d / OTHER_RANGE), t, 0.1);
             v.pan.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, n.pan)), t, 0.1);
@@ -404,7 +428,7 @@ export class Sfx {
         const ctx = this.ctx;
         const t = ctx.currentTime;
         const s = ctx.createBufferSource();
-        s.buffer = this.noise;
+        s.buffer = this.field.buffers.alpine || this.noise;
         const bp = filter(ctx, "bandpass", 500, 1.4, null);
         bp.frequency.setValueAtTime(450, t);
         bp.frequency.exponentialRampToValueAtTime(2400, t + dur);
@@ -671,7 +695,7 @@ export class Sfx {
         const ctx = this.ctx;
         const t = ctx.currentTime + when;
         const s = ctx.createBufferSource();
-        s.buffer = this.noise;
+        s.buffer = this.field.buffers.slide || this.noise;
         const bp = filter(ctx, "bandpass", 1100, 1.6, null);
         bp.frequency.setValueAtTime(1600, t);
         bp.frequency.exponentialRampToValueAtTime(500, t + dur);
@@ -701,7 +725,7 @@ export class Sfx {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== "running" || level <= 0.01) return;
         const t = ctx.currentTime;
-        if (this.field.hit("splat", level * 0.42, 0.6 + depth * 0.18, 0.18)) return;
+        if (this.field.hit("brush", level * 0.75, 0.92 + depth * 0.26, 0.18)) return;
         const dur = 0.22 + 0.2 * depth;
         const s = ctx.createBufferSource();
         s.buffer = this.noise;
@@ -731,6 +755,8 @@ export class Sfx {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== "running") return;
         const k = Math.min(1, Math.max(0, strength));
+        if (kind === "pole" && this.field.hit("strap", 0.26 + k * 0.4, 1.3)) return;
+        if (kind !== "pole" && this.field.hit("splat", 0.2 + k * 0.38, 1.14)) return;
         if (kind === "pole") {
             this._burst(0.1 + 0.24 * k, 2800, 0.045, "bandpass");
             this._drop(720, 300, 0.08, 0.08 + 0.18 * k);

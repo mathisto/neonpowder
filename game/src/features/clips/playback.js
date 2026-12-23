@@ -370,7 +370,7 @@ export class Playback {
             ch.grounded = true;
             ch.rail = null;
         }
-        g.sfx.update(Math.max(this.dt, 1e-4), ch, QUIET);
+        g.sfx.update(quiet ? 0 : this.dt, ch, QUIET, g.rig.camera.position, g.lifts.solids);
 
         const k = c.crowdIndex(t);
         for (const { e } of this._others) {

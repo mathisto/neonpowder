@@ -34,6 +34,7 @@ export class LandmarkSound {
 
     /** The launch strip: two detuned tones that climb with the rider's speed. */
     strip(pull, speed) {
+        if (!this.sfx.arcadeCues) pull = 0;
         if (!this.on || (!this._hum && pull <= 0)) return;
         const { ctx, master } = this.sfx, t = ctx.currentTime;
         if (!this._hum) {
@@ -56,12 +57,14 @@ export class LandmarkSound {
     launch() {
         if (!this.on) return;
         this.sfx._whoosh(0.5, 0.9);
+        if (!this.sfx.arcadeCues) return;
         this.sfx._drop(220, 45, 0.5, 0.5);
         [392, 587, 880, 1175].forEach((f, i) => this.sfx._tone(f, 0.5, 0.07, "triangle", 0.05 + i * 0.07));
     }
 
     land(k, record) {
         if (!this.on) return;
+        if (!this.sfx.arcadeCues && this.sfx.field?.hit("soft", 0.48 + k * 0.43, 0.82)) return;
         this.sfx._thump(0.5 + 0.4 * k, 52, 0.5);
         this.sfx._burst(0.3 + 0.3 * k, 1500, 0.6, "lowpass");
         if (record) [523, 784, 1047, 1568].forEach((f, i) => this.sfx._tone(f, 0.45, 0.1, "square", 0.18 + i * 0.09));
@@ -69,7 +72,12 @@ export class LandmarkSound {
 
     /** Board on water: a bright hiss, sharper with speed. */
     water(level, speed) {
-        if (!this.on || (!this._hiss && level <= 0)) return;
+        if (!this.on) return;
+        if (this.sfx.field?.nearby("wake", 0.82 * level, 0.82 + Math.min(0.55, speed / 58))) {
+            this._hiss?.g.gain.setTargetAtTime(0, this.sfx.ctx.currentTime, 0.05);
+            return;
+        }
+        if (!this._hiss && level <= 0) return;
         const t = this.sfx.ctx.currentTime;
         if (!this._hiss) {
             const g = this._gain(0, this.sfx.master);
@@ -84,6 +92,7 @@ export class LandmarkSound {
 
     splash(k) {
         if (!this.on) return;
+        if (this.sfx.field?.hit("splash", k, 1.1 - 0.26 * k)) return;
         this.sfx._burst(0.4 * k, 900, 0.55, "lowpass");
         this.sfx._burst(0.3 * k, 3600, 0.8, "bandpass", 0.05);
         this.sfx._drop(180, 40, 0.35, 0.45 * k);
@@ -100,6 +109,7 @@ export class LandmarkSound {
     /** A plate of ice taking the board's weight. */
     floe() {
         if (!this.on) return;
+        if (this.sfx.field?.hit("crust", 0.61, 0.71)) return;
         this.sfx._thump(0.4, 120, 0.16);
         this.sfx._tone(1420, 0.05, 0.06, "triangle");
         this.sfx._burst(0.2, 2600, 0.12, "bandpass", 0.03);
@@ -108,6 +118,7 @@ export class LandmarkSound {
     /** A helmet on the tunnel's roof. */
     bonk(k) {
         if (!this.on) return;
+        if (this.sfx.field?.hit("firm", 0.3 + k * 0.5, 1.31)) return;
         this.sfx._thump(0.3 + 0.4 * k, 170, 0.12);
         this.sfx._burst(0.15 * k, 1900, 0.18, "lowpass", 0.02);
     }
@@ -115,6 +126,7 @@ export class LandmarkSound {
     /** Air bubbling up through the water. */
     bubbles() {
         if (!this.on) return;
+        if (this.sfx.field?.hit("bubbles", 0.64, 0.9)) return;
         for (let i = 0; i < 7; i++) this.sfx._drop(260 + 240 * Math.random(), 520 + 300 * Math.random(), 0.07, 0.1, 0.3 + i * 0.11 + Math.random() * 0.05);
     }
 
@@ -133,7 +145,7 @@ export class LandmarkSound {
     }
 
     reward() {
-        if (!this.on) return;
+        if (!this.on || !this.sfx.arcadeCues) return;
         [659, 880, 1319].forEach((f, i) => this.sfx._tone(f, 0.3, 0.09, "triangle", i * 0.07));
     }
 }

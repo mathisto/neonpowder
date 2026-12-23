@@ -102,7 +102,11 @@ export default async ({ run, log }) => {
             let lit = 0;
             for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
             if (lit < 200) fail("the middle of the video is black");
-            URL.revokeObjectURL(el.src);
+            // Cancel outstanding range reads before revoking the blob.
+            const url = el.src;
+            el.removeAttribute("src");
+            el.load();
+            URL.revokeObjectURL(url);
         }
 
         press();

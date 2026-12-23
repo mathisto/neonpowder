@@ -1,4 +1,5 @@
 // Real CPU work and rolling GPU timestamps, never scripted ride() FPS.
+// Set EFFECTS=1 to start Web Audio with the score off and await effect decode.
 // Run ONE probe at a time, alternating baseline/candidate in A-B-B-A order:
 //   node tools/probe.mjs tools/benchmark.mjs --full --size 1920x1080 --url "?seed=7" --timeout 600
 // OUT=/absolute/file.json optionally saves the report. SECONDS defaults to 8.
@@ -9,8 +10,14 @@
 import { writeFileSync } from "node:fs";
 
 export default async ({ run, log, shot }) => {
-    const report = await run(async ({ seconds, night, x, z, mode, npcs }) => {
+    const report = await run(async ({ seconds, night, x, z, mode, npcs, effects }) => {
         const g = SNOWFLOW;
+        if (effects) {
+            g.music.update = () => {};
+            g.sfx._start();
+            const ready = await g.sfx.field?.ready;
+            if (ready?.some(r => r.status !== "fulfilled") || g.sfx.ctx.state !== "running") throw Error("audio not ready");
+        }
         const perf = await import("/src/core/perf.js");
         const { systemMs } = perf;
         if (perf.events) perf.events.enabled = true;
@@ -114,7 +121,7 @@ export default async ({ run, log, shot }) => {
                 return { median: p(0.5), p95: p(0.95), p99: p(0.99), max: p(1) };
             };
             return {
-                format: 2, conditions: { mode, npcs, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
+                format: 2, conditions: { mode, npcs, effects, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
                     quality: g.menu.opts.quality, start: at, end: { x: g.character.position.x, z: g.character.position.z } },
                 limitations: ["CPU total is measured work, not sum of overlapping markers or synthetic ride timestep.",
                     mode === "forced" ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
@@ -131,7 +138,7 @@ export default async ({ run, log, shot }) => {
             };
         } finally { if (perf.events) perf.events.enabled = false; Math.random = random; for (const undo of restore.reverse()) undo(); }
     }, { seconds: Number(process.env.SECONDS || 8), night: process.env.NIGHT !== "0", x: Number(process.env.X || 38), z: Number(process.env.Z || 160),
-        mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
+        effects: process.env.EFFECTS === "1", mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
     if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2) + "\n");
     if (process.env.SHOT) await shot(process.env.SHOT);
     const { samples, ...summary } = report;

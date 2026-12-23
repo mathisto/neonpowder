@@ -1,5 +1,5 @@
 /**
- * The avalanche's sound, synthesized: the crack and its echoes, a rumble that is
+ * The avalanche mix layers rockslide and ice recordings over sub bass, the crack and its echoes, a rumble that is
  * felt before it is heard, the roar as it closes in, and the quiet under the
  * snow. Everything goes into the game's master bus, and nothing is built until
  * the first avalanche.
@@ -81,8 +81,9 @@ export class AvalancheSound {
         if (rumble <= 0 && !this.on) return;
         if (!this._build()) return;
         this.on = rumble > 0;
-        this._to(this.sub.gain, 0.62 * rumble);
-        this._to(this.roar.gain, (0.12 * rumble + 0.62 * near * near) * (1 + 0.25 * surge));
+        const recorded = this.sfx.field?.nearby("slab", (0.23 * rumble + near * near) * (1 + 0.25 * surge), 0.76 + 0.25 * near);
+        this._to(this.sub.gain, (recorded ? 0.19 : 0.62) * rumble);
+        this._to(this.roar.gain, recorded ? 0 : (0.12 * rumble + 0.62 * near * near) * (1 + 0.25 * surge));
         this._to(this.roarLp.frequency, 260 + 2600 * near * near + 500 * surge * near);
         this._to(this.hiss.gain, 0.09 * Math.max(0, near - 0.55) / 0.45);
     }
@@ -90,6 +91,7 @@ export class AvalancheSound {
     /** The slab lets go: a hard crack, a split running away, and echoes off the hill. */
     crack(near = 1) {
         if (!this._build()) return;
+        this.sfx.field?.hit("crust", near, 0.51);
         const ctx = this.ctx, t0 = ctx.currentTime + 0.01;
         const out = ctx.createGain();
         out.gain.value = 0.56 * near;

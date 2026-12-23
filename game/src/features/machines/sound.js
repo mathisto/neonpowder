@@ -1,7 +1,7 @@
 /**
  * What the machines sound like, built in the game's own audio graph: a snowcat's
  * diesel, the helicopter's rotor, and the knocks and voices of the chairlift.
- * Voices are made the first time they are heard and stay running at no volume.
+ * Field loops run in earshot. Legacy voices cover unavailable recordings.
  */
 
 export class MachineSound {
@@ -42,7 +42,12 @@ export class MachineSound {
     /** A six-cylinder at work: two detuned saws, a chug on top, and the tracks' clatter. */
     diesel(level, pan, pitch) {
         const ctx = this.live;
-        if (!ctx || (!this.cat && level < 0.01)) return;
+        if (!ctx) return;
+        if (level < 0.01 && !this.cat && !this.sfx.field?.voices.diesel) return;
+        if (this.sfx.field?.nearby("diesel", 0.84 * level, pitch, pan)) {
+            this.cat?.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+            return;
+        }
         if (!this.cat) {
             const v = this._pan(ctx);
             const lp = this._filter(ctx, "lowpass", 420, 0.8, v.out);
@@ -66,7 +71,12 @@ export class MachineSound {
     /** Blades: low noise chopped by the blade rate, over a turbine whine. */
     rotor(level, pan, pitch) {
         const ctx = this.live;
-        if (!ctx || (!this.heli && level < 0.01)) return;
+        if (!ctx) return;
+        if (level < 0.01 && !this.heli && !this.sfx.field?.voices.rotor) return;
+        if (this.sfx.field?.nearby("rotor", 1.25 * level, pitch, pan)) {
+            this.heli?.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+            return;
+        }
         if (!this.heli) {
             const v = this._pan(ctx);
             const chop = ctx.createGain();
@@ -88,6 +98,7 @@ export class MachineSound {
     /** Hands or a board meeting steel. */
     clank(k) {
         if (!this.live) return;
+        if (this.sfx.field?.hit("steel", k * 0.7, 1.08)) return;
         this.sfx._tone(410, 0.22, 0.1 * k, "triangle");
         this.sfx._tone(1130, 0.12, 0.05 * k, "triangle", 0.01);
         this.sfx._burst(0.18 * k, 2400, 0.05, "bandpass");
@@ -96,6 +107,7 @@ export class MachineSound {
     /** Someone up on the chair, surprised. */
     whoop() {
         if (!this.live) return;
+        if (!this.sfx.arcadeCues) return;
         this.sfx._drop(420, 760, 0.16, 0.05);
         this.sfx._drop(760, 520, 0.22, 0.05);
     }

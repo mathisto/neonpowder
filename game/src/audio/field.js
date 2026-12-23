@@ -1,6 +1,7 @@
 // Same-origin excerpts. See public/sounds/field/CREDITS.txt.
 const beds = ["alpine", "base", "edge", "slide", "lift"];
-const hits = ["soft", "firm", "crust", "fall", "strap", "steel", "splat"];
+const local = ["wake", "rail", "rotor", "diesel", "slab", "gun"];
+const hits = ["cheer", "brush", "bubbles", "splash", "soft", "firm", "crust", "fall", "strap", "steel", "splat"];
 const clamp = x => Math.min(1, Math.max(0, x));
 
 export class FieldAudio {
@@ -12,24 +13,46 @@ export class FieldAudio {
         this.voices = {};
         this.next = {};
         this.active = 0;
+        this.boost = 0;
         this.scan = 0;
         this.proximity = 0;
-        this.ready = Promise.allSettled([...beds, ...hits].map(async name => {
+        this.ready = Promise.allSettled([...beds, ...hits, ...local].map(async name => {
             const res = await fetch("/sounds/field/" + name + ".mp3");
             if (!res.ok) throw Error(name);
             const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
-            if (beds.includes(name)) {
-                const source = ctx.createBufferSource(), gain = ctx.createGain();
-                gain.gain.value = 0;
-                source.buffer = buffer;
-                source.loop = true;
-                const pan = ctx.createStereoPanner();
-                source.connect(gain).connect(pan).connect(this.out);
-                source.start();
-                this.voices[name] = { source, gain, pan };
-            }
+            if (beds.includes(name)) this.startLoop(name, buffer);
             this.buffers[name] = buffer;
         }));
+    }
+
+    startLoop(name, buffer) {
+        const ctx = this.ctx;
+        const source = ctx.createBufferSource(), gain = ctx.createGain();
+        gain.gain.value = 0;
+        source.buffer = buffer;
+        source.loop = true;
+        const pan = ctx.createStereoPanner();
+        source.connect(gain).connect(pan).connect(this.out);
+        source.start();
+        this.voices[name] = { source, gain, pan };
+    }
+
+    // Machinery and avalanche voices start only within earshot. Schedule
+    // a final stop after the fade even when a feature stops ticking entirely.
+    nearby(name, level, rate, pan = 0) {
+        if (!this.buffers[name]) return false;
+        if (level < 0.002) {
+            const v = this.voices[name];
+            if (v) {
+                this.bed(name, 0, rate, pan);
+                v.source.stop(this.ctx.currentTime + 0.25);
+                delete this.voices[name];
+            }
+        } else {
+            if (!this.voices[name]) this.startLoop(name, this.buffers[name]);
+            this.bed(name, level, rate, pan);
+        }
+        return true;
     }
 
     hit(name, level, rate = 1, gap = 0.09) {
@@ -65,11 +88,11 @@ export class FieldAudio {
         const wx = Math.sin(angle) * wind, wz = Math.cos(angle) * wind;
         const relative = clamp(Math.hypot(vx - wx, vz - wz) / 36);
         const cross = ((vx - wx) * dz - (vz - wz) * dx) * inv;
-        this.bed("alpine", 0.018 * wind + relative ** 2 * 0.8 + air * 0.13,
-            0.83 + relative * 0.37, Math.tanh(cross / 12) * 0.56);
+        this.bed("alpine", 0.018 * wind + relative ** 2 * 0.8 + air * 0.13 + this.boost * 0.36,
+            0.83 + relative * 0.37 + this.boost * 0.22, Math.tanh(cross / 12) * 0.56);
 
         const speed = clamp(ch.speed / 28);
-        const move = ch.grounded && !ch.rail && !ch.bail ? clamp(ch.speed / 9) : 0;
+        const move = ch.grounded && !ch.rail && !ch.onWater && !ch.bail ? clamp(ch.speed / 9) : 0;
         const hard = packed || ch.crust > 0.5;
         this.bed("base", move * (0.33 + speed * 0.5) * (hard ? 0.48 : 1), 0.68 + speed * 0.42);
         this.bed("edge", move * (hard ? 0.81 : 0.43) * edge * (1 - 0.52 * slide),

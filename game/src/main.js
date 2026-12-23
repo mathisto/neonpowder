@@ -525,7 +525,7 @@ async function boot() {
         if (!MILL) coach.update(dt, character, tricks.events, runs.state);
         sampleWeather(weather, character.position.x, character.position.z, S.snowfall);
         weather.windScale *= wind.update(dt, character.position, S.windDirection, trees, terrain.heightfield);
-        sfx.update(dt, character, tricks, rig.camera.position, lifts.solids);
+        if (!features.by.clips.playing) sfx.update(dt, character, tricks, rig.camera.position, lifts.solids);
         if (dt > 0) sfx.crowd(npcs.riders, rig.camera.position, character.position);
         music.update(dt, character);
         if (character.bailHit > 0) {
