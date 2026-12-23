@@ -30,10 +30,14 @@ fn skinBlend(tex: texture_2d<f32>, row: i32, idx: vec4f, wt: vec4f, center: vec3
     var o = vec3f(0.0);
     var scale = 1.0;
     var sum = 0.0;
+    var torso = 0.0;
+    var thigh = 0.0;
     for (var i = 0; i < 4; i++) {
         let w = wt[i];
         if (w < 0.004) { continue; }
         let b = i32(idx[i] + 0.5);
+        if (b <= 2) { torso += w; }
+        if (b == 12 || b == 15) { thigh += w; }
         let c0 = textureLoad(tex, vec2i(b, row), 0).xyz;
         let c1 = textureLoad(tex, vec2i(b, row + 1), 0).xyz;
         let c2 = textureLoad(tex, vec2i(b, row + 2), 0).xyz;
@@ -72,6 +76,24 @@ fn skinBlend(tex: texture_2d<f32>, row: i32, idx: vec4f, wt: vec4f, center: vec3
     var out: Skinned;
     out.pos = o + x * q.x + y * q.y + z * q.z;
     out.nrm = normalize(x * n.x + y * n.y + z * n.z);
+    // A coat hem follows the thighs enough to clear a crouch, but cannot grow
+    // into a pointed wing when a Method folds them behind the pelvis. Bound
+    // only mixed waist vertices, in the pelvis frame: sleeves, hands, boots
+    // and the solid lower legs keep their exact skinning. The soft shoulder
+    // of the bound avoids a hard ring and follows uniformly scaled NPCs too.
+    if (torso > 0.04 && thigh > 0.01 && p.y < 1.02 && p.y > 0.66) {
+        let root = mat4x4f(textureLoad(tex, vec2i(0, row), 0), textureLoad(tex, vec2i(0, row + 1), 0), textureLoad(tex, vec2i(0, row + 2), 0), textureLoad(tex, vec2i(0, row + 3), 0));
+        let up = normalize(root[1].xyz);
+        let hip = (root * vec4f(0.0, 0.9, 0.0, 1.0)).xyz;
+        let delta = out.pos - hip;
+        let side = delta - up * dot(delta, up);
+        let radius = length(side);
+        let room = max(length(p.xz), 0.16) * scale + 0.045 * scale;
+        let excess = max(0.0, radius - room);
+        let give = 0.045 * scale;
+        let correction = excess - give * (1.0 - exp(-excess / give));
+        out.pos -= side * (correction / max(radius, 1e-4));
+    }
     return out;
 }
 

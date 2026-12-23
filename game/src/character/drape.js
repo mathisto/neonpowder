@@ -67,12 +67,16 @@ export class Drape {
         const { pos, prev } = this.nodes;
         if (dt <= 0) return;
         prev.set(pos);
-        const h = Math.min(dt, 1 / 30);
+        const h = Math.min(dt, 0.1);
         const dir = (S.windDirection * Math.PI) / 180, gust = 2.2 * S.windStrength * (1 + 0.5 * Math.sin(this.phase * 0.11));
         const wx = Math.sin(dir) * gust, wz = Math.cos(dir) * gust;
 
         for (let n = 0; n < SPRINGS.length; n++) {
             const [bone, bind, k, c, drag, most] = SPRINGS[n];
+            // Closed-form damped spring under a constant force. The old Euler
+            // step changed both the lag and the rebound with the frame rate.
+            const decay = Math.exp(-c * h * 0.5), frequency = Math.sqrt(k - c * c * 0.25);
+            const cosine = Math.cos(frequency * h), sine = Math.sin(frequency * h) / frequency;
             const p = this._point(skin, bone, bind);
             const o = n * 3;
             let far = 0;
@@ -89,15 +93,17 @@ export class Drape {
                 this._at[o + i] = p[i];
                 this._atVel[o + i] = v[i];
                 if (jump) { this._vel[o + i] = 0; pos[o + i] = 0; }
-                this._vel[o + i] = (this._vel[o + i] + (air[i] - k * pos[o + i] - 0.45 * a) * h) / (1 + c * h);
-                pos[o + i] += this._vel[o + i] * h;
+                const equilibrium = (air[i] - 0.45 * a) / k;
+                const x = pos[o + i] - equilibrium, v0 = this._vel[o + i];
+                pos[o + i] = equilibrium + decay * (x * (cosine + c * 0.5 * sine) + v0 * sine);
+                this._vel[o + i] = decay * (v0 * (cosine - c * 0.5 * sine) - x * k * sine);
                 l += pos[o + i] * pos[o + i];
             }
             l = Math.sqrt(l);
             if (l > most) for (let i = 0; i < 3; i++) { pos[o + i] *= most / l; this._vel[o + i] *= 0.6; }
         }
 
-        for (let t = 0; t < this._tails.length; t++) this._tail(t, h, skin, wx, wz);
+        for (let t = 0; t < this._tails.length; t++) this._tail(t, Math.min(h, 1 / 30), skin, wx, wz);
 
         const speed = Math.hypot(ch.velocity.x - wx, ch.velocity.y, ch.velocity.z - wz);
         this.phase = (this.phase + dt * (5 + speed * 1.5)) % 6283.1853;

@@ -24,7 +24,7 @@
  */
 
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 import { plantFoot, boardAxes, SKI_HALF } from "./stance.js";
 
 const _tv = new Vector3();
@@ -747,6 +747,15 @@ export class Figure {
         // and trail when the body is pushed.
         const loose = 1 + 0.35 * this.style.loose, j = (this._jolt || 0) * (ch.ski ? 0.12 : 0.17) * loose;
         v[HANDS + 1] -= j * 0.9; v[HANDS + 4] -= j * 1.1;
+        // The legs catch the board first; the jacket and chest carry on down,
+        // while the neck counters the fold to keep the next landing in sight.
+        // A velocity impulse (not a frame-dependent target) lets the existing
+        // exact springs recover with a small, delayed overshoot.
+        const held = Math.max(this._hold[0], this._hold[1], ch.hang01 || 0);
+        const absorb = (1 - held) * (ch.bail > 0 ? 0.2 : 1);
+        v[CP] += j * 0.52 * absorb;
+        v[PP] += j * 0.12 * absorb;
+        v[NP] -= j * 0.14 * absorb;
         this._jolt = 0;
         const b = ch.bodyYaw, push = h * 0.05 * loose, r = this._ax * Math.cos(b) - this._az * Math.sin(b), f = this._ax * Math.sin(b) + this._az * Math.cos(b);
         v[HANDS] += r * push; v[HANDS + 3] -= r * push; v[HANDS + 2] -= f * push; v[HANDS + 5] -= f * push;
