@@ -2,12 +2,14 @@
 // Run ONE probe at a time, alternating baseline/candidate in A-B-B-A order:
 //   node tools/probe.mjs tools/benchmark.mjs --full --size 1920x1080 --url "?seed=7" --timeout 600
 // OUT=/absolute/file.json optionally saves the report. SECONDS defaults to 8.
+// Default forced trajectory isolates rendering/streaming; MODE=ride measures
+// ordinary riding separately. NPCS=8 adds a non-deterministic crowd workload.
 // Teleport and pipeline warmup are excluded. This is an uncapped hidden-browser
 // workload, not presentation latency or a measurement of weaker hardware.
 import { writeFileSync } from "node:fs";
 
 export default async ({ run, log, shot }) => {
-    const report = await run(async ({ seconds, night, x, z }) => {
+    const report = await run(async ({ seconds, night, x, z, mode, npcs }) => {
         const g = SNOWFLOW;
         const perf = await import("/src/core/perf.js");
         const { systemMs } = perf;
@@ -17,6 +19,7 @@ export default async ({ run, log, shot }) => {
         const totals = Object.create(null), calls = Object.create(null);
         let uploadBytes = 0, uploadCalls = 0, pipelines = 0;
         const pipelineEvents = [];
+        const effectName = (n) => typeof n === "string" ? n.slice(0, 160) : { vertex: n?.vertex, fragment: n?.fragment };
         const restore = [];
         const wrap = (owner, key, fn) => {
             const original = owner[key];
@@ -42,7 +45,10 @@ export default async ({ run, log, shot }) => {
             wrap(engine._device, key, function (original, args) {
                 pipelines++;
                 const d = args[0];
-                pipelineEvents.push({ kind: key, label: d?.label || "", vertex: d?.vertex?.module?.label || "", fragment: d?.fragment?.module?.label || "" });
+                const effects = Object.values(engine._compiledEffects || {}).filter((e) => e.getPipelineContext?.()?.stages?.vertexStage?.module === d?.vertex?.module);
+                pipelineEvents.push({ kind: key, label: d?.label || "", vertex: d?.vertex?.module?.label || "", fragment: d?.fragment?.module?.label || "",
+                    effects: effects.map((e) => effectName(e.name)),
+                    currentEffect: effectName(engine._currentEffect?.name), stack: new Error().stack?.split("\n").slice(1, 7) });
                 return original.apply(this, args);
             });
         }
@@ -54,12 +60,24 @@ export default async ({ run, log, shot }) => {
             g.results.close?.();
             g.menu.close();
             g.hound.setMode("off");
-            g.npcs.setCount(8);
+            g.npcs.setCount(0);
+            g.npcs.setCount(npcs);
             g.night.setEnabled(night, true);
             let placed = false;
             const placing = g.placeRider(x, z, { facing: 0, speed: 24 }).then(() => { placed = true; });
             await g.ride(12, { render: true, each: () => placed });
             await placing;
+            let pathTime = 0;
+            const captor = { step(dt, ch) {
+                pathTime += dt;
+                ch.position.x = x + 12 * Math.sin(pathTime * 0.25);
+                ch.position.z = z + pathTime * 30;
+                ch.position.y = ch.groundY = g.terrain.heightAt(ch.position.x, ch.position.z);
+                ch.velocity.set(3 * Math.cos(pathTime * 0.25), -8.1, 30);
+                ch.grounded = true; ch.facing = Math.atan2(ch.velocity.x, 30); ch.vy = -8.1;
+                g.terrain.normalAt(ch.position.x, ch.position.z, ch.boardNormal);
+            } };
+            if (mode === "forced") g.character.captor = captor;
             const drive = (i, t) => { i.tuck = 1; i.moveX = Math.sin(t * 0.7) * 0.06; };
             // Timestamp reporting is wall-time throttled. Warm for at least a
             // second of wall time, rather than six seconds of synthetic time.
@@ -92,10 +110,11 @@ export default async ({ run, log, shot }) => {
                 return { median: p(0.5), p95: p(0.95), p99: p(0.99), max: p(1) };
             };
             return {
-                format: 1, conditions: { night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
+                format: 2, conditions: { mode, npcs, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
                     quality: g.menu.opts.quality, start: at, end: { x: g.character.position.x, z: g.character.position.z } },
                 limitations: ["CPU total is measured work, not sum of overlapping markers or synthetic ride timestep.",
-                    "This is a real riding workload with NPC interactions. Reject baseline/candidate timing comparisons if route endpoints differ.",
+                    mode === "forced" ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
+                    "Reject baseline/candidate timing comparisons if route endpoints differ. Crowds and asynchronous terrain readbacks can affect workload.",
                     "Night phase timers are nested: _place includes _raise/_rebuild; do not add these phase totals.",
                     "GPU values are rolling asynchronous timestamp averages, not per-frame percentiles; zero means unavailable.",
                     "Dynamic vertex upload API bytes exclude textures, indices, uniforms and initial allocations.",
@@ -107,7 +126,8 @@ export default async ({ run, log, shot }) => {
                 pipelineCreations: pipelines, pipelineEvents, events: perf.events ? { ...perf.events.counts } : undefined, samples,
             };
         } finally { if (perf.events) perf.events.enabled = false; Math.random = random; for (const undo of restore.reverse()) undo(); }
-    }, { seconds: Number(process.env.SECONDS || 8), night: process.env.NIGHT !== "0", x: Number(process.env.X || 38), z: Number(process.env.Z || 160) });
+    }, { seconds: Number(process.env.SECONDS || 8), night: process.env.NIGHT !== "0", x: Number(process.env.X || 38), z: Number(process.env.Z || 160),
+        mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
     if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2) + "\n");
     if (process.env.SHOT) await shot(process.env.SHOT);
     const { samples, ...summary } = report;
