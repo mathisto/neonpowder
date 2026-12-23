@@ -101,6 +101,8 @@ export default async ({ run, log, shot }) => {
                     character: systemMs["cpu character"], board: systemMs["cpu board"],
                     gpu: g.perfStats.gpuMs, draws: g.perfStats.drawCalls,
                     uploadBytes, uploadCalls, place: totals._place, pipelines,
+                    x: g.character.position.x, z: g.character.position.z,
+                    cameraX: g.rig.camera.position.x, cameraY: g.rig.camera.position.y, cameraZ: g.rig.camera.position.z,
                     recenter: g.terrain.heightfield.recenters, events: perf.events ? { ...perf.events.counts } : undefined });
             } });
             const wallMs = performance.now() - start;
