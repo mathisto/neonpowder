@@ -42,6 +42,10 @@ export class BindingStore {
                     }
                 }
             }
+            // A saved layout may already use F from before transfer existed.
+            if (data?.bindings && !data.bindings.transfer && this.conflicts('transfer', 'KeyF').length) {
+                this.bindings.transfer[0] = null;
+            }
         } catch {
             /* unavailable or corrupt storage */
         }
@@ -160,7 +164,24 @@ store.listeners.add(() => {
     notifyBindings();
 });
 
+const transferKey = 'neonpowder.transfer.v1';
+export const transferLabels = { down: 'D-pad down', up: 'D-pad up', shift: 'LT + RT' };
+export let transferControl = 'down';
+try {
+    const saved = storage?.getItem(transferKey);
+    if (Object.hasOwn(transferLabels, saved)) transferControl = saved;
+} catch { /* Use the default. */ }
+
+export function setTransferControl(value) {
+    if (!Object.hasOwn(transferLabels, value) || transferControl === value) return;
+    transferControl = value;
+    try { storage?.setItem(transferKey, value); } catch { /* Session only. */ }
+    flushHeld();
+    notifyBindings();
+}
+
 export function getBindings(id, device = 'keyboard', scheme = bindingScheme) {
+    if (device === 'gamepad' && id === 'transfer') return [{ type: 'pad', label: transferLabels[transferControl] }, null];
     return device === 'gamepad' ? [{ type: 'pad', label: ACTION_BY_ID[id]?.pad[scheme] ?? '—' }, null] : store.get(id);
 }
 export const findConflicts = (id, b, slot) => store.conflicts(id, b, slot);

@@ -112,6 +112,18 @@ export class PipeRide {
         this._boostAt = -1e9;
         /** Down-pipe speed edge grip does not see, m/s (part of `va`). */
         this.drift = 0;
+        this.cancelIntent();
+    }
+
+    cancelIntent() {
+        this.transferSide = 0;
+        this.slowTime = 0;
+        this.pumpReady = false;
+        this.lastTuck = 0;
+    }
+
+    get climbing() {
+        return this.active && this.angle * this.vs > 0 && this.c.grounded && !this.c.bail;
     }
 
     /**
@@ -127,6 +139,7 @@ export class PipeRide {
         if (!c.park || c.rail) return false;
         const P = c.park.pipeAt(c.position.x, c.position.z, _pipe);
         if (!P || P.e < 0.02) return false;
+        this.cancelIntent();
         this.active = true;
         this._px = c.position.x;
         this._pz = c.position.z;
@@ -143,6 +156,7 @@ export class PipeRide {
     _exit() {
         const c = this.c;
         this.active = false;
+        this.cancelIntent();
         this.boostChain = 0;
         c.velocity.set(this.vs * Math.cos(this.angle), 0, this.va);
         c.terrain.normalAt(c.position.x, c.position.z, c.groundNormal);
@@ -192,16 +206,46 @@ export class PipeRide {
         this.va = c.velocity.z + hand + this.drift;
         this.vs = c.velocity.x + ga * free * h;
 
+        const controls = c.input || input;
+        const side = Math.sign(th);
+        if (bailing || this.vs * side <= 0 || c.captor) this.transferSide = 0;
+        else if (controls.transferPressed) this.transferSide = side;
+
+        // Low transverse speed near the foot can coexist with a fast drift.
+        // Reward steering back toward the middle, never force a turn.
+        const slow = !bailing && controls.brake < 0.15 && !c.powerCarve &&
+            Math.abs(th) < 0.48 && Math.abs(this.vs) < 2 && P.e > 0.6;
+        this.slowTime = slow ? this.slowTime + h : 0;
+        if (this.slowTime > 0.4 && Math.abs(steer) > 0.25 && Math.abs(P.v) > 3) {
+            const away = -Math.sign(P.v) * Math.sin(c.facing);
+            if (away > 0) this.vs -= Math.sign(P.v) * 5 * away * h;
+        }
+
+        // Compress high on the descent, extend as the transition flattens.
+        // The tuck release can pay only once per descent, never while stopped.
+        const down = side * this.vs < -2 && !bailing && controls.brake < 0.15;
+        if (!down) this.pumpReady = false;
+        else if (Math.abs(th) > 0.5 && controls.tuck > 0.65) this.pumpReady = true;
+        if (this.pumpReady && this.lastTuck >= 0.35 && controls.tuck < 0.35) {
+            this.pumpReady = false;
+            if (Math.abs(th) <= 0.5) {
+                const gain = Math.max(0, Math.min(0.95, 17 - Math.abs(this.vs), 22 - Math.hypot(this.va, this.vs)));
+                this.vs -= side * gain;
+                if (gain && !c.input) rumble(0.15, 0.28, 55);
+            }
+        }
+        this.lastTuck = controls.tuck;
+
         // ------------------------------------------------------------- jump
         c.perfect = false;
         c.lipZone = false;
         let lipCharge = -1;
         if (!bailing && !c._tweakHeld) {
-            if (input.jumpHeld || input.jumpPressed) {
+            if (controls.jumpHeld || controls.jumpPressed) {
                 c._armed = true;
                 c._charge = Math.min(K.CHARGE_T, c._charge + h);
             }
-            if (c._armed && (input.jumpReleased || !input.jumpHeld)) {
+            if (c._armed && (controls.jumpReleased || !controls.jumpHeld)) {
                 const ch = c._charge / K.CHARGE_T;
                 const pop = K.JUMP_TAP + (K.JUMP_FULL - K.JUMP_TAP) * ch * (0.55 + 0.45 * ch);
                 c._armed = false;
@@ -219,11 +263,8 @@ export class PipeRide {
                     // An ollie off the floor or the way down: an ordinary jump.
                     const gvy = this.vs * sn + this.va * dHdz;
                     c.velocity.set(this.vs * Math.cos(th), 0, this.va);
-                    if (hop > 0) {
-                        const s = Math.max(Math.hypot(c.velocity.x, c.velocity.z), 0.5);
-                        c.velocity.x += (c.velocity.x / s) * hop;
-                        c.velocity.z += (c.velocity.z / s) * hop;
-                    }
+                    c.pushHop(hop);
+                    this.cancelIntent();
                     this.active = false;
                     c._takeOff("jump");
                     c.vy = gvy + pop;
@@ -231,7 +272,7 @@ export class PipeRide {
                     this._finishFrame(h);
                     return true;
                 }
-            } else if (c._armed && input.jumpHeld) {
+            } else if (c._armed && controls.jumpHeld) {
                 lipCharge = c._charge / K.CHARGE_T;
                 const ch = lipCharge;
                 if (ch >= 1 && c.charge01 < 1) rumble(0.35, 0.5, 70);
@@ -239,7 +280,7 @@ export class PipeRide {
             }
         }
         c.charge01 = c._armed ? c._charge / K.CHARGE_T : 0;
-        c.crouch01 = expDamp(c.crouch01, input.jumpHeld ? 0.4 + 0.6 * c.charge01 : 0, 12, h);
+        c.crouch01 = expDamp(c.crouch01, controls.jumpHeld ? 0.4 + 0.6 * c.charge01 : 0, 12, h);
 
         // ------------------------------------------------------------- move
         let v = P.v + this.vs * Math.cos(th) * h;
@@ -255,7 +296,7 @@ export class PipeRide {
             c.position.x = P.x + sgn * (PIPE_LIP - 0.01);
             c.position.z = nz;
             if (P.e >= LIP_MIN_E) {
-                this._launch(P, sgn, dHdz, lipCharge, rig);
+                this._launch(P, sgn, dHdz, lipCharge, rig, h);
                 this._finishFrame(h);
                 return true;
             }
@@ -285,7 +326,7 @@ export class PipeRide {
     }
 
     /** Leave the lip: up, and back down onto the same wall. */
-    _launch(P, sgn, dHdz, lipCharge, rig) {
+    _launch(P, sgn, dHdz, lipCharge, rig, h) {
         const c = this.c, K = this.k;
         const thL = Math.atan(P.e * Math.tan(PIPE_TOP));
         const out = Math.max(0, this.vs * sgn);
@@ -303,6 +344,12 @@ export class PipeRide {
         }
         c._armed = false;
         c._charge = 0;
+        if (fired) c._tweakHeld = true;
+        // A deck exit is an ordinary air, with no forced return turn,
+        // fakie switch or wall boost. Reject marginal or obstructed arcs.
+        const requested = this.transferSide === sgn;
+        this.cancelIntent();
+        if (requested && P.e >= 0.6 && this._transfer(sgn, out, vyUp, dHdz, h)) return;
         // Cancel the speed across the pipe; drift back in just enough to come
         // down LAND_IN inside the lip. Near the shallow ends less is cancelled.
         const cancel = smoothstep(0.25, 0.6, P.e);
@@ -326,6 +373,34 @@ export class PipeRide {
         this.air = { sgn, phi0, turn: fakie ? fak : fwd, vy0: Math.max(1, vyUp), fakie, fs, fired, tilt0: this.angle };
         this.airs++;
         rumble(0.2, 0.4, 90);
+    }
+
+    _transfer(sgn, out, up, grade, h) {
+        const c = this.c, gravity = this.k.GRAVITY * c.ext.gravity;
+        if (out < 4 || up < 4 || gravity <= 0) return false;
+        // Return airs start 1 cm inside. At high tick rates that inset
+        // would put the first transfer step below the deck.
+        const x = c.position.x + sgn * 0.01, z = c.position.z, y = c.terrain.heightAt(x, z);
+        // Redirect a small part of the launch energy to put the board
+        // about two meters beyond the coping, inside the flattened deck.
+        const cross = Math.min(out * 0.32, gravity / up);
+        const vy = Math.sqrt(up * up - cross * cross) + this.va * grade;
+        // Use the game's semi-implicit trajectory. Sample the near edge,
+        // the board clearance and the outside edge before committing.
+        for (const distance of [cross * h, 1.1, 3.2]) {
+            const t = distance / cross;
+            const gap = y + (vy - gravity * (t + h) * 0.5) * t
+                - c.terrain.heightAt(x + sgn * distance, z + this.va * t);
+            if (distance < 3 ? gap < 0.02 : gap > 0) return false;
+        }
+        c.position.set(x, y, z);
+        c.velocity.set(sgn * cross, 0, this.va);
+        c.facing = Math.atan2(c.velocity.x, this.va);
+        this.active = false;
+        this.boostChain = 0;
+        c._takeOff("transfer");
+        c.vy = vy;
+        return true;
     }
 
     /** In the air: the board turns with the trajectory, the body eases upright at the top. */
@@ -380,7 +455,7 @@ export class PipeRide {
         // bail does not, and the last two end the chain.
         this.lastBoost = 0;
         if (a && r) {
-            const trick = (r.grabs && r.grabs.length > 0) || r.spin >= 180 || r.flips > 0;
+            const trick = (r.grabs && r.grabs.length > 0) || Math.abs(r.spin) >= 180 || Math.abs(r.flips) > 0;
             if (r.grade === "bail" || r.grade === "sketchy" || c._clock - this._boostAt > BOOST_GAP) this.boostChain = 0;
             if (r.grade !== "bail" && r.grade !== "sketchy" && trick) {
                 this._boostAt = c._clock;
@@ -462,7 +537,10 @@ export class PipeRide {
     /** The camera looks down the pipe while the rider rides it. */
     camYaw() {
         if (!this.active && !this.air) return null;
-        return Math.max(-0.45, Math.min(0.45, wrap(this.c.facing) * 0.25));
+        if (this.va < -2) this._uphill = true;
+        if (this.va > 1) this._uphill = false;
+        const axis = this._uphill ? Math.PI : 0;
+        return axis + Math.max(-0.45, Math.min(0.45, wrap(this.c.facing - axis) * 0.25));
     }
 }
 

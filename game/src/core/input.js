@@ -1,4 +1,4 @@
-import { initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength, dispatchAction } from './bindings.js';
+import { transferControl, initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength, dispatchAction } from './bindings.js';
 export { setInputContext, getInputContext } from './bindings.js';
 
 /**
@@ -12,7 +12,7 @@ export { setInputContext, getInputContext } from './bindings.js';
  *   tuck / brake      RT / LT                        W / S on the snow
  *   flips             left stick Y in the air        W / S in the air
  *   jump              hold A to crouch, release      hold Space, release
- *   double jump       A in the air                   Space in the air
+ *   transfer          D-pad down on a rising wall    F
  *   grabs             X indy, B melon, Y method,     J indy, K melon, L method,
  *                     RB nose, LB tail               I nose, U tail, left click indy
  *   look              right stick                    mouse (click to capture)
@@ -55,6 +55,8 @@ export const input = {
     jumpHeld: false,
     jumpPressed: false,
     jumpReleased: false,
+    cancelId: 0,
+    transferPressed: false,
     /** Grab held this frame: 0 none, else a GRAB id (see GRABS). */
     grab: 0,
     /**
@@ -164,6 +166,7 @@ function clearGameplayState() {
     input.jumpHeld = false;
     input.jumpPressed = false;
     input.jumpReleased = false;
+    input.transferPressed = false;
     input.grab = 0;
     input.spinAxis = 0;
     input.flipAxis = 0;
@@ -202,7 +205,9 @@ onFlush(() => {
     clearGameplayState();
     input.holdView = false;
     input.mouseSteer = 0;
-    prevPadA = prevPadR3 = prevPadRight = prevPadMenu = prevPadLeft = prevPadL3 = prevPadBack = prevSig = false;
+    input.cancelId++;
+    sampledJump = pendingJump = false;
+    prevPadR3 = prevPadRight = prevPadMenu = prevPadLeft = prevPadL3 = prevPadBack = prevSig = false;
     prevFace = 0;
     trigLean = 0;
     input.jumpHeld = input.jumpPressed = input.jumpReleased = false;
@@ -210,7 +215,7 @@ onFlush(() => {
 
 /** Per pad index: axes as first seen, and whether the pad has shown life. */
 const padSeen = new Map();
-let prevPadA = false;
+let pendingJump = false, sampledJump = false;
 let prevPadR3 = false;
 let prevPadRight = false;
 let prevPadMenu = false;
@@ -267,8 +272,9 @@ export function initInput(canvas, hooks) {
         input.resetViewPressed = true;
     });
     onAction('jump', () => {
-        input.jumpPressed = true;
+        pendingJump = true;
     });
+    onAction('transfer', () => { input.transferPressed = true; });
     onAction('holdView', () => {
         input.recenter = true;
     });
@@ -311,9 +317,6 @@ export function initInput(canvas, hooks) {
         },
         { passive: false }
     );
-    window.addEventListener("keyup", () => {
-        if (!actionHeld("jump") && input.jumpHeld) input.jumpReleased = true;
-    });
     window.addEventListener("blur", flushInput);
 }
 
@@ -326,9 +329,29 @@ function stick(x, y) {
     return [x * k, y * k];
 }
 
+// A held carve can prewind a deliberate spin. Everything else must
+// cross neutral per source, before summing opposite controls together.
+const airKeys = new Set();
+let blockMouse = false;
+export function latchTricks(prewind) {
+    airKeys.clear();
+    for (const id of ['flipForward', 'flipBack', 'spinLeft', 'spinRight']) {
+        if (!(prewind && id.startsWith('spin')) && actionHeld(id, 'air')) airKeys.add(id);
+    }
+    blockMouse = !prewind && input.holdView;
+    for (const seen of padSeen.values()) {
+        seen.blockX = !prewind && Math.abs(seen.x) >= 0.2;
+        seen.blockY = Math.abs(seen.y) >= 0.2;
+        seen.blockRT = seen.rt >= 0.2;
+        seen.blockLT = seen.lt >= 0.2;
+        seen.blockLB = !prewind && seen.buttons[4];
+        seen.blockRB = !prewind && seen.buttons[5];
+    }
+}
+
 /** Resolve keys and the gamepad into this frame's state. Call once per frame. */
 
-export function pollInput() {
+export function pollInput(climbing = false) {
     const now = performance.now();
     const dt = lastPoll ? Math.min(0.1, (now - lastPoll) / 1000) : 0;
     lastPoll = now;
@@ -341,20 +364,23 @@ export function pollInput() {
         wasSuppressed = false;
     }
     let riding = !['menu', 'capture'].includes(pollContext);
-    let x = (down(air ? 'spinRight' : 'turnRight') ? 1 : 0) - (down(air ? 'spinLeft' : 'turnLeft') ? 1 : 0);
-    let z = (down(air ? 'flipForward' : 'tuck') ? 1 : 0) - (down(air ? 'flipBack' : 'brake') ? 1 : 0);
+    for (const id of airKeys) if (!air || !down(id)) airKeys.delete(id);
+    let x = air ? Number(down('spinRight') && !airKeys.has('spinRight')) - Number(down('spinLeft') && !airKeys.has('spinLeft'))
+        : Number(down('turnRight')) - Number(down('turnLeft'));
+    let z = air ? Number(down('flipForward') && !airKeys.has('flipForward')) - Number(down('flipBack') && !airKeys.has('flipBack'))
+        : Number(down('tuck')) - Number(down('brake'));
     let tuck = down('tuck') ? 1 : 0;
     let brake = down('brake') ? 1 : 0;
     let jumpHeld = down('jump');
     input.holdView = down('holdView');
-    if (input.jumpHeld && !jumpHeld)input.jumpReleased = true;
     if (down('zoomIn') && !rawDown('Wheel-1') && !rawDown('Wheel1'))input.zoomDelta -= dt * 1.4;
     if (down('zoomOut') && !rawDown('Wheel-1') && !rawDown('Wheel1'))input.zoomDelta += dt * 1.4;
     // Mouse steering springs back toward center, so a flick is a short carve
     // and a steady drag holds one.
     if (input.holdView) {
         input.mouseSteer *= Math.exp(-STEER_RETURN * dt);
-        x += input.mouseSteer;
+        if (!air || Math.abs(input.mouseSteer) < 0.2) blockMouse = false;
+        if (!blockMouse) x += input.mouseSteer;
         input.recenter = true;
     }
     let face = (down('attack') ? 1 : 0) | (down('shove') ? 2 : 0) | (down('throw') ? 4 : 0);
@@ -432,7 +458,13 @@ export function pollInput() {
             input.padId = pad.id;
         }
         // Sticks: the pad pushed furthest wins, rather than summing two.
-        const [sx, sy] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
+        let [sx, sy] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
+        seen.x = sx;
+        seen.y = sy;
+        if (!air || Math.abs(sx) < 0.2) seen.blockX = false;
+        if (!air || Math.abs(sy) < 0.2) seen.blockY = false;
+        if (seen.blockX) sx = 0;
+        if (seen.blockY) sy = 0;
         const m = Math.hypot(sx, sy);
         if (m > mag) {
             mag = m;
@@ -446,7 +478,23 @@ export function pollInput() {
             rx = qx;
             ry = qy;
         }
-        const rt = pad.buttons[7]?.value || 0, lt = pad.buttons[6]?.value || 0;
+        let rt = pad.buttons[7]?.value || 0, lt = pad.buttons[6]?.value || 0;
+        seen.rt = rt;
+        seen.lt = lt;
+        if (!air || rt < 0.2) seen.blockRT = false;
+        if (!air || lt < 0.2) seen.blockLT = false;
+        if (!air || !b(4)) seen.blockLB = false;
+        if (!air || !b(5)) seen.blockRB = false;
+        const shift = transferControl === 'shift';
+        if (lt < 0.2 && rt < 0.2) seen.shiftReady = true;
+        if (shift && !climbing && Math.max(lt, rt) > 0.2) seen.shiftReady = false;
+        if (shift && climbing && !air && seen.shiftReady && Math.min(lt, rt) > 0.8) {
+            input.transferPressed = true;
+            seen.shiftReady = false;
+            seen.shiftHeld = true;
+        }
+        if (Math.max(lt, rt) < 0.2) seen.shiftHeld = false;
+        if (seen.shiftHeld) lt = rt = 0;
         if (adv) {
             // Advanced: the triggers lean. Most of the pull tucks (RT) or
             // brakes (LT); squeezing all the way puts the board on the nose or
@@ -472,8 +520,8 @@ export function pollInput() {
         if (adv) {
             // Bumpers spin, triggers lean: forward (RT) is a front flip in the
             // air and a tuck on the snow, back (LT) a backflip and a brake.
-            spinAxis += (b(5) ? 1 : 0) - (b(4) ? 1 : 0);
-            flipAxis += (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0);
+            spinAxis += (b(5) && !seen.blockRB ? 1 : 0) - (b(4) && !seen.blockLB ? 1 : 0);
+            flipAxis += (seen.blockRT ? 0 : rt) - (seen.blockLT ? 0 : lt);
         }
         face |= (b(2) ? 1 : 0) | (b(1) ? 2 : 0) | (b(3) ? 4 : 0);
         if (!grab) {
@@ -482,19 +530,32 @@ export function pollInput() {
             if (adv ? b(10) : b(5)) grab = 4;
             else if (adv ? b(11) : b(4)) grab = 5;
         }
-        // D-pad up/down zooms the camera in and out.
-        if (b(12)) input.zoomDelta -= dt * 1.4;
-        if (b(13)) input.zoomDelta += dt * 1.4;
+        // Only a fresh press on the ascent claims zoom until release.
+        // The optional two-trigger weight shift needs both triggers fresh.
+        const dir = transferControl === 'up' ? 12 : 13;
+        const transfer = !shift && b(dir);
+        if (transfer && !seen.transfer && climbing && !air) {
+            input.transferPressed = true;
+            seen.claimed = true;
+        }
+        seen.transfer = transfer;
+        if (!transfer) seen.claimed = false;
+        if (b(12) && !(seen.claimed && !shift && dir === 12)) input.zoomDelta -= dt * 1.4;
+        if (b(13) && !(seen.claimed && !shift && dir === 13)) input.zoomDelta += dt * 1.4;
     }
     x += lx;
     z -= ly;
     // stick up is negative Y
     input.lookX += rx * STICK_LOOK * dt;
     input.lookY += ry * STICK_LOOK * 0.6 * dt;
-    if (pa && !prevPadA) input.jumpPressed = true;
-    if (!pa && prevPadA) input.jumpReleased = true;
-    prevPadA = pa;
-    jumpHeld = jumpHeld || pa;
+    // One logical button across every device. A short key/mouse tap can
+    // begin and end between polls. A second source never ends a held jump.
+    jumpHeld ||= pa;
+    input.jumpPressed = !sampledJump && (jumpHeld || pendingJump);
+    input.jumpReleased = !jumpHeld && (sampledJump || pendingJump);
+    sampledJump = jumpHeld;
+    input.filteredAir = air && (livePad || airKeys.size > 0 || blockMouse);
+    pendingJump = false;
     // D-pad right switches night riding on and off.
     if (pRight && !prevPadRight) input.nightPressed = true;
     prevPadRight = pRight;
@@ -561,6 +622,7 @@ export function pollInput() {
 
 export function endFrame() {
     clearTransientBindings();
+    input.transferPressed = false;
     input.resetViewPressed = false;
     input.lookX = 0;
     input.lookY = 0;

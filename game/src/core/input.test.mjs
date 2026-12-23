@@ -300,3 +300,77 @@ test('View uses central nextTrack action behind an inert pad and respects captur
     stop();
     releaseAll();
 });
+
+test('merged jump edges survive overlapping pads, mouse, keyboard and fast taps', () => {
+    releaseAll();
+    const makePad = index => ({ index, id: 'pad' + index, connected: true, axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) });
+    pads = [makePad(0), makePad(1)];
+    const edge = (held, pressed, released) => {
+        const a = poll();
+        assert.deepEqual([a.jumpHeld, a.jumpPressed, a.jumpReleased], [held, pressed, released]);
+        i.endFrame();
+    };
+    edge(false, false, false);
+    pads[0].buttons[0].pressed = true;
+    edge(true, true, false);
+    for (let n = 0; n < 180; n++) edge(true, false, false);
+    fire('keydown', 'KeyW');
+    fire('keyup', 'KeyW');
+    edge(true, false, false);
+    pads[1].buttons[0].pressed = true;
+    fire('keydown', 'Space');
+    edge(true, false, false);
+    pads[0].buttons[0].pressed = false;
+    edge(true, false, false);
+    document.pointerLockElement = {};
+    fire('mousedown', '', { button: 0 });
+    fire('keyup', 'Space');
+    edge(true, false, false);
+    pads[1].buttons[0].pressed = false;
+    edge(true, false, false);
+    fire('mouseup', '', { button: 0 });
+    edge(false, false, true);
+    fire('mousedown', '', { button: 0 });
+    fire('mouseup', '', { button: 0 });
+    edge(false, true, true);
+    document.pointerLockElement = null;
+    fire('keydown', 'Space');
+    fire('keyup', 'Space');
+    edge(false, true, true);
+    edge(false, false, false);
+    releaseAll();
+});
+
+test('transfer supports keyboard rebinding and fresh wall presses in either controller preset', () => {
+    for (const scheme of ['classic', 'advanced']) {
+        i.setScheme(scheme);
+        releaseAll();
+        const pad = { index: 7, id: 'pipe', connected: true, axes: [0, 0, 0, 0],
+            buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+        pads = [pad];
+        poll();
+        pad.buttons[13].pressed = true;
+        poll();
+        assert.equal(i.input.transferPressed, false);
+        i.pollInput(true);
+        assert.equal(i.input.transferPressed, false);
+        pad.buttons[13].pressed = false;
+        i.pollInput(true);
+        i.endFrame();
+        pad.buttons[13].pressed = true;
+        i.pollInput(true);
+        assert.equal(i.input.transferPressed, true);
+        assert.equal(i.input.zoomDelta, 0);
+        i.endFrame();
+        i.pollInput(true);
+        assert.equal(i.input.transferPressed, false);
+        releaseAll();
+    }
+    b.setBinding('transfer', 0, 'KeyG');
+    fire('keydown', 'KeyG');
+    assert.ok(poll().transferPressed);
+    fire('keyup', 'KeyG');
+    b.resetBindings();
+    releaseAll();
+});

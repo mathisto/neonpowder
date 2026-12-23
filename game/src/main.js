@@ -439,7 +439,7 @@ async function boot() {
         time += dt;
 
         setInputContext(character.grounded ? "ground" : "air");
-        pollInput();
+        pollInput(character.pipeRide.climbing);
         drive?.(input);
         // A feature may stop the world too (a replay on screen).
         let held = features.run("idle", dtMs / 1000);

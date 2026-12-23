@@ -9,7 +9,8 @@ test('defaults retain contextual sharing and chord grabs', () => {
     assert.equal(s.conflicts('spinLeft', key('KeyA')).length, 0);
     assert.equal(s.conflicts('grabRocket', { type: 'key', codes: ['KeyJ', 'KeyK', 'KeyL'] }).length, 0);
     assert.deepEqual(s.get('jump'), [key('Space'), { type: 'mouse', button: 0 }]);
-    assert.equal(ACTIONS.length, 36);
+    assert.deepEqual(s.get('transfer'), [key('KeyF'), null]);
+    assert.equal(ACTIONS.length, 37);
 });
 
 test('conflicts cancel without mutation, replace clears and swap preserves bindings', () => {

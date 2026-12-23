@@ -112,6 +112,11 @@ export class Coach {
             return;
         }
         if (!this._safe() || this._gap > 0) return;
+        if (!this.selected && !this._pendingNote && ch.pipeRide?.active && ch.pipeRide.slowTime > 0.7 &&
+            !this.offered.has("recoverPipe")) {
+            this.offered.add("recoverPipe");
+            this.say("Turn downhill to build speed, then carve across to the other wall.", 3);
+        }
         if (this._pendingNote) {
             const note = this._pendingNote;
             this._pendingNote = null;

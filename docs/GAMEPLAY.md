@@ -17,6 +17,7 @@ The on-screen Pause button keeps the menu reachable if both keyboard pause bindi
 | Carve | Left stick | A / D or arrows, or hold right click and move the mouse sideways |
 | Tuck, brake | RT, LT | W, S on the snow |
 | Jump | Hold A to crouch, release; tap it again on landing to bunny hop | Hold Space or left click, release |
+| Halfpipe transfer | Press D-pad down while climbing the wall | Press F while climbing the wall |
 | Tweak a grab | Hold A in the air while grabbing | Hold Space in the air while grabbing |
 | Spin, flip | Left stick in the air (diagonal is off-axis) | A/D spin, W/S flip in the air |
 | Grabs | X Indy, B Melon, Y Method, RB Nose, LB Tail | `J` Indy, `K` Melon, `L` Method, `I` Nose, `U` Tail |
@@ -452,14 +453,26 @@ stay as they were.
 
 ## Halfpipes
 
-Some park columns are lanes of long superpipes (4 m flat bottom, 5.5 m transitions to an 80° lip, 4.5 m deep),
+Some park columns are lanes of long superpipes (8 m flat bottom, 5.5 m transitions to an 80° lip, 4.5 m deep),
 marked by magenta coping, violet lines at the foot of each wall, and dashed magenta lead-ins above each run. Drop
 in and carve across: the walls launch the rider on their own, and holding jump to charge on the way up adds
 height. Straight up and back down is an Air to Fakie (the rider lands switch), while an air carried along the
 pipe is a Frontside or Backside Air. A grab alone takes the same names ("Indy to Fakie"), and spins, flips and
 grabs score as usual. Lip airs come back to the same wall, so a rider can pump from wall to wall down the lane.
+
+To leave the pipe, press F or D-pad down as you climb a wall. The rider aims for the deck if the board
+can clear the coping. Reversing or pausing cancels the request. A slow approach returns to the wall.
+In Controls, select Controller and Halfpipe transfer to change the button to D-pad up or both triggers.
+For the trigger option, release both first and squeeze them together on the climb. A normal tuck still
+works. The D-pad controls zoom outside the climb. The final 34 m flatten gradually into the run-out.
+
+If you lose speed across the pipe, turn downhill, build speed and carve toward the opposite wall.
+A tap jump from rest pushes in the direction you face. Braking blocks the push. To pump, tuck on the
+upper descent and release near the foot of the wall. Each descent can add up to 0.95 m/s once, up to
+17 m/s across and 22 m/s overall. A hold fired at the lip needs a fresh press for the next charge.
+
 The pipe's slope pulls the rider down it whichever way the board points, so a rider carving straight across
-still drifts downhill (up to 7 m/s) instead of stalling on the floor. A clean landing with a trick in it (a
+still drifts downhill (up to 7 m/s) even when the rider stops moving across the pipe. A clean landing with a trick in it (a
 grab, a spin of 180 or more, or a flip) adds speed into the wall: 1.6 m/s, then 60% of the last boost on each
 boosted landing in a row. A sketchy landing, a bail, leaving the pipe or 4 s without one starts it over.
 An off-angle landing bails like anywhere else. At night a floodlight beside each pipe shines across onto its

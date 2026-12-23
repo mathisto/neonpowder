@@ -25,6 +25,7 @@ const rows = [
     ['grabJapan', 'Japan', 'Grabs', ['air'], 'chord', [key('KeyK', 'KeyL')], 'B + Y / Circle + Triangle'],
     ['grabRocket', 'Rocket', 'Grabs', ['air'], 'chord', [key('KeyJ', 'KeyK', 'KeyL')], 'X + B + Y / Square + Circle + Triangle'],
     ['signature', 'Signature trick', 'Air tricks', ['ground', 'air'], 'hold', [key('ShiftLeft'), key('ShiftRight')], 'LB + RB', 'L3 + R3'],
+    ['transfer', 'Halfpipe transfer', 'Riding', ['ground'], 'press', [key('KeyF')], 'D-pad down'],
     ['jump', 'Charge / jump', 'Riding', ['ground', 'air'], 'hold-release', [key('Space'), { type: 'mouse', button: 0 }], 'A / Cross'],
     ['holdView', 'Hold view / mouse steer', 'Camera', ['ground', 'air'], 'hold', [{ type: 'mouse', button: 2 }], '—'],
     ['zoomIn', 'Zoom in', 'Camera', ['ground', 'air'], 'hold', [{ type: 'wheel', direction: -1 }], 'D-pad up'],

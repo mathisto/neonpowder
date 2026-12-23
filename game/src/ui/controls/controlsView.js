@@ -170,7 +170,15 @@ export function createControlsView({ coach } = {}) {
                 openCapture("Restore this action's controls?", "Another action now uses a default control. Replace clears the conflicting bindings; Cancel keeps your current controls.", [button("Replace", replace), button("Cancel", closeCapture)]);
             } else { status.textContent = action.label + " defaults restored."; sync(true); }
         }));
+        else if (action.id === "transfer") {
+            const field = selectField("Transfer on the way up", Object.entries(bindings.transferLabels).map(([id, label]) =>
+                [id, bindings.formatBinding({ type: "pad", label }, { glyphFamily })]), bindings.setTransferControl);
+            field.select.value = bindings.transferControl;
+            field.select.dataset.focus = "transfer-pad";
+            detail.append(field.wrap);
+        }
         else detail.append(element("p", "Controller bindings are a reference for the selected preset. Choose Classic or Advanced above; keyboard and mouse bindings can be customized.", "ctl-muted"));
+        if (action.id === "transfer") detail.append(element("p", "Press while climbing a wall to land on the deck. Without enough speed, you return to the wall.", "ctl-semantics"));
         if (device === "gamepad" && currentBindings(action.id).some((b) => /\bL3\b|\bR3\b/i.test(b?.label || ""))) detail.append(element("p", "L3 means click the left stick; R3 means click the right stick. Tilting a stick is a different input.", "ctl-muted"));
         if (device === "gamepad" && input.scheme === "advanced" && /^manual/.test(action.id)) detail.append(element("p", "Advanced manuals need a fully squeezed trigger. Partial travel controls tuck or brake; release from full travel to finish the manual.", "ctl-semantics"));
         detail.append(element("p", "Escape cancels a change. The Pause button opens the menu even if keyboard pause bindings are cleared. Shared ground and air controls are intentional.", "ctl-muted"));

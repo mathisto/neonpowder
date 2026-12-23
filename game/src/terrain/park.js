@@ -67,7 +67,18 @@ export const PIPE_DEPTH = PIPE_R * (1 - Math.cos(PIPE_TOP));
 /** Gap before the first pipe of a run and after the last, and their ramps in and out. */
 const PIPE_GAP = 6;
 const PIPE_IN = 18;
-const PIPE_OUT = 22;
+const PIPE_OUT = 34;
+const PIPE_EASE = 0.12;
+
+// Ease the first and last 12% of the exit. The constant middle grade
+// limits the uphill contribution to 15.2%, including on a short pipe.
+function pipeRunout(t) {
+    const a = PIPE_EASE;
+    const u = Math.max(0, Math.min(1, t));
+    const edge = Math.min(u, 1 - u);
+    const rise = (edge < a ? edge * edge / (2 * a) : edge - a / 2) / (1 - a);
+    return u < 0.5 ? rise : 1 - rise;
+}
 /** The landform is flattened out to here from the center line, fading out by PIPE_FLAT1. */
 const PIPE_FLAT0 = PIPE_LIP + 3.5;
 const PIPE_FLAT1 = 16.5;
@@ -112,7 +123,7 @@ export function pipeEnvelope(ci, cj, z) {
     const zA = cj * CELL_Z + PIPE_GAP, zB = (cj + 1) * CELL_Z - PIPE_GAP;
     let e = 1;
     if (top) e *= smoothstep(zA, zA + PIPE_IN, z);
-    if (bot) e *= 1 - smoothstep(zB - PIPE_OUT, zB, z);
+    if (bot) e *= pipeRunout((zB - z) / PIPE_OUT);
     return e;
 }
 
@@ -440,7 +451,13 @@ fn pipeEnvelope(ci: i32, cj: i32, z: f32) -> f32 {
     let zB = f32(cj + 1) * ${CELL_Z}.0 - ${PIPE_GAP}.0;
     var e = 1.0;
     if (!parkIsPipe(ci, cj - 1)) { e *= smoothstep(zA, zA + ${PIPE_IN}.0, z); }
-    if (!parkIsPipe(ci, cj + 1)) { e *= 1.0 - smoothstep(zB - ${PIPE_OUT}.0, zB, z); }
+    if (!parkIsPipe(ci, cj + 1)) {
+        let a = ${PIPE_EASE};
+        let u = clamp((zB - z) / ${PIPE_OUT}.0, 0.0, 1.0);
+        let edge = min(u, 1.0 - u);
+        let rise = select(edge - a * 0.5, edge * edge / (2.0 * a), edge < a) / (1.0 - a);
+        e *= select(1.0 - rise, rise, u < 0.5);
+    }
     return e;
 }
 

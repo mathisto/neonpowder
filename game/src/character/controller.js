@@ -7,7 +7,7 @@
  * track is fast). Crossing an old track's berm pops the board a little.
  *
  * Air. Ballistic. Air comes from a jump (hold to crouch and charge, release to
- * pop, press again in the air for one double jump), from a kicker's lip, or from
+ * pop), from a kicker's lip, or from
  * the ground falling away faster than gravity can follow. In the air the left
  * stick (or A/D and W/S) rotates the rider, SSX-style: sideways spins, forward
  * and back flips, diagonals go off-axis. Let go and the rotation finishes to the
@@ -24,7 +24,7 @@
 
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
-import { input as padInput, rumble as padRumble } from "../core/input.js";
+import { latchTricks, input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
 import { PipeRide } from "./pipeRide.js";
 import { groomSD, whaleUnder } from "../terrain/groom.js";
@@ -367,6 +367,10 @@ export class CharacterController {
      * @param {import("../core/camera.js").CameraRig} rig
      */
     update(dt, rig) {
+        if (!this.input && this._cancelId !== padInput.cancelId) {
+            this._cancelId = padInput.cancelId;
+            this.cancelCharge();
+        }
         // Paused (the overlay's freeze): nothing moves, and nothing divides by 0.
         // One-frame reports must not be read again on every frame of the pause.
         if (!(dt > 0)) {
@@ -417,7 +421,13 @@ export class CharacterController {
         const turnK = this.pressDir ? 0.35 : this.powerCarve ? POWER_TURN : 1;
         if (this.grounded) this.facing += steer * TURN * h * turnK;
         const pipeYaw = this.pipeRide.camYaw();
-        rig.chaseYaw = angleDamp(rig.chaseYaw, pipeYaw ?? this.facing, this.rail ? 4 : 2.2, h);
+        // A rider can roll backward while still pointing uphill. Keep
+        // the last direction through a stop instead of flipping at zero.
+        const forward = Math.sin(this.facing) * this.velocity.x + Math.cos(this.facing) * this.velocity.z;
+        if (forward < -2) this._reverseView = true;
+        if (forward > 1 || this.rail) this._reverseView = false;
+        rig.followHeading = pipeYaw ?? (this.facing + (this._reverseView ? Math.PI : 0));
+        rig.chaseYaw = angleDamp(rig.chaseYaw, rig.followHeading, this.rail ? 4 : 2.2, h);
 
         // A charge carried through a launch is dropped once the button is let go.
         if (!input.jumpHeld) this._carry = 0;
@@ -448,12 +458,7 @@ export class CharacterController {
                 const c = this._charge / CHARGE_T;
                 const k = c * (0.55 + 0.45 * c);
                 const perfect = this.lipZone && this._charge >= PERFECT_LO && this._charge <= PERFECT_HI;
-                const hop = this.hopGain(c);
-                if (hop > 0) {
-                    const s = Math.max(this.speed, 0.5);
-                    this.velocity.x += (this.velocity.x / s) * hop;
-                    this.velocity.z += (this.velocity.z / s) * hop;
-                }
+                this.pushHop(this.hopGain(c));
                 this.vy = (this._groundVy + (JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * this.ext.jump) * (perfect ? PERFECT_LIFT : 1);
                 this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
                 this.jump.perfect = perfect;
@@ -718,6 +723,7 @@ export class CharacterController {
         this.jump.launch = why;
         // A deliberate jump lets a held carve pre-wind the spin (SSX does the
         // same). Everything else, and W/S always, needs a fresh input.
+        if (input === padInput) latchTricks(why === "jump");
         this._latchX = why !== "jump" && Math.abs(rotX()) > ROT_IN;
         this._latchZ = Math.abs(rotZ()) > ROT_IN;
         this.jump.parts.push(newPart(this.switch));
@@ -729,6 +735,12 @@ export class CharacterController {
      * rider. `why` names the launch in the report ("jump", "kicker", "lift").
      */
     launchFrom(why, vx, vy, vz) {
+        if (why === "place") {
+            this.cancelCharge();
+            this.pipeRide.active = false;
+            this.pipeRide.air = null;
+            this._reverseView = false;
+        }
         this.captor = null;
         this.rail = null;
         this.bail = 0;
@@ -745,6 +757,9 @@ export class CharacterController {
 
         const bailing = this.bail > 0;
         const ax = rotX(), az = rotZ();
+        // After takeoff the input poll masks individual held controls.
+        // Release the composite guard so a fresh second source still works.
+        if (input === padInput && this.airTime > h && input.filteredAir) this._latchX = this._latchZ = false;
         if (this._latchX && Math.abs(ax) < LATCH_FREE) this._latchX = false;
         if (this._latchZ && Math.abs(az) < LATCH_FREE) this._latchZ = false;
         const ix = bailing || this._latchX ? 0 : ax;
@@ -805,6 +820,24 @@ export class CharacterController {
         this.hopChain = (this.hopChain || 0) + 1;
         this._hopAt = this._clock;
         return Math.max(0, Math.min(gain, HOP_CAP - this.speed));
+    }
+
+    cancelCharge() {
+        this._charge = this._carry = this.charge01 = 0;
+        this._armed = this._tweakHeld = false;
+        this.pipeRide.cancelIntent();
+    }
+
+    pushHop(gain) {
+        if (!gain || input.brake > 0.15) return;
+        const v = this.velocity;
+        const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+        const speed = Math.hypot(v.x, v.z);
+        const blend = v.x * fx + v.z * fz > 0 ? Math.min(1, speed / 2) : 0;
+        // Push toward the board's nose from rest, even during rollback.
+        const along = speed ? blend / speed : 0;
+        v.x += (fx * (1 - blend) + v.x * along) * gain;
+        v.z += (fz * (1 - blend) + v.z * along) * gain;
     }
 
     /** A bail's body is thrown up off the snow, to bounce a few times. */
