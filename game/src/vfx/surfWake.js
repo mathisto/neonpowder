@@ -1,3 +1,5 @@
+import { throwBias } from "../terrain/contact.js";
+import { powderDepth } from "../terrain/drifts.js";
 import { S } from "../core/settings.js";
 
 /** Ballistic snow only. The swept board path itself lives in the terrain. */
@@ -33,7 +35,9 @@ export class SurfWake {
     _edgeSpray(dt) {
         const ch = this.controller;
         const sp = this.spray;
-        const packedNow = ch.pipeRide?.active || ch.surface === "groomed" || ch.surface === "track" ? 1 : 0;
+        const px = ch.position.x, pz = ch.position.z;
+        const packedNow = ch.pipeRide?.active || ch.surface === "groomed" || ch.surface === "track" ? 1
+            : Math.max(ch.crust || 0, this.terrain.deform?.snowpack?.packed?.(px,pz) || 0);
         this._packed += (packedNow - this._packed) * (1 - Math.exp(-dt * 12));
         if (!S.showWake || !ch.grounded || ch.rail || ch.onWater || ch.captor || ch.speed < 2.5) {
             this._owed.fill(0);
@@ -47,29 +51,35 @@ export class SurfWake {
         const vx = ch.velocity.x, vz = ch.velocity.z;
         const speed = ch.speed;
         const speed01 = clamp01((speed - 3) / 16);
-        const edge01 = smoothstep01((Math.abs(ch.carve) - 0.1) / 0.6);
+        const edge01 = smoothstep01(((ch.edgeLoad ?? Math.abs(ch.carve)) - 0.1) / 0.6);
         // Sideways slide: 20 degrees off the heading starts a slash.
-        const slip = Math.abs(vx * rx + vz * rz) / speed;
+        const lateral = (vx * rx + vz * rz) / speed;
+        const slip = Math.abs(lateral);
         const slash = smoothstep01((slip - 0.34) / 0.36);
         const drive = (0.12 + 0.88 * edge01) * speed01 + slash * 0.8 * clamp01(speed / 8);
         if (drive < 0.01) return;
 
         // Outside of the turn: carve is positive turning right, and the
         // outside of a right turn is the left.
-        const out = slip > 0.28 ? Math.sign(vx * rx + vz * rz) : ch.carve > 0.02 ? -1 : ch.carve < -0.02 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+        const bias = throwBias(lateral,ch.carve);
+        const out = Math.abs(bias) > 0.02 ? Math.sign(bias) : (Math.random() < 0.5 ? -1 : 1);
         const ox = rx * out, oz = rz * out;
-        const k = S.wakeSpray * (1 - 0.42 * slash);
+        // A scoured patch cannot feed the same plume as a full lee pocket.
+        // Keep the previous maximum emission budget and the hardpack tail.
+        const available = packedNow === 1 ? 1 : 0.54 + 0.46*powderDepth(px,pz);
+        const k = S.wakeSpray * (1 - 0.42 * slash) * available;
         // Four to five times the research's starting rates: at our sizes the
         // starting rates read as a few stray dots, not a spray.
         owed[0] += 520 * (1 - 0.6 * packed) * drive * k * dt;
         owed[1] += 355 * (1 - 0.94 * packed) * drive * k * dt;
         owed[2] += 108 * (1 - 0.96 * packed) * drive * k * dt;
 
-        const px = ch.position.x, pz = ch.position.z;
-        const gy = this.terrain.heightAt(px, pz);
+        // Reuse coordinates instead of building a temporary array per
+        // grain. Airborne haze uses the rider's height once for the batch.
+        let x, z;
         const at = (along, side) => {
-            const x = px + fx * along + ox * side, z = pz + fz * along + oz * side;
-            return [x, this.terrain.heightAt(x, z) + 0.04, z];
+            x = px + fx * along + ox * side;
+            z = pz + fz * along + oz * side;
         };
 
         // ---- throw: clumps off the edge and the tail --------------------
@@ -77,7 +87,9 @@ export class SurfWake {
         owed[0] -= n;
         for (let i = 0; i < n; i++) {
             const tail = Math.random() < 0.25;
-            const [x, y, z] = tail ? at(-0.75, (Math.random() - 0.5) * 0.25) : at(-0.6 + Math.random() * 0.9, 0.14);
+            if (tail) at(-0.75, (Math.random() - 0.5) * 0.25);
+            else at(-0.6 + Math.random() * 0.9, 0.14);
+            const y = this.terrain.heightAt(x,z) + 0.04;
             const s = Math.min(9, speed * (0.2 + Math.random() * 0.3)) * (1 - 0.35 * packed);
             const el = (packed > 0.5 ? 0.12 + Math.random() * 0.14 : 0.35 + Math.random() * 0.35);
             const spread = (Math.random() - 0.5) * 0.7;
@@ -101,7 +113,8 @@ export class SurfWake {
         n = Math.min(30, owed[1] | 0);
         owed[1] -= n;
         for (let i = 0; i < n; i++) {
-            const [x, y, z] = at(-0.7 - 0.45 * run + Math.random() * (1 - 0.4 * run), 0.1 + Math.random() * 0.2);
+            at(-0.7 - 0.45 * run + Math.random() * (1 - 0.4 * run), 0.1 + Math.random() * 0.2);
+            const y = this.terrain.heightAt(x,z) + 0.04;
             const s = 1.6 + Math.random() * 3.0;
             sp.emit(
                 x, y + Math.random() * 0.15, z,
@@ -115,8 +128,9 @@ export class SurfWake {
         // ---- haze: the cloud that hangs over the line ----------------------
         n = Math.min(16, owed[2] | 0);
         owed[2] -= n;
+        const gy = n ? this.terrain.heightAt(px,pz) : 0;
         for (let i = 0; i < n; i++) {
-            const [x, , z] = at(-0.9 - Math.random() * 0.6, (Math.random() - 0.2) * 0.6);
+            at(-0.9 - Math.random() * 0.6, (Math.random() - 0.2) * 0.6);
             sp.emit(
                 x, gy + 0.15 + Math.random() * 0.45, z,
                 vx * 0.25 + (Math.random() - 0.5) * 0.6,

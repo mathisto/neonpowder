@@ -207,12 +207,13 @@ export class SnowContact {
         // On touchdown, start at the tail, never at the previous airborne point.
         const ax = landing ? x - 0.68 * Math.sin(ch.facing) / scale : this._prevX;
         const az = landing ? z - 0.68 * Math.cos(ch.facing) : this._prevZ;
-        const depth = cutTrack(this.field, ax, az, x, z, ch.facing, ch.carve,
+        const edge = !body && !pipe && ch.edgeLoad != null ? Math.sign(ch.carve) * ch.edgeLoad : ch.carve;
+        const depth = cutTrack(this.field, ax, az, x, z, ch.facing, edge,
             this._impact, packed, scale, ch.surf, false, body,
-            this.field.snowpack?.enabled && !packed ? this.field.snowpack : null);
+            this.field.snowpack?.enabled && !packed ? this.field.snowpack : null, this.field.snowpack?.history);
         this._impact *= Math.exp(-dt / 0.085);
         // The filtered groove is shallower than its center sample, especially
         // under a loaded edge. Keep this estimate visual and off the controller.
-        this._offset = Math.min(0.07, depth * (0.82 - 0.42 * Math.abs(ch.carve)));
+        this._offset = Math.min(0.07, depth * (0.82 - 0.42 * Math.abs(edge)));
     }
 }

@@ -46,8 +46,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Pipe grading and landmark cuts below remove the accumulation there.
     let powder = powderDepth(p);
     let loose = smoothstep(0.0, 8.5, groom.x);
-    let drift = powder * powder * loose;
-    h += rock.x + (1.32 * drift - 0.09 * loose) * clamp(uniforms.heightAmp * 2.5, 0.0, 1.0);
+    h += rock.x + driftRelief(powder) * loose * clamp(uniforms.heightAmp * 2.5, 0.0, 1.0);
 
     // The endless downhill. A constant grade toward +Z, in absolute world
     // coordinates, so a re-bake centred anywhere joins the last one exactly.

@@ -6,7 +6,7 @@ fn groomHash(a: i32, b: i32, c: i32) -> f32 {
 fn groomField(p: vec2f) -> vec3f {
     MILL_PATH
     let d = min(abs(p.x-trail.x),abs(p.x-trail.y));
-    return vec3f(d - trail.z + 0.6 * sin(p.y * 0.052),p.x,0.);
+    return vec3f(d - trail.z,p.x,0.);
 }
 fn whaleField(p: vec2f) -> vec2f { return vec2f(0.); }
 fn landmarkPaint(p: vec2f, pw: f32, record: f32) -> vec4f { return vec4f(0.); }

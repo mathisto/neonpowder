@@ -18,7 +18,7 @@ test("straight passes share endpoints and pressure across headings and cadences"
             assert.equal(x, dx);
             assert.equal(z, dz);
             assert.ok(Math.abs(width - 0.205) < 1e-6);
-            assert.ok(Math.abs(depth - (0.073 + 0.031 * powderDepth(x, z)) * 0.52) < 1e-6);
+            assert.ok(Math.abs(depth - (0.046 + 0.10 * powderDepth(x, z)) * 0.52) < 1e-6);
         }
     }
 });
@@ -36,7 +36,7 @@ test("the wind deposit varies across a slope without seams or changes to packed 
             const sample = packed => cutTrack({ texel: 0.04, stroke() {} },
                 x, z - 1, x, z, 0, 0, 0, packed, 1);
             assert.equal(sample(true), 0.024 * 0.52);
-            assert.equal(sample(false), (0.073 + 0.031 * powder) * 0.52);
+            assert.equal(sample(false), (0.046 + 0.10 * powder) * 0.52);
         }
     }
     assert.ok(min < 0.05 && max > 0.95);

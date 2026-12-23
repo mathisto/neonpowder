@@ -17,10 +17,26 @@ function layer(x, z, tag) {
 }
 
 export function powderDepth(x, z) {
-    const lee = layer((x + 0.63 * z) / 17, (z - 0.63 * x) / 36, LEE);
-    const cross = layer((x - 0.27 * z) / 9, (z + 0.27 * x) / 19, CROSS);
-    const cover = 0.73 * lee + 0.27 * cross;
-    return smooth(Math.max(0, Math.min(1, (cover - 0.23) / 0.58)));
+    // A second storm offsets the long crests downwind, keeping deposits
+    // continuous over a turn but breaking up the straight lattice edges.
+    const cross = layer((x - 0.27 * z) / 10, (z + 0.27 * x) / 22, CROSS);
+    const lee = layer((x + 0.63 * z - 6 * (cross - 0.5)) / 20, (z - 0.63 * x) / 49, LEE);
+    const cover = 0.76 * lee + 0.24 * cross;
+    return smooth(Math.max(0, Math.min(1, (cover - 0.18) / 0.67)));
+}
+
+// Metres of relief relative to the bed. Keep both bakes on the same profile.
+const CREST = 1.48;
+const SCOUR = 0.10;
+export function driftRelief(depth) {
+    return CREST * depth * depth - SCOUR;
+}
+
+// Mill Creek uploads its surveyed bed once. Protect the shaped takeoffs,
+// then bank loose snow on the shoulders and across the unprepared bowls.
+export function millDeposit(x, z, outside) {
+    if (outside <= 2) return 0;
+    return 0.56 * smooth(Math.min(1, (outside - 2) / 10)) * driftRelief(powderDepth(x, z));
 }
 
 // A thaw followed by a clear, cold night leaves a supporting skin on
@@ -40,8 +56,12 @@ fn stormLayer(p: vec2f, tag: i32) -> f32 {
 }
 
 fn powderDepth(p: vec2f) -> f32 {
-    let lee = stormLayer(vec2f(p.x + 0.63 * p.y, p.y - 0.63 * p.x) / vec2f(17.0, 36.0), ${LEE});
-    let crossD = stormLayer(vec2f(p.x - 0.27 * p.y, p.y + 0.27 * p.x) / vec2f(9.0, 19.0), ${CROSS});
-    return smoothstep(0.23, 0.81, 0.73 * lee + 0.27 * crossD);
+    let crossD = stormLayer(vec2f(p.x - 0.27 * p.y, p.y + 0.27 * p.x) / vec2f(10.0, 22.0), ${CROSS});
+    let lee = stormLayer(vec2f(p.x + 0.63 * p.y - 6.0 * (crossD - 0.5), p.y - 0.63 * p.x) / vec2f(20.0, 49.0), ${LEE});
+    return smoothstep(0.18, 0.85, 0.76 * lee + 0.24 * crossD);
+}
+
+fn driftRelief(depth: f32) -> f32 {
+    return ${CREST} * depth * depth - ${SCOUR};
 }
 `;

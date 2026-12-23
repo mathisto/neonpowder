@@ -1,3 +1,5 @@
+import { throwBias } from "../terrain/contact.js";
+
 /** A bounded record of board events. The GPU expands each into ballistic clods. */
 export const CLOD_ANCHORS = 24;
 export const CLODS_PER_ANCHOR = 12;
@@ -72,15 +74,24 @@ export class ClodAnchors {
             this._emit(ch, p.x, p.y, p.z, this.time, clamp(impact / 14, 0.35, 1), 0);
             dirty = true;
         }
-        const carve = Math.abs(ch.lean || 0), speed = ch.speed || 0;
-        if (ch.grounded && !ch.rail && !(ch.bail > 0) && speed > 7 && carve > 0.14) {
+        const lean = ch.carve ?? ch.lean ?? 0;
+        const carve = ch.edgeLoad ?? Math.abs(lean), speed = ch.speed || 0;
+        if (ch.grounded && !ch.rail && !ch.onWater && !ch.captor && !(ch.bail > 0) && speed > 7 && carve > 0.14 && lean !== 0) {
+            // Travel is the shader's reference direction. In switch it is
+            // opposite to the board heading used by the powder particles.
+            const fx = Math.sin(ch.facing || 0), fz = Math.cos(ch.facing || 0);
+            const {x:vx, z:vz} = ch.velocity;
+            const slip = (vx * fz - vz * fx)/speed;
+            const side = Math.sign(throwBias(slip,lean)) * Math.sign(vx*fx + vz*fz || 1);
+            const firm = ch.surface === "groomed" || ch.surface === "track" || ch.pipeRide?.active;
+            const yieldFactor = firm ? 0.38 : 1 - 0.48*(ch.crust || 0);
             // Interpolate birth positions at a fixed rate, including at 30 Hz.
             // Cap catch-up to a single frame's events after a long host pause.
             this._next = Math.max(this._next, this.time - Math.min(dt, 0.1));
             while (this._next <= this.time + 1e-9) {
                 const t = clamp(1 - (this.time - this._next) / dt, 0, 1);
                 this._emit(ch, this._x + (p.x - this._x) * t, this._y + (p.y - this._y) * t, this._z + (p.z - this._z) * t,
-                    this._next, clamp(carve * 0.65 + (speed - 8) / 35, 0.15, 1), Math.sign(ch.lean));
+                    this._next, clamp(carve * 0.65 + (speed - 8) / 35, 0.15, 1)*yieldFactor, side);
                 this._next += INTERVAL;
                 dirty = true;
             }

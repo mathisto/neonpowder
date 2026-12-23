@@ -1,6 +1,7 @@
 import { headwaters } from "./headwaters.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { millDeposit } from "./drifts.js";
 import { rollHeight, ROLLS } from "./rollers.js";
 
 import { line, separation, width } from "../core/course.js";
@@ -23,7 +24,7 @@ export function bed(x, z, center = line(z), bypass = separation(z), half = width
     // Steeper pitches between bowls. The range stays downhill on the main line.
     const pitch = -0.19*z + 1.55*Math.sin(z*.034) + 4*Math.cos(z*.011) + 5.5*Math.sin(.007*z);
     const land = headwaters(x,z,center,bypass,half);
-    return pitch + bank * land.release + relief + land.height;
+    return pitch + bank * land.release + relief + land.height + millDeposit(x, z, d - half);
 }
 
 export async function bindMill(bake) {

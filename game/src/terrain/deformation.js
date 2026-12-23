@@ -186,9 +186,9 @@ export class DeformationField {
 
     /** Negative elongation tags a swept track. Three vec4 rows, like a brush. */
     stroke(x0, z0, x, z, radius, depth, ridge, pack, side, scale, body) {
-        if (this._brushCount >= MAX_BRUSHES) return;
+        if (this._brushCount >= MAX_BRUSHES) return false;
         const reach = this.size * 0.5 + radius * 2 + 5;
-        if (Math.abs(x - this.center.x) > reach || Math.abs(z - this.center.y) > reach) return;
+        if (Math.abs(x - this.center.x) > reach || Math.abs(z - this.center.y) > reach) return false;
         const d = this._brushData, stride = MAX_BRUSHES * 4;
         let i = this._brushCount++ * 4;
         d[i] = x0;
@@ -206,6 +206,7 @@ export class DeformationField {
         d[i + 2] = scale;
         d[i + 3] = body ? 0.32 : 0.09;
         this._brushDirty = true;
+        return true;
     }
 
     /**
@@ -225,6 +226,10 @@ export class DeformationField {
         const t = this.texel;
         this.center.x = Math.round(focus.x / t) * t;
         this.center.y = Math.round(focus.z / t) * t;
+
+        this.snowpack.time += dt;
+        this.snowpack.refillRate = S.refillRate;
+        this.snowpack.history.update(this, dt, S.refillRate);
 
         // Zero out the tail of the brush texture once after a busy frame, so a
         // stale radius can never be picked up by a later, shorter frame.
