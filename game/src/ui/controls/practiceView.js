@@ -3,7 +3,7 @@ import { element, button, selectField } from "./dom.js";
 /** Coach owns lessons and progress. Controls only selects a real lesson. */
 export function createPracticeView(coach) {
     const root = element("div", "", "ctl-teaching");
-    root.append(element("h3", "Try it on the mountain"), element("p", "Choose one lesson. Practicing enables riding tips; return to the mountain with Resume. Offered tips and demonstrated moves are recorded separately.", "ctl-muted"));
+    root.append(element("h3", "Try it on the mountain"), element("p", "Choose a lesson, then resume your ride for tips.", "ctl-muted"));
     const field = selectField("Practice lesson", [], sync);
     const description = element("p");
     const progress = element("p", "", "ctl-muted");

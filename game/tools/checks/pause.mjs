@@ -13,20 +13,34 @@ export default async ({ page, run, shot, log }) => {
     });
     await focus("Resume");
     await photo("paused");
-    for (let i = 0; i < 4; i++) await press("ArrowDown");
+    await press("ArrowDown");
+    await focus("Ride Modes");
+    await press("ArrowDown");
+    await focus("Gear");
+    await press("Enter");
+    await focus("Jackets");
+    await press("ArrowRight");
+    await focus("Boards");
+    await press("ArrowDown");
+    assert.ok(await run(() => document.activeElement.closest(".gl-gear-board") !== null));
+    await press("Escape");
+    await focus("Gear");
+    await press("ArrowUp");
+    await press("ArrowUp");
+    for (let i = 0; i < 5; i++) await press("ArrowDown");
     await focus("Settings");
     await press("Enter");
     await focus("Riding HUD");
     await photo("settings");
     await press("Enter");
-    await focus("Settings");
+    await focus("Riding HUD");
     await press("Escape");
     await focus("Riding HUD");
     await press("Escape");
     await focus("Settings");
     await press("ArrowUp");
     await press("Enter");
-    await focus("Controls");
+    assert.equal(await run(() => document.activeElement.labels[0].textContent), "Device");
     await page.locator('[data-action="turnRight"]').click();
     assert.equal(await run(() => document.activeElement.dataset.focus), "turnRight-change-0");
     await press("Escape");
@@ -50,17 +64,16 @@ export default async ({ page, run, shot, log }) => {
             tap(0);
             tap(0);
             tap(4);
-            const tab = document.activeElement;
-            tap(13);
+            const page = menu.section;
             const device = document.activeElement.labels?.[0]?.textContent;
             tap(1);
-            return [tab.textContent, tab.tabIndex, device, document.activeElement.textContent];
+            return [page, device, document.activeElement.textContent];
         } finally {
             if (saved) Object.defineProperty(navigator, "getGamepads", saved);
             else delete navigator.getGamepads;
         }
     });
-    assert.deepEqual(result, ["Controls", 0, "Device", "Controls"]);
+    assert.deepEqual(result, ["Controls", "Device", "Controls"]);
     for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
         assert.ok(await run(() => {

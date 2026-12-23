@@ -4,7 +4,8 @@ import { element, selectField } from "./dom.js";
 /** Presentation only; the HUD owner applies these persistent preferences. */
 export function createHudSettingsView() {
     const root = element("section", "", "ctl-page ctl-hud-settings");
-    root.append(element("p", "Contextual shows cues as you ride. Detailed keeps scores and history visible. Hidden leaves only the danger cues you choose.", "ctl-muted"));
+    const help = element("p", "", "ctl-muted");
+    root.append(help);
     const fields = element("div", "", "ctl-hud-fields");
     const controls = [];
     for (const spec of HUD_SCHEMA) {
@@ -39,13 +40,18 @@ export function createHudSettingsView() {
     }
     root.append(fields, previews);
     function sync() {
+        help.textContent = {
+            contextual: "Show cues as you ride. Choose what stays on screen below.",
+            detailed: "Keep speed, scores and trick history on screen throughout the run.",
+            hidden: "Hide riding information. You can still keep danger warnings on."
+        }[hudSettings.preset];
         for (const { spec, input, output } of controls) {
             if (spec.type === "boolean") input.checked = hudSettings[spec.key]; else input.value = hudSettings[spec.key];
             if (output) { output.textContent = Math.round(hudSettings[spec.key] * 100) + "%"; input.setAttribute("aria-valuetext", output.textContent); }
         }
         for (const sample of samples) {
             sample.style.fontSize = hudSettings.textScale + "rem";
-            sample.querySelector(".ctl-preview-speed").hidden = !hudSettings.speed && hudSettings.preset !== "detailed";
+            sample.querySelector(".ctl-preview-speed").hidden = hudSettings.preset === "hidden" || (!hudSettings.speed && hudSettings.preset !== "detailed");
             sample.querySelector("strong").hidden = hudSettings.preset === "hidden";
             sample.querySelector(".ctl-preview-danger").hidden = hudSettings.preset === "hidden" && !hudSettings.danger;
         }

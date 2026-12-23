@@ -1,3 +1,12 @@
+/* Game typography is scoped to the menu so the shared palette and focus tokens
+   keep their existing meanings. Barlow ships in the game's licensed font set. */
+dialog.pm, dialog.ctl-capture, #ov {
+    --dv-font: Barlow, system-ui, sans-serif;
+    --dv-heading-font: var(--dv-font);
+    --dv-reading-font: var(--dv-font);
+    --dv-control-font-size: 18px;
+    --dv-control-font-weight: 700;
+}
 /* Keep the same mountain framing as the compact pause list. */
 dialog.pm:not(.pm-compact), dialog.ctl-capture {
     --gutter: clamp(16px, 3vh, 32px);
@@ -9,7 +18,7 @@ dialog.pm:not(.pm-compact), dialog.ctl-capture {
     border-radius: 0;
     background: var(--dv-surface);
     color: var(--dv-text);
-    font: 400 18px/1.45 var(--dv-font);
+    font: 600 18px/1.45 var(--dv-font);
     overscroll-behavior: contain;
 }
 dialog.pm[open]::backdrop, dialog.ctl-capture[open]::backdrop {
@@ -21,9 +30,9 @@ body:has(.ctl-capture:modal) .pm-design:modal { opacity: 0; }
 
 dialog.pm.pm-design:not(.pm-compact) {
     width: min(760px, 90vw);
-    font-size: 16px;
+    font-size: 18px;
 }
-dialog.pm.pm-design:has(> .pm-body:not([hidden]) > :is(.ctl-page, .pm-group:has(.ctl-hud-settings:not([hidden]))):not([hidden])) {
+dialog.pm.pm-design[data-section="Controls"] {
     width: min(1100px, 90vw);
 }
 dialog.pm:not(.pm-compact) .pm-head {
@@ -55,6 +64,79 @@ dialog.pm-design .pm-hint {
     border-color: var(--dv-rule);
 }
 dialog.pm-design .pm-row > label { color: var(--dv-text); }
+dialog.pm-design .pm-tabs button[aria-current=true] {
+    color: var(--dv-selection);
+    border-bottom: 3px solid;
+}
+dialog.pm-design .pm-tabs { gap: 12px; }
+dialog.pm.pm-design[data-section] { margin-block: 4dvh auto; }
+dialog.pm-design .pm-head h1.pm-long { max-width:100%; }
+dialog.pm-design .pm-tabs button { padding-inline: 14px; }
+dialog.pm-design .pm-hint, dialog.pm-design.pm-compact footer {
+    font: 600 18px/1.3 var(--dv-font);
+}
+dialog.pm-design .pm-head h1.pm-long { font-size: clamp(30px, 4.2vh, 46px); }
+dialog.pm-design.pm-compact .pm-head h1.pm-long { font-size: clamp(34px, 5vh, 48px); }
+dialog.pm.pm-design .pm-head .pm-primary {
+    color: var(--dv-text);
+    background: var(--dv-raised);
+}
+dialog.pm-design .pm-body .pm-group { padding-block: 0; }
+dialog.pm-design .pm-body .pm-row, dialog.pm-design .ctl-hud-fields > .dv-field {
+    min-height: clamp(54px, 6.4vh, 74px);
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--dv-rule);
+}
+dialog.pm-design .pm-row > label, dialog.pm-design .ctl-hud-fields label {
+    font: 700 clamp(18px, 2vh, 22px)/1.2 var(--dv-font);
+}
+dialog.pm-design :is(.pm-row, .ctl-hud-fields > .dv-field):focus-within {
+    background: var(--dv-hover);
+    box-shadow: inset 4px 0 var(--dv-selection);
+}
+dialog.pm.pm-design :is(select, input[type=text]) {
+    min-height: 44px;
+    padding: 6px 12px;
+    color: var(--dv-text);
+    border: 1px solid var(--dv-control-edge);
+    border-radius: var(--dv-control-radius);
+    background: var(--dv-raised);
+    font: 600 18px/1.25 var(--dv-font);
+}
+dialog.pm-design .pm-row select { width: 270px; max-width: 100%; }
+dialog.pm-design .pm-body h2.pm-setting-group {
+    margin: 24px 0 6px;
+    color: var(--dv-secondary);
+    font: 800 20px/1.2 var(--dv-font);
+}
+dialog.pm-design .pm-body .pm-setting-group:first-child { margin-top: 0; }
+dialog.pm-design .pm-row.pm-wide { grid-template-columns: minmax(116px, auto) minmax(0, 1fr); }
+dialog.pm-design .ctl-key-active rect { fill:var(--dv-selection); stroke:var(--dv-selection); }
+dialog.pm-design .pm-row input[type=range] { width: min(210px, 36vw); }
+dialog.pm-design .pm-row .pm-out { font-weight: 700; color: var(--dv-text); }
+dialog.pm-design .pm-body input:is([type=range], [type=checkbox]) { accent-color: var(--dv-selection); }
+dialog.pm-design .pm-body .ctl-hud-fields { gap: 0; }
+dialog.pm-design .ctl-hud-fields > .dv-field { display:grid; grid-template-columns: minmax(0, 1fr) auto; align-items:center; }
+dialog.pm-design .ctl-hud-fields input[type=range] { grid-column:1; }
+dialog.pm-design .ctl-hud-fields output { font-size: 18px; }
+dialog.pm-design .ctl-hud-settings .ctl-preview { border-radius:0; }
+dialog.pm-design .ctl-hud-settings .ctl-preview figcaption { font-weight:700; font-size:18px; }
+dialog.pm-design .ctl-preview-sample strong { font:800 1.55em/1.05 var(--dv-font); }
+dialog.pm-design .ctl-preview-speed { font-weight:800; font-variant-numeric:tabular-nums; }
+dialog.pm-design .ctl-preview-danger { color:var(--dv-selection); }
+dialog.pm-design .pm-status, dialog.pm-design .ctl-muted { font:600 17px/1.35 var(--dv-font); }
+dialog.pm-design .pm-buttons { padding-block:16px; }
+dialog.pm.pm-design .pm-body button:not(.pm-mode, .gl-tile, .gl-gap-row) {
+    font: 700 18px/1.2 var(--dv-font);
+    min-height: 44px;
+}
+dialog.pm.pm-design .pm-body button:enabled:focus-visible {
+    outline: 2px solid var(--dv-focus);
+    outline-offset: 2px;
+}
+dialog.pm-design .pm-mode-blurb { font-weight:600; font-size:17px; }
+dialog.pm-design .pm-mode-name { font-size:25px; }
+
 dialog.pm-design .pm-out { color: var(--dv-secondary); }
 dialog.pm-design :is(.pm-head,.pm-tabs,.pm-buttons) button {
     border-radius: 0;
@@ -128,7 +210,59 @@ dialog.ctl-capture button.dv-button:enabled:focus {
     dialog.pm-design .pm-tabs { flex-wrap: nowrap; overflow-x: auto; }
 }
 @media (max-height: 560px) {
+    dialog.pm.pm-design[data-section] { margin-block:2dvh; }
     dialog.pm:not(.pm-compact) { max-height: 96dvh; overflow: auto; }
     dialog.pm:not(.pm-compact) .pm-body { flex: none; overflow: visible; }
     dialog.pm-design:not(.pm-compact) .pm-head h1 { font-size: 28px; width: auto; order: 0; }
+}
+
+/* The device stays visible as focus moves through the action list. */
+.pm-design .ctl-filters { margin: 0 0 18px; gap: 16px; }
+.pm-design .ctl-filters label { color: var(--dv-secondary); font: 700 16px/1.25 var(--dv-font); }
+.pm-design .ctl-layout { padding: 18px 0; grid-template-columns:minmax(280px, 36%) minmax(0,1fr); gap: 28px; }
+.pm-design .ctl-action-list { max-height: clamp(290px, 49vh, 560px); overscroll-behavior:contain; }
+.pm-design .ctl-detail .ctl-summary { display:flex; gap:12px; align-items:baseline; justify-content:space-between; margin-bottom:16px; }
+.pm-design .ctl-detail .ctl-summary h3 { font-size:clamp(26px, 3vh, 36px); margin:0; }
+.pm-design .ctl-detail .ctl-summary p { margin:0; text-align:right; color:var(--dv-secondary); }
+.pm-design .ctl-list-pane h3 { margin: 4px 6px 12px; }
+.pm-design .ctl-action .ctl-binding-summary { font: 600 16px/1.25 var(--dv-font); }
+dialog.pm.pm-design .ctl-action { min-height: 48px; align-items:center; padding:10px 12px; }
+dialog.pm.pm-design .ctl-action[aria-pressed=true] {
+    background: var(--dv-selection);
+    color: var(--dv-action-ink);
+}
+.pm-design .ctl-action[aria-pressed=true] .ctl-binding-summary { color: inherit; }
+dialog.pm-design .ctl-detail .ctl-pad-binding {
+    color:var(--dv-selection);
+    font:800 clamp(22px,3vh,32px)/1.12 var(--dv-font);
+    text-align:center;
+    margin: 14px 0;
+}
+.pm-design .ctl-detail .ctl-key-label { font:800 23px/1.2 var(--dv-font); margin: 4px 0 10px; }
+.pm-design .ctl-detail .ctl-slot h4 { font-weight: 600; }
+.pm-design .ctl-detail .ctl-slots { margin-bottom: 0; }
+.pm-design .ctl-slot button.dv-button { padding-inline: 10px; }
+.pm-design .ctl-status:empty { display:none; }
+.pm-design .ctl-page[data-device] > .ctl-footer { display:inline-flex; margin: 16px 10px 0 0; }
+.pm-design .ctl-practice { margin-top: 16px; }
+.pm-design .ctl-key text { font-weight: 700; }
+@media(max-width: 850px) {
+    .pm-design .ctl-layout { grid-template-columns:minmax(0,1fr); gap:20px; }
+    .pm-design .ctl-action-list { max-height:190px; }
+    .pm-design .ctl-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    dialog.pm-design .pm-tabs { gap:4px; }
+    dialog.pm-design .pm-tabs button { padding-inline:10px; white-space: nowrap; }
+}
+@media(max-width: 520px) {
+    .pm-design .ctl-filters { grid-template-columns:minmax(0,1fr); }
+    .pm-design .ctl-filters .dv-field { display:grid; align-items:center; grid-template-columns: 31% minmax(0,1fr); }
+    dialog.pm.pm-design .ctl-filters select { font-size:16px; padding-inline:4px; }
+    .pm-design .ctl-list-pane .ctl-action-list { max-height:144px; }
+    .pm-design .ctl-detail .ctl-summary { margin-bottom:4px; }
+    .pm-design .ctl-detail .ctl-summary h3 { font-size:22px; }
+    dialog.pm-design .pm-row select { width:100%; }
+    dialog.pm-design .pm-row.pm-wide { grid-template-columns: minmax(0,1fr); }
+    dialog.pm-design .pm-row input[type=range] { width:100%; min-width:0; }
+    dialog.pm-design .ctl-hud-fields .dv-field:has(select) { grid-template-columns:minmax(0,1fr); }
+    dialog.pm-design .pm-body .pm-row { padding-inline:6px; }
 }

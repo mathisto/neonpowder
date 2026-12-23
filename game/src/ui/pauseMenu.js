@@ -14,7 +14,7 @@ import { createControlsView } from "./controls/controlsView.js";
 import { createHudSettingsView } from "./controls/hudSettingsView.js";
 import { button } from "./controls/dom.js";
 import "./menu.css";
-import { getCapture, noteDevice } from "../core/bindings.js";
+import { formatPadLabel, getCapture, noteDevice } from "../core/bindings.js";
 
 const STORE = "neonpowder.options.v1";
 /** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
@@ -132,6 +132,11 @@ export class PauseMenu {
                 return;
             }
             if (!(e.target instanceof HTMLButtonElement)) return;
+            if (e.target.closest(".gl-slots") && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+                e.preventDefault();
+                this._change(e.key === "ArrowRight" ? 1 : -1);
+                return;
+            }
             const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
             if (step) {
                 e.preventDefault();
@@ -173,9 +178,6 @@ export class PauseMenu {
         urlRow.classList.add("pm-wide");
 
         const music = el("section", {}, [
-            urlRow,
-            el("div", { className: "pm-buttons" }, [play, pause, next, stop]),
-            this.ytStatus,
             this._check("Built-in tracks", "builtIn", (v) => {
                 if (!this.yt.player) this.music.setEnabled(v);
             }),
@@ -190,11 +192,14 @@ export class PauseMenu {
         ]);
 
         // ---- controls and game
-        const game = el("section", {}, [
+        const group = (title) => el("h2", { textContent: title, className: "pm-setting-group" });
+        const sessions = el("div", {}, [
             ...(!BASIN ? [this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
             ], (v) => set("runSeconds", v))] : []),
             this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
+        ]);
+        const encounters = el("div", {}, [
             ...(!BASIN && this.npcs ? [this._select("Other riders", "riders", [
                 [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
             ], (v) => this.npcs.setCount(v))] : []),
@@ -204,13 +209,15 @@ export class PauseMenu {
             ...(!BASIN && this.hound ? [this._select("Drifthound", "hound", [
                 ["timed", "Timed runs"], ["always", "Timed runs and free riding"], ["off", "Off"],
             ], (v) => this.hound.setMode(v))] : []),
+        ]);
+        const weather = el("div", {}, [
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
             this._range("Snowfall", "snow", 0, 5, 0.25, (v) => set("snowfall", SNOW_BASE * v),
                 (v) => (v === 0 ? "Off" : Math.round(v * 100) + "%")),
         ]);
 
         // ---- graphics
-        const all = el("button", { textContent: "All settings (F1)", type: "button" });
+        const all = el("button", { textContent: "Advanced settings (F1)", type: "button" });
         all.onclick = () => {
             this.close();
             this.overlay.toggle();
@@ -238,13 +245,19 @@ export class PauseMenu {
         ]);
 
         // What the features registered (ui/options.js).
-        const host = { Game: game, Music: music, Graphics: gfx };
+        const game = el("section");
+        const host = { Game: sessions, Music: music, Graphics: gfx };
+        const groups = { auroraHour: weather, avalanches: weather, partyBots: encounters, blood: encounters };
         for (const o of extraOptions) {
             const r = o.kind === "select" ? this._select(o.label, o.key, o.options, o.apply)
                 : o.kind === "check" ? this._check(o.label, o.key, o.apply)
                 : this._range(o.label, o.key, o.min, o.max, o.step, o.apply, o.fmt || String);
-            host[o.page].append(r);
+            (groups[o.key] || host[o.page]).append(r);
         }
+        game.append(group("Runs & replays"), sessions, group("Mountain conditions"), weather);
+        if (encounters.childElementCount) game.append(group("Other riders & hazards"), encounters);
+        music.append(group("YouTube"), urlRow, el("div", { className: "pm-buttons" }, [play, pause, next, stop]), this.ytStatus);
+        urlRow.querySelector("label").textContent = "Video or playlist";
 
         this.controlsView = createControlsView({ coach: this.coach });
         this.hudSettingsView = createHudSettingsView();
@@ -252,33 +265,21 @@ export class PauseMenu {
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
         const ride = BASIN ? [] : [["Events", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
-        const progress = registered.filter(([name]) => ["Goals", "Gaps", "Gear"].includes(name));
+        const progress = registered.filter(([name]) => ["Goals", "Gaps"].includes(name));
         if (!BASIN && this.recordsView) progress.push(["Records", this.recordsView]);
         if (!BASIN && this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
         const pages = [["Ride Modes", this._group("Ride Modes", ride)]];
-        if (progress.length) pages.push(["Progress", this._group("Progress", progress)]);
+        const gear = registered.find(([name]) => name === "Gear");
+        if (gear) pages.push(gear);
+        if (progress.length) pages.push(["Goals & Records", this._group("Goals & Records", progress)]);
         pages.push(["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]);
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
         if (!BASIN && this.net) pages.push(["Multiplayer", this._buildNet()]);
-        const tabs = this.tabs = el("div", { className: "pm-tabs" });
-        tabs.setAttribute("role", "tablist");
-        tabs.setAttribute("aria-label", "Sections");
-        this.pages = pages.map(([name, panel], i) => {
-            const tab = el("button", { type: "button", textContent: name, id: "pm-tab-" + i, className: "pm-tab" });
-            tab.setAttribute("role", "tab");
-            tab.setAttribute("aria-controls", "pm-page-" + i);
-            tab.onclick = () => this._page(i);
-            tab.addEventListener("keydown", (e) => {
-                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                e.preventDefault();
-                this._turn(e.key === "ArrowLeft" ? -1 : 1);
-            });
-            tabs.append(tab);
-            panel.id = "pm-page-" + i;
-            panel.setAttribute("role", "tabpanel");
-            panel.setAttribute("aria-labelledby", tab.id);
-            return { tab, panel };
+        this.tabs = el("nav", { className: "pm-tabs" });
+        this.pages = pages.map(([name, panel]) => {
+            panel.setAttribute("aria-label", name);
+            return { name, panel };
         });
         this.body = el("div", { className: "pm-body" }, pages.map((p) => p[1]));
         this.hint = el("footer", { className: "pm-hint" });
@@ -286,14 +287,13 @@ export class PauseMenu {
         this.resumeBtn = button("Resume", () => this.close());
         this.root.append(this.resumeBtn);
         this.lists = el("div", { className: "pm-lists" }, [this.root]);
-        for (const { tab } of this.pages) {
-            const name = tab.textContent;
+        for (const { name } of this.pages) {
             this.root.append(button(name, () => this._section(name)));
             const group = this.groups.get(name);
             if (group) this.lists.append(group.nav);
         }
         this.room = el("p", { className: "pm-room", hidden: !BASIN, textContent: BASIN ? "Arapahoe Basin · Solo" : "" });
-        d.append(head, this.room, this.lists, tabs, this.body, this.hint);
+        d.append(head, this.room, this.lists, this.tabs, this.body, this.hint);
         this.pageIndex = 0;
         this.confirm = el("dialog", { className: "ctl-capture pm-confirm" });
         this.confirm.setAttribute("aria-labelledby", "pm-question");
@@ -353,8 +353,10 @@ export class PauseMenu {
         this.section = name;
         this.detail = false;
         this.dialog.classList.add("pm-compact");
+        delete this.dialog.dataset.section;
         this.backBtn.hidden = this.direct.hidden = this.body.hidden = this.tabs.hidden = true;
         this.title.textContent = name || "Paused";
+        this.title.classList.toggle("pm-long", Boolean(name && name.length > 10));
         this.lists.hidden = false;
         const list = group?.nav || this.root;
         for (const nav of this.lists.children) nav.hidden = nav !== list;
@@ -379,11 +381,7 @@ export class PauseMenu {
     _hint(pad) {
         this.pad = pad;
         const back = this.section ? "Back" : "Resume";
-        const [accept, cancel] = {
-            xbox: ["A", "B"], playstation: ["Cross", "Circle"],
-            nintendo: ["B", "A"], generic: ["South", "East"],
-        }[this.controlsView.glyphFamily];
-        const hint = pad ? accept + "  Select    " + cancel + "  " + back
+        const hint = pad ? formatPadLabel("A") + "  Select    " + formatPadLabel("B") + "  " + back
             : "Enter  Select    Esc  " + back;
         const text = hint + (pad && this.detail ? "    " + this.controlsView.bumpers + "  Sections" : "");
         if (this.hint.textContent !== text) this.hint.textContent = text;
@@ -392,7 +390,7 @@ export class PauseMenu {
 
     showPage(name) {
         const sub = this.subpages.get(name);
-        const index = this.pages.findIndex((p) => p.tab.textContent === (sub?.group || name));
+        const index = this.pages.findIndex((p) => p.name === (sub?.group || name));
         if (index < 0) return false;
         this._page(index, sub ? name : undefined);
         return true;
@@ -403,32 +401,55 @@ export class PauseMenu {
         const n = this.pages.length;
         i = ((i % n) + n) % n;
         // On the solo course Ride Modes has only direct actions, even when reached by bumper.
-        if (BASIN && this.pages[i].tab.textContent === "Ride Modes") return this._section("Ride Modes");
+        if (BASIN && this.pages[i].name === "Ride Modes") return this._section("Ride Modes");
         if (!this.detail) {
             const current = this.groups.get(this.section)?.nav || this.root;
             current.dataset.scroll = String(this.lists.scrollTop);
         }
         this.pageIndex = i;
-        const { tab, panel } = this.pages[i];
-        this.section = tab.textContent;
+        const { name, panel } = this.pages[i];
+        this.section = name;
         this.detail = true;
         this.dialog.classList.remove("pm-compact");
         this.lists.hidden = true;
         this.backBtn.hidden = this.direct.hidden = this.body.hidden = this.tabs.hidden = false;
         panel._refresh?.(destination);
-        this.title.textContent = panel.dataset.subpage || this.section;
-        this.pages.forEach((p, k) => {
-            p.panel.hidden = k !== i;
-            p.tab.setAttribute("aria-selected", String(k === i));
-            p.tab.tabIndex = k === i ? 0 : -1;
-        });
+        this.title.textContent = name;
+        this.title.classList.toggle("pm-long", name.length > 10);
+        this.dialog.dataset.section = name;
+        this.pages.forEach((p, k) => { p.panel.hidden = k !== i; });
+        this.tabs.replaceChildren();
+        this.tabs.setAttribute("aria-label", name);
+        // Keep the choices inside the section. Bumpers still switch whole sections.
+        for (const [label, sub] of this.subpages) {
+            if (sub.group !== name) continue;
+            const item = button(label, () => this.showPage(label), "pm-tab");
+            item.setAttribute("aria-current", String(label === panel.dataset.subpage));
+            item.tabIndex = label === panel.dataset.subpage ? 0 : -1;
+            item.addEventListener("keydown", (e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                this._switchTab(e.key === "ArrowRight" ? 1 : -1);
+            });
+            this.tabs.append(item);
+        }
+        this.tabs.hidden = !this.tabs.childElementCount;
         this._hint(this.pad);
         this.body.scrollTop = 0;
-        tab.focus();
+        const current = this.tabs.querySelector('[aria-current="true"]');
+        const first = [...panel.querySelectorAll("button:enabled, select:enabled")].find(e => e.offsetParent && e.tabIndex >= 0);
+        (current || first || this.backBtn).focus({ preventScroll: true });
+        current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    _switchTab(step) {
+        const items = [...this.tabs.children];
+        const index = items.indexOf(document.activeElement);
+        items[(index + step + items.length) % items.length]?.click();
     }
 
     _turn(step) {
-        const index = this.pages.findIndex((p) => p.tab.textContent === this.section);
+        const index = this.pages.findIndex((p) => p.name === this.section);
         this._page(index < 0 ? (step > 0 ? 0 : -1) : index + step);
     }
 
@@ -805,8 +826,8 @@ export class PauseMenu {
         if (fire === "up" || fire === "down") this._move(fire === "up" ? -1 : 1);
         if (fire === "left" || fire === "right") this._change(fire === "left" ? -1 : 1);
         if (now.a && !this._prev.a) this._activate();
-        if (now.lb && !this._prev.lb) this._turn(-1);
-        if (now.rb && !this._prev.rb) this._turn(1);
+        if (!this.confirm.open && !this.controlsView.capturing && now.lb && !this._prev.lb) this._turn(-1);
+        if (!this.confirm.open && !this.controlsView.capturing && now.rb && !this._prev.rb) this._turn(1);
         this._prev = now;
     }
 
@@ -814,7 +835,7 @@ export class PauseMenu {
         // Only what is on the shown page, and only the selected page tab.
         const scope = this.confirm.open ? this.confirm : this.dialog.querySelector("dialog[open]") || this.dialog;
         return [...scope.querySelectorAll("button, input, select")]
-            .filter((e) => !e.disabled && e.offsetParent !== null && !(e.role === "tab" && e.tabIndex < 0));
+            .filter((e) => !e.disabled && e.offsetParent !== null && e.tabIndex >= 0);
     }
 
     _move(step) {
@@ -838,8 +859,13 @@ export class PauseMenu {
         } else if (e instanceof HTMLInputElement && e.type === "checkbox") {
             e.checked = step > 0;
             e.dispatchEvent(new Event("change"));
-        } else if (e instanceof HTMLButtonElement && e.role === "tab") {
-            this._turn(step);
+        } else if (e?.closest(".gl-slots")) {
+            const slots = [...e.parentElement.children];
+            const target = slots[(slots.indexOf(e) + step + slots.length) % slots.length];
+            target.click();
+            target.focus();
+        } else if (this.tabs.contains(e)) {
+            this._switchTab(step);
         } else if (e instanceof HTMLButtonElement) {
             // Side by side buttons: left and right step through them.
             this._move(step);

@@ -1,6 +1,6 @@
 import { onAction, getInputContext } from '../core/bindings.js';
 /**
- * Sound, synthesized live with the Web Audio API. No samples.
+ * Web Audio layers and a snow impact sample.
  *
  * Continuous layers follow the rider every frame:
  *   wind     band-passed noise whose pitch and level climb with speed, louder

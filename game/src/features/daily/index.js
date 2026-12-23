@@ -279,7 +279,7 @@ class Daily {
             this.best = null;
             this.mine.show(null);
             sync();
-            menu.pages[menu.pageIndex].tab.focus();
+            menu.showPage("Mountain");
         }));
         const home = button("Back to the usual mountain", () => menu.confirmRun("Return to the usual mountain", () => this._go_("")));
         const sync = () => {

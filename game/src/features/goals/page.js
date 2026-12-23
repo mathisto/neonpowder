@@ -275,6 +275,7 @@ export function gearPage(f) {
         }
         for (const { pick, list, items, slot, summary } of groups) {
             pick.setAttribute("aria-pressed", String(selected === slot));
+            pick.tabIndex = selected === slot ? 0 : -1;
             list.hidden = selected !== slot;
             if (!list.hidden) {
                 const count = items.filter(g => earned(g, f.have)).length;

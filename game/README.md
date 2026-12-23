@@ -237,7 +237,7 @@ three 2048² shadow cascades, and the sky and detail LUTs.
 
 ```bash
 npm install
-npm run dev      # vite dev server on :5173
+npm run dev      # single dev server at http://127.0.0.1:5184/ (add ?track=basin for Arapahoe Basin)
 npm run build    # production build into dist/
 npm run preview  # serve the production build
 ```

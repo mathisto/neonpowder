@@ -22,7 +22,7 @@ export default async ({ run, page, shot, log }) => {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const binding = (id, slot = 0) => run(async ({ id, slot }) => (await import("/src/core/bindings.js")).getBindings(id)[slot], { id, slot });
     const capture = async (name, key) => { await button(name).click(); await page.keyboard.press(key); };
-    assert.deepEqual(await run(() => SNOWFLOW.menu.pages.map((p) => p.tab.textContent)), ["Ride Modes", "Progress", "Controls", "Settings", "Multiplayer"]);
+    assert.deepEqual(await run(() => SNOWFLOW.menu.pages.map((p) => p.name)), ["Ride Modes", "Gear", "Goals & Records", "Controls", "Settings", "Multiplayer"]);
     await capture("Change primary for Turn left", "KeyH");
     assert.equal((await binding("turnLeft")).codes[0], "KeyH");
     assert.equal(await run(() => document.activeElement?.dataset.focus), "turnLeft-change-0");
@@ -70,6 +70,49 @@ export default async ({ run, page, shot, log }) => {
         const b = await import("/src/core/bindings.js");
         return new b.BindingStore(localStorage).get("turnLeft")[0].codes[0];
     }), "KeyA");
+    // A silent adapter may precede the pad in use. Test the actual poll path
+    // while paused, a manual override, and returning to automatic prompts.
+    const families = await run(async () => {
+        const { pollInput } = await import("/src/core/input.js");
+        const b = await import("/src/core/bindings.js");
+        const pref = b.getGlyphPreference();
+        const saved = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
+        const pads = ["USB adapter", "DualSense Wireless Controller", "Xbox Wireless Controller", "Nintendo Switch Pro Controller"]
+            .map((id, index) => ({ id, index, connected: true, mapping: "standard", axes: [0, 0, 0, 0],
+                buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }));
+        Object.defineProperty(navigator, "getGamepads", { value: () => pads, configurable: true });
+        const menu = SNOWFLOW.menu;
+        const observed = [];
+        const read = () => {
+            pollInput();
+            menu.controlsView.sync();
+            observed.push(document.querySelector(".ctl-detail svg").dataset.family);
+        };
+        try {
+            b.setGlyphPreference("auto");
+            for (const i of [1, 2, 3, 0]) {
+                pads[i].buttons[2].pressed = true;
+                read();
+                pads[i].buttons[2].pressed = false;
+                pollInput();
+            }
+            const labels = [...document.querySelectorAll(".ctl-filters select")].find(n => n.labels[0].textContent === "Button labels");
+            for (const value of ["playstation", "auto"]) {
+                labels.value = value;
+                labels.dispatchEvent(new Event("change"));
+                read();
+            }
+        } finally {
+            if (saved) Object.defineProperty(navigator, "getGamepads", saved);
+            else delete navigator.getGamepads;
+            b.setGlyphPreference(pref);
+            b.noteDevice("keyboard");
+            pollInput();
+            menu.controlsView.sync();
+        }
+        return observed;
+    });
+    assert.deepEqual(families, ["playstation", "xbox", "nintendo", "generic", "playstation", "generic"]);
     const layouts = [];
     for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
