@@ -1,0 +1,52 @@
+Corduroy field recordings and foley
+All sources released on Freesound under CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Openverse discovery, Freesound HQ preview excerpts. Mono 32 kHz, cuts, gain, filtering, fades and loop splices. Times in seconds. Hashes identify the source previews.
+
+alpine.mp3    mountain wind heavy strong gusts Swiss Alps.flac by kyles
+https://freesound.org/people/kyles/sounds/454092/
+Offset 1, length 10, source SHA256 2205b22f08b43c5f4bbee344a62c3d3717938cd65d5cc1db2c3c20576d338013
+
+lift.mp3    chairlift.aif by dmartinp
+https://freesound.org/people/dmartinp/sounds/263134/
+Offset 0.1, length 8, source SHA256 b82ac4656da5fb058df2cc8717426cbeb588d51ab10157be9fc8d47e4d7ad099
+
+base.mp3    Snowboard_Slide_Loop_Mono_04.wav by Nox_Sound
+https://freesound.org/people/Nox_Sound/sounds/612662/
+Offset 0.7, length 8.5, source SHA256 f2ebbd60e0cf082e1c1aa1908b5e28aaf7d8e1fb9517388f0aecde5ec03065b1
+
+edge.mp3    Snowboard_Slide_Loop_Mono_01.wav by Nox_Sound
+https://freesound.org/people/Nox_Sound/sounds/612665/
+Offset 0.4, length 9.5, source SHA256 b87b574d661c93c28602d9ba7751b91d6bd11cc176eb8a70b79a759121982f65
+
+slide.mp3    Snowboard_Slide_Loop_Mono_02.wav by Nox_Sound
+https://freesound.org/people/Nox_Sound/sounds/612664/
+Offset 0.6, length 7, source SHA256 f23ef5abb349d1e7c2c4f2e71bbef50571b1f194695e08c7f8e2384e796a3672
+
+steel.mp3    Skateboard_Grinds.wav by BlackNeon1234
+https://freesound.org/people/BlackNeon1234/sounds/348326/
+Offset 4.8, length 0.55, source SHA256 d3a7a75435fe04a7d0597e4b44d66a775c7db7d4bd50b672236ab38eb07b67e9
+
+crust.mp3    Ice Crack 5.wav by ecfike
+https://freesound.org/people/ecfike/sounds/177217/
+Offset 1.07, length 0.27, source SHA256 41eeb59634b26337649bba5564e8da7174e89d0b885e567a641e665c5b9c463d
+
+fall.mp3    It thaws: the snow falls from the trees by mikolay
+https://freesound.org/people/mikolay/sounds/720057/
+Offset 2.77, length 1.25, source SHA256 9edbd9dd36b619643284f960ddc2ddcd89f6adc25c718ab60a3ed0f3d6983e70
+
+splat.mp3    JM_IMPACT_01c - Snow on cement.wav by Julien_Matthey
+https://freesound.org/people/Julien_Matthey/sounds/167080/
+Offset 0, length 0.5, source SHA256 02629d97260b854a55ab2554e904b44a9bd947381f1bdec585fc2aa0aaaa2a6d
+
+strap.mp3    Snowboard Binding Strap by andriiperevodchyk
+https://freesound.org/people/andriiperevodchyk/sounds/519453/
+Offset 5.68, length 0.56, source SHA256 43ee5a20f108755f0603294ae00211320e6a415fef46a548101667e773e13254
+
+soft.mp3    S29-30 Body falls in hard snow.wav by craigsmith
+https://freesound.org/people/craigsmith/sounds/675895/
+Offset 10.64, length 0.53, source SHA256 cc86246414b99bc10f1273382a040cad926a6d699aab022a53bd7b007e9bbed9
+
+firm.mp3    S29-30 Body falls in hard snow.wav by craigsmith
+https://freesound.org/people/craigsmith/sounds/675895/
+Offset 16.57, length 0.59, source SHA256 cc86246414b99bc10f1273382a040cad926a6d699aab022a53bd7b007e9bbed9

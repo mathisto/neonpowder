@@ -15,6 +15,7 @@ import { Vector3, Color3, Color4 } from "@babylonjs/core/Maths/math";
 
 import { registerShaders } from "./shaders/registry.js";
 import { S, onChange } from "./core/settings.js";
+import { MountainWind } from "./core/wind.js";
 import { sampleWeather, weather } from "./core/weather.js";
 import { SnowClods } from "./vfx/snowClods.js";
 import { warmScenePipelines } from "./core/prewarm.js";
@@ -231,6 +232,7 @@ async function boot() {
     trees.registerPrepass(depthPass);
     trees.night = night;
     trees.sfx = sfx;
+    const wind = new MountainWind();
     night.glowMats.push(rails.material);
     // Chairlifts: solid towers, moving chairs, and haul ropes the rider can grind.
     const lifts = new Lifts(scene, sky, terrain, shadows);
@@ -513,7 +515,9 @@ async function boot() {
         if (MILL && dt > 0 && runs.state === "free" && !runs.events.some(e => e.kind === "runEnd")) game.course.free(dt);
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
         if (!MILL) coach.update(dt, character, tricks.events, runs.state);
-        sfx.update(dt, character, tricks);
+        sampleWeather(weather, character.position.x, character.position.z, S.snowfall);
+        weather.windScale *= wind.update(dt, character.position, S.windDirection, trees, terrain.heightfield);
+        sfx.update(dt, character, tricks, rig.camera.position, lifts.solids);
         if (dt > 0) sfx.crowd(npcs.riders, rig.camera.position, character.position);
         music.update(dt, character);
         if (character.bailHit > 0) {
@@ -558,7 +562,6 @@ async function boot() {
         // before anything reads `scene.getTransformMatrix()` — which the depth
         // prepass and the beauty pass both do.
         post.update(dt, character.streak01, rig.distance);
-        sampleWeather(weather, character.position.x, character.position.z, S.snowfall);
         sky.update();
         sky.render(rig, time);
         shadows.update(rig.camera, sky.sunDir);

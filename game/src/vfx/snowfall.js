@@ -100,6 +100,7 @@ export class Snowfall {
         this._speed = 0;
         this._layerCam = new Float32Array(12);
         this._wind = new Vector3();
+        this._drift = new Vector3();
         /** Fraction of capacity drawn this frame, for the overlay and tests. */
         this.fraction = 0;
     }
@@ -121,7 +122,7 @@ export class Snowfall {
                 attributes: ["position"],
                 uniforms: [
                     "viewProjection", "cameraPos", "camRight", "camUp", "camFwd", "camVel",
-                    "snowTime", "layerCam", "windVec", "snowParams",
+                    "snowTime", "layerCam", "windVec", "snowDrift", "snowParams",
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
@@ -204,7 +205,12 @@ export class Snowfall {
 
         const wa = (S.windDirection * Math.PI) / 180;
         const w = 1.3 * S.windStrength * S.snowWind * weather.windScale;
-        this._wind.set(Math.sin(wa) * w, 0.9 * S.snowWind, Math.cos(wa) * w);
+        this._wind.set(Math.sin(wa) * w, Math.min(0.9, w * 0.7), Math.cos(wa) * w);
+        // Integrate only the new step. Rescaling the entire elapsed time
+        // when crossing a treeline used to teleport every flake.
+        this._drift.x += dt * this._wind.x;
+        this._drift.z += dt * this._wind.z;
+        m.setVector3("snowDrift", this._drift);
 
         const engine = this.scene.getEngine();
         const pxPerRad = engine.getRenderHeight() / (2 * Math.tan(cam.fov * 0.5));

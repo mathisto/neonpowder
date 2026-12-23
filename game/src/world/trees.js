@@ -1424,6 +1424,7 @@ export class Trees {
         if (!available) return;
         const r = t.h * t.w * (trunk ? 0.138 : 0.175);
         const load = available * Math.min(1, 0.2 + 0.8 * t.snow);
+        this.sfx?.field?.hit("fall", 0.24 + load * 0.7, 1.1 - load * 0.21, 0.55);
         // Spread heavier releases across adjacent branches without changing
         // the total mass. A trunk hit takes whatever the initial brush left.
         const sideShare = 0.25 * Math.min(1, Math.max(0, (count - 36) / 24));

@@ -12,6 +12,7 @@
  * `panels` holds the nodes under the names the clip recorder and player use.
  */
 
+import { weather } from "../core/weather.js";
 import { S } from "../core/settings.js";
 import {
     B_HEAD as HEAD, B_CHEST as CHEST, B_SPINE as SPINE, B_HOOD as HOOD, B_SHIN_L as SHIN_L, B_SHIN_R as SHIN_R,
@@ -68,7 +69,7 @@ export class Drape {
         if (dt <= 0) return;
         prev.set(pos);
         const h = Math.min(dt, 0.1);
-        const dir = (S.windDirection * Math.PI) / 180, gust = 2.2 * S.windStrength * (1 + 0.5 * Math.sin(this.phase * 0.11));
+        const dir = (S.windDirection * Math.PI) / 180, gust = 2.2 * S.windStrength * weather.windScale * (1 + 0.5 * Math.sin(this.phase * 0.11));
         const wx = Math.sin(dir) * gust, wz = Math.cos(dir) * gust;
 
         for (let n = 0; n < SPRINGS.length; n++) {

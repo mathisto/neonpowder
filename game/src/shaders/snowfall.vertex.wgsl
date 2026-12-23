@@ -37,6 +37,7 @@ uniform snowTime: f32;
 /** Per layer: xyz = camera position modulo the box, w = box size. */
 uniform layerCam: array<vec4f, 3>;
 /** xz = mean wind drift, m/s; y = gust amplitude, m. */
+uniform snowDrift: vec3f;
 uniform windVec: vec3f;
 /** x = visible fraction 0..1, y = flake size scale, z = pixels per radian, w = exposure s. */
 uniform snowParams: vec4f;
@@ -127,7 +128,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let flut = fr * vec3f(sin(fw * t + fa), 0.35 * sin(1.7 * fw * t + fb), cos(0.83 * fw * t + fa));
     let flutV = fr * fw * vec3f(cos(fw * t + fa), 0.35 * 1.7 * cos(1.7 * fw * t + fb), -0.83 * sin(0.83 * fw * t + fa));
 
-    let drift = wv * t + wd * gust;
+    let drift = uniforms.snowDrift.xz + wd * gust;
     let p = p0 + vec3f(drift.x, -vf * t, drift.y) + flut;
     let vFlake = vec3f(wv.x + wd.x * gustV, -vf, wv.y + wd.y * gustV) + flutV;
 

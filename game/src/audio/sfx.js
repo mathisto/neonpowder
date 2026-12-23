@@ -19,6 +19,9 @@ import { onAction, getInputContext } from '../core/bindings.js';
  * the first key press, click or touch. M toggles mute.
  */
 
+import { FieldAudio } from "./field.js";
+import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { scrub, edgeGain } from "./edgeMix.js";
 import { input } from "../core/input.js";
 
@@ -75,6 +78,7 @@ export class Sfx {
         // Wide open, but for a rider under the snow (features/avalanche).
         this.muffle = filter(ctx, "lowpass", 22000, 0.5, comp);
         this.master.connect(this.muffle);
+        this.field = new FieldAudio(ctx, this.master);
         // What still gets past the compressor is rounded off below full scale: never clipped.
         const round = ctx.createWaveShaper();
         round.curve = roundCurve();
@@ -187,9 +191,15 @@ export class Sfx {
      * @param {import("../character/controller.js").CharacterController} ch
      * @param {import("../character/tricks.js").TrickSystem} tricks
      */
-    update(dt, ch, tricks) {
+    update(dt, ch, tricks, cam, solids) {
         const ctx = this.ctx;
-        if (!ctx || ctx.state !== "running" || !(dt > 0)) return;
+        if (!ctx || ctx.state !== "running") return;
+        if (this.paused !== (dt <= 0)) {
+            this.paused = dt <= 0;
+            this.field.out.gain.setTargetAtTime(this.paused ? 0 : 1, ctx.currentTime, 0.055);
+        }
+        if (this.paused) return;
+        const recorded = this.field.buffers;
         const t = ctx.currentTime;
         const k = 0.06; // smoothing time constant, s
         const sp = Math.min(1, ch.speed / 32);
@@ -198,9 +208,9 @@ export class Sfx {
         // Wind: gusts are a slow random walk.
         this._gust += (Math.random() - 0.5) * dt * 3 - this._gust * dt * 0.8;
         const gust = 1 + Math.max(-0.4, Math.min(0.6, this._gust));
-        this.windGain.gain.setTargetAtTime((0.07 + sp * sp * 0.8 + air * 0.18) * gust, t, 0.15);
+        this.windGain.gain.setTargetAtTime(recorded.alpine ? 0 : (0.07 + sp * sp * 0.8 + air * 0.18) * gust, t, 0.15);
         this.windBp.frequency.setTargetAtTime(260 + sp * 900 + air * 300, t, 0.2);
-        this.whistleGain.gain.setTargetAtTime(Math.max(0, sp - 0.45) * 0.12 * gust, t, 0.2);
+        this.whistleGain.gain.setTargetAtTime(recorded.alpine ? 0 : Math.max(0, sp - 0.45) * 0.12 * gust, t, 0.2);
         this.whistleBp.frequency.setTargetAtTime(1400 + sp * 1400, t, 0.3);
         const turn = Math.max(-1, Math.min(1, ch.carve * 1.5));
         this.windPan.pan.setTargetAtTime(turn * 0.16, t, 0.12);
@@ -213,22 +223,24 @@ export class Sfx {
         const packed = surface === "track" || groomed ? 1 : 0;
         const whale = surface === "whale" ? 1 : 0;
         const slide = scrub(ch);
-        this.carveGain.gain.setTargetAtTime(onSnow * edgeGain(ch.speed, edge, packed, slide), t, k);
+        this.field.update(ch, cam, solids, 5 * S.windStrength * weather.windScale,
+            S.windDirection * Math.PI / 180, packed, edge, slide, air);
+        this.carveGain.gain.setTargetAtTime(recorded.base && recorded.edge ? 0 : onSnow * edgeGain(ch.speed, edge, packed, slide), t, k);
         // A whale is wet machine snow: a low, heavy hush.
         this.carveBp.frequency.setTargetAtTime(whale ? 520 : packed ? 3200 : 900 + 900 * edge, t, 0.08);
-        this.cordGain.gain.setTargetAtTime(onSnow * groomed * Math.min(1, ch.speed / 14) * 0.075, t, 0.08);
+        this.cordGain.gain.setTargetAtTime(recorded.edge ? 0 : onSnow * groomed * Math.min(1, ch.speed / 14) * 0.075, t, 0.08);
         this.cordOsc.frequency.setTargetAtTime(Math.min(900, Math.max(40, ch.speed / 0.045)), t, 0.05);
         this.carveBp.Q.setTargetAtTime(packed ? 1.4 : 0.7, t, 0.1);
 
         // Grind.
         const rail = ch.rail ? 1 : 0;
-        this.grindGain.gain.setTargetAtTime(rail * 0.32, t, rail ? 0.01 : 0.05);
+        this.grindGain.gain.setTargetAtTime(rail * (recorded.steel ? 0.055 : 0.32), t, rail ? 0.01 : 0.05);
         if (rail) {
             const f = 0.8 + Math.min(1, ch.speed / 20) * 0.5;
             this.grindOsc[0].frequency.setTargetAtTime(311 * f, t, 0.05);
             this.grindOsc[1].frequency.setTargetAtTime(467 * f, t, 0.05);
         }
-        if (rail && !this._wasRail) this._thump(0.5, 140, 0.12);
+        if (rail && !this._wasRail && !this.field.hit("steel", 0.88, 0.87 + sp * 0.22)) this._thump(0.5, 140, 0.12);
         this._wasRail = !!ch.rail;
 
         // Spin whoosh, from the rotation rate.
@@ -241,24 +253,26 @@ export class Sfx {
         // (vfx/chargeSpray.js) show it.
 
         // One-shots from the controller.
-        if (ch.pop >= 0) {
+        if (ch.pop >= 0 && !this.field.hit("splat", 0.31 + ch.pop * 0.46, 0.75 + ch.pop * 0.32)) {
             this._burst(0.22 + 0.25 * ch.pop, 1400, 0.16, "lowpass");
             this._drop(170, 60, 0.18, 0.35 + 0.3 * ch.pop);
         }
         // Perfect pop: a bright rising chime; the landing boost gets a whoosh.
         if (this.arcadeCues && ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
         if (ch.boostStart) this._burst(0.35, 900, 0.5, "bandpass");
-        if (ch.bermHop > 0) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
+        if (ch.bermHop > 0 && !this.field.hit("soft", ch.bermHop * 0.48, 1.19)) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
         if (ch.landImpact > 0 && !ch.bailHit) {
             const i = Math.min(1, ch.landImpact / 14);
-            this._thump(0.25 + 0.5 * i, 95, 0.22);
-            this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
+            if (!this.field.hit(packed ? "firm" : "soft", 0.16 + 0.8 * i, 1.16 - i * 0.28)) {
+                this._thump(0.25 + 0.5 * i, 95, 0.22);
+                this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
+            }
         }
         if (ch.bailHit > 0) {
             this._bail(ch.bailHit);
         }
         // Each bounce of a tumbling body: a crunch and a body thump.
-        if (ch.thud > 0.1) {
+        if (ch.thud > 0.1 && !this.field.hit("firm", ch.thud * 0.83, 1.21 - ch.thud * 0.36)) {
             this._crunch(0.25 + 0.45 * ch.thud, 0, 0.1 + 0.1 * ch.thud, 900);
             this._thump(0.45 * ch.thud, 75, 0.2);
         }
@@ -320,7 +334,7 @@ export class Sfx {
             const d = Math.sqrt(dx * dx + dz * dz);
             if (d > OTHER_RANGE) continue;
             const att = (1 - d / OTHER_RANGE) ** 2;
-            if (ch.thud > 0.1) {
+            if (ch.thud > 0.1 && !this.field.hit("firm", ch.thud * 0.52 * att, 1.21 - ch.thud * 0.36)) {
                 this._crunch((0.15 + 0.3 * ch.thud) * att, 0, 0.12, 900);
                 this._thump(0.3 * ch.thud * att, 80, 0.2);
             }
@@ -359,6 +373,9 @@ export class Sfx {
      */
     fight(kind, level) {
         if (!this.ctx || level <= 0.01) return;
+        if (kind === "splat" && this.field.hit("splat", level)) return;
+        if (kind === "hit" && this.field.hit("firm", level, 1.15)) return;
+        if ((kind === "pickup" || kind === "snatch") && this.field.hit("strap", level * 0.7)) return;
         if (kind === "whoosh" || kind === "throw") this._whoosh(level * (kind === "throw" ? 0.22 : 0.32), kind === "throw" ? 0.14 : 0.2);
         else if (kind === "hit") {
             this._thump(level * 0.55, 140, 0.14);
@@ -684,6 +701,7 @@ export class Sfx {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== "running" || level <= 0.01) return;
         const t = ctx.currentTime;
+        if (this.field.hit("splat", level * 0.42, 0.6 + depth * 0.18, 0.18)) return;
         const dur = 0.22 + 0.2 * depth;
         const s = ctx.createBufferSource();
         s.buffer = this.noise;
