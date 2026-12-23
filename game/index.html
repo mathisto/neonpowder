@@ -211,29 +211,6 @@
     #nogpu.show { display: grid; }
     #nogpu b { color: var(--frost); font-weight: 700; }
 
-    /* ------------------------------------------------------------- hint */
-
-    #hint {
-        position: fixed;
-        left: 50%;
-        bottom: 38px;
-        z-index: 50;
-        transform: translateX(-50%);
-        width: max-content;
-        max-width: 92vw;
-        text-align: center;
-        line-height: 1.7;
-        font-size: 14px;
-        letter-spacing: 0.01em;
-        color: rgba(230, 238, 248, 0.92);
-        text-shadow: var(--hud-edge);
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 700ms ease;
-    }
-
-    #hint.show { opacity: 1; }
-
     /* -------------------------------------------------------------- hud */
     /* HUD: heavy type inside a tight dark edge (--hud-edge), so it reads on bright snow. */
     /* Riding through a snow gun's plume (src/world/snowGuns.js sets the opacity). */
@@ -513,8 +490,6 @@
 </head>
 <body>
     <canvas id="view" tabindex="0"></canvas>
-
-    <div id="hint">A/D carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake &nbsp;·&nbsp; hold Space, release to jump &nbsp;·&nbsp; F1 settings</div>
 
     <div id="boot">
         <div class="boot-inner">

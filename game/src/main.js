@@ -41,7 +41,7 @@ import { OldTracks } from "./character/oldTracks.js";
 import { RailMeshes } from "./terrain/railMeshes.js";
 import { snowGrain } from "./render/parkware/parkware.js";
 import { TrickSystem } from "./character/tricks.js";
-import { Hud } from "./ui/hud.js";
+import { Hud, recordsView, historyView } from "./ui/hud.js";
 import { Drifthound } from "./npc/drifthound.js";
 import { SnowGuns } from "./world/snowGuns.js";
 import { Overs } from "./character/overs.js";
@@ -341,7 +341,8 @@ async function boot() {
     night.addConsumers(...features.materials);
     night.addConsumers(clods.material);
     trees.clods = clods;
-    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat, hound });
+    const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat, hound, tricks, hud, coach,
+        recordsView: () => recordsView(tricks), historyView: () => historyView(hud) });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
     game.menu = menu;

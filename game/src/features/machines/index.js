@@ -9,6 +9,7 @@
 
 import "./machines.css";
 import { input } from "../../core/input.js";
+import { bindingLabel, getLastDevice } from "../../core/bindings.js";
 import { Kit, CABIN, ROTOR } from "./meshes.js";
 import { Cats } from "./cats.js";
 import { Gondolas } from "./gondola.js";
@@ -210,7 +211,9 @@ export function create(game) {
         }
         const warn = hang.nearTop ? "Top station" : w < 25 ? "Slipping" : "";
         if (warn !== warned) gripWarn.textContent = warned = warn;
-        const say = hang.caught > HINTS ? "" : input.pad ? "Stick to swing, A to let go" : "W and S to swing, Space to let go";
+        const label = id => bindingLabel(id, { scheme: input.scheme });
+        const swing = getLastDevice() === "gamepad" ? "Stick" : `${label("flipForward")} and ${label("flipBack")}`;
+        const say = hang.caught > HINTS ? "" : `${swing} to swing, ${label("jump")} to let go`;
         if (say !== keyed) keys.textContent = keyed = say;
     }
 

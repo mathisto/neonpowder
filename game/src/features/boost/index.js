@@ -14,6 +14,7 @@
 
 import "./boost.css";
 import { input, rumble } from "../../core/input.js";
+import { bindingLabel, getLastDevice } from "../../core/bindings.js";
 import { BoostFx, CYAN, MAGENTA, ACID } from "./fx.js";
 import { BoostSound } from "./sound.js";
 import { Signature, TRICKS, pick, OUT, IN, HOME } from "./signature.js";
@@ -488,17 +489,18 @@ class Boost {
             this.bar.style.transform = `scaleX(${pct})`;
         }
         const state = this.active ? "burning" : this.full ? "full" : this.tank >= LIGHT_MIN ? "some" : "empty";
-        const pad = input.pad ? input.scheme : "keys";
-        const key = state + pad;
+        const pad = getLastDevice() === "gamepad" ? input.scheme : "keys";
+        const burn = bindingLabel("boost", { scheme: input.scheme });
+        const signature = bindingLabel("signature", { scheme: input.scheme });
+        const key = state + pad + burn + signature;
         if (key !== this._shown) {
             this._shown = key;
             this.el.dataset.state = state;
-            const burn = pad === "keys" ? "Shift" : "L3";
             const text = state === "empty" ? "Land tricks to fill it"
-                : state === "full" ? `<b>${SIG_KEY[pad]}</b> in the air: signature trick`
-                : state === "burning" && pad !== "keys" ? "<b>L3</b> stops it"
-                : `<b>${burn}</b> burns it`;
-            this.keyEl.innerHTML = text;
+                : state === "full" ? `${signature} in the air: signature trick`
+                : state === "burning" && pad !== "keys" ? `${burn} stops it`
+                : `${burn} burns it`;
+            this.keyEl.textContent = text;
         }
         if (this._gain > 0) this._gain -= dt;
         this.el.classList.toggle("gain", this._gain > 0);
@@ -514,7 +516,7 @@ class Boost {
         let call = "";
         if (tip) call = "";
         else if (s.open || s.done) call = s.done ? "Land it" : s.trick.name;
-        else if (this.full && !ch.grounded && !ch.rail && ch.bail <= 0 && !ch.captor && this.airLeft() > NEED) call = SIG_KEY[pad];
+        else if (this.full && !ch.grounded && !ch.rail && ch.bail <= 0 && !ch.captor && this.airLeft() > NEED) call = signature;
         if (call !== this._call) {
             this._call = call;
             this.callEl.textContent = call;
@@ -523,7 +525,6 @@ class Boost {
     }
 }
 
-const SIG_KEY = { keys: "Shift", classic: "LB + RB", advanced: "L3 + R3" };
 /** Air a trick needs, s, and the shortest one. */
 const needs = (T) => OUT + T.hold + IN * HOME;
 const NEED = Math.min(...Object.values(TRICKS).map(needs));

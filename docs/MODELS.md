@@ -40,6 +40,11 @@ exports and renders previews; `art/sample/build.py` goes through every step in 2
 reads the result. The script is the source: the files it writes are committed with it, and running it again gives the
 same model.
 
+The `.npm` transport envelope is `NPMZ` followed by deterministic gzip of the original `NPM1` payload.
+The loader decompresses once behind loading; `parseModel` still accepts raw `NPM1` for development.
+`python game/tools/repack-models.py` losslessly repacks existing exports without Blender. Model tests verify the
+decoded bytes and parsed streams, including rejection of truncated compressed files.
+
 ```sh
 "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup -t 3 -P art/sample/build.py
 ```

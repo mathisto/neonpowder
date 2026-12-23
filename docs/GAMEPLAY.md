@@ -6,6 +6,11 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 
 ## Controls
 
+Open the pause menu with Escape, P or Menu/Start, then choose Controls for the full action list and
+controller or keyboard/mouse diagrams. The table below lists defaults. Keyboard and mouse bindings can
+have a primary and alternate assignment, be cleared or reset, and are saved locally. Conflicts are
+resolved explicitly; ground and air actions can share a key. Classic and Advanced remain controller presets.
+
 | Action | Gamepad (standard mapping) | Keyboard and mouse |
 |---|---|---|
 | Carve | Left stick | A / D or arrows, or hold right click and move the mouse sideways |
@@ -29,11 +34,14 @@ others) and `research/06-park-and-tricks.md` (park features, trick vocabulary, s
 | Night riding | D-pad right | `T` |
 | Mute | n/a | `M` |
 | Next music track | View (Back) | `N` |
-| Pad scheme | Menu (Start) switches Classic and Advanced | n/a |
+| Pause menu | Menu (Start) | Escape or P |
+| Pad scheme | Choose Classic or Advanced under Controls | the same menu |
 
 The view swings back behind the rider 1.2 s after the mouse or stick stops moving. Resetting the camera puts it
-behind the rider at the default height and distance at once. The HUD shows the speed in km/h under the style
-meter.
+behind the rider at the default height and distance at once. Speed in km/h is optional in the HUD settings.
+The default contextual HUD shows riding information when relevant; detailed and hidden presets are also
+available. Records and history are available while paused. Goals appear while riding only when explicitly
+pinned; no goal is pinned by default. Riding tips can be revisited, and showing a tip does not mark its action learned.
 
 A tap pop (under a third of a full charge) is a bunny hop: it adds 0.95 m/s along the board, and each further
 hop within 1.2 s adds 72% of the one before, so a burst is worth about 12 km/h and none adds past 22 m/s

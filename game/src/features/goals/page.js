@@ -13,6 +13,7 @@ import { drawBoard, deckPath, W, H } from "./boardArt.js";
 import { loadSheets } from "./sponsorBoards.js";
 import { BRANDS, HOUSE } from "../../brands/brands.js";
 import { el, putMark } from "./hud.js";
+import { hudSettings, setHudSetting } from "../../ui/hudSettings.js";
 
 const NUM = (v) => Math.round(v).toLocaleString("en-US");
 /** A linear albedo as a screen color, lifted the way the game's light lifts it. */
@@ -95,19 +96,30 @@ export function goalsPage(f) {
     const build = () => {
         const page = el("section", "gl-page");
         ui.set = el("p", "gl-note", page);
+        el("p", "gl-note", page, "Pin one goal to keep it on screen while you ride.");
         const list = el("div", "gl-list", page);
         ui.rows = TIERS.map(([, label], i) => {
             const row = el("div", "gl-item", list);
             const main = el("div", "gl-item-main", row);
             const text = el("div", "gl-item-text", main);
             const sub = el("div", "gl-item-sub", main);
+            const pin = button("", row);
+            pin.onclick = () => {
+                const goal = f.board.open[i];
+                if (goal) {
+                    const next = hudSettings.pinnedGoal === goal.id ? "" : goal.id;
+                    if (next) f.book.setPin("");
+                    setHudSetting("pinnedGoal", next);
+                }
+                sync();
+            };
             const swap = button("", row);
             swap.textContent = "Swap";
             swap.onclick = () => {
                 f.board.swap(i);
                 sync();
             };
-            return { row, text, sub, swap, label };
+            return { row, text, sub, swap, pin, label };
         });
         sync();
         return page;
@@ -128,6 +140,11 @@ export function goalsPage(f) {
             r.row.classList.toggle("done", !!o.done);
             r.swap.disabled = !!o.done;
             r.swap.setAttribute("aria-label", `Swap this goal: ${board.text(o)}`);
+            const pinned = hudSettings.pinnedGoal === o.id;
+            r.pin.textContent = pinned ? "Unpin" : "Pin";
+            r.pin.disabled = !!o.done;
+            r.pin.setAttribute("aria-pressed", String(pinned));
+            r.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} goal: ${board.text(o)}`);
         });
     };
     return { name: "Goals", build, sync };
@@ -151,6 +168,7 @@ export function gapsPage(f) {
             const best = el("span", "gl-gap-best", side);
             const times = el("span", "gl-gap-times", side);
             b.onclick = () => {
+                setHudSetting("pinnedGoal", "");
                 f.book.setPin(f.book.pin === g.id ? "" : g.id);
                 sync();
             };
