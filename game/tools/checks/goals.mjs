@@ -151,7 +151,7 @@ export default async ({ run, shot, log }) => {
         const tile = (name) => [...document.querySelectorAll(".gl-tile")].find((b) => b.querySelector(".gl-tile-name").textContent === name);
         const shell = () => [...g.figure._matAlbedo.slice(0, 3)];
         const a = shell();
-        tile("Blackout").click();
+        if (tile("Blackout")) throw new Error("Locked jacket visible");
         const b = shell();
         tile("Cold Cathode").click();
         const c = shell();
@@ -202,7 +202,7 @@ export default async ({ run, shot, log }) => {
             await g.ride(2.3, { each: () => { for (const e of G.events) if (e.kind === "gear") seen.set(e.id, (seen.get(e.id) || 0) + 1); } });
             g.menu.open();
             const b = tile(it), text = b.querySelector(".gl-tile-state").textContent;
-            if (text !== "Wear") bad.push(`${it.name} is not open: ${text}`);
+            if (text !== "" && text !== "Equipped") bad.push(`${it.name} is not open: ${text}`);
             b.click();
             if (G.wardrobe.worn[it.slot] !== it.id) bad.push(it.name + " did not go on");
             g.menu.close();

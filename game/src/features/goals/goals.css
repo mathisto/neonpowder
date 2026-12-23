@@ -77,12 +77,12 @@ dialog.pm.pm-design .gl-gear button.gl-tile {
 }
 .gl-pic { display:grid; place-items:center; }
 .gl-pic canvas { display:block; width:100%; height:auto; }
-.gl-gear-jacket .gl-pic canvas { max-width:96px; }
+.gl-gear-jacket .gl-pic canvas { max-width:114px; }
 .gl-piece { display:grid; gap:5px; overflow-wrap:anywhere; }
 .gl-maker { display:flex; align-items:center; gap:8px; font-weight:700; }
 .gl-maker .gl-badge { width:25px; }
-.gl-motto { font-style:italic; color:var(--dv-secondary); font-weight:500; }
-.gl-need:empty { display:none; }
+.gl-tile-state:empty { display:none; }
+.gl-gear-page .gl-note { margin:0; color:var(--dv-secondary); font-variant-numeric:tabular-nums; }
 .gl-tile-name { font:800 22px/1.1 Barlow,sans-serif; }
 .gl-tile-state { font-weight:800; }
 .gl-tile[aria-pressed=true] .gl-tile-state { color:var(--dv-selection); }
@@ -90,7 +90,7 @@ dialog.pm.pm-design .gl-gear-page button:enabled:focus {
     outline:2px solid var(--dv-text); outline-offset:-2px; color:var(--dv-action-ink);
     background:var(--dv-selection);
 }
-.gl-gear-page .gl-tile:focus :is(.gl-tile-state,.gl-motto) { color:inherit; }
+.gl-gear-page .gl-tile:focus .gl-tile-state { color:inherit; }
 @media(max-width:680px) {
     dialog.pm.pm-design .gl-gear button.gl-tile {
         grid-template-columns:30% minmax(0,1fr); padding:12px 6px; gap:6px 12px;

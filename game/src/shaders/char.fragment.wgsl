@@ -79,6 +79,7 @@ uniform matAlbedo: array<vec4f, 432>;
 uniform matAlbedo: array<vec4f, 16>;
 /// Whose name is on the jacket, -1 for nobody's.
 uniform jacketBrand: f32;
+uniform jacketCut: f32;
 #endif
 uniform matParams: array<vec4f, 16>;
 
@@ -163,7 +164,6 @@ fn uvFrame(N: vec3f, dp1: vec3f, dp2: vec3f, duv1: vec2f, duv2: vec2f) -> mat2x3
     return mat2x3f(T * inverseSqrt(max(dot(T, T), 1e-20)), B * inverseSqrt(max(dot(B, B), 1e-20)));
 }
 
-#ifdef NPC
 /// The jacket's pattern: which slot a point of the shell takes its color from.
 /// `kind` is an index into PATTERNS (npc/wardrobe.js), `sleeve` 0 to 1.
 fn jacketSlot(slot: i32, kind: i32, sleeve: f32, p: vec3f) -> i32 {
@@ -180,11 +180,13 @@ fn jacketSlot(slot: i32, kind: i32, sleeve: f32, p: vec3f) -> i32 {
             let n = noise3(p * 9.0) + 0.35 * noise3(p * 23.0);
             return select(select(0, 1, n > 0.10), 5, n < -0.17);
         }
+        case 10: { return select(0, 5, abs(p.y - 1.14 - 0.65 * abs(p.x)) < 0.053); }
+        case 11: { return select(0, 5, (!body && p.y < 1.16) || (body && p.y < 1.015)); }
+        case 12: { return select(0, 1, p.y < 1.17); }
         case 9: { return select(select(0, 1, p.x > 0.0), select(1, 5, p.x > 0.0), p.y < 1.17); }
         default: { return 0; }
     }
 }
-#endif
 
 /// What a mirror on this hill sees along R: the sky, a line of peaks with
 /// forest under it, and snow lit by the sun and the sky.
@@ -236,7 +238,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let brand = i32(round(uniforms.jacketBrand));
     // A sponsor has our three stripes off the back before its own name goes on.
     let stripes = brand >= 0 && brand != BRAND_HOUSE && slot == 5 && sleeve < 0.5 && input.vBind.z < -0.05 && input.vBind.y < 1.24;
-    let wears = select(slot, 0, stripes);
+    let wears = jacketSlot(select(slot, 0, stripes), i32(round(uniforms.jacketCut)), sleeve, input.vBind);
     var alb4 = uniforms.matAlbedo[wears];
 #endif
     if (brand >= 0 && (slot < 2 || slot == 5)) {

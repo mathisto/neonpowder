@@ -13,6 +13,7 @@
  */
 
 import "./goals.css";
+import { jacketCut } from "./jacketCut.js";
 import { inCareer } from "../../core/career.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -113,7 +114,7 @@ export function create(game) {
             if (b.brand !== undefined && !sheets) loadSheets().then(() => printed === b.id && print(b), (err) => console.warn("sponsor art:", err));
         }
         // The mark on the jacket is the figure's to draw (character/); without one it stays plain.
-        game.figure.setBrand?.(j.brand ?? -1);
+        game.figure.setBrand?.(j.brand ?? -1, jacketCut(j.id));
         if (game.net && game.net.jacket !== j.net) {
             game.net.jacket = j.net;
             // Tell the room, if we are in one.

@@ -8,8 +8,8 @@
 import { TIERS } from "./goalData.js";
 import { GAPS } from "./gaps.js";
 import { inCareer } from "../../core/career.js";
-import { GEAR, SLOTS, called, earned, howTo, nextBySets } from "./gear.js";
-import { soFar } from "./sponsorGear.js";
+import { GEAR, SLOTS, called, earned, nextBySets } from "./gear.js";
+import { jacketCut } from "./jacketCut.js";
 import { drawBoard, deckPath, W, H } from "./boardArt.js";
 import { loadSheets } from "./sponsorBoards.js";
 import { BRANDS, HOUSE } from "../../brands/brands.js";
@@ -37,14 +37,39 @@ function jacketPicture(g) {
         x.fillStyle = fill;
         x.fill(new Path2D(d));
     };
-    // Pants, sleeves and shell, yoke, gaiter.
-    shape(css(g.pants), "M27 46h22v12h-9l-2-6-2 6h-9z");
-    shape(css(g.shell), "M28 7L16 12 6 37l8 4 9-17v24h30V24l9 17 8-4-10-25-12-5z");
-    shape(css(g.yoke), "M28 7L16 12l-4 10c8 3 15 1 17-3h18c2 4 9 6 17 3l-4-10-12-5z");
-    shape(css(g.trim), "M29 4h18l-2 8c-4 3-10 3-14 0z");
-    x.strokeStyle = "rgba(242, 238, 254, 0.35)";
-    x.lineWidth = 0.8;
-    x.stroke(new Path2D("M38 14v34"));
+    const panel = css(g.yoke), trim = css(g.trim);
+    const coat = new Path2D("M27 7 15 12 5 39 15 43 22 26 21 50 55 50 54 26 61 43 71 39 61 12 49 7Z");
+    shape(css(g.pants), "M24 46h28v12H40l-2-6-2 6H24z");
+    x.fillStyle = css(g.shell);
+    x.fill(coat);
+    x.save();
+    x.clip(coat);
+    switch (jacketCut(g.id)) {
+        case 3: shape(panel, "M0 0h15l8 25v25H0zM76 0H61l-8 25v25h23z"); break;
+        case 4: x.fillStyle = trim; x.fillRect(22, 20, 32, 8); break;
+        case 5: shape(trim, "M0 54 76 5v49z"); break;
+        case 6:
+            x.fillStyle = panel;
+            for (let y = 8; y < 50; y += 12) x.fillRect(0, y, 76, 6);
+            break;
+        case 9:
+            x.fillStyle = panel;
+            x.fillRect(38, 0, 38, 29);
+            x.fillRect(0, 29, 38, 21);
+            x.fillStyle = trim;
+            x.fillRect(38, 29, 38, 21);
+            break;
+        case 10: shape(trim, "M0 3 38 26 76 3v10L38 36 0 13z"); break;
+        case 11: shape(trim, "M0 29H21V42H55V29H76V55H0Z"); break;
+        case 12: x.fillStyle = panel; x.fillRect(0, 29, 76, 21); break;
+        default: shape(panel, "M0 0H76V24L49 18H27L0 24Z");
+    }
+    x.restore();
+    shape(trim, "M28 3h20l-2 9q-8 6-16 0z");
+    x.strokeStyle = "rgb(228 237 244 / 55%)";
+    x.lineWidth = 0.7;
+    x.stroke(coat);
+    x.stroke(new Path2D("M38 14v36M25 40l5-6M51 40l-5-6"));
     return c;
 }
 
@@ -229,19 +254,13 @@ export function gearPage(f) {
                 mark.setAttribute("aria-hidden", "true");
                 putMark(mark, brand.index, "badge");
                 el("span", "", maker, brand.name);
-                const need = el("span", "gl-need", details);
                 const state = el("span", "gl-tile-state", b);
                 b.onclick = () => {
-                    if (earned(g, f.have)) f.wear(g.id);
-                    else {
-                        const follow = hudSettings.pinnedGear !== g.id;
-                        f.book.setPin(follow && g.need?.[0] === "gap" ? g.need[1] : "");
-                        setHudSetting("pinnedGoal", "");
-                        setHudSetting("pinnedGear", follow ? g.id : "");
-                    }
+                    if (!earned(g, f.have)) return;
+                    f.wear(g.id);
                     sync();
                 };
-                rows.push({ g, b, state, need, pic });
+                rows.push({ g, b, state, pic, list });
             }
         }
         new IntersectionObserver((entries, watch) => {
@@ -257,8 +276,8 @@ export function gearPage(f) {
     function paint() {
         if (!artReady) return;
         const boards = [];
-        for (const { g, pic } of rows) {
-            if (g.slot !== selected || pic.firstChild) continue;
+        for (const { g, pic, b } of rows) {
+            if (!b.parentNode || g.slot !== selected || pic.firstChild) continue;
             pic.append(PICTURE[g.slot](g));
             if (g.brand !== undefined && g.slot === "board") boards.push({ g, pic });
         }
@@ -279,27 +298,19 @@ export function gearPage(f) {
             list.hidden = selected !== slot;
             if (!list.hidden) {
                 const count = items.filter(g => earned(g, f.have)).length;
-                summary.textContent = `${count} of ${items.length} unlocked. ` +
-                    (count === items.length ? "Collection complete." : hudSettings.preset === "hidden" ? "Tracking is hidden with the HUD." : "Track a piece to see its goal while riding.");
+                summary.textContent = `${count} of ${items.length} unlocked`;
             }
         }
-        for (const { g, b, state, need } of rows) {
-            const own = earned(g, f.have);
-            const worn = f.wardrobe.worn[g.slot] === g.id;
-            const pinned = hudSettings.pinnedGear === g.id;
-            state.textContent = worn ? "Wearing" : own ? "Wear" : pinned ? "Untrack" : "Track";
-            const progress = pinned && g.contract ? "Best " + Math.floor((f.have.lifetime.events?.[g.contract[0]] || 0) * (g.contract[0] === "topSpeed" ? 3.6 : 1))
-                : pinned && g.need ? soFar(g.need, f.have) : "";
-            need.textContent = own ? "" : howTo(g) + (progress ? ". " + progress : "");
-            b.setAttribute("aria-pressed", String(own ? worn : pinned));
-            // Sort in DOM order for both keyboard and controller. Avoid moving a focused row.
-            const rank = own ? (g === recent ? 0 : 1) : 2;
-            if (b.dataset.rank !== String(rank)) {
-                b.dataset.rank = String(rank);
-                const list = b.parentElement;
-                const before = [...list.children].find(x => Number(x.dataset.rank) > rank);
-                if (before && !(b.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING)) list.insertBefore(b, before);
+        for (const { g, b, state, list } of rows) {
+            if (!earned(g, f.have)) {
+                b.remove();
+                continue;
             }
+            const worn = f.wardrobe.worn[g.slot] === g.id;
+            state.textContent = worn ? "Equipped" : "";
+            b.setAttribute("aria-pressed", String(worn));
+            if (g === recent && list.firstChild !== b) list.prepend(b);
+            else if (!b.parentNode) list.append(b);
         }
         paint();
     }

@@ -386,7 +386,9 @@ export class PauseMenu {
         const back = this.section ? "Back" : "Resume";
         const hint = pad ? formatPadLabel("A") + "  Select    " + formatPadLabel("B") + "  " + back
             : "Enter  Select    Esc  " + back;
-        const text = hint + (pad && this.detail ? "    " + this.controlsView.bumpers + "  Sections" : "");
+        const text = this.detail && this.section === "Gear"
+            ? (pad ? formatPadLabel("A") : "Enter") + "  Equip"
+            : hint + (pad && this.detail ? "    " + this.controlsView.bumpers + "  Sections" : "");
         if (this.hint.textContent !== text) this.hint.textContent = text;
         this.dialog.classList.toggle("pm-pad", !!pad);
     }

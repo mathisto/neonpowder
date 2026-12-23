@@ -107,7 +107,8 @@ export class Character {
      * the palette's as ever. The marks show once their sheet has arrived (character/worn.js).
      * @param {number} [brand]
      */
-    setBrand(brand = -1) {
+    setBrand(brand = -1, cut = 0) {
+        this.bodyMat.setFloat("jacketCut", cut);
         this.bodyMat.setFloat("jacketBrand", brand);
     }
 
@@ -122,7 +123,7 @@ export class Character {
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
-                    "matAlbedo", "matParams", "jacketBrand",
+                    "matAlbedo", "matParams", "jacketBrand", "jacketCut",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "ambientIntensity", "sssStrength",
                     "screenSize",
@@ -141,6 +142,7 @@ export class Character {
             mat.setTexture("cascade" + i, this.shadows.maps[i]);
         }
         mat.setFloat("jacketBrand", -1);
+        mat.setFloat("jacketCut", 0);
         bindSheet(mat, "brandTex", "marks");
         return mat;
     }
