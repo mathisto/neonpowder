@@ -1,6 +1,7 @@
 import { FINISH, FORKS, branch, clearway, line, bank } from "../core/course.js";
 import { registerMode } from "./runs.js";
 import { Build, WHITE, registerSolid, structureMaterial, worldMesh } from "../features/landmarks/kit.js";
+import { seg } from "../world/lifts.js";
 import { whenReady } from "../core/gpuUtil.js";
 
 const clock = ms => Math.floor(ms / 60000) + ":" + ((ms % 60000) / 1000).toFixed(2).padStart(5, "0");
@@ -69,8 +70,37 @@ function markCourse(game) {
     // Timber mill on the island between the inside cut and the long bend.
     const z = 1890, x = line(z)+25, y = height(x,z);
     obstacles.push({x,z,hx:7.35,hz:10.35,top:y+7,what:"Mill wall"});
-    b.box(x,y+1.6,z,7,5.3,10,pine);
-    for (let i=-8;i<=8;i++) b.box(x+i*.95,y+9-.35*Math.abs(i),z,.51,.29,11,snow);
+    // Pitched roof over a board-and-batten shed. Build keeps a second
+    // attribute stream, so pad it after adding oriented beams directly.
+    const trim = [0.068,0.036,0.02];
+    b.box(x,y+1.4,z,7,5.1,10,pine);
+    for (const sign of [-1,1]) {
+        seg(b.g,x-sign*.1,y+9.8,z,x+sign*8.25,y+5.86,z,11,.19,trim);
+        seg(b.g,x-sign*.12,y+10.13,z,x+sign*8.21,y+6.16,z,10.93,.22,snow);
+        for (let j=-10;j<=10;j++) b.box(x+sign*7,y+1.25,z+j,.085,5,.07,trim);
+        for (let j=-8;j<=8;j+=4) {
+            b.box(x+sign*7.12,y+3.4,z+j,.11,1.24,1,iron);
+            for (const k of [-1,1]) b.box(x+sign*7.25,y+3.4,z+j+k*.44,.025,1.05,.4,[.33,.16,.055]);
+            b.box(x+sign*7.24,y+2.1,z+j,.26,.08,1.17,snow);
+        }
+    }
+    for (let i=-14;i<=14;i++) {
+        const h = 3.1-.118*Math.abs(i);
+        b.box(x+i*.5,y+3.5+h,z,.25,h,9.99,i%2 ? pine : [.155,.071,.03]);
+    }
+    b.box(x,y+5.25,z-10.1,7.2,.16,.14,trim);
+    // Icebound wheel on the creek side. The spokes meet two outer rims.
+    const axle = [x-8.4,y+2,z-4];
+    b.bar([x-6,axle[1],axle[2]],[x-10,axle[1],axle[2]],.28,iron);
+    obstacles.push({x:axle[0],z:axle[2],hx:1.45,hz:3.7,top:y+5.5,what:"Mill wheel"});
+    const rim = (side,i) => [axle[0]+side*.78,axle[1]+3.3*Math.sin(i*Math.PI/12),axle[2]+3.3*Math.cos(i*Math.PI/12)];
+    for (let i=0;i<24;i++) {
+        for (const side of [-1,1]) {
+            b.bar(rim(side,i),rim(side,i+1),.15,trim);
+            if (!(i%3)) b.bar([axle[0]+side*.78,axle[1],axle[2]],rim(side,i),.09,iron);
+        }
+        b.bar(rim(-1,i),rim(1,i),.21,i===6 ? snow : pine,4);
+    }
     for (let i=-6;i<=6;i+=3) {
         b.box(x+i,y+3.5,z-10,.98,1.35,.14,iron);
         for (const k of [-1,1]) b.box(x+i+k*.4,y+3.5,z-10.17,.36,1.18,.05,[0.63,0.29,0.065]);
