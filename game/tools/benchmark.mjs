@@ -4,7 +4,9 @@
 //   node tools/probe.mjs tools/benchmark.mjs --full --size 1920x1080 --url "?seed=7" --timeout 600
 // OUT=/absolute/file.json optionally saves the report. SECONDS defaults to 8.
 // Default forced trajectory isolates rendering/streaming; MODE=ride measures
-// ordinary riding separately. NPCS=8 adds a non-deterministic crowd workload.
+// ordinary riding separately. MODE=carve steers along piste zero on the
+// actual engine loop with collisions. Try X=0 Z=0 and an eight-rider field.
+// NPCS=8 adds a non-deterministic crowd workload.
 // Teleport and pipeline warmup are excluded. This is an uncapped hidden-browser
 // workload, not presentation latency or a measurement of weaker hardware.
 import { writeFileSync } from "node:fs";
@@ -89,6 +91,28 @@ export default async ({ run, log, shot }) => {
             const placing = g.placeRider(x, z, { facing: 0, speed: 24 }).then(() => { placed = true; });
             await g.ride(12, { render: true, each: () => placed });
             await placing;
+            const live = mode === "loop" || mode === "carve";
+            let pilot = null;
+            if (mode === "carve") {
+                const {pisteCenter}=await import("/src/world/trees.js");
+                const c=g.character;
+                let wasUp=false, wasDown=false;
+                pilot={name:"line pilot",errors:0,bails:0,launches:0,f:{idle(){
+                    const lead=Math.max(9,c.speed*.62);
+                    const at=c.position.z+lead;
+                    const target=pisteCenter(0,at)+6*Math.sin(at*.049);
+                    const yaw=Math.atan2(target-c.position.x,lead);
+                    const angle=yaw-c.facing;
+                    g.input.moveX=c.grounded ? Math.max(-1,Math.min(1,3*Math.atan2(Math.sin(angle),Math.cos(angle)))) : 0;
+                    g.input.tuck=0;
+                    if(c.bail>0 && !wasDown) pilot.bails++;
+                    if(!c.grounded && !wasUp) pilot.launches++;
+                    wasDown=c.bail>0;
+                    wasUp=!c.grounded;
+                }}};
+                g.features.list.push(pilot);
+                restore.push(()=>g.features.list.splice(g.features.list.indexOf(pilot),1));
+            }
             let pathTime = 0;
             const captor = { step(dt, ch) {
                 pathTime += dt;
@@ -133,7 +157,7 @@ export default async ({ run, log, shot }) => {
                 end = now;
                 if (detail) timings = {};
             };
-            if (mode === "loop") {
+            if (live) {
                 // Use the normal browser-driven engine. Count actual render
                 // callbacks, including any gaps between simulation steps.
                 await new Promise(resolve => {
@@ -149,23 +173,25 @@ export default async ({ run, log, shot }) => {
                 });
             } else await g.ride(seconds, { render: true, drive, each: record });
             const wallMs = performance.now() - start;
+            if (pilot?.errors) throw Error("Steering pilot failed");
             const summary = (values) => {
                 const a = values.filter(Number.isFinite).sort((a, b) => a - b);
                 const p = (q) => a[Math.min(a.length - 1, Math.floor(a.length * q))] ?? null;
                 return { median: p(0.5), p95: p(0.95), p99: p(0.99), max: p(1) };
             };
             return {
+                ...(pilot ? {steering:{bails:pilot.bails,launches:pilot.launches,includesWarmup:true}} : {}),
                 format: 2, conditions: { mode, npcs, effects, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
                     quality: g.menu.opts.quality, start: at, end: { x: g.character.position.x, z: g.character.position.z } },
                 limitations: ["CPU total is measured work, not sum of overlapping markers or synthetic ride timestep.",
-                    mode !== "ride" ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
+                    mode !== "ride" && !pilot ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
                     "Reject baseline/candidate timing comparisons if route endpoints differ. Crowds and asynchronous terrain readbacks can affect workload.",
                     "Night phase timers are nested: _place includes _raise/_rebuild; do not add these phase totals.",
                     "GPU values are rolling asynchronous timestamp averages, not per-frame percentiles; zero means unavailable.",
                     "Dynamic vertex upload API bytes exclude textures, indices, uniforms and initial allocations.",
                     "Hidden browser includes host interference. Run solo and alternate A-B-B-A. Wall time includes scheduling/readback waits.",
-                    mode === "loop" ? "End-of-frame callback intervals, not physical display presentation." : "Scripted steps include a timer yield and do not measure FPS."],
-                ...(mode === "loop" ? {
+                    live ? "End-of-frame callback intervals, not physical display presentation." : "Scripted steps include a timer yield and do not measure FPS."],
+                ...(live ? {
                     callbackHz: samples.length * 1000 / wallMs,
                     gapsOver25ms: samples.filter(s => s.stepMs > 25).length,
                 } : {}),
