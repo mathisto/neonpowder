@@ -261,8 +261,15 @@ async function boot() {
      * line, a respawn. The ground there has to be read back from the GPU, so it
      * resolves a few frames later; until then the world stands still.
      */
-    let moving = null;
+    let moving = null, afterReplay = null;
     const placeRider = (x, z, { facing = 0, speed = 8 } = {}) => new Promise((done) => {
+        // Playback restores a saved pose on release, even when a new run
+        // interrupts the film. Apply the latest start after that restoration.
+        if (game.features?.by.clips?.playing) {
+            afterReplay?.done();
+            afterReplay = { x, z, facing, speed, done };
+            return;
+        }
         const ch = character;
         if (moving) moving.done();
         // Hunt releases its captive in pre(), after Results queues Ride again
@@ -442,6 +449,13 @@ async function boot() {
         drive?.(input);
         // A feature may stop the world too (a replay on screen).
         let held = features.run("idle", dtMs / 1000);
+        if (afterReplay && !features.by.clips.playing) {
+            const start = afterReplay;
+            afterReplay = null;
+            figure.setVisible(S.showCharacter);
+            board.setVisible(S.showCharacter);
+            placeRider(start.x, start.z, start).then(start.done);
+        }
         if (moving) {
             settle();
             held = true;

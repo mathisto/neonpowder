@@ -75,7 +75,7 @@ export default async ({ page, run, shot }) => {
     });
     const look = () => run(() => {
         const g = SNOWFLOW, a = g.features.by.avalanche, c = g.features.by.clips;
-        return { results: g.results.isOpen, phase: a.phase, stage: c.stage, board: g.board.mesh.isVisible, body: g.figure._visible,
+        return { distance: Math.hypot(g.character.position.x, g.character.position.z), results: g.results.isOpen, phase: a.phase, stage: c.stage, board: g.board.mesh.isVisible, body: g.figure._visible,
             white: a.whiteEl.style.opacity, muffled: a.sound._muffled, cloud: a.cloud.core.isVisible, best: !!c.best };
     });
     const before = await look();
@@ -96,7 +96,7 @@ export default async ({ page, run, shot }) => {
     await run(() => SNOWFLOW.runs.start("score"));
     await page.waitForFunction(() => !SNOWFLOW.features.by.clips.stage, null, { timeout: 60000 });
     const live = await look();
-    check("a run started during a replay", !live.results && live.board && live.body && live.phase === "off", live);
+    check("a run started during a replay", !live.results && live.board && live.body && live.distance < 20 && live.phase === "off", live);
     if (bad.length) throw new Error(bad.join("\n"));
     return { duck, glow, before, film, after, live };
 };
