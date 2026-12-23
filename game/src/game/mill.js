@@ -202,7 +202,9 @@ export function createCourse(game) {
     const course = { label: FINISH + " m", collide, free: ride };
     game.features.list.push({name:"mill",errors:0,f:{materials:[material],draw,warmUp}});
     registerMode({
-        id:"mill", name:"Mill Creek", board:() => "mill-creek-v2", lowWins:true,
+        // The graded landings and Earth gravity change descent times.
+        // Leave earlier records in place under the v2 board.
+        id:"mill", name:"Mill Creek", board:() => "mill-creek-v3", lowWins:true,
         blurb:"Pick your line through four forks and cross beneath the finish gantry.", seconds:null,
         value: r => Math.round(r.elapsed*100)*10, format:clock,
         start() {

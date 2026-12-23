@@ -222,7 +222,7 @@ export class CharacterController {
         this.terrain = terrain;
         this.mill = MILL;
         // The mode is fixed for a run. Tests can compare both glide models.
-        this.realGlide = false;
+        this.realGlide = MILL;
         /** Controls: null reads the pad; an AI rider sets its own (see `bindControls`). */
         this.input = null;
 
