@@ -20,6 +20,10 @@ export default async ({ run, log, shot }) => {
                 if (!board.choose("mill-banks")) throw Error("Missing creek objective");
                 g.runs.start("mill");
             }
+            // The same course at night must keep the daytime trajectory.
+            g.night.setEnabled(alt,true);
+            const event = g.features.by.soundtrack.aurora;
+            if (alt && event.start()) throw Error("Timed Mill Creek admitted reduced gravity");
             await g.ride(210,{fps, drive:i=>{
                 const z = c.position.z, x = c.position.x;
                 const lead = Math.max(8,c.speed*0.55);
@@ -41,6 +45,7 @@ export default async ({ run, log, shot }) => {
         if (process.env.SHOTS) await shot(process.env.SHOTS+"/base-"+alt+".png");
         const expected = alt ? [300,1350,2390] : [300,625,815,2390];
         if (!result.done || result.errors.some(Boolean) || result.bails ||
+            result.flights.length !== (alt ? 7 : 9) ||
             !expected.every(z => result.flights.some(([kind, at]) => kind === "crest" && Math.abs(at-z) < 3)) ||
             (alt ? result.splits[0] < 2 || result.splits[1] > -48 : result.splits[0] > -34 || result.splits[1] < -20)) throw new Error("Incomplete descent");
     }

@@ -21,10 +21,15 @@ test("Mill Creek branches stay in bounds and rejoin at the finish", () => {
 });
 
 test("wind lips rise on the riding surface and leave a bypass", () => {
-    for (const {x,z,front,tail} of ROLLS) {
+    // Heights at the break in slope, independent of the sampled field.
+    // The 1.6875 m final roll is intentionally lower for the gantry runout.
+    const heights = [1.8,2.25,2.34,2.0625,1.8,2.475,1.8,1.9125,2.025,2.2125,1.875,1.8,1.6875];
+    assert.equal(ROLLS.length, heights.length);
+    for (const [i,{x,z,front,tail}] of ROLLS.entries()) {
         assert.ok(clearway(x,z) < 1e-6);
         assert.equal(rollHeight(x,z-front), 0);
-        assert.ok(rollHeight(x,z) > 1.8);
+        assert.ok(Math.abs(rollHeight(x,z)-heights[i]) < 1e-6, "crest at "+z);
+        assert.equal(rollHeight(x-11,z), 0);
         assert.equal(rollHeight(x,z+tail), 0);
         assert.equal(rollHeight(x+11,z), 0);
     }

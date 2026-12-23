@@ -204,7 +204,9 @@ export function createCourse(game) {
     registerMode({
         // The graded landings and Earth gravity change descent times.
         // Leave earlier records in place under the v2 board.
-        id:"mill", name:"Mill Creek", board:() => "mill-creek-v3", lowWins:true,
+        // Aurora Hour changes gravity in free riding. Keep the clocked
+        // course on its surveyed landing arcs, even at night.
+        id:"mill", name:"Mill Creek", fair:true, board:() => "mill-creek-v3", lowWins:true,
         blurb:"Pick your line through four forks and cross beneath the finish gantry.", seconds:null,
         value: r => Math.round(r.elapsed*100)*10, format:clock,
         start() {
