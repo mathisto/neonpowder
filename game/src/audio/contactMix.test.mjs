@@ -1,0 +1,110 @@
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import { FieldAudio } from "./field.js";
+import { scrub } from "./edgeMix.js";
+
+// No AudioContext required. Observe levels immediately before their Web
+// Audio envelope smoothing, including what happens during rapid edge changes.
+function recorder(hz=60) {
+    const taps = {}, tones=[], hits=[];
+    const fake = {
+        boost:0, ctx:{currentTime:0}, scan:0,
+        bed(name,level,rate,pan=0) { taps[name]={level,rate,pan}; },
+        hit(...args) { hits.push(args); return true; },
+        snow:{frequency:{setTargetAtTime(cutoff) {tones.push(cutoff);}}},
+    };
+    const base = {
+        grounded:true, speed:20, velocity:{x:0,z:20}, facing:0, carve:.8,
+        position:{x:0,y:0,z:0}, surface:"powder", edgeLoad:0, edgeSlip:0, powder:.5,
+    };
+    return {
+        taps, tones, hits, fake,
+        step(patch={},dt=1/hz) {
+            const ch = {...base,...patch};
+            FieldAudio.prototype.update.call(fake,ch,{x:0,z:-3},[],5,0,ch.surface==="groomed",1,scrub(ch),+!ch.grounded,dt);
+            fake.ctx.currentTime+=dt;
+            return structuredClone(taps);
+        },
+    };
+}
+
+test("cut pressure is distinct from steering and lateral slip",()=>{
+    const {step}=recorder();
+    const flat=step(), cut=step({edgeLoad:.95}), skid=step({edgeLoad:.95,edgeSlip:6.5});
+    assert.ok(cut.edge.level>flat.edge.level*5);
+    assert.ok(skid.edge.level<cut.edge.level/2);
+    assert.ok(skid.slide.level>cut.slide.level*1.5);
+    assert.equal(scrub({grounded:true,velocity:{x:6,z:9},facing:0,edgeSlip:0}),0);
+    assert.equal(scrub({grounded:true,velocity:{x:6,z:9},facing:0,edgeSlip:12}),1);
+    assert.equal(scrub({grounded:true,velocity:{x:6,z:9},facing:0,onWater:true}),0);
+});
+
+test("depth muffles the board, cut tracks and the pipe expose its bite",()=>{
+    const {step,tones}=recorder();
+    step({powder:.08});
+    step({powder:1});
+    step({powder:1,surface:"groomed"});
+    assert.ok(tones[0]>tones[1]+3000);
+    assert.ok(tones[2]>tones[0]+3500);
+    step({pipeRide:{active:true},powder:1});
+    assert.equal(tones.length,3);
+    step({surface:"whale"});
+    assert.ok(tones.at(-1)<2500);
+});
+
+test("spray and bite decay in seconds at 30, 60 and 144 Hz",()=>{
+    const samples=[];
+    for (const hz of [30,60,144]) {
+        const {step,fake}=recorder(hz);
+        step();
+        step({edgeLoad:1,powder:1});
+        assert.equal(fake.attack,1);
+        const atPeak = fake.spray;
+        for(let i=0;i<hz/6;i++) step({powder:1});
+        samples.push([fake.attack,fake.spray]);
+        assert.ok(fake.spray>0 && fake.spray<atPeak);
+        for(const reset of [{grounded:false},{bail:true},{rail:{}},{onWater:true}]) {
+            step({edgeLoad:1,powder:1});
+            const v=step({...reset,crustBreak:1});
+            assert.equal(fake.spray+fake.attack,0);
+            assert.equal(v.base.level+v.edge.level+v.slide.level,0);
+        }
+    }
+    for(const [attack,spray] of samples) {
+        assert.ok(Math.abs(samples[0][0]-attack)<1e-10);
+        assert.ok(Math.abs(samples[0][1]-spray)<1e-10);
+    }
+});
+
+test("a slow hop does not sound like fast flight and the landing drives the powder tail",()=>{
+    const {step}=recorder();
+    const still=step({grounded:false,velocity:{x:0,z:5},vy:0});
+    const fast=step({grounded:false,velocity:{x:0,z:28},vy:-12});
+    const intoPowder=step({landImpact:10,powder:1});
+    const intoFirm=recorder().step({landImpact:10,powder:0,surface:"groomed"});
+    assert.ok(still.alpine.level<.07 && fast.alpine.level>still.alpine.level*6);
+    assert.ok(intoPowder.slide.level>intoFirm.slide.level*2);
+});
+
+test("touchdown selects a recording and pitch by normal impact and cushioning",()=>{
+    const {fake,hits}=recorder();
+    for(const [landImpact,powder,crust] of [[2,1,0],[10,1,0],[10,1,1]]) {
+        FieldAudio.prototype.touchdown.call(fake,{landImpact,powder,crust},false);
+    }
+    assert.deepEqual(hits.map(a=>a[0]),["soft","soft","firm"]);
+    assert.ok(hits[0][1]<hits[1][1] && hits[0][2]>hits[1][2]);
+    assert.ok(hits[1][1]<hits[2][1] && hits[1][2]<hits[2][2]);
+    assert.ok(hits.every(a=>a[4]==="landing"));
+});
+
+test("unchanged targets do not enqueue more work, lift and machinery bypass the snow envelope",()=>{
+    const calls=[];
+    const param={setTargetAtTime(...args){calls.push(args);}};
+    const voice=()=>({gain:{gain:param},source:{playbackRate:param},pan:{pan:param}});
+    const ctx={ctx:{currentTime:1},voices:{edge:voice(),rail:voice()}};
+    const bed=FieldAudio.prototype.bed.bind(ctx);
+    bed("edge",.5,1); bed("edge",.5,1); bed("edge",0,1); bed("rail",0,1);
+    assert.equal(calls.length,7);
+    assert.equal(calls[3][2],.012);
+    assert.equal(calls[4][2],.045);
+});

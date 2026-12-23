@@ -247,7 +247,7 @@ export class Sfx {
         const whale = surface === "whale" ? 1 : 0;
         const slide = scrub(ch);
         this.field.update(ch, cam, solids, 5 * S.windStrength * weather.windScale,
-            S.windDirection * Math.PI / 180, packed, edge, slide, air);
+            S.windDirection * Math.PI / 180, packed, edge, slide, air, dt);
         this.carveGain.gain.setTargetAtTime(recorded.base && recorded.edge ? 0 : onSnow * edgeGain(ch.speed, edge, packed, slide), t, k);
         // A whale is wet machine snow: a low, heavy hush.
         this.carveBp.frequency.setTargetAtTime(whale ? 520 : packed ? 3200 : 900 + 900 * edge, t, 0.08);
@@ -285,9 +285,9 @@ export class Sfx {
         if (this.arcadeCues && ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
         if (ch.boostStart && !this.field.hit("splat", 0.24, 0.66)) this._burst(0.35, 900, 0.5, "bandpass");
         if (ch.bermHop > 0 && !this.field.hit("soft", ch.bermHop * 0.48, 1.19)) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
-        if (ch.landImpact > 0 && !ch.bailHit) {
+        if (ch.landImpact > 0 && !ch.bailHit && !ch.onWater && !ch.rail) {
             const i = Math.min(1, ch.landImpact / 14);
-            if (!this.field.hit(packed ? "firm" : "soft", 0.16 + 0.8 * i, 1.16 - i * 0.28)) {
+            if (!this.field.touchdown(ch, packed)) {
                 this._thump(0.25 + 0.5 * i, 95, 0.22);
                 this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
             }

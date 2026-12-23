@@ -9,6 +9,14 @@ export class FieldAudio {
         this.ctx = ctx;
         this.out = ctx.createGain();
         this.out.connect(master);
+        // A single shared filter keeps the board's high-frequency detail
+        // under soft snow. Wind, machinery and impacts bypass it.
+        this.snow = ctx.createBiquadFilter();
+        this.snow.type = "lowpass";
+        this.snow.Q.value = -3;
+        this.snow.frequency.value = 9000;
+        this.snow.connect(this.out);
+        this.attack = this.spray = 0;
         this.buffers = {};
         this.voices = {};
         this.next = {};
@@ -32,7 +40,8 @@ export class FieldAudio {
         source.buffer = buffer;
         source.loop = true;
         const pan = ctx.createStereoPanner();
-        source.connect(gain).connect(pan).connect(this.out);
+        const board = name === "base" || name === "edge" || name === "slide";
+        source.connect(gain).connect(pan).connect(board ? this.snow : this.out);
         source.start();
         this.voices[name] = { source, gain, pan };
     }
@@ -55,12 +64,23 @@ export class FieldAudio {
         return true;
     }
 
-    hit(name, level, rate = 1, gap = 0.09) {
+    // The rider's landing must not be swallowed by the cooldown of a
+    // nearby NPC using the same snow recording. Both respect the voice cap.
+    touchdown(ch, packed) {
+        const normal = clamp(ch.landImpact / 12);
+        const firm = packed || ch.pipeRide?.active || ch.crust > 0.54;
+        const cushion = firm ? 0 : clamp(ch.powder ?? ((ch.trackSink || 0) / 0.07));
+        const level = (0.04 + 0.88 * normal) * (1 - 0.16 * cushion);
+        return this.hit(firm ? "firm" : "soft", level,
+            1.14 - 0.24 * normal - 0.09 * cushion, 0.09, "landing");
+    }
+
+    hit(name, level, rate = 1, gap = 0.09, group = name) {
         const buffer = this.buffers[name];
         if (!buffer) return false;
         const t = this.ctx.currentTime;
-        if (this.active >= 8 || this.next[name] > t || level < 0.01) return true;
-        this.next[name] = t + gap;
+        if (this.active >= 8 || this.next[group] > t || level < 0.01) return true;
+        this.next[group] = t + gap;
         const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
         source.buffer = buffer;
         gain.gain.value = clamp(level);
@@ -76,42 +96,71 @@ export class FieldAudio {
         const v = this.voices[name];
         if (!v) return;
         const t = this.ctx.currentTime;
-        v.gain.gain.setTargetAtTime(level, t, name === "alpine" ? 0.16 : 0.045);
-        v.source.playbackRate.setTargetAtTime(rate, t, 0.15);
-        v.pan.pan.setTargetAtTime(pan, t, 0.1);
+        // A queued exponential target keeps approaching its destination.
+        // Avoid re-queuing identical values on every render tick.
+        if (v.level !== level) {
+            const contact = name === "base" || name === "edge" || name === "slide";
+            const tau = name === "alpine" ? 0.12 : contact ? (level ? 0.027 : 0.012) : 0.045;
+            v.gain.gain.setTargetAtTime(level, t, tau);
+            v.level = level;
+        }
+        if (v.rate !== rate) {
+            v.source.playbackRate.setTargetAtTime(rate, t, 0.12);
+            v.rate = rate;
+        }
+        if (v.panTarget !== pan) {
+            v.pan.pan.setTargetAtTime(pan, t, 0.085);
+            v.panTarget = pan;
+        }
     }
 
-    update(ch, cam, solids, wind, angle, packed, edge, slide, air) {
+    update(ch, cam, solids, wind, angle, packed, edge, slide, air, dt) {
         const p = ch.position, vx = ch.velocity.x, vz = ch.velocity.z;
         const dx = p.x - cam.x, dz = p.z - cam.z;
         const inv = 1 / Math.max(0.1, Math.hypot(dx, dz));
         const wx = Math.sin(angle) * wind, wz = Math.cos(angle) * wind;
-        const relative = clamp(Math.hypot(vx - wx, vz - wz) / 36);
+        // Airflow follows the rider relative to the airmass. A slow pop
+        // in still air should not produce a full-speed wind cue.
+        const relative = clamp(Math.hypot(vx - wx, vz - wz, air ? (ch.vy || 0) : 0) / 36);
         const cross = ((vx - wx) * dz - (vz - wz) * dx) * inv;
-        this.bed("alpine", 0.018 * wind + relative ** 2 * 0.8 + air * 0.13 + this.boost * 0.36,
-            0.83 + relative * 0.37 + this.boost * 0.22, Math.tanh(cross / 12) * 0.56);
+        this.bed("alpine", clamp(0.011 * wind + relative ** 2 * 0.59 + air * relative * 0.22 + this.boost * 0.29),
+            0.82 + relative * 0.32 + this.boost * 0.16, Math.tanh(cross / 12) * 0.43);
 
-        const speed = clamp(ch.speed / 28);
-        const move = ch.grounded && !ch.rail && !ch.onWater && !ch.bail ? clamp(ch.speed / 9) : 0;
-        // Unload through the edge change. A fresh bite has a short attack,
-        // followed by a sustained cut. Deep powder keeps more of the base.
-        const hard = packed ? 1 : clamp(ch.crust || 0);
-        const depth = (1-hard)*clamp((ch.trackSink || 0)/0.08);
-        const load = move*clamp((edge-0.35)/0.65);
+        const speed = clamp(ch.speed / 30);
+        const contact = ch.grounded && !ch.rail && !ch.onWater && !ch.bail;
+        const move = contact ? clamp(ch.speed / 7) : 0;
+        const hard = packed || ch.pipeRide?.active ? 1 : clamp(ch.crust || 0);
+        const depth = (1 - hard) * clamp(ch.powder ?? ((ch.trackSink || 0) / 0.07));
+        const wet = ch.surface === "whale";
         const now = this.ctx.currentTime;
-        const dt = Math.max(0.001,now-(this.edgeTime ?? now));
-        const bite = clamp((load-(this.load ?? load))/dt*0.14);
-        this.attack = Math.max(bite,(this.attack || 0)*Math.exp(-dt/0.11));
-        this.load = load;
+        // Pressure can change without steering, and a sliding board can be
+        // under load without cutting a clean arc. Older poses lack edgeLoad.
+        const load = move * clamp(ch.edgeLoad ?? ((edge - 0.35) / 0.65));
+        const cut = load * (1 - 0.72 * slide);
+        const step = Math.max(0.001, dt ?? (now - (this.edgeTime ?? now)));
+        const strike = clamp((cut - (this.lastCut ?? cut)) / step * 0.13);
+        const impact = ch.bailHit ? 0 : clamp((ch.landImpact || 0) / 12);
+        this.attack = contact ? Math.max(strike, (this.attack || 0) * Math.exp(-step / 0.09)) : 0;
+        // A cuff of displaced snow outlasts the pressure pulse. It must
+        // release on takeoff, entry to water or transfer to a rail.
+        const displaced = move * depth * Math.max(slide, load * 0.63, impact);
+        this.spray = contact ? Math.max(displaced, (this.spray || 0) * Math.exp(-step / 0.16)) : 0;
+        this.lastCut = cut;
         this.edgeTime = now;
-        const side = Math.tanh(ch.carve*1.6)*Math.sign(vx*dx+vz*dz);
-        this.bed("base", move*(0.33+speed*0.5)*(1-0.52*hard)*(1-0.32*load+0.1*depth),
-            0.68+speed*0.42-depth*0.08);
-        this.bed("edge", (0.08*move+load*(0.49+0.32*hard+0.18*this.attack))*(1-0.62*slide),
-            0.69+0.21*hard+speed*0.24+load*0.12-depth*0.09,0.24*side);
-        this.bed("slide", move*(slide+load*(1-slide)*(0.17*depth+0.12*this.attack))*(0.68+0.32*hard),
-            0.75+speed*0.38-depth*0.09,-0.19*side);
-        if (ch.crustBreak > 0) this.hit("crust", 0.22 + 0.64 * ch.crustBreak, 0.84 + speed * 0.32, 0.22);
+        const side = Math.tanh(ch.carve * 1.6) * (vx * dx + vz * dz) * inv / Math.max(1, Math.hypot(vx, vz));
+        const lowpass = wet ? 2050 : 6200 + 4400 * hard - 4400 * depth + 1100 * speed;
+        if (contact && this.snow && Math.abs((this.cutoff || 0) - lowpass) > 80) {
+            this.snow.frequency.setTargetAtTime(lowpass, now, 0.055);
+            this.cutoff = lowpass;
+        }
+        this.bed("base", move * (0.35 + speed * 0.47) * (1 - 0.39 * hard) * (1 - 0.43 * load + 0.1 * depth),
+            0.72 + speed * 0.36 - depth * 0.08);
+        this.bed("edge", (0.032 * move + cut * (0.46 + 0.27 * hard + 0.18 * this.attack)) * (wet ? 0.58 : 1),
+            0.73 + 0.17 * hard + speed * 0.2 + cut * 0.1 - depth * 0.08, 0.24 * side);
+        this.bed("slide", move * clamp(slide * (0.69 + 0.27 * hard) + 0.39 * this.spray
+            + load * (1 - slide) * 0.19 * this.attack + impact * 0.14),
+            0.78 + speed * 0.31 + slide * 0.09 - depth * 0.12, -0.23 * side);
+        if (contact && ch.crustBreak > 0) this.hit("crust", 0.22 + 0.64 * ch.crustBreak, 0.84 + speed * 0.32, 0.22);
 
         // Scan the streamed towers at 8 Hz. Only the closest sheave is voiced.
         const t = this.ctx.currentTime;
