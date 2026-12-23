@@ -282,6 +282,7 @@ async function boot() {
         input.runPressed = restart;
         contact.resetStroke();
         figure.snowWear.reset();
+        terrain.deform.snowpack.reset();
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;
         ch.grounded = true;
@@ -483,6 +484,12 @@ async function boot() {
         Object.assign(_ext, character.ext);
         features.run("pre", dt);
         _from.copyFrom(character.position);
+        if (dt > 0 && !features.by.clips.playing) {
+            const pack = terrain.deform.snowpack;
+            const solo = runs.state === "free" && !net.room;
+            if (pack.enabled !== solo) pack.reset();
+            pack.enabled = solo;
+        }
         character.update(dt, rig);
         Object.assign(character.ext, _ext);
         if (!character.captor) {

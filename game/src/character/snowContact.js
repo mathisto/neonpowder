@@ -208,7 +208,8 @@ export class SnowContact {
         const ax = landing ? x - 0.68 * Math.sin(ch.facing) / scale : this._prevX;
         const az = landing ? z - 0.68 * Math.cos(ch.facing) : this._prevZ;
         const depth = cutTrack(this.field, ax, az, x, z, ch.facing, ch.carve,
-            this._impact, packed, scale, ch.surf, false, body);
+            this._impact, packed, scale, ch.surf, false, body,
+            this.field.snowpack?.enabled && !packed ? this.field.snowpack : null);
         this._impact *= Math.exp(-dt / 0.085);
         // The filtered groove is shallower than its center sample, especially
         // under a loaded edge. Keep this estimate visual and off the controller.

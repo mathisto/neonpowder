@@ -411,7 +411,8 @@ export class Terrain {
      * @param {number} x @param {number} z
      */
     heightAt(x, z) {
-        const h = this.heightfield.heightAt(x, z) + this.deform.bowls.height(x, z) + this.deform.piles.height(x, z);
+        const h = this.heightfield.heightAt(x, z) + this.deform.bowls.height(x, z) + this.deform.piles.height(x, z)
+            + this.deform.snowpack.height(x, z);
         return this.floor ? this.floor.heightAt(x, z, h) : h;
     }
 
@@ -419,7 +420,15 @@ export class Terrain {
     normalAt(x, z, out) {
         if (this.floor?.normalAt(x, z, out)) return out;
         this.heightfield.normalAt(x, z, out);
-        const { bowls: b, piles } = this.deform;
+        const { bowls: b, piles, snowpack } = this.deform;
+        if (snowpack.enabled && snowpack.hasBerms) {
+            // Average the slope over the binding span. A sharp grain-scale
+            // gradient would launch the board like a tiny kicker.
+            const e = 0.28;
+            out.x -= out.y * (snowpack.height(x + e, z) - snowpack.height(x - e, z)) / (2 * e);
+            out.z -= out.y * (snowpack.height(x, z + e) - snowpack.height(x, z - e)) / (2 * e);
+            out.normalize();
+        }
         if (piles.count) {
             const e = 0.025;
             out.x -= out.y * (piles.height(x + e, z) - piles.height(x - e, z)) / (2 * e);

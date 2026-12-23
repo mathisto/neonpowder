@@ -9,7 +9,7 @@
 //
 // Output channels:
 //   R,G  dH/dx, dH/dz in metres per metre
-//   B    rock mask, 0 = snow, 1 = bare rock
+//   B    surface mask, -1 = crust, 0 = snow, 1 = bare rock
 //   A    exposure: 1 on scoured crests, 0 in sheltered hollows
 
 varying vUV: vec2f;

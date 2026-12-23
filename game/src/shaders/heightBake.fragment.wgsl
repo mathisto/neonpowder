@@ -96,5 +96,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let whale = whaleField(p);
     h += whale.x + whale.y * 0.07 * noise2(p * 0.8);
 
-    fragmentOutputs.color = vec4f(h, rockMask, 0.0, 1.0);
+    // Store the refrozen skin in the unused negative half of the rock
+    // channel. Snow and exposed rock are mutually exclusive.
+    let crust = smoothstep(0.54, 0.86, powder) * (1.0 - fl.x) * (1.0 - mark.x);
+    fragmentOutputs.color = vec4f(h, select(-crust, rockMask, rockMask > 0.0), 0.0, 1.0);
 }

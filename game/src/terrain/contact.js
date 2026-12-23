@@ -1,11 +1,16 @@
 import { powderDepth } from "./drifts.js";
 
+/** The controller tests the same edge load used to cut the snow. */
+export function boardPressure(edge, skid, load, body) {
+    return body ? 1.8 : 0.52 + 0.42 * edge + 0.28 * skid + 0.85 * load;
+}
+
 /**
  * Board contact in meters on the unrolled slope. A stroke stores two
  * endpoints, not a rate. Drawing it again asks for the same indentation.
  * Positive side is the right of the path. The pipe runs along world Z.
  */
-export function cutTrack(field, x0, z0, x, z, yaw, lean, load, packed, scale, age = 1, ski = false, body = false) {
+export function cutTrack(field, x0, z0, x, z, yaw, lean, load, packed, scale, age = 1, ski = false, body = false, pack = null) {
     const dx = (x - x0) * scale, dz = z - z0;
     const length = Math.hypot(dx, dz);
     if (length < 0.0001 || length > 5) return 0;
@@ -19,18 +24,23 @@ export function cutTrack(field, x0, z0, x, z, yaw, lean, load, packed, scale, ag
     const radius = Math.max(half, field.texel * 1.45);
     const offset = body || ski ? 0 : 0.09 * lean;
     const rightX = offset * fz / scale, rightZ = -offset * fx;
-    const pressure = body ? 1.8 : 0.52 + 0.42 * edge + 0.28 * skid + 0.85 * load;
+    const pressure = boardPressure(edge, skid, load, body);
     // Use the same settled depth for a live pass and a re-stamped old track.
     const yielding = packed ? 0.024 : 0.073 + 0.031 * powderDepth(x, z);
-    const depth = yielding * pressure * age;
+    const depth = yielding * pressure * age * (1 - 0.8 * (pack?.intact || 0));
     const along = (dx * fx + dz * fz) / length;
     const bias = Math.abs(slip) > 0.28 ? Math.sign(slip) : -lean;
     const side = Math.max(-1, Math.min(1, bias * Math.sign(along || 1)));
     // Cross-section integrals: floor 1.48 radii, both shoulders 1.10.
     // Lose volume to compaction and airborne grains, then fluff the rest.
     const loose = (packed ? 0.14 : 0.42) * (1 - 0.26 * skid) * 1.18;
+    // A broad skid transports more of the cut to the leading shoulder.
+    // Spend part of the spray allowance, without exceeding the swept volume.
+    const ridge = depth * (loose + (pack ? 0.22 * skid : 0)) * (1.48 / 1.10);
+    const compression = age * (0.68 + 0.3 * edge) * (1 - 0.8 * (pack?.intact || 0));
     field.stroke(x0 + rightX, z0 + rightZ, x + rightX, z + rightZ,
-        radius, depth, depth * loose * (1.48 / 1.10), age * (0.68 + 0.3 * edge), side, scale, body);
+        radius, depth, ridge, compression, side, scale, body);
+    pack?.sweep(x0 + rightX, z0 + rightZ, x + rightX, z + rightZ, radius, ridge, side);
     return depth;
 }
 

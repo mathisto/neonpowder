@@ -28,7 +28,8 @@ import { latchTricks, input as padInput, rumble as padRumble } from "../core/inp
 import { expDamp } from "../core/camera.js";
 import { MILL } from "../core/course.js";
 import { PipeRide } from "./pipeRide.js";
-import { powderDepth } from "../terrain/drifts.js";
+import { boardPressure } from "../terrain/contact.js";
+import { crustCover, powderDepth } from "../terrain/drifts.js";
 import { groomSD, whaleUnder } from "../terrain/groom.js";
 
 /**
@@ -363,6 +364,7 @@ export class CharacterController {
 
         /** Old-track sensor (OldTracks), set by main. */
         this.tracks = null;
+        this.crust = this.crustBreak = 0;
         /** Eased drag multiplier from the snow underfoot. */
         this.snowDrag = POWDER_DRAG;
         /** The snow underfoot: "powder", "groomed", "track" or "whale". */
@@ -384,6 +386,7 @@ export class CharacterController {
             this.#cancelId = padInput.cancelId;
             this.cancelCharge();
         }
+        this.crustBreak = 0;
         // Paused (the overlay's freeze): nothing moves, and nothing divides by 0.
         // One-frame reports must not be read again on every frame of the pause.
         if (!(dt > 0)) {
@@ -392,6 +395,7 @@ export class CharacterController {
             this.bailHit = 0;
             return;
         }
+        this.crust = 0;
         bindControls(this);
         const h = Math.min(dt, 1 / 30);
         this.prevVelocity.copyFrom(this.velocity);
@@ -517,9 +521,22 @@ export class CharacterController {
             const surface = whaleUnder(px0, pz0) ? "whale"
                 : this.tracks.inTrack ? "track"
                 : groomSD(px0, pz0) < 0 ? "groomed" : "powder";
+            const powder = surface === "powder" && !this.pipeRide.active ? powderDepth(px0, pz0) : 0;
+            const pack = this.terrain.deform?.snowpack;
+            if (pack?.enabled) {
+                pack.follow(px0, pz0);
+                const cover = powder > 0.54 && this.grounded && this.surf > 0.02 && !this.rail && !this.onWater && !this.park?.pipeAt(px0, pz0)
+                    ? crustCover(powder) : 0;
+                const { x: vx, z: vz } = this.velocity;
+                const lateral = vx * Math.cos(this.facing) - vz * Math.sin(this.facing);
+                const skid = Math.abs(lateral) / Math.max(1, Math.hypot(vx, vz));
+                const pressure = boardPressure(Math.abs(this.carve), skid, 0, bailing);
+                this.crustBreak = pack.load(px0, pz0, cover, pressure, h);
+                this.crust = pack.intact;
+            }
             const want = surface === "whale" ? WHALE_DRAG : surface === "track" ? TRACK_DRAG
                 : surface === "groomed" ? GROOM_DRAG
-                : this.pipeRide.active ? POWDER_DRAG : POWDER_DRAG * (0.92 + 0.20 * powderDepth(px0, pz0));
+                : this.pipeRide.active ? POWDER_DRAG : POWDER_DRAG * (0.92 + 0.20 * powder - 0.28 * this.crust);
             this.snowDrag = expDamp(this.snowDrag, want, want < this.snowDrag ? 6 : 2.5, h);
             if (this.grounded && !this.rail) {
                 // Plowing into a whale: one heavy thump. Fresh corduroy: a fine,
@@ -608,6 +625,14 @@ export class CharacterController {
             if (this.position.y <= gy) {
                 this._land(gy, rig, this.pipeRide.impact());
                 this.pipeRide.landed();
+                const pack = this.terrain.deform?.snowpack;
+                if (pack?.enabled && this.tracks && this.surface === "powder" && this.landImpact > 2 &&
+                    !this.park?.pipeAt(this.position.x, this.position.z) && !this.onWater) {
+                    const { x, z } = this.position;
+                    const pressure = boardPressure(Math.abs(this.carve), 0, Math.min(1, this.landImpact / 13), this.bail > 0);
+                    this.crustBreak = pack.load(x, z, crustCover(powderDepth(x, z)), pressure, 0);
+                    this.crust = pack.intact;
+                }
             }
         }
         this._prevGroundY = gy;

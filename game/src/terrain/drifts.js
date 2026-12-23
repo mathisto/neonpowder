@@ -23,6 +23,12 @@ export function powderDepth(x, z) {
     return smooth(Math.max(0, Math.min(1, (cover - 0.23) / 0.58)));
 }
 
+// A thaw followed by a clear, cold night leaves a supporting skin on
+// deeper sheltered pockets. Keep the shoulder gradual in both bakes.
+export function crustCover(depth) {
+    return smooth(Math.max(0, Math.min(1, (depth - 0.54) / 0.32)));
+}
+
 export const DRIFT_WGSL = /* wgsl */ `
 fn stormLayer(p: vec2f, tag: i32) -> f32 {
     let cell = vec2i(floor(p));

@@ -101,7 +101,7 @@ export class Playback {
         // dt 0 they would fire again every frame, so they go now, as the next
         // live frame would have cleared them.
         ch.report = ch.pressReport = ch.crashReport = null;
-        ch.landImpact = ch.bailHit = ch.thud = ch.bermHop = ch.jumped = 0;
+        ch.crustBreak = ch.landImpact = ch.bailHit = ch.thud = ch.bermHop = ch.jumped = 0;
         ch.perfect = false;
         if (ch.boostStart) ch.boostStart = false;
         ch.pop = -1;

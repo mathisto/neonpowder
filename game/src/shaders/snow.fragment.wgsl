@@ -220,7 +220,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let aux = textureSampleLevel(auxTex, auxTexSampler, input.vHeightUV, 0.0);
     let impact = impactProfile(world.xz);
     var grad = aux.xy + impact.yz;
-    let rockMask = aux.z;
+    let rockMask = max(0.0, aux.z);
     let exposure = aux.w;
 
     // Groomed runs and whales are smooth: no sastrugi on either (terrain/groom.js).
@@ -397,6 +397,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     roughness = mix(roughness, 0.56, corduroy);
     var f0 = vec3f(0.028);
     var thickness = 1.0; // 1 = deep drift, 0 = thin crust
+
+    // A thin blue sheen on undisturbed plates. A shallow scrape leaves it
+    // intact. A deep edge tears through and exposes soft grains beneath.
+    let skin = max(0.0, -aux.z) * (1.0 - smoothSnow) * (1.0 - smoothstep(0.014, 0.05, deformDepth + deformBerm));
+    albedo *= mix(vec3f(1.0), vec3f(0.91, 0.96, 1.0), skin);
+    roughness = mix(roughness, 0.26, skin);
+    thickness = mix(thickness, 0.49, skin);
 
     // Compressed snow: denser, darker, tighter specular, scatters less.
     albedo = mix(albedo, vec3f(0.62, 0.665, 0.755), compression * 0.85);

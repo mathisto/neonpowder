@@ -23,6 +23,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 
+import { Snowpack } from "./snowpack.js";
 import { TreePiles } from "./treePiles.js";
 import { ImpactBowls } from "./contact.js";
 import { S } from "../core/settings.js";
@@ -51,6 +52,7 @@ export class DeformationField {
         this.scene = scene;
         this.bowls = new ImpactBowls();
         this.piles = new TreePiles();
+        this.snowpack = new Snowpack();
         this.res = Math.max(512, S.deformResolution | 0);
         this.size = COVERAGE;
         this.texel = this.size / this.res;

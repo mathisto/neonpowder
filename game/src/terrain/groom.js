@@ -233,8 +233,7 @@ function smoothstep(a, b, x) {
  * The run's distance field, self-contained (the vertex shader has no park
  * code), with its own copy of the park hash.
  */
-export const GROOM_WGSL = /* wgsl */ `
-${reserveWGSL()}
+export const GROOM_HASH_WGSL = /* wgsl */ `
 fn groomHash(a: i32, b: i32, c: i32) -> f32 {
     var h = (bitcast<u32>(a) * 0x27d4eb2du) ^ (bitcast<u32>(b) * 0x165667b1u) ^ (bitcast<u32>(c) * 0x9e3779b1u) ^ ${SEED_WGSL};
     h = (h ^ (h >> 15u)) * 0x85ebca6bu;
@@ -242,6 +241,11 @@ fn groomHash(a: i32, b: i32, c: i32) -> f32 {
     h = h ^ (h >> 16u);
     return f32(h) / 4294967296.0;
 }
+`;
+
+export const GROOM_WGSL = /* wgsl */ `
+${reserveWGSL()}
+${GROOM_HASH_WGSL}
 
 fn groomColumn(ci: i32) -> bool {
     if (groomHash(ci, 0, 27) < ${P_LANE}) { return false; }
