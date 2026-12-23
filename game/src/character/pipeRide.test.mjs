@@ -228,3 +228,67 @@ test("stalled rider recovers by turning downhill then across at each step rate",
         assert.ok(a.airs > 0, String(hz));
     }
 });
+
+for (const hz of [30, 60, 144]) {
+    test("release from a pipe hollow, shallow exit or reversed tuck at " + hz + " Hz", () => {
+        for (const [z, grade, yaw, tuck] of [
+            [92, 0.12, Math.PI / 2, false], // run-out rises faster than the local grade
+            [45, 0, Math.PI / 2, false],   // straight across a flat hollow
+            [45, 0.27, Math.PI, true],     // looking uphill, held trigger cancels gravity
+            [45, 0.04, Math.PI, false],    // cruise cancels the remaining pull
+        ]) {
+            const c = rider(0, 0, z, grade);
+            c.facing = yaw;
+            if (tuck) button(7, 1);
+            for (let k = 0; k < hz * 3; k++) step(c, 1 / hz);
+            assert.ok(c.position.z - z > 3, JSON.stringify({ z, grade, yaw, tuck, at: c.position.z }));
+            assert.ok(c.velocity.z > 1);
+            assert.equal(c.pipeRide.airs, 0);
+        }
+    });
+    test("a held brake keeps the rider stopped on a flat floor at " + hz + " Hz", () => {
+        const c = rider(0, 0, 45, 0);
+        c.facing = 0;
+        button(6, 1);
+        for (let k = 0; k < hz * 3; k++) step(c, 1 / hz);
+        assert.equal(c.position.z, 45);
+    });
+}
+
+test("the board and boots share the loaded edge across a sloping pipe", async () => {
+    const { Figure, B_FOOT_L, B_FOOT_R } = await import("./figure.js");
+    const { boardAxes } = await import("./stance.js");
+    const { Vector3 } = await import("@babylonjs/core/Maths/math.vector");
+    for (const x of [0, -6.5, 6.5, 8.5]) for (const yaw of [0, 0.45, Math.PI / 2]) {
+        const c = rider(x);
+        c.facing = yaw;
+        const height = c.terrain.heightAt;
+        c.terrain.normalAt = (x, z, n) => n.set((height(x - 0.01, z) - height(x + 0.01, z)) / 0.02, 1, 0.27).normalize();
+        step(c, 1 / 60);
+        c.edge = x < 0 ? -0.27 : 0.27;
+        c.trackSink = 0.055;
+        const fig = new Figure(c.terrain);
+        const pos = c.position.clone();
+        for (let i = 0; i < 20; i++) fig.update(1 / 60, c);
+        assert.ok(c.position.equals(pos));
+        const lift = -fig.sink - 0.06, a = boardAxes(c);
+        const at = (u, v, w) => {
+            const point = c.position.add(c.boardNormal.scale(lift));
+            point.addInPlace(Vector3.FromArray(a).scale(u));
+            point.addInPlace(Vector3.FromArray(a, 3).scale(v));
+            point.addInPlace(Vector3.FromArray(a, 6).scale(w));
+            return c.trickActive ? Vector3.TransformNormal(point.subtract(c.trickPivot), c.trickMatrix).add(c.trickPivot) : point;
+        };
+        let closest = Infinity;
+        for (let i = -12; i <= 12; i++) for (const sign of [-1, 1]) {
+            const p = at(sign * (0.127 + 0.024 * (i / 12) ** 2), 0, i * 0.05);
+            closest = Math.min(closest, p.y - height(p.x, p.z));
+        }
+        assert.ok(closest > -0.002 && closest < 0.06, JSON.stringify({ x, yaw, lift, closest }));
+        for (const [bone, sign] of [[B_FOOT_L, 1], [B_FOOT_R, -1]]) {
+            const boot = Vector3.FromArray(fig.world, bone * 16 + 12);
+            const pad = at(-0.035 * Math.cos(0.21), 0.1385, sign * (0.25 - 0.035 * Math.sin(0.21)));
+            assert.ok(Vector3.Distance(boot, pad) < 0.0001);
+        }
+    }
+});

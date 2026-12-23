@@ -26,7 +26,7 @@
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 import { CrashPose } from "./crashPose.js";
-import { plantFoot, boardAxes, SKI_HALF } from "./stance.js";
+import { plantFoot, boardAxes, supportedLift, SKI_HALF } from "./stance.js";
 
 const _tv = new Vector3();
 
@@ -388,6 +388,11 @@ export class Figure {
         this.sink = damp(this.sink, -0.08 + cut, 24, h);
 
         this._read(h, ch);
+        // The player's board and ankle targets use this same lift, including
+        // the correction for sidecut, roll and a concave transition.
+        if (ch.trackSink !== undefined && ch.grounded && !ch.rail && !ch.bail && !ch.captor) {
+            this.sink = -0.06 - supportedLift(this.terrain, ch, -this.sink - 0.06);
+        }
         ch.crashLift = 0;
         if (this._fresh || !(ch.bail > 0) || ch.captor || ch.pose) this.crash.active = false;
         for (let f = 0; f < 2; f++) {

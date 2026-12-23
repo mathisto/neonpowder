@@ -118,6 +118,8 @@ export class PipeRide {
     cancelIntent() {
         this.transferSide = 0;
         this.slowTime = 0;
+        this.stall = 0;
+        this.pushSpeed = 0;
         this.pumpReady = false;
         this.lastTuck = 0;
     }
@@ -221,6 +223,20 @@ export class PipeRide {
             if (away > 0) this.vs -= Math.sign(P.v) * 5 * away * h;
         }
 
+        // On a flat hollow or a fading pipe the drift can reverse. An uphill
+        // tuck can also cancel gravity exactly. A stalled rider pushes off
+        // along the pipe without changing stance or feeding wall/air speed.
+        // Use hysteresis so drag can't keep restarting the push every frame.
+        const freeToSlide = !bailing && !c.captor && !c.powerCarve && controls.brake < 0.15;
+        if (!freeToSlide || Math.abs(this.vs) > 3 || this.va > 3.5 || this.va < -2) this.stall = 0;
+        else if (this.stall > 0 || Math.abs(this.va) < 1.2) this.stall += h;
+        if (this.stall < 0.35) this.pushSpeed = this.va;
+        else {
+            this.pushSpeed = Math.min(2.6, this.pushSpeed + 3.5 * h);
+            this.va = Math.max(this.va, this.pushSpeed);
+            this.drift = Math.max(0, Math.min(this.drift, this.va));
+        }
+
         // Compress high on the descent, extend as the transition flattens.
         // The tuck release can pay only once per descent, never while stopped.
         const down = side * this.vs < -2 && !bailing && controls.brake < 0.15;
@@ -317,7 +333,7 @@ export class PipeRide {
         const Q = c.park.pipeAt(c.position.x, nz, _pipe);
         this.angle = Q ? Q.angle : th;
         c._groundVy = this.vs * Math.sin(this.angle) + this.va * dHdz;
-        c.boardNormal.copyFrom(_up);
+        this._grade();
         this.tilt = this.angle;
         this._px = c.position.x;
         this._pz = nz;
@@ -481,7 +497,15 @@ export class PipeRide {
         }
         // Facing is the direction of travel.
         if (Math.hypot(this.va, this.vs) > 0.5) c.facing = Math.atan2(this.vs, this.va);
-        c.boardNormal.copyFrom(_up);
+        this._grade();
+    }
+
+    // The trick transform rolls the whole rig onto the wall. Remove only
+    // that roll from the real normal, preserving the grade along the pipe.
+    _grade() {
+        const c = this.c, n = c.groundNormal;
+        const co = Math.cos(this.angle), si = Math.sin(this.angle);
+        c.boardNormal.set(n.x * co + n.y * si, n.y * co - n.x * si, n.z);
     }
 
     /** End of a grounded pipe frame: run the bookkeeping on the unrolled velocity. */
@@ -517,7 +541,7 @@ export class PipeRide {
         Matrix.RotationAxisToRef(_A, t, _t);
         const H = this.k.PIVOT_H;
         const flip = Math.sin(c.flip * 0.5) ** 2;
-        const k = (1 - flip) * Math.min(1, Math.abs(t) / 0.15);
+        const k = (1 - flip) * (this.active ? 1 : Math.min(1, Math.abs(t) / 0.15));
         if (c.trickActive) {
             c.trickMatrix.multiplyToRef(_t, _m);
             c.trickMatrix.copyFrom(_m);

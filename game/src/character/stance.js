@@ -105,3 +105,37 @@ export function plantFoot(ch, f, lift, out) {
     }
     return out;
 }
+
+/**
+ * Ground the loaded edge before solving either leg. Sample the running
+ * surface, including the last few centimeters before the tips turn up
+ * (art/gear/planks.py). Work in the same world frame as Board.update.
+ * Lift along the surface normal rather than world Y on steep transitions.
+ * A discontinuity beyond the lip must not carry the rider up a cliff.
+ */
+export function supportedLift(terrain, ch, lift) {
+    const a = boardAxes(ch), p = ch.position, n = ch.boardNormal;
+    const m = ch.trickActive && ch.trickMatrix.m, q = ch.trickPivot;
+    const normalY = m ? n.x * m[1] + n.y * m[5] + n.z * m[9] : n.y;
+    if (normalY < 0.1) return lift;
+    let gap = -Infinity;
+    for (let j = -2; j <= 2; j++) {
+        const tip = Math.abs(j) === 2;
+        const along = j * (ch.ski ? 0.35 : 0.311);
+        const half = ch.ski ? 0.195 : tip ? 0.151 : j ? 0.137 : 0.127;
+        for (let i = -1; i <= 1; i += 2) {
+            const side = i * half;
+            let x = p.x + n.x * lift + a[0] * side + a[6] * along;
+            let y = p.y + n.y * lift + a[1] * side + a[7] * along;
+            let z = p.z + n.z * lift + a[2] * side + a[8] * along;
+            if (m) {
+                const u = x - q.x, v = y - q.y, w = z - q.z;
+                x = q.x + u * m[0] + v * m[4] + w * m[8];
+                y = q.y + u * m[1] + v * m[5] + w * m[9];
+                z = q.z + u * m[2] + v * m[6] + w * m[10];
+            }
+            gap = Math.max(gap, terrain.heightAt(x, z) - y);
+        }
+    }
+    return Math.min(0.145, Math.max(lift, lift + gap * normalY + 0.005));
+}
