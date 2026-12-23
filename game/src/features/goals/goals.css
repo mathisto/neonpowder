@@ -112,3 +112,20 @@ dialog.pm.pm-design .gl-gear-page button:enabled:focus {
 .gl-gap-row.found .gl-gap-best { color: var(--frost); }
 .pm .gl-gap-row[aria-pressed="true"] { background: rgba(34, 243, 255, 0.1); }
 .pm .gl-gap-row[aria-pressed="true"] .gl-gap-times { color: var(--accent); }
+.gl-unlock:not([hidden]) {
+    position: absolute;
+    top: clamp(44px, 9vh, 108px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(420px, 76vw);
+    padding: 12px 20px 15px;
+    color: white;
+    font: 700 16px/1.25 Barlow,sans-serif;
+    text-align: center;
+    background: rgb(14 25 35 / 94%);
+    border-top: 3px solid #f4cd77;
+    pointer-events: none;
+}
+.gl-unlock span { color: #f4cd77; }
+.gl-unlock strong { display:block; margin-top:4px; font:800 clamp(21px, 2.6vh, 30px)/1.1 Barlow,sans-serif; }
+.gl-unlock[hidden], .pr [hidden] { display:none; }

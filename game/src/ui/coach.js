@@ -1,3 +1,4 @@
+import { careerKey } from "../core/career.js";
 /** Optional coaching: an offered instruction is never proof of learning. */
 import { input } from "../core/input.js";
 import { bindingLabel, onChange as onBindingsChange } from "../core/bindings.js";
@@ -5,7 +6,7 @@ import { CHAIN_WINDOW } from "../character/tricks.js";
 import { hudSettings, hudAttention } from "./hudSettings.js";
 import { demonstratedLessons } from "./coachProgress.js";
 
-const KEY = "neonpowder.tips.v2";
+const KEY = careerKey("neonpowder.tips.v2");
 const SHOW = 5, GAP = 8;
 const key = (id) => bindingLabel(id);
 export const LESSONS = Object.freeze({

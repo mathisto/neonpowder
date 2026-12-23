@@ -1,3 +1,4 @@
+import { careerKey } from "../core/career.js";
 /** Riding preferences are separate from renderer tuning and survive reloads. */
 export const HUD_DEFAULTS = Object.freeze({
     preset: "contextual", speed: false, history: false, teaching: true,
@@ -11,7 +12,7 @@ export const HUD_SCHEMA = Object.freeze([
     { key: "danger", label: "Keep danger cues when HUD is hidden", type: "boolean" },
     { key: "textScale", label: "HUD text size", type: "range", min: 1, max: 2, step: 0.1 },
 ]);
-const KEY = "neonpowder.hud.v1";
+const KEY = careerKey("neonpowder.hud.v1");
 const listeners = new Set();
 export function validHudValue(key, value) {
     if (key === "preset") return ["contextual", "detailed", "hidden"].includes(value) ? value : HUD_DEFAULTS.preset;

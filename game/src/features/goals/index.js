@@ -13,6 +13,7 @@
  */
 
 import "./goals.css";
+import { inCareer } from "../../core/career.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -27,10 +28,10 @@ import { BY_ID } from "./goalData.js";
 import { GEAR, Wardrobe, called, earned, nextBySets } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
-import { GoalHud, resultsBlock, sponsorRow, rewardRow } from "./hud.js";
+import { GoalHud, resultsBlock, rewardRow, unlockBanner } from "./hud.js";
 import { goalsPage, gapsPage, gearPage } from "./page.js";
 import { loadSheets, sheets } from "./sponsorBoards.js";
-import { sponsorLine, startGear, runReward } from "./sponsorLine.js";
+import { startGear, runReward } from "./sponsorLine.js";
 
 /** Seconds a finished set stays on screen before the next one. */
 const SET_PAUSE = 3.5;
@@ -58,7 +59,8 @@ export function create(game) {
     /** Cards waiting for the middle of the screen: [tone, name, points, stats]. */
     const cards = [];
     const inRun = { gear: null, goals: [], gaps: new Map() };
-    let resultsEl = null, receipt = null, boardTex = null, printed = "", lastSponsor = -1;
+    let resultsEl = null, receipt = null, boardTex = null, printed = "";
+    const unlock = unlockBanner(hud);
     const frame = { game, ch, runs, tricks, speed: 0 };
     /** What gear is earned by; see `Have` in gear.js. */
     const have = {
@@ -125,8 +127,8 @@ export function create(game) {
             if (owned.has(g.id) || !earned(g, have)) continue;
             owned.add(g.id);
             events.push({ kind: "gear", id: g.id, name: g.name });
-            const kind = g.slot === "glow" ? "edge glow" : g.slot;
-            cards.push(["bank", `New ${kind}: ${g.name}`, "Earned", "Wear it from the Gear page of the menu"]);
+            unlock.queue(g);
+            if (inCareer) self.recentGear = g;
             hud.logLine(`Earned ${called(g)}`, "", "bank");
         }
     };
@@ -140,7 +142,8 @@ export function create(game) {
         let base = 0;
         for (const ev of tricks.events) if (ev.kind === "land" && !ev.extra) base = ev.points;
         const pts = paid.reduce((a, g) => a + g.points, 0);
-        for (const g of found) {
+        const practice = inCareer && runs.state === "free";
+        if (!practice) for (const g of found) {
             const isNew = book.land(g.id, base + pts);
             gaps.push({ gap: g, isNew });
             events.push({ kind: "gap", id: g.id, name: g.name, points: paid.includes(g) ? g.points : 0, isNew });
@@ -155,10 +158,10 @@ export function create(game) {
         // The best one last, so its card is the one that stays up.
         for (const g of [...paid].reverse()) {
             const v = book.found[g.id];
-            const isNew = v.n === 1;
+            const isNew = !practice && v.n === 1;
             tricks.addTrick(g.name, g.points, {
                 tone: "gap", fresh: false,
-                stats: isNew ? `New gap, ${book.count} of ${GAPS.length} found` : `Landed ${v.n} times, best air ${v.best.toLocaleString("en-US")}`,
+                stats: practice ? "Practice" : isNew ? `New gap, ${book.count} of ${GAPS.length} found` : `Landed ${v.n} times, best air ${v.best.toLocaleString("en-US")}`,
             });
             const ev = tricks.events[tricks.events.length - 1];
             if (ev?.extra) ev.grade = c.grade;
@@ -191,7 +194,7 @@ export function create(game) {
 
     // ------------------------------------------------------------ goals
     const countGoals = (dt) => {
-        const on = runs.state !== "free";
+        const on = runs.state !== "free" || runs.events.some(e => e.kind === "runEnd");
         frame.speed = ch.grounded || ch.rail ? ch.speed : 0;
         board.feed("tick", dt, frame, on);
         // A chain that closed and opened again in one frame starts over between the two.
@@ -247,18 +250,13 @@ export function create(game) {
         const togo = next ? next.sets - board.sets : 0;
         resultsEl = resultsBlock(inRun.goals, inRun.gaps,
             next && `${next.name} ${next.slot === "glow" ? "edge glow" : next.slot}, ${togo} ${togo === 1 ? "set" : "sets"} to go`);
-        const night = (game.night?.amount ?? 0) >= 0.5;
         receipt?.remove();
         const reward = runReward(inRun.gear, have);
         if (reward) {
-            self.recentGear = reward.item;
             receipt = rewardRow(reward);
             game.results.placeEl.after(receipt);
-            lastSponsor = reward.brand?.index ?? -1;
-        } else {
-            const line = sponsorLine(ev.run, { night, place: ev.place, of: ev.of, nth: runs.lifetime.runs, last: lastSponsor });
-            resultsEl.append(sponsorRow(line));
-            lastSponsor = line.brand;
+            announce();
+            self.recentGear = reward.item;
         }
         inRun.gear = null;
         box.append(resultsEl);
@@ -319,6 +317,7 @@ export function create(game) {
                 hud.card(.../** @type {[string, string, string, string]} */ (cards.shift()));
             }
             view.update(dt, runs.state !== "free", have);
+            unlock.update(dt);
             lookIn -= dt;
             if (lookIn <= 0) {
                 lookIn = LOOK_EVERY;

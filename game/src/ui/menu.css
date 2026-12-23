@@ -167,6 +167,7 @@ dialog.pm .pm-actions {
     margin-top: 18px;
 }
 dialog.pm .pr-actions {
+    max-height: 42dvh; overflow-y: auto; padding-inline: 6px; padding-bottom: 6px;
     flex: none;
     margin: 0 var(--gutter) var(--gutter);
 }

@@ -103,7 +103,7 @@ export class GoalHud {
             this._countdown = 0.5;
             if (!hudSettings.pinnedGear) this.pin.textContent = p ? `Gap to try: ${p.hint.replace(/\.$/, "")}` : "";
             else {
-                const progress = gear.need ? soFar(gear.need, have)
+                const progress = gear.contract ? "" : gear.need ? soFar(gear.need, have)
                     : gear.sets ? `${have.sets} of ${gear.sets}` : `${have.gaps} of ${gear.gaps}`;
                 const text = `${gear.name}: ${howTo(gear)}` + (progress ? `. ${progress}` : "");
                 if (this.pin.textContent !== text) this.pin.textContent = text;
@@ -149,22 +149,44 @@ export function resultsBlock(goals, gaps, next) {
     return box;
 }
 
-/** One line under the results: who paid for this run. @param {{ brand: number, name: string, says: string }} s */
-export function sponsorRow(s) {
-    const p = el("p", "gl-thanks");
-    p.dataset.brand = String(s.brand);
-    putMark(el("span", "gl-badge", p), s.brand, "badge");
-    el("span", "", p, `Brought to you by ${s.name}. ${s.says}`);
-    return p;
+export function rewardRow({ item, more }) {
+    const box = el("div", "gl-reward");
+    const kind = item.slot === "glow" ? "edge glow" : item.slot;
+    el("strong", "", box, "New " + kind + " · " + item.name + (more ? "  +" + more : ""));
+    return box;
 }
 
-export function rewardRow({ item, brand, says, feat, more }) {
-    const box = el("div", "gl-reward");
-    if (brand) putMark(el("span", "gl-badge", box), brand.index, "badge");
-    const body = el("div", "", box);
-    const kind = item.slot === "glow" ? "edge glow" : item.slot;
-    el("strong", "", body, `New ${kind}: ${item.name}`);
-    el("div", "", body, feat + (more ? `. ${more} more in Gear.` : ""));
-    if (brand) el("p", "", body, `${brand.name}: ${says}`);
-    return box;
+/** Keep simultaneous unlocks readable and pause the clock during hazards. */
+export function unlockBanner(hud) {
+    const box = el("div", "gl-unlock", hud.root);
+    box.hidden = true;
+    const title = el("span", "", box);
+    const name = el("strong", "", box);
+    const queue = [];
+    let left = 0;
+    return {
+        queue(item) { queue.push(item); },
+        update(dt) {
+            if (hudSettings.preset === "hidden") {
+                left = queue.length = 0;
+                box.hidden = true;
+                return;
+            }
+            if (!queue.length && left <= 0) return;
+            if (hudAttention.priority === "danger" || hudAttention.priority === "control") {
+                box.hidden = true;
+                return;
+            }
+            if (left <= 0) {
+                const item = queue.shift();
+                const kind = item.slot === "glow" ? "edge glow" : item.slot;
+                title.textContent = "New " + kind + " unlocked";
+                name.textContent = item.name;
+                hud.announce(title.textContent + ". " + item.name);
+                left = 5.5;
+            }
+            left -= dt;
+            box.hidden = left <= 0;
+        },
+    };
 }

@@ -1,3 +1,4 @@
+import { careerKey } from "../core/career.js";
 /**
  * Trick naming, scoring, chains, the style meter and records.
  *
@@ -28,7 +29,7 @@
 import { GRABS } from "../core/input.js";
 import { countOf } from "./overs.js";
 
-const RECORDS_KEY = "corduroy.records.v1";
+const RECORDS_KEY = careerKey("corduroy.records.v1");
 
 /** Seconds on the snow without a trick before the chain banks. */
 export const CHAIN_WINDOW = 3.5;

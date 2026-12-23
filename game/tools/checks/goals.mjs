@@ -126,10 +126,12 @@ export default async ({ run, shot, log }) => {
         await g.ride(1.2, { each: () => { news.push(...G.events.map((e) => e.kind)); } });
         const cards = new Set();
         const done = G.goals.map((x) => x.done);
-        await g.ride(7, { each: () => { cards.add(document.querySelector(".hud-card.on .hud-card-name")?.textContent); } });
+        await g.ride(7, { each: () => { cards.add(document.querySelector(".hud-card.on .hud-card-name")?.textContent); cards.add(document.querySelector(".gl-unlock:not([hidden]) span")?.textContent); } });
         const fresh = G.goals.map((x) => x.done);
         g.runs.finish("Check");
         await g.ride(0.1);
+        if (!g.results.details.hidden || /Next to earn/.test(g.results.dialog.innerText)) throw new Error("Run details must start closed");
+        g.results.toggle.click();
         const results = g.results.dialog.innerText;
         return { sets: [sets, G.sets], news, done, fresh, results, cards: [...cards] };
     });
@@ -137,7 +139,7 @@ export default async ({ run, shot, log }) => {
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
     ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
-    ok(/New jacket: Tomato Soup, To Wear/.test(set.results) && /Spare Mug: I put your coat/.test(set.results), "first finish thanks Spare Mug: " + set.results);
+    ok(/Summit insulated shell/.test(set.results) && !/Spare Mug:|I put your coat/.test(set.results), "compact first finish: " + set.results);
     if (out) await shot(out + "/results.png");
 
     // ---- wear what was earned; what is not earned stays put

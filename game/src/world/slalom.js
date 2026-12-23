@@ -28,7 +28,6 @@
  * simulated and rewritten each frame; the rest hold their last shape.
  */
 
-import { BASIN } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -73,7 +72,6 @@ const BLUE = [0.02, 0.62, 0.86]; // and cyan
 
 /** The course in park cell (ci, cj), or null: { key, gates: [{x, z}], x0, x1, z0, z1 }. */
 export function courseAt(ci, cj) {
-    if (BASIN) return null;
     if (cj === 0 && (ci === 0 || ci === -1)) return null;
     if (cellFeature(ci, cj) || landmarkCell(ci, cj)) return null;
     if (hash(ci, cj, 71) >= P_COURSE) return null;

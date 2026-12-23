@@ -1,3 +1,4 @@
+import { careerKey, inCareer } from "../../core/career.js";
 /**
  * Gear: jackets, board designs and edge glows, earned by finishing sets of
  * goals or finding gaps, and the sponsors' boards and jackets
@@ -13,12 +14,12 @@
 
 import { SPONSOR_GEAR, asks, met } from "./sponsorGear.js";
 
-const KEY = "neonpowder.gear.v1";
+const KEY = careerKey("neonpowder.gear.v1");
 
 /**
  * `brand` is the sponsor's number (brands/data.js); our own gear has none.
  * @typedef {{ id: string, slot: "jacket"|"board"|"glow", name: string, sets?: number, gaps?: number,
- *   brand?: number, deck?: number, need?: [string, any] }} Item
+ *   contract?: [string, number, string], brand?: number, deck?: number, need?: [string, any] }} Item
  * What the rider has done: sets of goals finished, gaps found (how many, and
  * which), the trick system's bests and the totals of game/runs.js.
  * @typedef {{ sets: number, gaps: number, found: Record<string, any>, records: any, lifetime: any }} Have
@@ -61,7 +62,38 @@ export const HOUSE_GEAR = [
     { id: "glow-ember", slot: "glow", name: "Ember", sets: 14, rgb: [1.0, 0.36, 0.06] },
 ];
 /** @type {any[]} */
-export const GEAR = [...HOUSE_GEAR, ...SPONSOR_GEAR];
+const contracts = {
+    "halflight-board3": ["perfects", 6, "Time 6 perfect jumps"],
+    "halflight-board2": ["perfects", 12, "Time 12 perfect jumps"],
+    "halflight-board": ["perfects", 20, "Time 20 perfect jumps"],
+    "wrongfoot-board": ["longestChain", 6, "Bank 6 linked tricks"],
+    "obergrat-board": ["gates", 15, "Clear 15 gates"],
+    "obergrat-board2": ["gates", 22, "Clear 22 gates"],
+    "obergrat-board3": ["gates", 32, "Clear 32 gates"],
+    "obergrat-jacket": ["gates", 40, "Clear 40 gates"],
+    "clacker-board": ["bestChain", 18000, "Bank an 18,000 point chain"],
+    "bigduvet-board": ["clean", 6, "Land 6 tricks without a single fall"],
+    "bigduvet-jacket": ["clean", 12, "Land 12 tricks without a single fall"],
+    "sundayriot-jacket": ["bestChain", 35000, "Bank a 35,000 point chain"],
+    "yowl-board": ["score", 45000, "Score 45,000"],
+    "yowl-jacket": ["score", 90000, "Score 90,000"],
+    "thirdthermos-jacket": ["tricks", 10, "Land 10 tricks"],
+    "thirdthermos-board": ["tricks", 30, "Land 30 tricks"],
+    "slicks-board": ["topSpeed", 120 / 3.6, "Reach 120 km/h"],
+    "slicks-jacket": ["topSpeed", 135 / 3.6, "Reach 135 km/h"],
+    "lastrun-board": ["clean", 18, "Land 18 tricks without a single fall"],
+    "lastrun-jacket": ["longestChain", 12, "Bank 12 linked tricks"],
+};
+export function careerItem(g) {
+    const contract = contracts[g.id];
+    if (contract) return { ...g, need: undefined, contract };
+    if (g.id === "magenta") return { ...g, name: "Loaner shell", shell: [0.09, 0.14, 0.19], yoke: [0.03, 0.04, 0.05], trim: [0.28, 0.22, 0.16] };
+    if (g.id === "chevron") return { ...g, name: "Rental 156" };
+    if (g.id === "glow-magenta") return { ...g, name: "Unlit", rgb: [0, 0, 0] };
+    return g;
+}
+const catalog = [...HOUSE_GEAR, ...SPONSOR_GEAR];
+export const GEAR = inCareer ? catalog.map(careerItem) : catalog;
 
 export const SLOTS = [["jacket", "Jackets"], ["board", "Boards"], ["glow", "Edge glow"]];
 const FIRST = { jacket: "magenta", board: "chevron", glow: "glow-magenta" };
@@ -69,11 +101,13 @@ export const GEAR_BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 
 /** @param {Item} g @param {Have} have */
 export function earned(g, have) {
+    if (g.contract) return (have.lifetime.events?.[g.contract[0]] ?? 0) >= g.contract[1];
     return (!g.sets || have.sets >= g.sets) && (!g.gaps || have.gaps >= g.gaps) && met(g.need, have);
 }
 
 /** What earns an item, for its tile. @param {Item} g */
 export function howTo(g) {
+    if (g.contract) return g.contract[2] + " in one completed run";
     if (g.need) return asks(g.need);
     if (g.sets) return g.sets === 1 ? "Finish a set of goals" : `Finish ${g.sets} sets of goals`;
     return g.gaps ? `Find ${g.gaps} gaps` : "";

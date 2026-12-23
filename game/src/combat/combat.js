@@ -17,7 +17,7 @@
  * The AI follows SSX Tricky's rivalry idea: a rider you hit may come after you
  * (beginners never do), and a few "rowdy" riders, named and armed, pick fights
  * on their own. The pause menu's Fights option sets how much of this happens:
- * off, fight back only, or rowdy (the default).
+ * off, fight back only (the default), or rowdy.
  *
  * Friends: a hit on a friend is sent to their game, which applies it to their
  * rider; their game does the same for us. AI riders are local to each game, so
@@ -113,7 +113,7 @@ export class Combat {
         this.rig = o.rig;
         this.net = o.net || null;
         /** "off" | "fightBack" | "rowdy" (see FIGHT_MODES). */
-        this.mode = "rowdy";
+        this.mode = "fightBack";
         this.you = { name: "You", player: true, kind: "player", ch: this.player, f: newFight(STAMINA.player) };
         /** This frame's fighters, the player first. */
         this.fighters = [];
@@ -140,7 +140,7 @@ export class Combat {
     }
 
     setMode(m) {
-        this.mode = FIGHT_MODES.includes(m) ? m : "rowdy";
+        this.mode = FIGHT_MODES.includes(m) ? m : "fightBack";
         this.pickups.enabled = this.mode !== "off";
         if (this.mode !== "rowdy") {
             for (const r of this.npcs.riders) {

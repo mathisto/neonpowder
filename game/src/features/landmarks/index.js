@@ -1,3 +1,4 @@
+import { careerKey } from "../../core/career.js";
 /**
  * Landmarks: the big jump, the pond and the tunnel whale.
  *
@@ -29,7 +30,7 @@ import { PondView } from "./pondView.js";
 import { LandmarkSound } from "./sound.js";
 import { TunnelView } from "./tunnelView.js";
 
-const STORE = "corduroy.landmarks.v1";
+const STORE = careerKey("corduroy.landmarks.v1");
 export const NAMES = { jump: JUMP_NAME, pond: "Slushwater Pond", tunnel: "The Blue Whale" };
 /** How far ahead of the rider a landmark is looked for, and drawn, m. */
 const SEEK = 3200;

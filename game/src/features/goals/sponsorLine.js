@@ -64,6 +64,7 @@ export function startGear(have, pin) {
 }
 
 function feat(g, have) {
+    if (g.contract) return g.contract[2];
     if (g.sets) return g.sets === 1 ? "First set complete" : `${have.sets} sets complete`;
     if (g.gaps) return `${have.gaps} gaps found`;
     const [key, goal] = g.need;

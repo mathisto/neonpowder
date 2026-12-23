@@ -89,7 +89,7 @@ export const SPONSOR_GEAR = [
     board("yowl", "The Gullet", ["fly", 50]),
     jacket("yowl", "Pump House Shell", 0, "#c8f531", ["fly", 100]),
 
-    jacket("thirdthermos", "Tomato Soup, To Wear", 1, "#e0582f", ["runs", 1]),
+    jacket("thirdthermos", "Summit insulated shell", 1, "#e0582f", ["runs", 1]),
     board("thirdthermos", "The Pull", ["runs", 10]),
 
     board("slicks", "The Thermometer", ["speed", 100]),

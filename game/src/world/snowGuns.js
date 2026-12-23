@@ -15,7 +15,6 @@
  * Here every gun runs, harder at night.
  */
 
-import { BASIN } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -167,7 +166,7 @@ export class SnowGuns {
             this._dirty = true;
         }
         const keep = new Set();
-        for (const w of BASIN ? [] : whalesIn(p.x - REACH, p.z - REACH, p.x + REACH, p.z + REACH)) {
+        for (const w of whalesIn(p.x - REACH, p.z - REACH, p.x + REACH, p.z + REACH)) {
             const key = w.ci + "," + w.cj;
             keep.add(key);
             if (!this.active.has(key)) {

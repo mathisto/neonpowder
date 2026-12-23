@@ -1,4 +1,3 @@
-import { BASIN } from "../core/course.js";
 /**
  * The contextual riding HUD keeps terrain and the rider clear. Records and
  * full history have on-demand views; immediate control and danger outrank
@@ -232,7 +231,7 @@ export class Hud {
         // The container remains for the optional speed readout and event clock.
         this._announceWait = Math.max(0, this._announceWait - dt);
 
-        const scoreText = BASIN && eventActive ? this.runs.game.course.label : eventActive
+        const scoreText = eventActive
             ? (this.runs.mode.format || ((v) => Math.round(v).toLocaleString("en-US")))(this.runs.value)
             : t.score.toLocaleString("en-US");
         if (scoreText !== this._lastScore) {

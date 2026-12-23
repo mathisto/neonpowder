@@ -1,3 +1,4 @@
+import { careerKey, inCareer } from "../core/career.js";
 /**
  * Runs, the modes they can be ridden in, and the stats that build up over time.
  *
@@ -20,8 +21,8 @@
 
 import { S } from "../core/settings.js";
 
-const HISTORY_KEY = "corduroy.runs.v1";
-const LIFETIME_KEY = "corduroy.lifetime.v1";
+const HISTORY_KEY = careerKey("corduroy.runs.v1");
+const LIFETIME_KEY = careerKey("corduroy.lifetime.v1");
 const HISTORY_MAX = 100;
 /** Seconds after the buzzer to finish a trick in progress. */
 const GRACE = 8;
@@ -222,6 +223,12 @@ export class Runs {
         const place = 1 + same.filter((r) => (low ? worth(r) < run.value : worth(r) > run.value)).length;
         this.history.push(run);
         if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
+        if (inCareer) {
+            const best = this.lifetime.events ??= {};
+            for (const key of ["gates", "bestChain", "longestChain", "perfects", "score", "tricks", "topSpeed"])
+                best[key] = Math.max(best[key] || 0, run[key]);
+            if (!run.bails) best.clean = Math.max(best.clean || 0, run.tricks);
+        }
         this.lifetime.runs++;
         this.lifetime.bestRun = Math.max(this.lifetime.bestRun, score);
         store(HISTORY_KEY, this.history);

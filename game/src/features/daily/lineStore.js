@@ -1,3 +1,4 @@
+import { careerKey } from "../../core/career.js";
 /**
  * The player's best run on each mountain, in localStorage: the same text a link
  * carries, so about 2 to 3 KB a mountain, for the MOUNTAINS ridden last. The
@@ -6,7 +7,7 @@
 
 import { seedText } from "../../core/worldSeed.js";
 
-const LINES_KEY = "neonpowder.lines.v1";
+const LINES_KEY = careerKey("neonpowder.lines.v1");
 const DAILY_KEY = "neonpowder.daily.v1";
 const MOUNTAINS = 30;
 /** Most characters all the lines may take together. */

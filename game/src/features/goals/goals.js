@@ -1,3 +1,4 @@
+import { careerKey, inCareer } from "../../core/career.js";
 /**
  * The three open goals: draws them, counts them, saves them, and starts the
  * next, harder set when all three are done. No DOM and no engine in here.
@@ -5,7 +6,7 @@
 
 import { BY_ID, GOALS, TIERS, amount, drawable } from "./goalData.js";
 
-const KEY = "neonpowder.goals.v1";
+const KEY = careerKey("neonpowder.goals.v1");
 /** A goal does not come back within this many draws. */
 const RECENT = 15;
 
@@ -48,10 +49,12 @@ export class GoalBoard {
         const all = GOALS.filter((g) => g.tier === tier && !fams.has(g.fam) && drawable(g, this.sets, this.game));
         const pool = all.filter((g) => !this.recent.includes(g.id));
         const list = pool.length ? pool : all;
-        const g = list[(Math.random() * list.length) | 0];
+        // Start with deliberate grabs. Swapping still works.
+        const opener = inCareer && !this.sets && !this.recent.length ? "grabs" : null;
+        const g = list.find(item => item.id === opener) || list[(Math.random() * list.length) | 0];
         this.recent.push(g.id);
         if (this.recent.length > RECENT) this.recent.shift();
-        return { id: g.id, n: amount(g, this.sets), v: 0, m: {}, p: g.pick?.(this.game), done: false };
+        return { id: g.id, n: amount(g, this.sets + (inCareer ? 3 : 0)), v: 0, m: {}, p: g.pick?.(this.game), done: false };
     }
 
     /** Swap goal `i` for another of its tier. */
@@ -95,6 +98,7 @@ export class GoalBoard {
      * @param {string} kind @param {any} arg @param {any} [frame] @param {boolean} [inRun]
      */
     feed(kind, arg, frame, inRun = false) {
+        if (inCareer && !inRun) return;
         for (const o of this.open) {
             if (o.done) continue;
             const g = BY_ID.get(o.id);

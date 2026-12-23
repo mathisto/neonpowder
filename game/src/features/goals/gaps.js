@@ -1,3 +1,4 @@
+import { careerKey } from "../../core/career.js";
 /**
  * Named gaps, and the book of the ones found.
  *
@@ -11,7 +12,7 @@
  * In one `group` only the hardest pays: over two towers is not also over one.
  */
 
-const KEY = "neonpowder.gaps.v1";
+const KEY = careerKey("neonpowder.gaps.v1");
 /** Most gaps one air pays for. */
 export const PAID_MAX = 2;
 

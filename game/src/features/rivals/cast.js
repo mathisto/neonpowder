@@ -1,3 +1,4 @@
+import { careerKey } from "../../core/career.js";
 /**
  * The six rivals: who they are, how they ride, and what they remember.
  *
@@ -18,7 +19,7 @@
 import { BRANDS, brandIndex } from "../../brands/assign.js";
 import { deckOf, dye, wear } from "../../npc/sponsored.js";
 
-const KEY = "corduroy.rivals.v1";
+const KEY = careerKey("corduroy.rivals.v1");
 
 /**
  * A rival in their sponsor's clothes, on their sponsor's board. Each has one sponsor for both:

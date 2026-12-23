@@ -1,4 +1,3 @@
-import { BASIN } from "../core/course.js";
 /**
  * The baked macro heightfield.
  *
@@ -115,7 +114,6 @@ export class Heightfield {
 
     /** Run both bakes and mirror the height to the CPU. */
     async bake() {
-        if (BASIN && !this.basin) this.basin = await (await import("./basin.js")).bindBasin(this.heightTex);
         this._setBakeUniforms(this.origin);
         await bakeOnce(this.heightTex, "heightBake");
 
@@ -369,7 +367,6 @@ export class Heightfield {
     }
 
     dispose() {
-        for (const t of this.basin?.textures || []) t.dispose();
         this.heightTex.dispose();
         this.auxTex.dispose();
         this.heightCPU = null;

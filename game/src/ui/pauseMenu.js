@@ -4,7 +4,7 @@
  */
 
 import { S, set, applyPreset } from "../core/settings.js";
-import { BASIN } from "../core/course.js";
+import { careers, selectCareer } from "../core/career.js";
 import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
 import { extraOptions, extraPages } from "./options.js";
@@ -21,7 +21,7 @@ const STORE = "neonpowder.options.v1";
 const SNOW_BASE = S.snowfall;
 const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
-    runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy", snow: 1, hound: "timed",
+    runSeconds: 120, trickLog: 12, riders: 18, fights: "fightBack", snow: 1, hound: "timed",
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: false, ssr: true, grain: true, showMountains: true,
 };
@@ -103,10 +103,10 @@ export class PauseMenu {
         set("trickLog", o.trickLog);
         set("snowfall", SNOW_BASE * o.snow);
         // The solo course shares settings with free riding. Leave stored preferences intact.
-        this.npcs?.setCount(BASIN ? 0 : o.riders);
-        this.combat?.setMode(BASIN ? "off" : o.fights);
+        this.npcs?.setCount(o.riders);
+        this.combat?.setMode(o.fights);
         if (o.hound === "on") o.hound = "timed"; // saved before it came with the clock
-        this.hound?.setMode(BASIN ? "off" : o.hound);
+        this.hound?.setMode(o.hound);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -194,19 +194,19 @@ export class PauseMenu {
         // ---- controls and game
         const group = (title) => el("h2", { textContent: title, className: "pm-setting-group" });
         const sessions = el("div", {}, [
-            ...(!BASIN ? [this._select("Timed run", "runSeconds", [
+            this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
-            ], (v) => set("runSeconds", v))] : []),
+            ], (v) => set("runSeconds", v)),
             this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
         ]);
         const encounters = el("div", {}, [
-            ...(!BASIN && this.npcs ? [this._select("Other riders", "riders", [
+            ...(this.npcs ? [this._select("Other riders", "riders", [
                 [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
             ], (v) => this.npcs.setCount(v))] : []),
-            ...(!BASIN && this.combat ? [this._select("Fights", "fights", [
+            ...(this.combat ? [this._select("Fights", "fights", [
                 ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
             ], (v) => this.combat.setMode(v))] : []),
-            ...(!BASIN && this.hound ? [this._select("Drifthound", "hound", [
+            ...(this.hound ? [this._select("Drifthound", "hound", [
                 ["timed", "Timed runs"], ["always", "Timed runs and free riding"], ["off", "Off"],
             ], (v) => this.hound.setMode(v))] : []),
         ]);
@@ -264,10 +264,10 @@ export class PauseMenu {
         this.subpages = new Map();
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
-        const ride = BASIN ? [] : [["Events", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const ride = [["Events", this._buildModes()], ["Career", this._career()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps"].includes(name));
-        if (!BASIN && this.recordsView) progress.push(["Records", this.recordsView]);
-        if (!BASIN && this.historyView) progress.push(["History", () => this._history()]);
+        if (this.recordsView) progress.push(["Records", this.recordsView]);
+        if (this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
         const pages = [["Ride Modes", this._group("Ride Modes", ride)]];
         const gear = registered.find(([name]) => name === "Gear");
@@ -275,7 +275,7 @@ export class PauseMenu {
         if (progress.length) pages.push(["Goals & Records", this._group("Goals & Records", progress)]);
         pages.push(["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]);
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
-        if (!BASIN && this.net) pages.push(["Multiplayer", this._buildNet()]);
+        if (this.net) pages.push(["Multiplayer", this._buildNet()]);
         this.tabs = el("nav", { className: "pm-tabs" });
         this.pages = pages.map(([name, panel]) => {
             panel.setAttribute("aria-label", name);
@@ -292,7 +292,7 @@ export class PauseMenu {
             const group = this.groups.get(name);
             if (group) this.lists.append(group.nav);
         }
-        this.room = el("p", { className: "pm-room", hidden: !BASIN, textContent: BASIN ? "Arapahoe Basin · Solo" : "" });
+        this.room = el("p", { className: "pm-room", hidden: true });
         d.append(head, this.room, this.lists, this.tabs, this.body, this.hint);
         this.pageIndex = 0;
         this.confirm = el("dialog", { className: "ctl-capture pm-confirm" });
@@ -311,8 +311,8 @@ export class PauseMenu {
         const nav = el("nav");
         this.groups.set(name, { root, nav });
         if (name === "Ride Modes") {
-            this.runBtn = button("", () => this.startRun(BASIN ? "basin" : this.runs.state === "free" ? "score" : this.runs.mode.id));
-            nav.append(this.runBtn, button(BASIN ? "Infinite mountain" : "Arapahoe Basin", () => this._switchCourse()));
+            this.runBtn = button("", () => this.startRun(this.runs.state === "free" ? "score" : this.runs.mode.id));
+            nav.append(this.runBtn);
         }
         const items = entries.map(([label, source]) => {
             const item = { label, source, panel: typeof source === "function" ? source() : source };
@@ -400,8 +400,6 @@ export class PauseMenu {
         if (this.confirm.open || this.controlsView.capturing) return;
         const n = this.pages.length;
         i = ((i % n) + n) % n;
-        // On the solo course Ride Modes has only direct actions, even when reached by bumper.
-        if (BASIN && this.pages[i].name === "Ride Modes") return this._section("Ride Modes");
         if (!this.detail) {
             const current = this.groups.get(this.section)?.nav || this.root;
             current.dataset.scroll = String(this.lists.scrollTop);
@@ -453,16 +451,29 @@ export class PauseMenu {
         this._page(index < 0 ? (step > 0 ? 0 : -1) : index + step);
     }
 
-    _switchCourse() {
-        const label = BASIN ? "Ride the infinite mountain" : "Ride Arapahoe Basin";
-        const summary = BASIN ? "Return to free riding, daily runs and multiplayer."
-            : "Ride solo from the summit to the base. Choose your line through the natural jumps.";
-        const loss = this.runs.state === "free" ? "" : " Your current run will end without a result.";
-        const room = ["in", "joining"].includes(this.net?.state) ? " You'll leave the room." : "";
-        this.ask(label, summary + loss + room, () => {
-            // Seeds, challenge hashes and room invitations belong to the old session.
-            location.assign(location.pathname + (BASIN ? "" : "?track=basin"));
-        });
+    _career() {
+        const panel = el("section", { className: "pm-modes career" });
+        const status = el("p", { role: "status" });
+        const rider = (slot) => slot ? "Rider " + slot : "Original rider";
+        const choose = (slot) => {
+            const fresh = slot === "new";
+            const title = fresh ? "Start a new career" : "Ride as " + rider(slot);
+            const loss = (this.runs.state !== "free" ? "Your current run will end without a result. " : "") +
+                (["in", "joining"].includes(this.net?.state) ? "You’ll leave the room. " : "");
+            this.ask(title, loss + "Your other riders and their gear stay saved on this device.", () => {
+                if (selectCareer(slot)) location.assign(location.pathname);
+                else status.textContent = "Couldn’t save the rider. Check browser storage before starting a career.";
+            });
+        };
+        panel.append(el("h2", { textContent: rider(careers.active) }),
+            el("p", { textContent: careers.active
+                ? "Start a run to work on goals. Free riding is for practice. Finish the run to collect gear."
+                : "Your original gear and records are here. New careers start with loaner gear and their own goals." }),
+            button("Start a new career", () => choose("new"), "pm-mode"), status);
+        for (let i = careers.count; i >= 0; i--) {
+            if (i !== careers.active) panel.append(button("Switch to " + rider(i), () => choose(i), "pm-mode"));
+        }
+        return panel;
     }
 
     startRun(id = this.runs.mode.id) {
@@ -527,7 +538,7 @@ export class PauseMenu {
 
     /** Every way to ride, each a button with a line on what it is. */
     _buildModes() {
-        const list = [...MODES.values()].filter((m) => m.id !== "basin").sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+        const list = [...MODES.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
         return el("section", { className: "pm-modes" }, list.map((m) => {
             const b = el("button", { type: "button", className: "pm-mode" }, [
                 el("span", { className: "pm-mode-name", textContent: m.name }),
@@ -708,8 +719,7 @@ export class PauseMenu {
         this.quitBtn.hidden = this.runs.state === "free";
         for (const p of extraPages) p.sync?.();
         this.syncProgress?.();
-        if (BASIN) this.runBtn.textContent = this.quitBtn.hidden ? "Start from the summit" : "Restart from the summit";
-        else this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
+        this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
     }
 
     _syncMusic() {

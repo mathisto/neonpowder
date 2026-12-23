@@ -1,5 +1,4 @@
 import { actionPad, wireActions } from "./dialogActions.js";
-import { BASIN } from "../core/course.js";
 /**
  * The end of a timed run: a full screen of what the run was worth, where it
  * places against earlier runs of the same length, and the two things a rider
@@ -50,19 +49,30 @@ export class RunResults {
         this.scoreEl = el("div", "pr-score", top);
         this.placeEl = el("div", "pr-place", top);
 
-        this.statsEl = el("dl", "pr-stats", body);
+        const details = this.details = el("div", "pr-details", body);
+        details.id = "run-breakdown";
+        this.statsEl = el("dl", "pr-stats", details);
 
-        const hist = el("section", "pr-hist", body);
+        const hist = el("section", "pr-hist", details);
         this.histTitle = el("h2", "", hist);
         this.histList = el("ol", "pr-list", hist);
 
         /** Features put their own block here (a card to copy): cleared by them, shown last in the scrolling part. */
-        this.extra = el("div", "pr-extra", body);
+        this.extra = el("div", "pr-extra", details);
         const actions = (this.actions = el("div", "pm-actions pr-actions", d));
         this.againBtn = el("button", "pm-primary", actions, "Ride again");
         this.againBtn.type = "button";
         this.freeBtn = el("button", "", actions, "Free ride");
         this.freeBtn.type = "button";
+        const toggle = this.toggle = el("button", "", actions, "Run details");
+        toggle.type = "button";
+        toggle.setAttribute("aria-controls", details.id);
+        toggle.onclick = () => {
+            details.hidden = !details.hidden;
+            toggle.setAttribute("aria-expanded", String(!details.hidden));
+            toggle.textContent = details.hidden ? "Run details" : "Hide details";
+            body.scrollTop = 0;
+        };
 
         this.againBtn.addEventListener("click", () => {
             this._wantRun = true;
@@ -85,7 +95,6 @@ export class RunResults {
         this.placeEl.textContent = ev.record
             ? `New best ${kind}`
             : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} · ${kind}` : `First ${kind}`;
-        if (BASIN) this.placeEl.textContent = ev.record ? "Personal best" : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} descents` : "First descent";
         this.placeEl.classList.toggle("pr-record", !!ev.record);
 
         const rows = [
@@ -94,7 +103,7 @@ export class RunResults {
             ["Biggest chain", r.longestChain ? `${r.longestChain} ${r.longestChain === 1 ? "trick" : "tricks"}, ${NUM(r.bestChain)}` : "None banked"],
             ["Tricks landed", NUM(r.tricks)],
             ["Perfect pops", NUM(r.perfects || 0)],
-            ...(!BASIN ? [["Gates", NUM(r.gates)]] : []),
+            ["Gates", NUM(r.gates)],
             ["Bails", NUM(r.bails)],
             ["Top speed", `${Math.round((r.topSpeed || 0) * 3.6)} km/h`],
             ["Distance", `${NUM(r.distance)} m`],
@@ -108,7 +117,7 @@ export class RunResults {
         // The best runs of this length, this one marked.
         const same = [r, ...this.runs.peers(r)]
             .sort((a, b) => (mode.lowWins ? worth(a) - worth(b) : worth(b) - worth(a))).slice(0, 5);
-        this.histTitle.textContent = BASIN ? "Fastest descents" : `Best ${kind}${mode.id === "score" ? "s" : ""}`;
+        this.histTitle.textContent = `Best ${kind}${mode.id === "score" ? "s" : ""}`;
         this.histList.replaceChildren();
         const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
         for (const h of same) {
@@ -122,6 +131,9 @@ export class RunResults {
     open() {
         if (this.isOpen) return;
         this.isOpen = true;
+        this.details.hidden = true;
+        this.toggle.setAttribute("aria-expanded", "false");
+        this.toggle.textContent = "Run details";
         this._armed = 0.6;
         if (document.pointerLockElement) document.exitPointerLock();
         this.dialog.showModal();
@@ -132,7 +144,6 @@ export class RunResults {
         if (!this.isOpen) return;
         this.isOpen = false;
         this.dialog.close();
-        if (BASIN && !this._wantRun && !this.runs.game.features.by.clips.playing) this.runs.game.placeRider(0, 0);
         document.getElementById("view")?.focus();
     }
 

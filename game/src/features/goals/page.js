@@ -7,8 +7,9 @@
 
 import { TIERS } from "./goalData.js";
 import { GAPS } from "./gaps.js";
+import { inCareer } from "../../core/career.js";
 import { GEAR, SLOTS, called, earned, howTo, nextBySets } from "./gear.js";
-import { SAYS, soFar } from "./sponsorGear.js";
+import { soFar } from "./sponsorGear.js";
 import { drawBoard, deckPath, W, H } from "./boardArt.js";
 import { loadSheets } from "./sponsorBoards.js";
 import { BRANDS, HOUSE } from "../../brands/brands.js";
@@ -96,7 +97,7 @@ export function goalsPage(f) {
     const build = () => {
         const page = el("section", "gl-page");
         ui.set = el("p", "gl-note", page);
-        el("p", "gl-note", page, "Pin one goal to keep it on screen while you ride.");
+        el("p", "gl-note", page, inCareer ? "Start a run to advance these goals. Free riding is for practice." : "Pin one goal to keep it on screen while you ride.");
         const list = el("div", "gl-list", page);
         ui.rows = TIERS.map(([, label], i) => {
             const row = el("div", "gl-item", list);
@@ -228,8 +229,7 @@ export function gearPage(f) {
                 mark.setAttribute("aria-hidden", "true");
                 putMark(mark, brand.index, "badge");
                 el("span", "", maker, brand.name);
-                const motto = g.brand === undefined ? null : el("span", "gl-motto", details);
-                const need = el("span", "gl-need", details);
+                    const need = el("span", "gl-need", details);
                 const state = el("span", "gl-tile-state", b);
                 b.onclick = () => {
                     if (earned(g, f.have)) f.wear(g.id);
@@ -241,7 +241,7 @@ export function gearPage(f) {
                     }
                     sync();
                 };
-                rows.push({ g, b, state, need, pic, brand, motto });
+                rows.push({ g, b, state, need, pic });
             }
         }
         new IntersectionObserver((entries, watch) => {
@@ -283,13 +283,13 @@ export function gearPage(f) {
                     (count === items.length ? "Collection complete." : hudSettings.preset === "hidden" ? "Tracking is hidden with the HUD." : "Track a piece to see its goal while riding.");
             }
         }
-        for (const { g, b, state, need, brand, motto } of rows) {
+        for (const { g, b, state, need } of rows) {
             const own = earned(g, f.have);
             const worn = f.wardrobe.worn[g.slot] === g.id;
-            if (motto) motto.textContent = worn ? brand.ads[0] : SAYS[brand.id];
             const pinned = hudSettings.pinnedGear === g.id;
             state.textContent = worn ? "Wearing" : own ? "Wear" : pinned ? "Untrack" : "Track";
-            const progress = pinned && g.need ? soFar(g.need, f.have) : "";
+            const progress = pinned && g.contract ? "Best " + Math.floor((f.have.lifetime.events?.[g.contract[0]] || 0) * (g.contract[0] === "topSpeed" ? 3.6 : 1))
+                : pinned && g.need ? soFar(g.need, f.have) : "";
             need.textContent = own ? "" : howTo(g) + (progress ? ". " + progress : "");
             b.setAttribute("aria-pressed", String(own ? worn : pinned));
             // Sort in DOM order for both keyboard and controller. Avoid moving a focused row.
