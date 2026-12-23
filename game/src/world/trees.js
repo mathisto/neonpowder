@@ -41,6 +41,7 @@
  * Collision uses a spatial hash of the same chunks.
  */
 
+import { forestLimit } from "../terrain/headwaters.js";
 import { MILL, clearway, yardDistance } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
@@ -250,7 +251,7 @@ export function pisteHalfWidth(k, z) {
 
 /** Metres into the forest from the nearest run's edge; negative on a run. */
 export function forestDepth(x, z) {
-    if (MILL) return Math.min(yardDistance(x,z), clearway(x,z) - 16 - 6 * vnoise(x,z,31,112));
+    if (MILL) return Math.min(yardDistance(x,z), clearway(x,z) - 16 - forestLimit(x,z) - 6 * vnoise(x,z,31,112));
     const k0 = Math.round(x / PISTE_P);
     let e = Infinity;
     for (let k = k0 - 1; k <= k0 + 1; k++) {

@@ -1,3 +1,4 @@
+import { headwaters } from "./headwaters.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { rollHeight, ROLLS } from "./rollers.js";
@@ -21,7 +22,8 @@ export function bed(x, z, center = line(z), bypass = separation(z), half = width
     const relief = high * (z < 1080 ? 4 : z < 1550 ? 7 : z < 2230 ? 3 : -4);
     // Steeper pitches between bowls. The range stays downhill on the main line.
     const pitch = -0.19*z + 1.55*Math.sin(z*.034) + 4*Math.cos(z*.011) + 5.5*Math.sin(.007*z);
-    return pitch + bank + relief;
+    const land = headwaters(x,z,center,bypass,half);
+    return pitch + bank * land.release + relief + land.height;
 }
 
 export async function bindMill(bake) {
@@ -32,7 +34,7 @@ export async function bindMill(bake) {
     }
     const rolls = new Float32Array(384 * 6200);
     for (const r of ROLLS) {
-        for (let j = 2 * (r.z - 30); j < 2 * (r.z + 30); j++) {
+        for (let j = 2 * (r.z - 30); j < 2 * (r.z + r.tail + 3); j++) {
             for (let i = 0; i < 384; i++) rolls[384 * j + i] = rollHeight(i / 2 - 95.75, j / 2 + 0.25);
         }
     }
