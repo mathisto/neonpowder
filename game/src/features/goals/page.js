@@ -114,6 +114,18 @@ function glowPicture(g) {
     return c;
 }
 
+/** Reveal a single earned item using the same art as the locker. */
+export function revealGear(row, item) {
+    const preview = el("span", "gl-prize", row);
+    preview.setAttribute("aria-hidden", "true");
+    preview.append(PICTURE[item.slot](item));
+    if (item.slot === "board" && item.brand !== undefined) {
+        loadSheets().then(() => {
+            if (row.isConnected) preview.replaceChildren(boardPicture(item));
+        }, () => { /* Retain the local silhouette while offline. */ });
+    }
+}
+
 /** @param {any} f the feature in index.js */
 export function goalsPage(f) {
     /** @type {any} */

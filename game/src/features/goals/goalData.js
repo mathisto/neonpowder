@@ -45,6 +45,9 @@ const trickNames = (ev) => (ev.kind === "land" && !ev.extra
     ? ev.name.split(" + ").filter((x) => x !== "Straight Air" && !x.startsWith("Over ")) : []);
 
 export const GOALS = [
+    { id: "mill-banks", tier: "hard", fam: "creek", needs: g => !!g.course,
+        text: () => "Jump both creek lips and finish clean",
+        run: (ev, s, frame) => { if (ev.mode.id === "mill" && frame.runs.stats.millBanks) s.v = 1; } },
     // ------------------------------------------------------------------ easy
     { id: "trees", tier: "easy", fam: "tree", n: [3, 2, 25], text: (n) => `Fly over ${A(n, "tree")}`,
         air: (c, s) => { s.v += c.n.tree; } },

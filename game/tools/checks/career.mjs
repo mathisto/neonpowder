@@ -47,6 +47,7 @@ export default async ({ page, run, log }) => {
         g.runs.stats.bails = 1;
         g.runs.finish("Finish");
         await g.ride(.1);
+        if (!g.results.dialog.querySelector(".gl-prize canvas")) throw Error("Missing item reveal");
         const receipt = g.results.dialog.innerText;
         g.results.toggle.click();
         const expanded = g.results.dialog.innerText;
@@ -56,6 +57,7 @@ export default async ({ page, run, log }) => {
         return [receipt, expanded, JSON.parse(localStorage.getItem("corduroy.runs.v1"))[0].score,
             g.features.by.goals.owned.size === 4, banner.textContent];
     });
+    assert.match(completed[0], /Rope Tow 151/);
     assert.match(completed[0], /Goal complete · Land 9 grabs/);
     assert.doesNotMatch(completed[0], /Next to earn|Best trick|Share this run/);
     assert.match(completed[1], /Best trick/);

@@ -6,7 +6,10 @@ import { careerKey, inCareer } from "../../core/career.js";
 
 import { BY_ID, GOALS, TIERS, amount, drawable } from "./goalData.js";
 
-const KEY = careerKey("neonpowder.goals.v1");
+import { MILL } from "../../core/course.js";
+
+// Keep the two sets independently resumable. Gear remains rider-wide.
+const KEY = careerKey(MILL ? "neonpowder.mill-goals.v1" : "neonpowder.goals.v1");
 /** A goal does not come back within this many draws. */
 const RECENT = 15;
 // Only intentional riding tasks belong in the run picker. Every tier has
@@ -17,6 +20,12 @@ const POOL = new Set([
     "tower-flip", "tower-spin", "grab-set", "streak", "clean-course", "no-bail",
     "both-ways", "both-flips", "switch-ride", "nollies", "metal-mix", "both-ends", "same-again", "tweaks", "long-grab",
 ]);
+
+if (MILL) {
+    for (const goal of GOALS) if (["rail", "gate", "tower"].includes(goal.fam)) POOL.delete(goal.id);
+    POOL.delete("pops"); // No built kickers on the creek.
+    POOL.add("mill-banks");
+}
 
 export class GoalBoard {
     /** @param {any} game @param {any} storage */
@@ -63,7 +72,7 @@ export class GoalBoard {
         const pool = all.filter((g) => !this.recent.includes(g.id));
         const list = pool.length ? pool : all;
         // Start with deliberate grabs. Swapping still works.
-        const opener = !this.sets ? ["grabs", "chain-long", "both-flips"][i] : null;
+        const opener = !this.sets ? ["grabs", MILL ? "mill-banks" : "chain-long", "both-flips"][i] : null;
         const g = (!this.recent.includes(opener) && list.find(item => item.id === opener)) || list[(Math.random() * list.length) | 0];
         this.recent.push(g.id);
         if (this.recent.length > RECENT) this.recent.shift();

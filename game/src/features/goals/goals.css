@@ -57,7 +57,10 @@
 
 .gl-marked { overflow: hidden; color: transparent; }
 .gl-badge { display: block; width: 100%; aspect-ratio: 1; }
-.gl-reward { display:flex; align-items:flex-start; gap:14px; margin-top:16px; }
+.gl-reward { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:12px; }
+.gl-prize { order:-1; max-width:38%; }
+.gl-prize canvas { display:block; width:auto; height:auto; max-width:100%; max-height:72px; }
+.gl-reward strong { flex:1 1 150px; overflow-wrap:anywhere; }
 .gl-reward .gl-badge { flex:0 0 48px; }
 .gl-reward strong { font:800 21px/1.2 Barlow,sans-serif; color:var(--dv-selection); }
 .gl-reward p { margin-top:4px; color:var(--dv-secondary); }

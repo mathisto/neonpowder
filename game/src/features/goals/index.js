@@ -1,5 +1,5 @@
 /**
- * Named gaps with a book, three goals at a time, and gear earned by both.
+ * Named gaps and a choice of three objectives. Finish a selected goal to earn gear.
  *
  * What other features can use, as `game.features.by.goals`:
  *   events     this frame's news, cleared at the start of each frame. Gaps are
@@ -30,7 +30,7 @@ import { GEAR, Wardrobe, called, earned } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
 import { GoalHud, resultsBlock, rewardRow, unlockBanner, el } from "./hud.js";
-import { goalsPage, gapsPage, gearPage } from "./page.js";
+import { goalsPage, gapsPage, gearPage, revealGear } from "./page.js";
 import { loadSheets, sheets } from "./sponsorBoards.js";
 const AWARDS = careerKey("neonpowder.awards.v1");
 /** Pixels across one side of the board: 2 per millimeter near enough, so a design is sharp in a grab. */
@@ -42,7 +42,7 @@ export function create(game) {
     const book = new GapBook();
     const board = new GoalBoard(game);
     const wardrobe = new Wardrobe();
-    const returning = board.open.length > 0 || runs.lifetime.runs > 0 || book.count > 0;
+    const returning = board.open.length > 0 || runs.history.length > 0 || runs.lifetime.runs > 0 || book.count > 0;
     const view = new GoalHud(hud.region("right"), board, book);
     const events = [];
     /** This frame's landing and gaps, kept from `score` for the goals. */
@@ -127,11 +127,17 @@ export function create(game) {
         have.awards = owned;
         saveAwards();
     };
-    const award = () => {
+    const award = goal => {
         // Interleave boards, clothing and edge colors. One goal, one piece.
         const slot = ["board", "jacket", "board", "jacket", "glow"][(owned.size - 3) % 5];
         const remaining = GEAR.filter(g => !owned.has(g.id));
-        const g = remaining.find(item => item.slot === slot) || remaining[0];
+        // Match the first rewards to the riding discipline. A repeated
+        // objective always falls through to an unowned piece.
+        const maker = { creek: "bigduvet", rail: "wrongfoot", grab: "yowl", gate: "obergrat",
+            manual: "lastrun", chain: "sundayriot", flip: "longway", spin: "murk",
+            score: "slicks", switch: "halflight", tower: "clacker", pop: "thirdthermos" }[BY_ID.get(goal.id).fam];
+        const g = remaining.find(item => item.id === maker + "-" + slot)
+            || remaining.find(item => item.slot === slot) || remaining[0];
         if (!g) return;
         owned.add(g.id);
         saveAwards();
@@ -240,7 +246,7 @@ export function create(game) {
         if (o?.done) {
             events.push({ kind: "goal", id: o.id, text: label });
             inRun.goals.push(label);
-            item = award();
+            item = award(o);
             if (board.complete) {
                 events.push({ kind: "set", sets: board.sets });
                 board.next();
@@ -253,12 +259,14 @@ export function create(game) {
         objective?.remove();
         objective = el("p", "gl-note");
         const progress = o && board.progress(o);
-        objective.textContent = !o ? "No goal selected" : o.done ? "Goal complete · " + label :
+        const unranked = runs.mode.id === "mill" ? (runs.stats.millBanks ? "Both creek banks cleared clean" : "Try both creek lips without a fall") : "No goal selected";
+        objective.textContent = !o ? unranked : o.done ? "Goal complete · " + label :
             "Goal missed · " + label + (progress ? " · " + progress : "");
         game.results.placeEl.after(objective);
         if (item) {
             receipt = rewardRow({ item, more: 0 });
             objective.after(receipt);
+            revealGear(receipt, item);
         }
         resultsEl = resultsBlock(inRun.goals, inRun.gaps, "");
         box.append(resultsEl);
@@ -308,7 +316,7 @@ export function create(game) {
                 if (ev.kind === "runEnd") showResults();
             }
             if (runs.state === "free") board.attempt = null;
-            view.update(dt, runs.state !== "free", have);
+            view.update(dt, runs.state !== "free");
             unlock.update(dt);
         },
     };

@@ -15,6 +15,11 @@ export default async ({ run, log, shot }) => {
             const flights = [], splits = [];
             let ground = true;
             if (alt) g.results.againBtn.click();
+            else {
+                const board = g.features.by.goals.board;
+                if (!board.choose("mill-banks")) throw Error("Missing creek objective");
+                g.runs.start("mill");
+            }
             await g.ride(210,{fps, drive:i=>{
                 const z = c.position.z, x = c.position.x;
                 const lead = Math.max(8,c.speed*0.55);
@@ -27,6 +32,8 @@ export default async ({ run, log, shot }) => {
                 if ((splits.length===0 && c.position.z>625) || (splits.length===1 && c.position.z>1350)) splits.push(c.position.x);
                 return g.results.isOpen;
             }});
+            if (!alt && !g.features.by.goals.board.open.some(o => o.id === "mill-banks" && o.done))
+                throw Error("Clean banks objective did not register");
             return { alt, flights, splits, time:g.runs.elapsed, bails:g.runs.stats.bails,
                 result:g.results.statsEl.innerText.slice(0,110), done:g.results.isOpen, errors:g.features.list.map(e=>e.errors) };
         }, { alt, fps: Number(process.env.MILL_HZ || 30) });

@@ -163,7 +163,8 @@ export function createCourse(game) {
             game.placeRider(line(at), at);
         } else if (z >= FINISH) {
             if (runs.state === "run") {
-                if (banks === 3 && !recovery && !runs.stats.bails) runs.lifetime.millBanks = true;
+                runs.stats.millBanks = banks === 3 && !recovery && !runs.stats.bails;
+                if (runs.stats.millBanks) runs.lifetime.millBanks = true;
                 runs.stats.distance = FINISH;
                 runs.finish("Base reached", { bank: true });
             }
