@@ -101,6 +101,12 @@ export default async ({ page, run, shot, log }) => {
     await press("Escape");
     await focus("Restart timed run");
     await press("ArrowDown");
+    await focus("Mill Creek");
+    await press("Enter");
+    await focus("Cancel");
+    await press("Escape");
+    await focus("Mill Creek");
+    await press("ArrowDown");
     await focus("Events");
     await press("ArrowDown");
     await focus("Career");

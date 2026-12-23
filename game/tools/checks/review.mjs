@@ -11,7 +11,9 @@ export default async ({ page, run, shot }) => {
             if (n === "Start a timed run") n = "Timed run";
             const list = [...g.menu.dialog.querySelectorAll(".pm-modes .pm-mode")];
             list.find((b) => (b.querySelector(".pm-mode-name") || b).textContent === n).click();
-            if (g.menu.confirm.open) g.menu.confirm.lastElementChild.click();
+            const dialog = g.menu.confirm;
+            if (dialog.open && dialog.querySelector("h1").textContent !== "Choose a goal") dialog.lastElementChild.click();
+            if (dialog.open) [...dialog.querySelectorAll("button")].find(b => b.textContent === "Start without a goal").click();
         }, name);
         await run(() => SNOWFLOW.ride(3, { drive: (i) => { i.tuck = 1; } }));
     };
