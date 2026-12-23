@@ -11,9 +11,8 @@
  * wind-up and sweeps through the target like a bat.
  *
  * Weapons lying in the snow (pickups.js) are drawn flat on it, one end
- * propped up, with a tool marker over each that
- * bobs and flares every couple of seconds, drawn larger with distance so it
- * reads from far up the hill, and lit as a beacon at night.
+ * propped up. A camera-facing silhouette marks each tool. It grows with
+ * distance so it reads from uphill and stays lit at night.
  */
 
 import { Mesh } from "@babylonjs/core/Meshes/mesh";

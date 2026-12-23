@@ -266,9 +266,6 @@ async function boot() {
         const ch = character;
         if (moving) moving.done();
         flushInput();
-        ch.pipeRide.active = false;
-        ch.pipeRide.air = null;
-        ch.pipeRide.drift = ch.pipeRide.tilt = ch.pipeRide.angle = 0;
         contact.resetStroke();
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;
@@ -294,7 +291,7 @@ async function boot() {
         ch.position.y = ch.groundY = y;
         rig.pivot.set(x, y + rig.pivotHeight, z);
         rig.pivotVel.set(0, 0, 0);
-        rig.yaw = rig.chaseYaw = ch.facing;
+        rig.yaw = rig.chaseYaw = rig.followHeading = ch.facing;
         rig.resetView();
         post.resetHistory();
         if (Math.abs(dy) > 0) night._place?.(ch.position);
@@ -522,7 +519,13 @@ async function boot() {
 
         _vel.copyFrom(character.velocity);
         // R3 or C: the default view. In Advanced, R3 is the Tail grab in the air.
-        if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) rig.resetView(rig.followHeading ?? character.facing);
+        if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) {
+            if (character.speed < 1) {
+                character._reverseView = character.pipeRide._uphill = false;
+                rig.followHeading = character.pipeRide.camYaw() ?? character.facing;
+            }
+            rig.resetView(rig.followHeading ?? character.facing);
+        }
         rig.update(dt, character.position, _vel, character.lean, character.speed01);
         features.run("camera", dt);
 

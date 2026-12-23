@@ -739,6 +739,8 @@ export class CharacterController {
             this.cancelCharge();
             this.pipeRide.active = false;
             this.pipeRide.air = null;
+            this.pipeRide.drift = this.pipeRide.tilt = this.pipeRide.angle = 0;
+            this.pipeRide._uphill = false;
             this._reverseView = false;
         }
         this.captor = null;
