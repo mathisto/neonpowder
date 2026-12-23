@@ -1,10 +1,11 @@
+import { careers, selectCareer } from "../core/career.js";
 /** The paused mountain stays visible behind the short navigation lists.
  * Native dialogs handle focus containment and Escape. Detail tabs and direct
  * links share the same feature-owned panels. Only confirmed actions end runs.
  */
 
 import { S, set, applyPreset } from "../core/settings.js";
-import { careers, selectCareer } from "../core/career.js";
+import { MILL } from "../core/course.js";
 import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
 import { extraOptions, extraPages } from "./options.js";
@@ -103,10 +104,10 @@ export class PauseMenu {
         set("trickLog", o.trickLog);
         set("snowfall", SNOW_BASE * o.snow);
         // The solo course shares settings with free riding. Leave stored preferences intact.
-        this.npcs?.setCount(o.riders);
-        this.combat?.setMode(o.fights);
+        this.npcs?.setCount(MILL ? 0 : o.riders);
+        this.combat?.setMode(MILL ? "off" : o.fights);
         if (o.hound === "on") o.hound = "timed"; // saved before it came with the clock
-        this.hound?.setMode(o.hound);
+        this.hound?.setMode(MILL ? "off" : o.hound);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -194,19 +195,19 @@ export class PauseMenu {
         // ---- controls and game
         const group = (title) => el("h2", { textContent: title, className: "pm-setting-group" });
         const sessions = el("div", {}, [
-            this._select("Timed run", "runSeconds", [
+            ...(!MILL ? [this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
-            ], (v) => set("runSeconds", v)),
+            ], (v) => set("runSeconds", v))] : []),
             this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
         ]);
         const encounters = el("div", {}, [
-            ...(this.npcs ? [this._select("Other riders", "riders", [
+            ...(!MILL && this.npcs ? [this._select("Other riders", "riders", [
                 [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
             ], (v) => this.npcs.setCount(v))] : []),
-            ...(this.combat ? [this._select("Fights", "fights", [
+            ...(!MILL && this.combat ? [this._select("Fights", "fights", [
                 ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
             ], (v) => this.combat.setMode(v))] : []),
-            ...(this.hound ? [this._select("Drifthound", "hound", [
+            ...(!MILL && this.hound ? [this._select("Drifthound", "hound", [
                 ["timed", "Timed runs"], ["always", "Timed runs and free riding"], ["off", "Off"],
             ], (v) => this.hound.setMode(v))] : []),
         ]);
@@ -264,10 +265,10 @@ export class PauseMenu {
         this.subpages = new Map();
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
-        const ride = [["Events", this._buildModes()], ["Career", this._career()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const ride = MILL ? [] : [["Events", this._buildModes()], ["Career", this._career()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps"].includes(name));
-        if (this.recordsView) progress.push(["Records", this.recordsView]);
-        if (this.historyView) progress.push(["History", () => this._history()]);
+        if (!MILL && this.recordsView) progress.push(["Records", this.recordsView]);
+        if (!MILL && this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
         const pages = [["Ride Modes", this._group("Ride Modes", ride)]];
         const gear = registered.find(([name]) => name === "Gear");
@@ -275,7 +276,7 @@ export class PauseMenu {
         if (progress.length) pages.push(["Goals & Records", this._group("Goals & Records", progress)]);
         pages.push(["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]);
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
-        if (this.net) pages.push(["Multiplayer", this._buildNet()]);
+        if (!MILL && this.net) pages.push(["Multiplayer", this._buildNet()]);
         this.tabs = el("nav", { className: "pm-tabs" });
         this.pages = pages.map(([name, panel]) => {
             panel.setAttribute("aria-label", name);
@@ -292,7 +293,7 @@ export class PauseMenu {
             const group = this.groups.get(name);
             if (group) this.lists.append(group.nav);
         }
-        this.room = el("p", { className: "pm-room", hidden: true });
+        this.room = el("p", { className: "pm-room", hidden: !MILL, textContent: MILL ? "Mill Creek · Solo" : "" });
         d.append(head, this.room, this.lists, this.tabs, this.body, this.hint);
         this.pageIndex = 0;
         this.confirm = el("dialog", { className: "ctl-capture pm-confirm" });
@@ -311,8 +312,8 @@ export class PauseMenu {
         const nav = el("nav");
         this.groups.set(name, { root, nav });
         if (name === "Ride Modes") {
-            this.runBtn = button("", () => this.startRun(this.runs.state === "free" ? "score" : this.runs.mode.id));
-            nav.append(this.runBtn);
+            this.runBtn = button("", () => this.startRun(MILL ? "mill" : this.runs.state === "free" ? "score" : this.runs.mode.id));
+            nav.append(this.runBtn, button(MILL ? "Infinite mountain" : "Mill Creek", () => this._switchCourse()));
         }
         const items = entries.map(([label, source]) => {
             const item = { label, source, panel: typeof source === "function" ? source() : source };
@@ -400,6 +401,8 @@ export class PauseMenu {
         if (this.confirm.open || this.controlsView.capturing) return;
         const n = this.pages.length;
         i = ((i % n) + n) % n;
+        // On the solo course Ride Modes has only direct actions, even when reached by bumper.
+        if (MILL && this.pages[i].name === "Ride Modes") return this._section("Ride Modes");
         if (!this.detail) {
             const current = this.groups.get(this.section)?.nav || this.root;
             current.dataset.scroll = String(this.lists.scrollTop);
@@ -449,6 +452,18 @@ export class PauseMenu {
     _turn(step) {
         const index = this.pages.findIndex((p) => p.name === this.section);
         this._page(index < 0 ? (step > 0 ? 0 : -1) : index + step);
+    }
+
+    _switchCourse() {
+        const label = MILL ? "Ride the infinite mountain" : "Ride Mill Creek";
+        const summary = MILL ? "Return to free riding, daily runs and multiplayer."
+            : "A solo descent through the timber mill. Clear both creek lips and finish without falling.";
+        const loss = this.runs.state === "free" ? "" : " Your current run will end without a result.";
+        const room = ["in", "joining"].includes(this.net?.state) ? " You'll leave the room." : "";
+        this.ask(label, summary + loss + room, () => {
+            // Seeds, challenge hashes and room invitations belong to the old session.
+            location.assign(location.pathname + (MILL ? "" : "?track=mill"));
+        });
     }
 
     _career() {
@@ -538,7 +553,7 @@ export class PauseMenu {
 
     /** Every way to ride, each a button with a line on what it is. */
     _buildModes() {
-        const list = [...MODES.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+        const list = [...MODES.values()].filter((m) => m.id !== "mill").sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
         return el("section", { className: "pm-modes" }, list.map((m) => {
             const b = el("button", { type: "button", className: "pm-mode" }, [
                 el("span", { className: "pm-mode-name", textContent: m.name }),
@@ -719,7 +734,8 @@ export class PauseMenu {
         this.quitBtn.hidden = this.runs.state === "free";
         for (const p of extraPages) p.sync?.();
         this.syncProgress?.();
-        this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
+        if (MILL) this.runBtn.textContent = this.quitBtn.hidden ? "Start from the summit" : "Restart from the summit";
+        else this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
     }
 
     _syncMusic() {

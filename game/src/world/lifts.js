@@ -34,6 +34,7 @@
  * hit at 4 m/s or more crashes, slower contact pushes out.
  */
 
+import { MILL } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -237,6 +238,7 @@ export function overClear(park, x, z0, z1) {
  * same stretch of mountain always has the same lifts.
  */
 export function liftAt(k, j, park) {
+    if (MILL) return null;
     if (k === 0) return null;
     // Always try for one on each side of the start, in view of it.
     const forced = j === 0 && Math.abs(k) === 1;

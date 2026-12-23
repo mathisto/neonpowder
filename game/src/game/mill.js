@@ -1,0 +1,160 @@
+import { FINISH, FORKS, branch, clearway, line, bank } from "../core/course.js";
+import { registerMode } from "./runs.js";
+import { Build, WHITE, registerSolid, structureMaterial, worldMesh } from "../features/landmarks/kit.js";
+import { whenReady } from "../core/gpuUtil.js";
+
+const clock = ms => Math.floor(ms / 60000) + ":" + ((ms % 60000) / 1000).toFixed(2).padStart(5, "0");
+const ink = [0.022, 0.051, 0.083], orange = [0.89, 0.22, 0.048], blue = [0.025, 0.3, 0.41];
+
+function markCourse(game) {
+    const b = new Build(), material = structureMaterial(game);
+    const mesh = worldMesh("Mill trail markers", game.scene, material);
+    const height = game.terrain.heightfield.mill.height;
+    function flag(x, z, sign, tint, tall) {
+        const y = height(x, z);
+        b.bar([x,y-0.55,z],[x,y+tall,z],0.043,ink);
+        b.box(x+sign*0.28,y+tall-0.65,z,0.28,0.65,0.025,tint);
+        b.box(x+sign*0.28,y+tall-0.18,z-0.03,0.28,0.055,0.012,ink,WHITE);
+    }
+    for (const side of [-1,1]) {
+        for (let z = 15; z < FINISH; z += 95) {
+            flag(bank(z,side)+side*14,z,side,blue,2.1);
+        }
+        for (let i = 0; i < 5; i++) flag(side*19,FINISH-i*9,side,orange,5-i*.5);
+    }
+    for (const f of FORKS) {
+        const side = Math.sign(f.x);
+        for (let z = f.from; z < f.to; z += 40) {
+            flag(branch(f,z)+side*13,z,side,orange,2.8);
+        }
+        // A route arrow faces the uphill rider at each split.
+        const x = line(f.from+25)+side*16, z = f.from+25, y = height(x,z);
+        for (const d of [-1,1]) b.bar([x+d,y-0.5,z],[x+d,y+3,z],0.06);
+        b.box(x,y+2.45,z,1.45,.68,.065,ink);
+        for (const d of [-1,1]) b.neon([x-.4*side,y+2.45+d*.44,z-.1],[x+.4*side,y+2.45,z-.1],.075,WHITE);
+    }
+    // All furniture shares one static mesh and the moving shadow pass.
+    const pine = [0.19,0.084,0.035], iron = [0.041,0.056,0.064], snow = [0.74,0.8,0.86];
+    const obstacles = [];
+    function tank(x,z) {
+        const y = height(x,z);
+        for (const i of [-1,1]) for (const j of [-1,1]) {
+            const u = x+i*2.6, v = z+j*2.6;
+            obstacles.push({x:u,z:v,hx:.59,hz:.59,top:y+10,what:"Water tower"});
+            b.bar([u,y-3,v],[u,y+10,v],.29,pine);
+            b.bar([u,y,v],[x-i*2.6,y+10,v],.12,iron);
+            b.bar([u,y,v],[u,y+10,z-j*2.6],.12,iron);
+        }
+        for (let i=0;i<32;i++) {
+            const a = Math.PI*i/16, p = r => [x+r*Math.cos(a),z+r*Math.sin(a)];
+            const [u,v] = p(3.6);
+            b.bar([u,y+9.7,v],[u,y+15.6,v],.42,i%3 ? pine : [0.22,0.092,0.05]);
+            b.bar([x,y+17,z],[u,y+15.8,v],.5,snow);
+        }
+        for (const h of [10,12,15]) b.bar([x,y+h,z],[x,y+h+.19,z],4.05,iron,32);
+    }
+    tank(18,106);
+    tank(-18,FINISH+4);
+    // Bridge railings follow the packed crossing. The snow deck is the actual riding surface.
+    for (const side of [-1,1]) {
+        let previous;
+        for (let z=610;z<=646;z+=3) {
+            const x = branch(FORKS[0],z)+side*10, y = height(x,z);
+            b.box(x,y+.35,z,.14,.9,.14,pine);
+            const top = [x,y+1.3,z];
+            if (previous) b.bar(previous,top,.115,pine);
+            previous = top;
+        }
+    }
+    // Timber mill on the island between the inside cut and the long bend.
+    const z = 1890, x = line(z)+25, y = height(x,z);
+    obstacles.push({x,z,hx:7.35,hz:10.35,top:y+7,what:"Mill wall"});
+    b.box(x,y+1.6,z,7,5.3,10,pine);
+    for (let i=-8;i<=8;i++) b.box(x+i*.95,y+9-.35*Math.abs(i),z,.51,.29,11,snow);
+    for (let i=-6;i<=6;i+=3) {
+        b.box(x+i,y+3.5,z-10,.98,1.35,.14,iron);
+        for (const k of [-1,1]) b.box(x+i+k*.4,y+3.5,z-10.17,.36,1.18,.05,[0.63,0.29,0.065]);
+    }
+    b.box(x-4,y+8,z+4,.64,4,.64,iron);
+    b.box(x-4,y+12,z+4,.75,.15,.75,snow);
+    b.apply(mesh);
+    registerSolid(game, mesh, "mill");
+    function collide(ch,rig) {
+        const p = ch.position;
+        for (const o of obstacles) {
+            const dx = p.x-o.x, dz = p.z-o.z;
+            const a = o.hx-Math.abs(dx), b = o.hz-Math.abs(dz);
+            if (a <= 0 || b <= 0 || p.y >= o.top) continue;
+            const nx = a < b ? Math.sign(dx) || 1 : 0, nz = nx ? 0 : Math.sign(dz) || 1;
+            p.x += nx*(a+.001);
+            p.z += nz*(b+.001);
+            if (ch.velocity.x*nx + ch.velocity.z*nz < -2) ch.crash(o.what,nx,nz,rig);
+        }
+    }
+    return { material, collide, warmUp: () => whenReady(material, "mill", [mesh,false]) };
+}
+
+export function createCourse(game) {
+    const { character: ch, runs } = game;
+    // The shared snow material still needs a valid texture with Hunt absent.
+    // bloodWin.z remains zero, so the sampler is never read.
+    game.terrain.material.setTexture("bloodTex", game.terrain.detailTex);
+    const { material, collide, warmUp } = markCourse(game);
+    const hint = document.createElement("strong");
+    hint.className = "mill-direction";
+    game.hud.region("top").append(hint);
+    const routes = new Set();
+    let recovery = 0, stale = 0, peak = 0, banks = 0;
+    function ride(dt) {
+        const { x,z } = ch.position;
+        const distance = Math.max(0, Math.ceil(FINISH-z));
+        course.label = distance.toLocaleString("en-US") + " m";
+        const fork = FORKS.find(f => z >= f.from-110 && z <= f.from+110);
+        const lane = FORKS.find(f => Math.abs(x-branch(f,z)) < 12 && Math.abs(x-line(z)) > 26);
+        let cue = "";
+        if (z < 105) cue = "Mill Creek";
+        else if (z > FINISH-135) cue = "Finish";
+        else if (lane) cue = lane.name;
+        else if (fork) cue = fork.x < 0 ? "↖  Upper shelf" : fork.name+"  ↗";
+        if (lane && dt > 0) routes.add(lane.name);
+        if (clearway(x,z) > 24) cue = x < line(z) ? "Course  →" : "←  Course";
+        if (cue !== hint.textContent) hint.textContent = cue;
+        if (!dt) return;
+        if (ch.launch === "crest" && !ch.grounded && !ch.bail && clearway(x,z) < 10 && Math.abs(x-line(z)) < 10) {
+            if (Math.abs(z-625) < 5) banks |= 1;
+            if (Math.abs(z-815) < 5) banks |= 2;
+        }
+        peak = Math.max(peak, ch.airTime);
+        stale = ch.speed < 1.2 && !ch.bail && !game.input.brake ? stale+dt : 0;
+        if (Math.abs(x)>112 || z < -45 || stale > 3) {
+            recovery++;
+            stale = 0;
+            const at = Math.max(0, Math.min(FINISH-100,z-45));
+            game.placeRider(line(at), at);
+        } else if (z >= FINISH) {
+            if (runs.state === "run") {
+                if (banks === 3 && !recovery && !runs.stats.bails) runs.lifetime.millBanks = true;
+                runs.stats.distance = FINISH;
+                runs.finish("Base reached", { bank: true });
+            }
+            else game.placeRider(0,0);
+        }
+    }
+    const course = { label: FINISH + " m", collide, free: ride };
+    game.features.list.push({name:"mill",errors:0,f:{materials:[material],warmUp}});
+    registerMode({
+        id:"mill", name:"Mill Creek", board:() => "mill-creek-v1", lowWins:true,
+        blurb:"Ride from the summit to the base.", seconds:null,
+        value: r => Math.round(r.elapsed*100)*10, format:clock,
+        start() {
+            routes.clear();
+            recovery = stale = peak = banks = 0;
+            game.placeRider(0,0);
+        },
+        update:ride, title:() => "Mill Creek",
+        rows: r => [["Both banks", banks === 3 && !recovery && !runs.stats.bails ? "Clean" : "Ride both creek lips without falling"], ["Line", [...routes].join(" + ") || "Creek banks"], ["Longest air", peak.toFixed(2)+" s"],
+            ["Recoveries", String(recovery)], ["Trick score", r.tricks.score.toLocaleString("en-US")]],
+    });
+    runs.pick("mill");
+    return course;
+}

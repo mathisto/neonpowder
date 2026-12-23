@@ -14,6 +14,7 @@
  * the ground (`JUMP`, `POND`, `TUNNEL`) are written into both from here.
  */
 
+import { MILL } from "../core/course.js";
 import { CELL_X, CELL_Z, hash } from "../terrain/park.js";
 
 /** Block size, cells. */
@@ -49,7 +50,7 @@ export const JUMP = {
 /**
  * The pond: a level terrace cut into the hill, with a steep bank down to it and
  * a steep bank away from it. `A` and `B` are half its length and width, `U` its
- * middle, `DEPTH` how deep the basin is.
+ * middle, `DEPTH` how deep the mill is.
  */
 export const POND = {
     LEN: 360, FLAT0: 31, FLAT1: 50, U: 178, A: 38, B: 25, DEPTH: 2.6,
@@ -74,6 +75,7 @@ const _sites = new Map();
 
 /** The landmark of `kind` in block (bi, bj), or null. */
 function siteIn(bi, bj, kind) {
+    if (MILL) return null;
     const key = (bi * 4096 + bj) * 4 + kind;
     let s = _sites.get(key);
     if (s !== undefined) return s;
@@ -439,7 +441,7 @@ fn landmarkGround(p: vec2f, w: f32, amp: f32) -> vec2f {
         // The water is level: the misfit is taken up above and below it.
         s = (clamp(u, 0.0, ${f(POND.LEVEL0)}) + clamp(u - ${f(POND.LEVEL1)}, 0.0, 1e3)) / ${f(POND.LEN - POND.LEVEL1 + POND.LEVEL0)};
         let r = lmPondR(u - ${f(POND.U)}, v, f32(l.w) / 65536.0);
-        // The basin, a slushy rim just outside the shoreline, and the beach.
+        // The mill, a slushy rim just outside the shoreline, and the beach.
         y -= ${f(POND.DEPTH)} * (1.0 - smoothstep(0.72, 1.0, r));
         y += 0.32 * exp(-pow((r - 1.09) / 0.05, 2.0)) * (0.6 + 0.4 * noise2(p * 0.9));
     }

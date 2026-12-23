@@ -1,3 +1,4 @@
+import { MILL, trailSource } from "../core/course.js";
 /**
  * Registers every WGSL source into Babylon's shader store.
  *
@@ -31,6 +32,8 @@ import postCommonLib from "./lib/postCommon.wgsl?raw";
 import ridgeLib from "./lib/ridge.wgsl?raw";
 import bloodLib from "../features/hunt/bloodSnow.wgsl?raw";
 
+import millTrail from "./millTrail.wgsl?raw";
+import millBake from "./mill.fragment.wgsl?raw";
 import heightBakeFrag from "./heightBake.fragment.wgsl?raw";
 import auxBakeFrag from "./auxBake.fragment.wgsl?raw";
 import detailBakeFrag from "./detailBake.fragment.wgsl?raw";
@@ -102,7 +105,7 @@ const INCLUDES = {
 };
 
 const SHADERS = {
-    heightBakePixelShader: heightBakeFrag,
+    heightBakePixelShader: MILL ? millBake : heightBakeFrag,
     auxBakePixelShader: auxBakeFrag,
     detailBakePixelShader: detailBakeFrag,
     skyBakePixelShader: skyBakeFrag,
@@ -164,8 +167,8 @@ export function registerShaders() {
 
     // One grade for the whole world, written into every source that names it.
     const grade = SLOPE_GRADE.toFixed(6);
-    const fill = (src) => src.replaceAll("SLOPE_GRADE_VALUE", grade).replace("PARK_WGSL_SOURCE", PARK_WGSL)
-        .replace("GROOM_WGSL_SOURCE", GROOM_WGSL).replace("WHALE_WGSL_SOURCE", WHALE_WGSL)
+    const fill = (src) => src.replaceAll("SLOPE_GRADE_VALUE", grade).replace("PARK_WGSL_SOURCE", MILL ? millTrail.replace("MILL_PATH", trailSource()) : PARK_WGSL)
+        .replace("GROOM_WGSL_SOURCE", MILL ? "" : GROOM_WGSL).replace("WHALE_WGSL_SOURCE", MILL ? "" : WHALE_WGSL)
         .replace("LANDMARK_WGSL_SOURCE", landmarkBakeWGSL).replace("TUNNEL_WGSL_SOURCE", tunnelCutWGSL);
     for (const name in INCLUDES) {
         ShaderStore.IncludesShadersStoreWGSL[name] = fill(INCLUDES[name]);

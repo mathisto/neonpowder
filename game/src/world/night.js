@@ -24,6 +24,7 @@
  * shader tells them apart by the length of their aim (see `spellRadiance`).
  */
 
+import { MILL, FINISH, bank as edge } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -77,8 +78,26 @@ const STORE = "corduroy.night.v1";
 const _right = new Vector3();
 const _up = new Vector3();
 
+// Each side has its own rhythm. Follow the outside bank of the fork,
+// leaving both landings and the traverse between them clear.
+function millLamp(ci, cj) {
+    if (ci < -4 || ci > 3 || cj < -1 || cj > Math.floor(FINISH / PZ)) return null;
+    const side = ci < 0 ? -1 : 1;
+    const z = cj * PZ + (side < 0 ? 18 : 53) + (hash(side, cj, 63) - 0.5) * 9;
+    if (z < -23 || z > FINISH) return null;
+    const bank = (at) => edge(at, side);
+    const x = bank(z) + side * (23 + 1.4 * hash(side, cj, 62));
+    if (Math.floor(x / PX) !== ci) return null;
+    const tz = z + 11;
+    return {
+        key: "mill:" + side + "," + cj, x, z, h: 11 + 1.5 * hash(side, cj, 64),
+        spot: true, tx: bank(tz) + side * 2, tz, tH: 0.25, spread: 1.55, power: 2.5,
+    };
+}
+
 /** The pylon in grid cell (ci, cj), or null. */
 export function pylonAt(ci, cj, park) {
+    if (MILL) return millLamp(ci, cj);
     if (hash(ci, cj, 61) < 0.12) return null;
     const x = (ci + 0.15 + 0.7 * hash(ci, cj, 62)) * PX;
     const z = (cj + 0.1 + 0.8 * hash(ci, cj, 63)) * PZ;

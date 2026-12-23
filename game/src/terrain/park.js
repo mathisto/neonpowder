@@ -1,3 +1,4 @@
+import { MILL } from "../core/course.js";
 /**
  * The park: kickers and rails scattered down the endless slope.
  *
@@ -87,7 +88,7 @@ const BAKE_TEXEL = 0.5;
 
 /** Is cell (ci, cj) a halfpipe? Never on a landmark's ground. */
 export function pipeCell(ci, cj) {
-    return pipePlanned(ci, cj) && !landmarkCell(ci, cj);
+    return !MILL && pipePlanned(ci, cj) && !landmarkCell(ci, cj);
 }
 
 /** The pipe grid before landmarks: park lines are placed against it, so none moves. */
@@ -288,6 +289,7 @@ const CELL_CACHE = 8192;
  * @returns {Array<object>}
  */
 export function cellFeatures(ci, cj) {
+    if (MILL) return NONE;
     const key = ci * 100003 + cj;
     let f = _cells.get(key);
     if (f) return f;
@@ -927,6 +929,7 @@ export class Park {
 
     /** Every feature whose footprint may touch the rectangle. */
     *featuresIn(x0, z0, x1, z1) {
+        if (MILL) return;
         const i0 = Math.floor(x0 / CELL_X) - 1, i1 = Math.floor(x1 / CELL_X) + 1;
         const j0 = Math.floor(z0 / CELL_Z) - 1, j1 = Math.floor(z1 / CELL_Z) + 1;
         for (let j = j0; j <= j1; j++) {

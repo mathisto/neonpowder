@@ -1,3 +1,4 @@
+import { MILL } from "../core/course.js";
 import { actionPad, wireActions } from "./dialogActions.js";
 /**
  * The end of a timed run: a full screen of what the run was worth, where it
@@ -95,6 +96,7 @@ export class RunResults {
         this.placeEl.textContent = ev.record
             ? `New best ${kind}`
             : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} · ${kind}` : `First ${kind}`;
+        if (MILL) this.placeEl.textContent = ev.record ? "Personal best" : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} descents` : "First descent";
         this.placeEl.classList.toggle("pr-record", !!ev.record);
 
         const rows = [
@@ -117,7 +119,7 @@ export class RunResults {
         // The best runs of this length, this one marked.
         const same = [r, ...this.runs.peers(r)]
             .sort((a, b) => (mode.lowWins ? worth(a) - worth(b) : worth(b) - worth(a))).slice(0, 5);
-        this.histTitle.textContent = `Best ${kind}${mode.id === "score" ? "s" : ""}`;
+        this.histTitle.textContent = MILL ? "Fastest descents" : `Best ${kind}${mode.id === "score" ? "s" : ""}`;
         this.histList.replaceChildren();
         const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
         for (const h of same) {
@@ -144,6 +146,7 @@ export class RunResults {
         if (!this.isOpen) return;
         this.isOpen = false;
         this.dialog.close();
+        if (MILL && !this._wantRun && !this.runs.game.features.by.clips.playing) this.runs.game.placeRider(0, 0);
         document.getElementById("view")?.focus();
     }
 

@@ -1,3 +1,4 @@
+import { MILL, clearway } from "../core/course.js";
 /**
  * Groomed runs and snow-gun whales.
  *
@@ -101,6 +102,10 @@ function pipeFade(ci, z) {
  * passes), and `out.ci`, the run's column, when `out` is given.
  */
 export function groomSD(x, z, out = null) {
+    if (MILL) {
+        if (out) { out.v = x; out.ci = 0; }
+        return clearway(x, z) - 11;
+    }
     let best = 1e9;
     const c = Math.floor(x / CELL_X);
     for (let ci = c - 1; ci <= c + 1; ci++) {
@@ -148,6 +153,7 @@ function cellEmpty(ci, cj) {
  * (down the run) and half-width b, and the gun that built it (gx, gz, side).
  */
 export function whaleAt(ci, cj) {
+    if (MILL) return null;
     if (!groomColumn(ci) || cj < 1) return null;
     if (hash(ci, cj, 62) >= P_WHALE) return null;
     if (!cellEmpty(ci, cj)) return null;

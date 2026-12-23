@@ -44,7 +44,8 @@ export function seededHash(seed, a, b, c) {
     return (h >>> 0) / 4294967296;
 }
 
-export const WORLD_SEED = seedFromQuery(globalThis.location?.search);
+import { MILL } from "./course.js";
+export const WORLD_SEED = MILL ? 0 : seedFromQuery(globalThis.location?.search);
 /** Signed, for the CPU hashes. */
 export const SEED_MIX = mixSeed(WORLD_SEED);
 /** The same number as a WGSL literal, for the GPU copies. */

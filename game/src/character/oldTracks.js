@@ -1,3 +1,4 @@
+import { MILL } from "../core/course.js";
 /**
  * Old tracks: the lines earlier riders cut down this slope.
  *
@@ -73,6 +74,7 @@ function curve(p, z) {
 
 /** 0..1: how present the track in lane j is at z (fades at segment ends). */
 function presence(j, z) {
+    if (MILL) return 0; // No synthetic crossing ruts on a fresh solo course.
     const s = Math.floor(z / SEG);
     if (hash(j, s, 3) >= PRESENCE) return 0;
     const t = z - s * SEG;
