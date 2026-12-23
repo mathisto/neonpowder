@@ -11,7 +11,7 @@ export function createHudSettingsView() {
     for (const spec of HUD_SCHEMA) {
         let input, wrap, output;
         if (spec.type === "select") {
-            const field = selectField("Display", spec.options.map((v) => [v, v.charAt(0).toUpperCase() + v.slice(1)]), (v) => setHudSetting(spec.key, v));
+            const field = selectField(spec.key === "preset" ? "Display" : spec.label, spec.options.map((v) => [v, v.charAt(0).toUpperCase() + v.slice(1)]), (v) => setHudSetting(spec.key, v));
             input = field.select; wrap = field.wrap;
         } else {
             wrap = element("div", "", "dv-field ctl-hud-field");

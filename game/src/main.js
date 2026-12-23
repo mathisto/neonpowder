@@ -14,6 +14,8 @@ import { Scene } from "@babylonjs/core/scene";
 import { Vector3, Color3, Color4 } from "@babylonjs/core/Maths/math";
 
 import { registerShaders } from "./shaders/registry.js";
+import { photoMode } from "./ui/photo.js";
+import { trailMap } from "./ui/trailMap.js";
 import { S, onChange } from "./core/settings.js";
 import { MountainWind } from "./core/wind.js";
 import { sampleWeather, weather } from "./core/weather.js";
@@ -379,7 +381,9 @@ async function boot() {
     pauseButton.addEventListener("click", () => menu.open());
     document.body.append(pauseButton);
     game.menu = menu;
+    const updateMap = trailMap(game);
     game.results = results;
+    game.photo = menu.photo = photoMode(game);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ------------------------------------------------------------- warm-up
@@ -539,6 +543,7 @@ async function boot() {
         park.update(character.position.x, character.position.z, terrain);
         rails.update(rig.camera.position);
         hud.update(dt);
+        updateMap(dt);
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
@@ -564,6 +569,7 @@ async function boot() {
         }
         rig.update(dt, character.position, _vel, character.lean, character.speed01);
         features.run("camera", dt);
+        if (game.photo.active) game.photo.frame();
 
         // Jitters the projection and republishes everything the screen-space
         // passes derive from the camera. Must be after the rig has moved and

@@ -228,7 +228,7 @@ export class Hud {
         const t = this.tricks;
         this._attention();
         const eventActive = !!this.runs && this.runs.state !== "free";
-        this.scoreValue.hidden = !eventActive && hudSettings.preset !== "detailed";
+        this.scoreValue.hidden = (MILL && hudSettings.map !== "off") || (!eventActive && hudSettings.preset !== "detailed");
         // The container remains for the optional speed readout and event clock.
         this._announceWait = Math.max(0, this._announceWait - dt);
 
@@ -331,6 +331,7 @@ export class Hud {
         this.balanceEl.classList.toggle("on", pressing);
         if (pressing) {
             const b = Math.max(-1, Math.min(1, ch.rail ? ch.railBal : ch.balance));
+            this.balanceEl.classList.toggle("fore-aft", !ch.rail && input.pressBalance != null);
             this.balanceNeedle.style.left = ((b + 1) * 50).toFixed(1) + "%";
             this.balanceEl.classList.toggle("edge", Math.abs(b) > 0.7);
         }

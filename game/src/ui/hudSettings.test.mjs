@@ -6,6 +6,9 @@ test("quiet defaults require an explicit goal pin and preserve hidden-mode dange
     assert.equal(HUD_DEFAULTS.preset, "contextual");
     assert.equal(HUD_DEFAULTS.pinnedGoal, "");
     assert.equal(HUD_DEFAULTS.speed, false);
+    assert.equal(HUD_DEFAULTS.map, "courses");
+    assert.equal(validHudValue("map","always"), "always");
+    assert.equal(validHudValue("map",null), "courses");
     assert.equal(HUD_DEFAULTS.danger, true);
 });
 test("HUD preferences reject malformed data and bound text enlargement", () => {

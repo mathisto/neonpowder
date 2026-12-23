@@ -1,0 +1,18 @@
+.hud .trail-map {
+    position: absolute;
+    top: 15%;
+    right: clamp(12px, 2vw, 36px);
+    margin: 0;
+    width: clamp(118px, 10vw, 172px);
+    color: white;
+    background: linear-gradient(#101e2c99, #101e2ce8);
+    border-radius: 8px;
+    overflow: hidden;
+    pointer-events: none;
+}
+.trail-map canvas { display: block; width: 100%; height: auto; }
+.trail-map figcaption { padding: 3px 6px 9px; text-align: center; text-transform: none; font: 650 calc(clamp(15px,1vw,20px) * var(--hud-scale,1))/1.15 var(--dv-font, system-ui); font-variant-numeric: tabular-nums; }
+@media (max-height: 600px), (max-width: 600px) {
+    .hud .trail-map { width: 92px; top: 22%; }
+    .trail-map figcaption { font-size: 14px; }
+}

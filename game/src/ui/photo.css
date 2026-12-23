@@ -1,0 +1,16 @@
+body.framing > :not(#view, .ride-photo) { visibility: hidden !important; }
+body.framing dialog.pm::backdrop, dialog.ride-photo::backdrop { background: transparent; backdrop-filter: none; }
+dialog.ride-photo[open] {
+    width: 100%; height: 100%; max-width: none; max-height: none;
+    margin: 0; border: none; padding: 0; background: transparent; color: white;
+    display: flex; align-items: end; justify-content: center;
+    touch-action: none; font-family: var(--dv-font, system-ui);
+}
+.ride-photo > div:not([hidden]) {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 10px; padding: 12px 18px; margin: 12px;
+    background: #101e2cef; border-radius: 8px; font-size: 16px;
+}
+.ride-photo span { max-width: 42ch; }
+.ride-photo button { min-height: 44px; }
+.ride-photo button:focus-visible { outline: 3px solid var(--dv-selection, #ffb665); }

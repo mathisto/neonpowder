@@ -267,7 +267,7 @@ export class PauseMenu {
         this.subpages = new Map();
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
-        const ride = MILL ? [] : [["Events", this._buildModes()], ["Career", this._career()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const ride = MILL ? [] : [["Events", this._buildModes()], ["Career", () => this._career()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps"].includes(name));
         if (!MILL && this.recordsView) progress.push(["Records", this.recordsView]);
         if (!MILL && this.historyView) progress.push(["History", () => this._history()]);
@@ -480,15 +480,16 @@ export class PauseMenu {
             const loss = (this.runs.state !== "free" ? "Your current run will end without a result. " : "") +
                 (["in", "joining"].includes(this.net?.state) ? "You’ll leave the room. " : "");
             this.ask(title, loss + "Your other riders and their gear stay saved on this device.", () => {
-                if (selectCareer(slot)) location.assign(location.pathname);
+                if (selectCareer(slot)) location.assign(location.pathname + (slot ? "?career=start" : ""));
                 else status.textContent = "Couldn’t save the rider. Check browser storage before starting a career.";
             });
         };
-        panel.append(el("h2", { textContent: rider(careers.active) }),
-            el("p", { textContent: careers.active
-                ? "Start a run to work on goals. Free riding is for practice. Finish the run to collect gear."
-                : "Your original gear and records are here. New careers start with loaner gear and their own goals." }),
-            button("Start a new career", () => choose("new"), "pm-mode"), status);
+        panel.append(el("h2", { textContent: rider(careers.active) }), status);
+        status.setAttribute("aria-live", "polite");
+        if (careers.active) this.runs.game.features.by.goals.careerPanel(this, panel);
+        else panel.append(el("p", { textContent: "Start with rentals on the bunny hill. Earn money from trick clips, buy your first board and attract sponsors. Your original gear and records stay here." }));
+        if (careers.active) panel.append(el("h2", { textContent: "Saved riders" }));
+        panel.append(button("Start a new career", () => choose("new"), "pm-mode"));
         for (let i = careers.count; i >= 0; i--) {
             if (i !== careers.active) panel.append(button("Switch to " + rider(i), () => choose(i), "pm-mode"));
         }
@@ -496,6 +497,7 @@ export class PauseMenu {
     }
 
     startRun(id = this.runs.mode.id) {
+        const season = this.runs.game?.features?.by?.goals?.season;
         const mode = MODES.get(id);
         if (!mode) return;
         const name = id === "score" ? "timed run" : mode.name;
@@ -506,7 +508,11 @@ export class PauseMenu {
         };
         this.confirmRun((this.runs.state !== "free" && this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
             const board = this.runs.game?.features?.by?.goals?.board;
-            if (!board) return start();
+            if (!board || id === "lesson") return start();
+            if (season && !season.passed) {
+                this.ask("Start a practice run", "You can ride this event now. Finish the bunny hill lesson in Career before earning clip money or goals.", start);
+                return;
+            }
             const d = this.confirm;
             const choose = (goal) => {
                 if (!board.choose(goal)) return;
@@ -519,7 +525,9 @@ export class PauseMenu {
                 return pick;
             });
             d.replaceChildren(el("h1", { id: "pm-question", textContent: "Choose a goal" }),
-                el("p", { id: "pm-loss", textContent: `Start ${name} with one goal. Meet it and finish the run to earn gear.` }),
+                el("p", { id: "pm-loss", textContent: season
+                    ? "Land tricks to earn clip money. Finish your chosen goal for a $55 bonus."
+                    : `Start ${name} with one goal. Meet it and finish the run to earn gear.` }),
                 ...options, button("Start without a goal", () => choose("")), button("Cancel", () => d.close()));
             d.showModal();
         });
@@ -785,6 +793,7 @@ export class PauseMenu {
     }
 
     close() {
+        this.photo?.exit();
         if (this.confirm.open) this.confirm.close();
         this.controlsView?.cancel();
         if (!this.isOpen) return;
@@ -809,6 +818,17 @@ export class PauseMenu {
             this.yt.autoStart = false;
         }
 
+        if (this._careerWelcome === undefined) {
+            this._careerWelcome = !MILL && careers.active && new URLSearchParams(location.search).get("career") === "start";
+        }
+        if (this._careerWelcome) {
+            this._careerWelcome = false;
+            history.replaceState(history.state, "", location.pathname);
+            this.open();
+            this.showPage("Career");
+            this.dialog.querySelector(".career button:enabled")?.focus({ preventScroll: true });
+        }
+        if (this.photo?.active) { this.photo.controls(dt); return true; }
         const overlayUp = this.overlay.visible;
         if (!this.isOpen) {
             if (input.menuPressed && !overlayUp) this.open();

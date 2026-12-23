@@ -1,11 +1,12 @@
 import { careerKey } from "../core/career.js";
 /** Riding preferences are separate from renderer tuning and survive reloads. */
 export const HUD_DEFAULTS = Object.freeze({
-    preset: "contextual", speed: false, history: false, teaching: true,
+    preset: "contextual", map: "courses", speed: false, history: false, teaching: true,
     danger: true, textScale: 1, pinnedGoal: "", pinnedGear: "",
 });
 export const HUD_SCHEMA = Object.freeze([
     { key: "preset", label: "Riding HUD", type: "select", options: ["contextual", "detailed", "hidden"] },
+    { key: "map", label: "Trail map", type: "select", options: ["courses","always","off"] },
     { key: "speed", label: "Speed", type: "boolean" },
     { key: "history", label: "Trick history", type: "boolean" },
     { key: "teaching", label: "Riding tips", type: "boolean" },
@@ -15,6 +16,7 @@ export const HUD_SCHEMA = Object.freeze([
 const KEY = careerKey("neonpowder.hud.v1");
 const listeners = new Set();
 export function validHudValue(key, value) {
+    if (key === "map") return ["courses","always","off"].includes(value) ? value : HUD_DEFAULTS.map;
     if (key === "preset") return ["contextual", "detailed", "hidden"].includes(value) ? value : HUD_DEFAULTS.preset;
     if (key === "textScale") return Number.isFinite(Number(value)) ? Math.max(1, Math.min(2, Number(value))) : 1;
     if (key === "pinnedGoal" || key === "pinnedGear") return typeof value === "string" ? value.slice(0, 120) : "";
