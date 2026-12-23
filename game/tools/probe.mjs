@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, wri
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { homedir, tmpdir } from "node:os";
+import { installWebGpuErrorCapture, isWebGpuErrorMessage } from "./gpu-errors.mjs";
 
 const SLOTS = 2;
 const args = process.argv.slice(2);
@@ -107,9 +108,10 @@ try {
             "--autoplay-policy=no-user-gesture-required"],
     });
     const page = await browser.newPage({ viewport: { width: w, height: h } });
+    await page.addInitScript(installWebGpuErrorCapture);
     page.on("pageerror", (e) => errors.push("page error: " + e.message));
     page.on("console", (m) => {
-        if (m.type() === "error" && !/favicon/.test(m.location().url)) errors.push(`console: ${m.text()} ${m.location().url}`);
+        if ((m.type() === "error" && !/favicon/.test(m.location().url)) || isWebGpuErrorMessage(m.text())) errors.push(`console: ${m.text()} ${m.location().url}`);
         else if (opt("verbose", false)) console.log("[page]", m.text());
     });
     await page.goto(`http://127.0.0.1:${port}/${opt("url", "")}`);
@@ -130,6 +132,14 @@ try {
     };
     const mod = await import(pathToFileURL(resolve(script)).href);
     const out = await mod.default(api);
+    // Drain submitted work before deciding that a run passed. GPU validation is
+    // asynchronous, and startup failures may precede SNOWFLOW's publication.
+    const gpu = await page.evaluate(async () => {
+        await globalThis.SNOWFLOW?.engine?._device?.queue?.onSubmittedWorkDone();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return globalThis.__probeGpuErrors;
+    });
+    if (gpu?.total) errors.push(`WebGPU reported ${gpu.total} uncaptured errors: ${gpu.messages.join(" | ")}`);
     if (out !== undefined) console.log(JSON.stringify(out, null, 1));
 } catch (e) {
     console.error(e.stack || e);
