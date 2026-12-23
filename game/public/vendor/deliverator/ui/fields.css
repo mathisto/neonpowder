@@ -1,0 +1,44 @@
+/* Native fields and feedback regions. Application owns values and semantics.
+   First consumer: Monster Tower's spell/target/seed forms and local connection status. */
+.dv-field { display:grid;gap:8px;min-width:0;font:400 var(--dv-control-font-size)/1.4 var(--dv-font); }
+.dv-field > label { color:var(--dv-text); }
+.dv-field > :is(input,select,textarea) { box-sizing:border-box;width:100%;min-width:0;min-height:var(--dv-target);padding:10px 12px;border:1px solid var(--dv-control-edge);border-radius:var(--dv-control-radius);background:var(--dv-surface);color:var(--dv-text);font:inherit;caret-color:var(--dv-action);accent-color:var(--dv-action); }
+.dv-field > :is(input,select,textarea):hover:not(:disabled) { border-color:var(--dv-text); }
+.dv-field > :is(input,select,textarea) { transition:border-color var(--dv-feedback-duration) ease-out,color var(--dv-ink-duration) ease-out; }
+.dv-field > :is(input,select,textarea):focus-visible { outline:2px solid var(--dv-focus);outline-offset:3px; }
+.dv-field > :is(input,select,textarea):disabled { opacity:.45;cursor:not-allowed; }
+.dv-field > :is(input,select,textarea)[aria-invalid=true] { border-color:var(--dv-danger); }
+.dv-field > :is(input,select,textarea):user-invalid {border-color:var(--dv-danger)}
+.dv-field > :is(input,textarea)[readonly] {background:var(--dv-raised);border-style:dashed}
+.dv-field > textarea {resize:vertical;min-block-size:8em;line-height:1.6}
+.dv-field > :is(input,textarea)::placeholder {color:var(--dv-secondary);opacity:1}
+.dv-field-group {min-inline-size:0;margin:0;padding:var(--dv-space-4);border:1px solid var(--dv-rule);border-radius:var(--dv-panel-radius);display:grid;gap:var(--dv-space-4)}
+.dv-field-group>legend {padding-inline:var(--dv-space-2);font:400 18px/1.4 var(--dv-heading-font);color:var(--dv-text)}
+.dv-check {display:flex;align-items:center;gap:var(--dv-space-3);min-block-size:var(--dv-target);max-inline-size:65ch;font:400 var(--dv-control-font-size)/1.5 var(--dv-font);color:var(--dv-text);cursor:pointer}
+.dv-check input {inline-size:20px;block-size:20px;flex:none;margin:0;accent-color:var(--dv-selection)}
+.dv-check:has(:disabled){color:var(--dv-secondary);cursor:not-allowed}
+.dv-check input:focus-visible {outline:2px solid var(--dv-focus);outline-offset:4px}
+.dv-error-summary {padding:var(--dv-space-4);border:1px solid var(--dv-danger);border-radius:var(--dv-panel-radius);font:400 var(--dv-control-font-size)/1.6 var(--dv-reading-font);color:var(--dv-text)}
+.dv-error-summary:focus {outline:2px solid var(--dv-focus);outline-offset:3px}
+.dv-error-summary p {margin:0}.dv-error-summary ul{margin-block-end:0;padding-inline-start:var(--dv-space-5)}
+.dv-error-summary a {display:inline-block;min-block-size:var(--dv-target);align-content:center;color:var(--dv-danger);text-underline-offset:.2em}
+.dv-error-summary[hidden]{display:none}
+.dv-field > :is(.dv-field-help,.dv-field-error) { margin:0;font:400 14px/1.5 var(--dv-reading-font);color:var(--dv-secondary); }
+.dv-field > .dv-field-error { color:var(--dv-danger); }
+.dv-status { display:flex;align-items:flex-start;gap:10px;min-width:0;padding:12px 0;color:var(--dv-secondary);font:400 var(--dv-control-font-size)/1.5 var(--dv-reading-font); }
+.dv-status > svg { flex:none;width:24px;height:24px;fill:currentColor; }
+.dv-status > :is(p,span) { margin:0;min-width:0;overflow-wrap:anywhere; }
+.dv-status[data-state=error] { color:var(--dv-danger); }
+.dv-status[data-state=success] {color:var(--dv-success)}
+.dv-status[data-state=warning] {color:var(--dv-warning)}
+.dv-status[data-state=unavailable] { border-block:1px solid var(--dv-rule); }
+.dv-field[hidden],.dv-status[hidden] { display:none; }
+@media(prefers-reduced-motion:reduce) { .dv-field > :is(input,select,textarea) { transition:none; } }
+@media(forced-colors:active) { .dv-field > :is(input,select,textarea)[aria-invalid=true] { outline:2px solid Mark; } }
+@media(forced-colors:active){.dv-check input:focus-visible{outline-color:Highlight}.dv-error-summary{border-color:Mark}.dv-error-summary a{color:LinkText}}
+
+/* Native workbench fields wrap by available space, without changing browser select behavior. */
+.dv-field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--dv-field-min)),1fr));gap:var(--dv-content-gap)}
+.dv-status-region{display:flex;align-items:center;flex-wrap:wrap;gap:var(--dv-gap)}.dv-status-region .dv-status{margin:0}.dv-status-region:has(.dv-status:empty):not(:has(dv-button)){display:none}
+
+.dv-status:focus-visible{outline:2px solid var(--dv-focus);outline-offset:3px}

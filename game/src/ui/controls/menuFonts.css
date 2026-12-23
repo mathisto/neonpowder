@@ -1,0 +1,7 @@
+/* Native composition bridge: exact licensed canonical font assets. Only faces
+   used by this game menu are distributed; no eager preloads. Unicode falls
+   back to Iosevka Aile, then the platform's script coverage. */
+@font-face { font-family:'Deliverator Workshop Text Sans'; font-style:normal; font-weight:400; font-display:swap; src:url('/vendor/deliverator/assets/fonts/DeliveratorWorkshopTextSans-Regular.woff2') format('woff2'); unicode-range:U+20-7E; }
+@font-face { font-family:'Deliverator Workshop Mono Sans'; font-style:normal; font-weight:400; font-display:swap; src:url('/vendor/deliverator/assets/fonts/DeliveratorWorkshopMonoSans-Regular.woff2') format('woff2'); unicode-range:U+20-7E; }
+@font-face { font-family:'Iosevka Aile'; font-style:normal; font-weight:400; font-display:swap; src:url('/vendor/deliverator/assets/fonts/iosevkaaile.woff2') format('woff2'); }
+@font-face { font-family:'Iosevka Aile'; font-style:normal; font-weight:400; font-display:swap; src:url('/vendor/deliverator/assets/fonts/iosevkaaile-common.woff2') format('woff2'); unicode-range:U+20-7E,U+A0-FF,U+2000-200D,U+2010-2029,U+202F-2064,U+20AC,U+2122,U+25BC,U+25BE,U+25CF,U+2713-2714,U+FFFD; }

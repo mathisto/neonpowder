@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "library": "mathisto/the-deliverator",
+  "version": "0.2.0-preview.3",
+  "revision": "e7d7c25720e5825388a631e38a38ba48f9be44af",
+  "source_dirty": true,
+  "snapshot_sha256": "c22cf81743247fda8514f146542dbd2281705ee6f0f81b8e6c6f76def046818f",
+  "files": {
+    "palette/signal.css": "50060a64ca3bb5c365b9c65fc7b5bf8a54b365a4d4cb59f5bf3e4ec7538c1733",
+    "ui/tokens.css": "9755ab048093c5df684e05cdebee935bfee913e0de4bc2f341f2ba8766e32a00",
+    "ui/controls.css": "a69703dd275ef414b1e7a93a2b7952686759fa655ca28a8e1c7e20fe3546315e",
+    "ui/links.css": "90c6eb9a44bede46c604f244b062998df48e49ce6393355065f8b0552dabeff5",
+    "ui/motion.css": "5b8b4f360e22a0cb79f7edb16a43c5b6d21095a2f90c8e75ccd171922127864e",
+    "ui/fields.css": "886b600166ec8fa959eb7dc2629899b2b229866bb8d0c45574cd0f66e354fc84",
+    "LICENSE": "eb2d75a8da44b2515d342539e7b2999db2aaf0ef4af85ab274b137fe6832a620",
+    "assets/fonts/DeliveratorWorkshopTextSans-Regular.woff2": "22d5e5ccfc11e6ae562332f3dfe2a3fbac49fae6ee73dd03e3fed6dbc0607533",
+    "assets/fonts/DeliveratorWorkshopMonoSans-Regular.woff2": "46e7bf81d43220090c8d2120805234239b299f1f25a5a63d8e6827b276e5e33d",
+    "assets/fonts/iosevkaaile-common.woff2": "2bb6bbb5cd001e94aed599b97d2398412d0efaf15ec209289dd3505d1430befd",
+    "assets/fonts/iosevkaaile.woff2": "8143f34862f0053005229fdb6b00273092431e7b4bd50a2454570ce379d16f1c",
+    "assets/fonts/LICENSE-IOSEVKA.md": "4ba53c7c1cb39279aae5f8d7d22054c485c71169920e5a36ed098b115e2e3c5d",
+    "assets/fonts/NOTICE-WORKSHOP.md": "5c8ebce94c2fdb93e09c88bb3d99f4bb5ecc69f144dfbbc3206a2de921fb175e",
+    "assets/fonts/workshop-source.json": "e210cb194c86c62f80e2cde46adb5a98f8fbf2e192997f53d4336a1946edc1f2",
+    "assets/fonts/iosevka-source.json": "75d84e76e66d4670093283d4a4c7f7663257570dfc2f20db75887e148611dbe2"
+  },
+  "runtime": "native-composition-subset"
+}

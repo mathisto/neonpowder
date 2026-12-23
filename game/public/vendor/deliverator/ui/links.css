@@ -1,0 +1,28 @@
+/* Navigation grammar. Link ink is distinct from selection and syntax colors. */
+:root{--dv-link:var(--blue);--dv-link-hover:var(--accent)}
+a.dv-link,a.dv-action-link{color:var(--dv-link);text-decoration:none;text-decoration-color:currentColor;text-decoration-thickness:1px;text-underline-offset:.22em;transition:color var(--dv-ink-duration) var(--dv-motion-curve)}
+a.dv-link:visited,a.dv-action-link:visited{color:var(--dv-link)}
+a.dv-link:hover,a.dv-action-link:hover,a.dv-link:focus-visible,a.dv-action-link:focus-visible{color:var(--dv-link-hover)}
+a.dv-link:focus-visible,a.dv-action-link:focus-visible{outline:2px solid var(--dv-focus);outline-offset:4px;border-radius:2px}
+a.dv-action-link{display:inline-flex;align-items:center;gap:var(--dv-gap);min-block-size:var(--dv-target);max-inline-size:100%;font:400 var(--dv-control-font-size)/1.5 var(--dv-font);overflow-wrap:anywhere}
+a.dv-action-link svg{inline-size:20px;block-size:20px;flex:none;fill:currentColor;color:inherit}
+.dv-project-title a{color:var(--dv-text);text-decoration:none}
+.dv-project-title a:visited{color:var(--dv-text)}
+.dv-project-title a:hover,.dv-project-title a:focus-visible{color:var(--dv-link-hover)}
+.dv-project-title a .icon{color:inherit;fill:currentColor}
+a.dv-project-preview{color:var(--dv-link);text-decoration:none}
+.dv-project-preview .dv-link-label{color:inherit;text-decoration:none;text-underline-offset:.22em;text-decoration-thickness:1px}
+a.dv-project-preview:hover,a.dv-project-preview:focus-visible{color:var(--dv-link-hover);border-color:var(--dv-link-hover)}
+a.dv-project-preview:focus-visible{outline:2px solid var(--dv-focus);outline-offset:4px}
+@media(prefers-reduced-motion:reduce){a.dv-link,a.dv-action-link{transition:none}}
+@media(forced-colors:active){a.dv-link,a.dv-action-link,a.dv-project-preview{color:LinkText}a.dv-link:focus-visible,a.dv-action-link:focus-visible,a.dv-project-preview:focus-visible{outline-color:Highlight}}
+
+a.dv-action-link[aria-disabled=true]{color:var(--dv-secondary);text-decoration:none}
+html[data-motion=off] a.dv-link,html[data-motion=off] a.dv-action-link{transition:none}
+
+.dv-project-title a:hover,.dv-project-title a:focus-visible,.dv-project-preview:hover .dv-link-label{text-decoration:none}
+@media(forced-colors:active){a.dv-link{outline:1px solid LinkText}}
+
+/* Icon-only actions share ordinary link hover ink; geometry remains consumer-owned. */
+.dv-site .dv-icon-action:hover,.dv-site .dv-icon-action:focus-visible{color:var(--dv-link-hover,var(--accent))}
+.dv-icon-action svg{color:inherit;fill:currentColor}

@@ -1,0 +1,97 @@
+@import "./links.css";
+@import './motion.css';
+/* Only library-owned native controls are styled. Never reset a consumer's game, canvas or piano. */
+dv-button, dv-icon-button, dv-copy-button, dv-action-link { display: inline-block; max-inline-size:100%; }
+dv-range { display: block; min-width: 150px; flex: 1; }
+dv-choice-group { display: inline-block; max-width: 100%; }
+dv-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dv-gap); }
+.dv-button, .dv-range, .dv-choices { font: var(--dv-control-font-weight) var(--dv-control-font-size)/1.3 var(--dv-font); color: var(--dv-text); }
+.dv-button { box-sizing: border-box; position:relative; display: inline-flex; justify-content: center; align-items: center; gap: var(--dv-space-2); min-height: var(--dv-target); min-width: var(--dv-target); max-inline-size:100%; padding: var(--dv-control-padding); border: 1px solid var(--dv-control-edge); border-radius: var(--dv-control-radius); background: var(--dv-raised); color: var(--dv-text); cursor: pointer; touch-action: manipulation; overflow-wrap:anywhere; }
+.dv-button:hover:not(:disabled) { background: var(--dv-hover); }
+.dv-button:active:not(:disabled) { background: var(--dv-raised); }
+.dv-button[data-variant=primary] { color: var(--dv-action-ink); background: var(--dv-action); border-color: var(--dv-action); }
+.dv-button[data-variant=primary]:hover:not(:disabled) { background: var(--dv-action); text-decoration:none; }
+.dv-button[data-variant=primary]:active:not(:disabled) { background: var(--dv-action); }
+.dv-button[data-variant=signal] { background:var(--dv-identity);color:var(--dv-action-ink);border-color:var(--dv-identity); }
+.dv-button[data-variant=danger] { color:var(--dv-danger);border-color:var(--dv-danger); }
+.dv-button[aria-disabled=true] { cursor:progress; }
+.dv-button-labels,.dv-copy-labels { display:inline-grid;min-inline-size:0; }
+.dv-button-labels>span,.dv-copy-labels>span { grid-area:1/1; }
+.dv-button .dv-busy-label { visibility:hidden; }
+.dv-button[data-loading=true] .button-label { visibility:hidden; }
+.dv-button[data-loading=true] .dv-busy-label { visibility:visible; }
+.dv-label-reserve { visibility:hidden; }
+.dv-copy-error { display:block;color:var(--dv-danger);font:400 14px/1.5 var(--dv-reading-font);max-inline-size:40ch; }
+.dv-action-link {display:inline-flex;align-items:center;gap:var(--dv-space-2);min-block-size:var(--dv-target);max-inline-size:100%;color:var(--dv-action);font:400 var(--dv-control-font-size)/1.4 var(--dv-font);text-decoration:underline;text-underline-offset:.25em;overflow-wrap:anywhere}
+.dv-action-link svg {inline-size:24px;block-size:24px;fill:currentColor;flex:none}
+.dv-action-link:hover {color:var(--dv-text)}
+.dv-action-link:focus-visible {outline:2px solid var(--dv-focus);outline-offset:4px;border-radius:var(--dv-control-radius)}
+.dv-action-link[aria-disabled=true] {color:var(--dv-secondary);text-decoration:none}
+.dv-fallback {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--dv-space-4);padding-block:var(--dv-space-5);border-block:1px solid var(--dv-rule);font:400 var(--dv-reading-size)/1.6 var(--dv-reading-font)}
+.dv-fallback-copy {flex:1 1 28ch;min-inline-size:0;overflow-wrap:anywhere}
+.dv-fallback h3 {margin:0 0 var(--dv-space-2);font:400 20px/1.3 var(--dv-heading-font)}
+.dv-fallback p {margin:0;color:var(--dv-secondary);max-inline-size:65ch}
+/* Host opts in only when a known loading operation needs space reserved. No fake progress. */
+.dv-placeholder {min-block-size:var(--dv-placeholder-height,160px);display:grid;place-items:center;padding:var(--dv-space-4);box-sizing:border-box;background:var(--dv-raised);color:var(--dv-secondary);font:400 var(--dv-control-font-size)/1.6 var(--dv-font);border-radius:var(--dv-panel-radius)}
+.dv-button:disabled, .dv-range input:disabled { opacity: .45; cursor: not-allowed; }
+.dv-button:focus-visible, .dv-range input:focus-visible { outline: 2px solid var(--dv-focus); outline-offset: 4px; }
+.dv-button svg { width: 24px; height: 24px; fill: currentColor; stroke: none; flex: none; }
+.dv-button .button-label { pointer-events: none; }
+.dv-icon { padding: 9px; }
+.dv-icon svg[data-dv-icon=play], .dv-icon svg[data-dv-icon=pause], .dv-icon svg[data-dv-icon=stop] { color:var(--dv-action); width:22px; height:22px; }
+.dv-icon .button-label, .dv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.dv-choices { display: flex; flex-wrap: wrap; gap: 4px; width:fit-content;max-width:100%;box-sizing:border-box;padding:4px; border-radius:calc(var(--dv-control-radius) + 4px); background:var(--dv-raised); }
+.dv-choices .dv-button { border-color: transparent; border-radius:var(--dv-control-radius); background:transparent; }
+.dv-range { display: grid; grid-template-columns: auto minmax(60px,1fr) 4ch; align-items: center; gap: 12px; }
+.dv-range output { grid-column:3;grid-row:1;text-align:right;color: var(--dv-secondary); font-family: var(--dv-code); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dv-range:has(output){grid-template-columns:minmax(0,auto) minmax(40px,1fr) minmax(4ch,max-content)}
+.dv-range input[type=range] { grid-column:2;grid-row:1; width: 100%; min-width:0; min-height: var(--dv-target); height:var(--dv-target); margin: 0; appearance:none; background:transparent; accent-color: var(--dv-action); cursor: pointer; }
+.dv-range input[type=range]::-webkit-slider-runnable-track { height:3px; border-radius:0; background:linear-gradient(to right,var(--dv-action) var(--dv-range-fill),var(--dv-control-edge) var(--dv-range-fill)); }
+.dv-range input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; margin-top:-6.5px; border:2px solid var(--dv-action); border-radius:50%; background:var(--dv-surface); }
+.dv-range input[type=range]:hover::-webkit-slider-thumb, .dv-range input[type=range]:active::-webkit-slider-thumb { background:var(--dv-action); }
+.dv-range input[type=range]::-moz-range-track { height:3px; background:var(--dv-control-edge); }
+.dv-range input[type=range]::-moz-range-progress { height:3px; background:var(--dv-action); }
+.dv-range input[type=range]::-moz-range-thumb { width:12px; height:12px; border:2px solid var(--dv-action); border-radius:50%; background:var(--dv-surface); }
+@media (forced-colors: active) { .dv-button[aria-pressed=true] { outline: 2px solid Highlight; } }
+@media(forced-colors:active){.dv-button{border-color:ButtonText}.dv-button:disabled{color:GrayText;border-color:GrayText;opacity:1}.dv-button:focus-visible,.dv-action-link:focus-visible{outline-color:Highlight}.dv-range input[type=range]{appearance:auto}.dv-range input[type=range]::-webkit-slider-thumb{appearance:auto}.dv-action-link{color:LinkText}}
+::selection{background:var(--dv-selection);color:var(--dv-action-ink)}
+/* Browser surfaces follow the palette: page scrollbars use the control edge, like code panels. */
+:root{scrollbar-color:var(--dv-secondary) var(--dv-surface)}
+
+.dv-project-title a{color:var(--dv-text);text-decoration:none}.dv-project-title a:hover{color:var(--dv-action)}.dv-project-title a:focus-visible{outline:2px solid var(--dv-focus);outline-offset:4px}
+
+/* Selection is a quiet filled surface; keyboard focus is a separate outline. */
+.dv-button[aria-pressed=true],.dv-choices .dv-button[aria-pressed=true]{border-color:transparent;background:color-mix(in srgb,var(--dv-selection,var(--accent)) 12%,var(--dv-raised));color:var(--dv-selection,var(--accent));box-shadow:none;text-decoration:none}
+.dv-button[aria-pressed=true]:hover:not(:disabled),.dv-choices .dv-button[aria-pressed=true]:hover:not(:disabled){border-color:transparent;background:color-mix(in srgb,var(--dv-selection,var(--accent)) 18%,var(--dv-raised));box-shadow:none}
+.dv-button:focus-visible{outline:2px solid var(--dv-focus);outline-offset:3px}
+
+/* Copy is a quiet utility: small glyph, full touch target, shared motion. */
+.dv-button.dv-copy{inline-size:var(--dv-target);block-size:var(--dv-target);padding:0;border:0;background:transparent;color:var(--dv-secondary);flex:none}
+.dv-button.dv-copy:hover:not(:disabled),.dv-button.dv-copy:focus-visible{background:transparent;color:var(--dv-link-hover,var(--accent));box-shadow:none}
+.dv-button.dv-copy:active:not(:disabled){background:transparent;box-shadow:none}
+.dv-copy-glyph{display:grid;place-items:center;position:absolute;inset:0;opacity:1;transition:opacity var(--dv-feedback-duration) var(--dv-motion-curve)}
+.dv-copy-glyph svg{inline-size:20px;block-size:20px}
+.dv-copy-check{opacity:0}
+.dv-copy[data-copied=true]{color:var(--dv-link-hover,var(--accent))}
+.dv-copy[data-copied=true] .dv-copy-glyph{opacity:0}
+.dv-copy[data-copied=true] .dv-copy-check{opacity:1}
+html[data-motion=off] .dv-copy-glyph{transition:none}
+@media(prefers-reduced-motion:reduce){.dv-copy-glyph{transition:none}}
+
+/* Icon utilities share a quiet surface rather than a thin resting outline. */
+.dv-button:is(.dv-icon,.icon-button){border-color:transparent}
+.dv-button:is(.dv-icon,.icon-button):not([data-feedback=accent]):not([data-variant=primary]):not([data-variant=danger]):not([data-variant=signal]):hover:not(:disabled),.dv-button:is(.dv-icon,.icon-button):not([data-feedback=accent]):not([data-variant=primary]):not([data-variant=danger]):not([data-variant=signal]):focus-visible{color:var(--dv-link-hover,var(--accent))}
+@media(forced-colors:active){.dv-button:is(.dv-icon,.icon-button){border-color:ButtonText}}
+
+/* Opt-in accent feedback for desktop utility/action controls (Unity Games).
+   A dark hover surface preserves contrast when a primary action changes ink. */
+.dv-button[data-feedback=accent]:hover:not(:disabled),
+.dv-button[data-feedback=accent]:focus-visible {
+  color:var(--dv-link-hover,var(--accent));background:var(--dv-hover);
+}
+.dv-button[data-feedback=accent][aria-expanded=true] {
+  color:var(--dv-selection);background:color-mix(in srgb,var(--dv-selection) 12%,var(--dv-raised));
+}
+.dv-button[data-feedback=accent]:active:not(:disabled) {
+  color:var(--dv-action-ink);background:var(--dv-selection);border-color:var(--dv-selection);
+}

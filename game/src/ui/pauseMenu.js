@@ -4,7 +4,8 @@
  *
  * A native <dialog> (shown modal) carries focus and Escape. Resume and the
  * timed run sit at the top; under them the settings are split into pages
- * (Game, Music, Graphics, Multiplayer) so none of them scrolls. A pad drives
+ * (Ride, Progress, Controls, Settings, Multiplayer). Long content scrolls inside
+ * the dialog. A pad drives
  * it too: D-pad or left stick moves between rows, left and right change a
  * value, LB and RB turn the page, A activates, B or Start resumes.
  *
@@ -16,6 +17,11 @@ import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
 import { extraOptions, extraPages } from "./options.js";
 import { MODES } from "../game/runs.js";
+import { loadMenuDesign } from "./deliveratorBridge.js";
+import { createControlsView } from "./controls/controlsView.js";
+import { createHudSettingsView } from "./controls/hudSettingsView.js";
+import { selectField } from "./controls/dom.js";
+import { getCapture } from "../core/bindings.js";
 
 const STORE = "neonpowder.options.v1";
 /** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
@@ -114,7 +120,8 @@ export class PauseMenu {
     }
 
     _build() {
-        const d = (this.dialog = el("dialog", { className: "pm" }));
+        loadMenuDesign();
+        const d = (this.dialog = el("dialog", { className: "pm pm-design" }));
         d.setAttribute("aria-labelledby", "pm-title");
         d.addEventListener("cancel", (e) => {
             e.preventDefault();
@@ -186,12 +193,7 @@ export class PauseMenu {
         ]);
 
         // ---- controls and game
-        const scheme = this._select("Pad scheme", null, [
-            ["advanced", "Advanced: bumpers spin, triggers lean"],
-            ["classic", "Classic: the stick spins and flips"],
-        ], (v) => setScheme(v), () => input.scheme);
         const game = el("section", {}, [
-            scheme,
             this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
             ], (v) => set("runSeconds", v)),
@@ -247,8 +249,18 @@ export class PauseMenu {
             host[o.page].append(r);
         }
 
-        const pages = [["Modes", this._buildModes()], ["Game", game], ["Music", music], ["Graphics", gfx]];
-        for (const p of extraPages) pages.push([p.name, p.build(this)]);
+        this.controlsView = createControlsView({ coach: this.coach });
+        this.hudSettingsView = createHudSettingsView();
+        this.subpages = new Map();
+        this.groupSyncs = [];
+        const registered = extraPages.map((p) => [p.name, p.build(this)]);
+        const ride = [["Modes", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const progress = registered.filter(([name]) => ["Goals", "Gaps", "Gear"].includes(name));
+        if (this.recordsView) progress.push(["Records", this.recordsView]);
+        if (this.historyView) progress.push(["History", this.historyView]);
+        const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
+        const pages = [["Ride", this._group("Ride", ride)], ["Progress", this._group("Progress", progress)], ["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]];
+        for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
         if (this.net) pages.push(["Multiplayer", this._buildNet()]);
         const tabs = el("div", { className: "pm-tabs" });
         tabs.setAttribute("role", "tablist");
@@ -280,11 +292,53 @@ export class PauseMenu {
         this.resumeBtn = resume;
     }
 
+    /** Native submenu preserves feature-owned panels and their addPage API. */
+    _group(name, entries) {
+        const root = el("section", { className: "pm-group" });
+        if (!entries.length) {
+            root.append(el("p", { textContent: "Progress appears as you ride." }));
+            return root;
+        }
+        const items = entries.map(([label, source]) => ({ label, source, panel: typeof source === "function" ? source() : source }));
+        const show = (value) => {
+            for (const item of items) {
+                if (item.label === value && typeof item.source === "function") {
+                    const fresh = item.source(); item.panel.replaceWith(fresh); item.panel = fresh;
+                }
+                item.panel.hidden = item.label !== value;
+            }
+            root.dataset.subpage = value;
+        };
+        const field = selectField(name + " page", entries.map(([label]) => [label, label]), show);
+        field.wrap.classList.add("pm-subpage-select");
+        root.append(field.wrap);
+        for (const { label, panel } of items) {
+            root.append(panel);
+            this.subpages.set(label, { group: name, show: () => { field.select.value = label; show(label); } });
+        }
+        show(entries[0][0]);
+        this.groupSyncs.push(() => show(field.select.value));
+        root._refresh = () => show(field.select.value);
+        return root;
+    }
+
+    /** Open a top-level page or named feature subpage without numeric indices. */
+    showPage(name) {
+        const sub = this.subpages.get(name);
+        const index = this.pages.findIndex((p) => p.tab.textContent === (sub?.group || name));
+        if (index < 0) return false;
+        this._page(index);
+        sub?.show();
+        return true;
+    }
+
     /** Show settings page `i` (wrapping), and keep focus inside what is shown. */
     _page(i) {
+        this.controlsView?.cancel();
         const n = this.pages.length;
         i = ((i % n) + n) % n;
         this.pageIndex = i;
+        this.pages[i].panel._refresh?.();
         this.pages.forEach((p, k) => {
             const on = k === i;
             p.panel.hidden = !on;
@@ -481,8 +535,12 @@ export class PauseMenu {
         }
         this._syncMusic();
         this._syncNet();
+        this.controlsView?.sync(true);
+        this.hudSettingsView?.sync();
         this.quitBtn.hidden = this.runs.state === "free";
         for (const p of extraPages) p.sync?.();
+        this.syncProgress?.();
+        for (const sync of this.groupSyncs) sync();
     }
 
     _syncMusic() {
@@ -505,6 +563,7 @@ export class PauseMenu {
     }
 
     close() {
+        this.controlsView?.cancel();
         if (!this.isOpen) return;
         this.isOpen = false;
         this.dialog.close();
@@ -541,6 +600,8 @@ export class PauseMenu {
             input.runPressed = true;
         }
         if (!this.isOpen) return false;
+        this.controlsView?.sync();
+        if (!this.controlsView?.capturing && getCapture().phase === "release") return true;
         this._pad(dt);
         return true;
     }
@@ -560,6 +621,11 @@ export class PauseMenu {
             now.b = now.b || b(1);
             now.lb = now.lb || b(4);
             now.rb = now.rb || b(5);
+        }
+        if (this.controlsView?.capturing) {
+            if (now.b && !this._prev.b) this.controlsView.cancel();
+            this._prev = now;
+            return;
         }
         // Held directions repeat after a short delay.
         const dir = now.up ? "up" : now.down ? "down" : now.left ? "left" : now.right ? "right" : "";
