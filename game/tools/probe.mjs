@@ -117,10 +117,14 @@ try {
     await page.goto(`http://127.0.0.1:${port}/${opt("url", "")}`);
     await page.waitForFunction(() => globalThis.SNOWFLOW || document.querySelector("#nogpu.show"), null, { timeout: 120000 });
     if (!(await page.evaluate(() => !!globalThis.SNOWFLOW))) throw new Error("the game reported no WebGPU");
-    await page.evaluate((full) => {
+    await page.evaluate(({full,noMusic}) => {
         SNOWFLOW.stop();
+        if (noMusic) {
+            SNOWFLOW.music.enabled = false;
+            SNOWFLOW.music.next = () => {};
+        }
         if (!full) SNOWFLOW.menu.setQuality("balanced");
-    }, !!opt("full", false));
+    }, {full:!!opt("full", false), noMusic:!!opt("no-music", false)});
     const api = {
         page, log: console.log,
         run: (fn, arg) => page.evaluate(fn, arg),
