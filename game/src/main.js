@@ -56,6 +56,7 @@ import { NpcSystem } from "./npc/npcs.js";
 import { CrowdPuppetKit } from "./net/crowdKit.js";
 import { Lifts } from "./world/lifts.js";
 import { Trees } from "./world/trees.js";
+import { BASIN } from "./core/course.js";
 import { Runs } from "./game/runs.js";
 import { NetSession } from "./net/session.js";
 import { Features } from "./features/index.js";
@@ -356,6 +357,7 @@ async function boot() {
     };
     runs.game = game;
     const features = new Features(game);
+    if (BASIN) game.course = (await import("./game/basin.js")).createCourse(game);
     night.addConsumers(...features.materials);
     night.addConsumers(clods.material);
     trees.clods = clods;
@@ -507,8 +509,9 @@ async function boot() {
         features.run("score", dt);
         net.update(tricks.events);
         runs.update(dt, character, input.runPressed);
+        if (BASIN && dt > 0 && runs.state === "free" && !runs.events.some(e => e.kind === "runEnd")) game.course.free(dt);
         for (const ev of runs.events) if (ev.kind === "runEnd") results.show(ev);
-        coach.update(dt, character, tricks.events, runs.state);
+        if (!BASIN) coach.update(dt, character, tricks.events, runs.state);
         sfx.update(dt, character, tricks);
         if (dt > 0) sfx.crowd(npcs.riders, rig.camera.position, character.position);
         music.update(dt, character);
@@ -659,6 +662,7 @@ async function boot() {
     };
 
     await loading.done();
+    if (BASIN) runs.start("basin");
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = Object.assign(game, { perfStats: stats, stop, resume, ride });

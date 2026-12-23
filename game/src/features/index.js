@@ -1,3 +1,4 @@
+import { BASIN } from "../core/course.js";
 /**
  * Features: the parts of the game that sit on top of the riding.
  *
@@ -34,7 +35,7 @@ import * as lodges from "./lodges/index.js";
 import * as clips from "./clips/index.js";
 import * as party from "./party/index.js";
 
-const ALL = { boost, goals, soundtrack, daily, hunt, avalanche, machines, rivals, landmarks, lodges, clips, party };
+const ALL = BASIN ? { boost, soundtrack, clips } : { boost, goals, soundtrack, daily, hunt, avalanche, machines, rivals, landmarks, lodges, clips, party };
 /** Errors a feature may throw before it is switched off for the session. */
 const MAX_ERRORS = 40;
 

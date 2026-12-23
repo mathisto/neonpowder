@@ -252,7 +252,14 @@ export function pisteHalfWidth(k, z) {
 export function forestDepth(x, z) {
     // The widest fork stays open across its entire traverse. Leave space
     // for the bank lamps and feather the forest edge with long clearings.
-    if (BASIN) return clearway(x, z) - 29 - 13 * vnoise(x, z, 82, 140);
+    if (BASIN) {
+        // A spine of trees between the two lines makes each choice legible.
+        const island = (x < 0 && x > -42 && z > 810 && z < 1270) ||
+            (x > 0 && x < 54 && z > 1420 && z < 1880);
+        const d = clearway(x, z);
+        if (island) return d - 16 - 3 * vnoise(x, z, 24, 112);
+        return d - 29 - 13 * vnoise(x, z, 82, 140);
+    }
     const k0 = Math.round(x / PISTE_P);
     let e = Infinity;
     for (let k = k0 - 1; k <= k0 + 1; k++) {

@@ -32,7 +32,9 @@ test("Basin keeps clear traverses through the trees without importing infinite p
         for (let j = 0; j < 3; j++) assert.equal(liftAt(i, j), null);
         for (let j = 0; j * 32 < FINISH; j++) {
             for (const t of world._chunk(i, j).trees) {
-                assert.ok(clearway(t.x, t.z) >= 29);
+                const inner = (t.x < 0 && t.x > -42 && t.z > 810 && t.z < 1270)
+                    || (t.x > 0 && t.x < 54 && t.z > 1420 && t.z < 1880);
+                assert.ok(clearway(t.x, t.z) >= (inner ? 16 : 29));
                 if (t.z < 640) alpine++;
                 if (t.z >= 1400 && t.z < 2040) glades++;
             }

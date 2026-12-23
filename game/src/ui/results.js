@@ -1,3 +1,4 @@
+import { BASIN } from "../core/course.js";
 /**
  * The end of a timed run: a full screen of what the run was worth, where it
  * places against earlier runs of the same length, and the two things a rider
@@ -79,19 +80,21 @@ export class RunResults {
         // "2-minute run" for the plain timed run, the mode's name for the rest.
         const kind = mode.id === "score" ? `${LENGTH(r.seconds)} run` : mode.name;
         this.titleEl.textContent = ev.title;
+        if (BASIN) this.scoreEl.style.fontFamily = "inherit";
         this.scoreEl.textContent = fmt(worth(r));
         this.placeEl.textContent = ev.record
             ? `New best ${kind}`
             : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} · ${kind}` : `First ${kind}`;
+        if (BASIN) this.placeEl.textContent = ev.record ? "Personal best" : ev.of > 1 ? `${ORDINAL(ev.place)} of ${ev.of} descents` : "First descent";
         this.placeEl.classList.toggle("pr-record", !!ev.record);
 
         const rows = [
             ...ev.rows,
             ["Best trick", r.best ? `${r.best}, ${NUM(r.bestPts)}` : "None landed"],
-            ["Biggest chain", r.longestChain ? `${r.longestChain} tricks, ${NUM(r.bestChain)}` : "None banked"],
+            ["Biggest chain", r.longestChain ? `${r.longestChain} ${r.longestChain === 1 ? "trick" : "tricks"}, ${NUM(r.bestChain)}` : "None banked"],
             ["Tricks landed", NUM(r.tricks)],
             ["Perfect pops", NUM(r.perfects || 0)],
-            ["Gates", NUM(r.gates)],
+            ...(!BASIN ? [["Gates", NUM(r.gates)]] : []),
             ["Bails", NUM(r.bails)],
             ["Top speed", `${Math.round((r.topSpeed || 0) * 3.6)} km/h`],
             ["Distance", `${NUM(r.distance)} m`],
@@ -105,7 +108,7 @@ export class RunResults {
         // The best runs of this length, this one marked.
         const same = [r, ...this.runs.peers(r)]
             .sort((a, b) => (mode.lowWins ? worth(a) - worth(b) : worth(b) - worth(a))).slice(0, 5);
-        this.histTitle.textContent = `Best ${kind}${mode.id === "score" ? "s" : ""}`;
+        this.histTitle.textContent = BASIN ? "Fastest descents" : `Best ${kind}${mode.id === "score" ? "s" : ""}`;
         this.histList.replaceChildren();
         const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
         for (const h of same) {
@@ -129,6 +132,7 @@ export class RunResults {
         if (!this.isOpen) return;
         this.isOpen = false;
         this.dialog.close();
+        if (BASIN && !this._wantRun && !this.runs.game.features.by.clips.playing) this.runs.game.placeRider(0, 0);
         document.getElementById("view")?.focus();
     }
 
