@@ -125,9 +125,9 @@ export class Coach {
             this._t = note.seconds;
             this.el.classList.add("on");
         } else if (this.selected) this._show(this.selected);
+        else if (this._riding > 45 && runState === "free" && !this.seen.run && !this.offered.has("run")) this._show("run");
         else if (this._riding > 2 && !this.seen.jump && !this.offered.has("jump")) this._show("jump");
         else if (this.seen.jump && !this.seen.air && !this.offered.has("air")) this._show("air");
         else if (this.seen.air && !this.seen.chain && !this.offered.has("chain")) this._show("chain");
-        else if (this._riding > 45 && this.seen.chain && runState === "free") this._show("run");
     }
 }

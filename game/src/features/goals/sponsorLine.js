@@ -5,6 +5,9 @@
  */
 
 import { BRANDS, brandIndex, sponsorOf } from "../../brands/assign.js";
+import { GEAR, earned } from "./gear.js";
+import { MEASURES } from "./sponsorGear.js";
+import { GAPS } from "./gaps.js";
 
 const NUM = (v) => Math.round(v).toLocaleString("en-US");
 
@@ -53,4 +56,43 @@ export function sponsorLine(run, at = {}) {
         says = TURN[BRANDS[brand].id];
     }
     return { brand, name: BRANDS[brand].name, says };
+}
+
+/** Capture at the start boundary. The announcement queue may lag behind a free ride. */
+export function startGear(have, pin) {
+    return { pin, owned: new Set(GEAR.filter(g => earned(g, have)).map(g => g.id)) };
+}
+
+function feat(g, have) {
+    if (g.sets) return g.sets === 1 ? "First set complete" : `${have.sets} sets complete`;
+    if (g.gaps) return `${have.gaps} gaps found`;
+    const [key, goal] = g.need;
+    if (key === "gap") return "Landed " + GAPS.find(gap => gap.id === goal).name;
+    const value = MEASURES[key].of(have);
+    const n = Math.floor(value).toLocaleString("en-US");
+    switch (key) {
+        case "ride": return n + " m in all";
+        case "gates": return n + " gates in all";
+        case "bails": return goal === 1 ? "First fall" : n + " falls in all";
+        case "runs": return goal === 1 ? "First run finished" : n + " runs in all";
+        case "streak": return n + " gates in a row";
+        case "speed": return n + " km/h";
+        case "fly": return n + " m across in one jump";
+        case "high": return n + " m above the snow";
+        case "hang": return (Math.floor(value * 10) / 10).toFixed(1) + " s in the air";
+        case "chain": return n + " points in one chain";
+    }
+}
+
+/** Only real unlocks can displace the ordinary rotating sponsor. */
+export function runReward(start, have) {
+    if (!start) return null;
+    const fresh = GEAR.filter(g => !start.owned.has(g.id) && earned(g, have));
+    if (!fresh.length) return null;
+    const gap = g => g.need?.[0] === "gap";
+    const item = fresh.find(g => g.id === "thirdthermos-jacket")
+        || fresh.find(g => gap(g) && g.need[1] === start.pin) || fresh.find(gap) || fresh[0];
+    const brand = item.brand === undefined ? null : BRANDS[item.brand];
+    const says = brand?.reward?.item === item.id ? brand.reward.note : brand?.tagline || "";
+    return { item, brand, says, feat: feat(item, have), more: fresh.length - 1 };
 }

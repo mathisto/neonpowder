@@ -7,7 +7,7 @@ export const BRANDS = [
         "index": 0,
         "id": "halflight",
         "name": "Halflight",
-        "tagline": "Good morning. Keep it down.",
+        "tagline": "Before the lifts start.",
         "colors": {
             "cloth": "#2c3b50",
             "ink": "#d3e3ee",
@@ -27,6 +27,7 @@ export const BRANDS = [
             "cream": [ 0.9647, 0.8148, 0.6514 ],
         },
         "ads": [
+            "The chair is still warm.",
             "If you can read this, you're late.",
             "Good morning. Keep it down.",
             "Forty minutes ago.",
@@ -144,6 +145,7 @@ export const BRANDS = [
         },
         "decks": [ 0, 1, 2 ],
         "base": 3,
+        "reward": { "item": "halflight-board3", "note": "I saw your line on my way up." },
     },
     {
         "index": 1,
@@ -160,6 +162,7 @@ export const BRANDS = [
             "toner": [ 0.006, 0.0056, 0.0052 ],
         },
         "ads": [
+            "Please read this sign backward.",
             "Both ends are the front.",
             "Sorry about your rail.",
             "Lost: one right foot. Reward: a spare left.",
@@ -278,12 +281,13 @@ export const BRANDS = [
         },
         "decks": [ 4, 5, 6 ],
         "base": 7,
+        "reward": { "item": "wrongfoot-board3", "note": "Correction. The second rail was intentional." },
     },
     {
         "index": 2,
         "id": "obergrat",
         "name": "Obergrat",
-        "tagline": "We do not round.",
+        "tagline": "The last four tenths matter.",
         "colors": { "cloth": "#DB3316", "ink": "#F4EAD5", "accent": "#141210", "shadow": "#B32409", "stone": "#D9CBB0" },
         "linear": {
             "cloth": [ 0.7084, 0.0331, 0.008 ],
@@ -293,6 +297,7 @@ export const BRANDS = [
             "stone": [ 0.6939, 0.5972, 0.4342 ],
         },
         "ads": [
+            "2,911.4 m. Kindly amend the map.",
             "We do not round.",
             "Your left turn was late.",
             "There is also a snowboard.",
@@ -411,12 +416,13 @@ export const BRANDS = [
         },
         "decks": [ 8, 9, 10 ],
         "base": 11,
+        "reward": { "item": "obergrat-board2", "note": "I counted every gate twice." },
     },
     {
         "index": 3,
         "id": "murk",
         "name": "Whom",
-        "tagline": "Nobody you know.",
+        "tagline": "See everyone. Be anyone.",
         "colors": {
             "cloth": "#0b0b0f",
             "ink": "#f6f8fa",
@@ -436,6 +442,7 @@ export const BRANDS = [
             "teal": [ 0.0137, 0.3467, 0.3325 ],
         },
         "ads": [
+            "You haven't seen me.",
             "You again.",
             "Don't wave.",
             "Somebody just passed you.",
@@ -551,12 +558,13 @@ export const BRANDS = [
         },
         "decks": [ 12 ],
         "base": -1,
+        "reward": { "item": "murk-board", "note": "The other rider saw a shadow." },
     },
     {
         "index": 4,
         "id": "clacker",
         "name": "Kachunk",
-        "tagline": "Listen for it.",
+        "tagline": "Hear both boots lock.",
         "colors": { "cloth": "#ffc400", "ink": "#141517", "accent": "#f7f8f5", "steel": "#9aa3a8", "pale": "#dfe4e4", "shade": "#c08a00" },
         "linear": {
             "cloth": [ 1, 0.552, 0 ],
@@ -567,6 +575,7 @@ export const BRANDS = [
             "shade": [ 0.5271, 0.2542, 0 ],
         },
         "ads": [
+            "Two clicks. Lunch is over.",
             "Listen for it.",
             "27 pieces. We answer for every one.",
             "We make 8, 9 and 10. You bring the knees.",
@@ -685,12 +694,13 @@ export const BRANDS = [
         },
         "decks": [ 13 ],
         "base": -1,
+        "reward": { "item": "clacker-board", "note": "Both boots returned. File under Fig. 2." },
     },
     {
         "index": 5,
         "id": "bigduvet",
         "name": "Big Lump",
-        "tagline": "Bring the bed.",
+        "tagline": "Take the duvet outside.",
         "colors": {
             "cloth": "#b9a6ea",
             "ink": "#3b2a5c",
@@ -710,6 +720,7 @@ export const BRANDS = [
             "shade": [ 0.1981, 0.1329, 0.5089 ],
         },
         "ads": [
+            "We put sleeves on winter.",
             "Five more minutes.",
             "Fall somewhere soft.",
             "Ski softly. Someone is asleep.",
@@ -828,12 +839,13 @@ export const BRANDS = [
         },
         "decks": [ 14 ],
         "base": -1,
+        "reward": { "item": "bigduvet-jacket", "note": "How was your nap up there?" },
     },
     {
         "index": 6,
         "id": "sundayriot",
         "name": "Sunday Racket",
-        "tagline": "Clothes you can hear.",
+        "tagline": "Find your friends in a whiteout.",
         "colors": {
             "cloth": "#12b7b2",
             "ink": "#15110f",
@@ -851,6 +863,7 @@ export const BRANDS = [
             "cream": [ 1, 0.8963, 0.7157 ],
         },
         "ads": [
+            "The lining got a noise complaint.",
             "Turn that jacket down.",
             "We heard your pants.",
             "Make a racket.",
@@ -966,12 +979,13 @@ export const BRANDS = [
         },
         "decks": [ 15 ],
         "base": -1,
+        "reward": { "item": "sundayriot-jacket", "note": "We’re sending the loud one." },
     },
     {
         "index": 7,
         "id": "yowl",
         "name": "Yowl",
-        "tagline": "Tell the whole valley.",
+        "tagline": "Crack one after last chair.",
         "colors": {
             "cloth": "#22103a",
             "ink": "#c8f531",
@@ -991,6 +1005,7 @@ export const BRANDS = [
             "deep": [ 0.2384, 0.5089, 0.007 ],
         },
         "ads": [
+            "Hollis, give the echo back.",
             "Tell the whole valley.",
             "Hold it in. We dare you.",
             "Open wide.",
@@ -1109,6 +1124,7 @@ export const BRANDS = [
         },
         "decks": [ 16 ],
         "base": -1,
+        "reward": { "item": "yowl-board", "note": "Hollis ran the whole way!" },
     },
     {
         "index": 8,
@@ -1134,6 +1150,7 @@ export const BRANDS = [
             "soup": [ 0.3419, 0.0262, 0.007 ],
         },
         "ads": [
+            "We saved you the corner piece.",
             "Coldest person goes first.",
             "Crusts are load-bearing.",
             "All runs end here.",
@@ -1252,6 +1269,7 @@ export const BRANDS = [
         },
         "decks": [ 17 ],
         "base": -1,
+        "reward": { "item": "thirdthermos-jacket", "note": "I put your coat on the warm chair." },
         "menu": [
             {
                 "name": "The Corner to Corner",
@@ -1279,7 +1297,7 @@ export const BRANDS = [
         "index": 9,
         "id": "slicks",
         "name": "Uncle Slick's",
-        "tagline": "Tall tales. True temperatures.",
+        "tagline": "Trust the thermometer.",
         "colors": {
             "cloth": "#0f3d2e",
             "ink": "#fbefd0",
@@ -1299,6 +1317,7 @@ export const BRANDS = [
             "brass": [ 0.5841, 0.227, 0.0097 ],
         },
         "ads": [
+            "The shadow took the next lift.",
             "Waxed once. Still going.",
             "Lost: one pig. Last seen ahead.",
             "Slick outran his shadow. It caught up at lunch.",
@@ -1417,12 +1436,13 @@ export const BRANDS = [
         },
         "decks": [ 18 ],
         "base": -1,
+        "reward": { "item": "slicks-board", "note": "At a hundred I quit counting. The pig kept up." },
     },
     {
         "index": 10,
         "id": "longway",
         "name": "Longabout",
-        "tagline": "Sit on the left.",
+        "tagline": "We take the long way.",
         "colors": {
             "cloth": "#10264a",
             "ink": "#fbeed3",
@@ -1442,6 +1462,7 @@ export const BRANDS = [
             "wine": [ 0.3515, 0.0685, 0.117 ],
         },
         "ads": [
+            "We've extended the view.",
             "Sit on the left.",
             "We come back for you at four.",
             "Twice around, then we land.",
@@ -1560,6 +1581,7 @@ export const BRANDS = [
         },
         "decks": [ 19 ],
         "base": -1,
+        "reward": { "item": "longway-board", "note": "You crossed both ropes. How was the view?" },
         "tiers": [
             {
                 "id": "near-side",
@@ -1656,7 +1678,7 @@ export const BRANDS = [
         "index": 11,
         "id": "lastrun",
         "name": "Last Run Mutual",
-        "tagline": "We'll be along shortly.",
+        "tagline": "Nobody walks back alone.",
         "colors": {
             "cloth": "#A3DBC2",
             "ink": "#14264A",
@@ -1676,6 +1698,7 @@ export const BRANDS = [
             "shade": [ 0.2122, 0.552, 0.3916 ],
         },
         "ads": [
+            "We have the other mitten.",
             "We also insure the Drifthound. Trees, mostly.",
             "You lie there. We'll do the form.",
             "We'll be along shortly.",
@@ -1794,6 +1817,7 @@ export const BRANDS = [
         },
         "decks": [ 20 ],
         "base": -1,
+        "reward": { "item": "lastrun-board", "note": "I've brushed the snow off your copy." },
         "policy": [
             "The Drifthound is a covered peril. So is running from it.",
             "Being caught does not affect your renewal.",

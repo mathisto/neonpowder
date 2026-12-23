@@ -1,7 +1,7 @@
 {
   "id": "yowl",
   "name": "Yowl",
-  "tagline": "Tell the whole valley.",
+  "tagline": "Crack one after last chair.",
   "category": "Canned drink",
   "story": "A night-shift snowmaker lost her voice yelling over broken radios, fizzed a lime and spruce throat remedy off the compressor line, and the first can shrieked when she opened it.",
   "colors": {
@@ -14,7 +14,9 @@
     "deep": "#86bd14"
   },
   "voice": "A foreman with a bullhorn and a kind heart: short orders, plain facts, everything a little too loud, and Hollis is always spoken of as staff.",
+  "reward": {"item": "yowl-board", "note": "Hollis ran the whole way!"},
   "ads": [
+    "Hollis, give the echo back.",
     "Tell the whole valley.",
     "Hold it in. We dare you.",
     "Open wide.",

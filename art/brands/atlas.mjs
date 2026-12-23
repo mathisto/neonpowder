@@ -109,7 +109,7 @@ function entry(b, i) {
         places: b.places ?? [], sponsor: b.sponsor ? { ...b.sponsor, contact } : null,
         decks: deckCells[i].list.map((d) => d.i), base: deckCells[i].base,
     };
-    for (const k of ["menu", "policy", "tiers", "destinations", "slots"]) if (k in b) e[k] = b[k];
+    for (const k of ["reward", "menu", "policy", "tiers", "destinations", "slots"]) if (k in b) e[k] = b[k];
     return e;
 }
 /** JSON, with short lists and objects on one line. */
@@ -126,7 +126,7 @@ function writeData() {
         + "// `decks` and `base` are cells of the deck sheet (deckRect in brands.js).\n\n";
     writeFileSync(join(src, "data.js"), `${head}export const BRANDS = ${print(facts.map(entry))};\n`);
 
-    const f = join(src, "brandMark.wgsl"), v3 = (c) => `vec3f(${c.map((v) => v.toFixed(5)).join(", ")})`, s = readFileSync(f, "utf8");
+    const f = join(src, "brandMark.wgsl"), v3 = (c) => `vec3f(${c.map((v) => v.toFixed(5)).join(", ")})`, s = readFileSync(f, "utf8").replaceAll("\r\n", "\n");
     const block = [
         `const BRAND_CLOTH = array<vec3f, ${ROWS}>(`, ...facts.map((b) => `    ${v3(hexLinear(b.colors.cloth))}, // ${b.name}`), ");",
         "/// Left edge and width of a wordmark, a lockup, a pattern and a badge, texels.",

@@ -17,14 +17,12 @@ and in free riding, and carry over between runs and visits. Outside a run the li
 of the goals moves. On a phone-wide screen it steps aside while a trick card or the airtime shows. When all three are done, a harder set follows after 3.5 s. The Goals page has a Swap button
 beside each goal.
 
-**Gear.** The Gear page has the jackets, boards and board edge glows, grouped by who made them. Our own come first and
-are earned with finished sets and found gaps. The 12 sponsors follow, each under its lockup and one line of its own, and
-theirs are earned by riding the way that sponsor likes. Each tile says what it takes, and pressing an earned one puts it
-on. The magenta jacket, the chevron board, the magenta edge and two sponsors' boards are there from the start. Nothing is
-sold, and the row of badges at the top jumps to a brand.
+**Gear.** Pick Jackets, Boards or Edge glow. Earned pieces come first. Select one to wear it or choose a locked piece
+to track its goal on the mountain. Another selection replaces that target. Finishing the task or choosing Untrack clears
+it. Named landings share the gap book's existing pin. Hidden HUD still hides tracking.
 
-The results screen adds the goals done in the run, the gaps landed, and what the next set earns. Under that, one line
-thanks a sponsor.
+A fresh rider has the Magenta Shell, Chevron board, magenta edge glow, Long Dennis and The Daybed. Gear stays cosmetic.
+The first finished run earns Spare Mug's jacket. The next Gear visit opens to that reward without changing the outfit.
 
 ## Gaps
 
@@ -164,7 +162,7 @@ so they read at night.
 | Last Run Mutual | Covered Area | board | Fall once |
 | Last Run Mutual | The Adjuster | jacket | Fall 40 times |
 
-The tiles describe a gap and never name it, because the book keeps the name until it is found. The numbers come from
+The rows describe a gap and never name it, because the book keeps the name until it is found. The numbers come from
 the trick system's records and the lifetime totals of `game/runs.js`, which were saved before this gear existed. A rider
 with a history may own several pieces on the first visit; those are not announced. The older gear keeps
 its ids, its prices and its save.
@@ -173,16 +171,18 @@ A sponsor's item has `brand`, its index in `src/brands` (0 to 11), and `need`, a
 items have neither. When a jacket goes on, the feature calls `game.figure.setBrand(brand)` if the figure has it, with -1
 for our own. The figure can draw the mark from that.
 
-`sponsorBoards.js` prints the boards from the deck sheet. The sheets load when the Gear page is first opened or a
+`sponsorBoards.js` prints the boards from the deck sheet. The sheets load when Boards is first opened or a
 sponsor's board is worn, never during boot, and the board shows its brand's cloth until they arrive. Brands without a
 base design get their lettering on their cloth. Obergrat's base is squeezed into the waist of the board, because its
 lettering is wider than that. The front "This area is covered." label on Last Run Mutual's board is printed again just
 ahead of the front binding; the drawing puts it under the boot. A deck is 128 pixels across on the sheet, so the prints
 are soft in a close-up.
 
-`sponsorLine.js` picks who the results thank. Each sponsor notices one thing in a run (falls, speed, gates, a big
-landing, a long chain), the strongest notice wins, and otherwise they take turns. The same sponsor never comes twice
-running. The boot screen has one fixed line of text in `index.html` and loads nothing for it.
+`sponsorLine.js` compares the gear owned when a run starts with the unlocks after final banking. Spare Mug's
+first jacket has priority, followed by the pinned gap, other gaps, then catalog order. One receipt appears above
+the stats with the actual feat and count of other rewards. If nothing unlocked, the strongest sponsor notice
+wins and ties fall back to the existing rotation. The campaign lines and notes live alongside the taglines in each
+`brand.json`. The worn item's maker shows its campaign line in Gear. The billboard atlas remains separate artwork.
 
 ## For other features
 

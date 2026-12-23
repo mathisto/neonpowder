@@ -8,7 +8,7 @@ import { GoalBoard } from "./goals.js";
 import { describe, crossesPipe } from "./air.js";
 import { GEAR, HOUSE_GEAR, Wardrobe, called, earned, howTo } from "./gear.js";
 import { MEASURES, SAYS, SPONSOR_GEAR, soFar } from "./sponsorGear.js";
-import { sponsorLine } from "./sponsorLine.js";
+import { startGear, runReward, sponsorLine } from "./sponsorLine.js";
 import { BRANDS, HOUSE, piecePx } from "../../brands/assign.js";
 import { CELL_X, CELL_Z, pipeCell } from "../../terrain/park.js";
 import { MODES, registerMode } from "../../game/runs.js";
@@ -360,4 +360,52 @@ test("goals about other features count with stand-ins for them", () => {
     } finally {
         MODES.delete("avalanche");
     }
+});
+
+test("first finish owns the receipt, free ride discoveries stay out", () => {
+    const h = have();
+    h.lifetime.distance = 1200;
+    const before = startGear(h, "heads-up");
+    assert.equal(runReward(before, h), null);
+    h.lifetime.runs++;
+    h.records.height = 17;
+    h.found["heads-up"] = { n: 1 };
+    const result = runReward(before, h);
+    assert.equal(result.item.id, "thirdthermos-jacket");
+    assert.equal(result.more, 2);
+    assert.equal(result.says, "I put your coat on the warm chair.");
+    assert.equal(runReward(startGear(h, ""), h), null);
+});
+
+test("a tracked gap beats another new gap and a banked chain, records report actuals", () => {
+    const h = have();
+    const before = startGear(h, "heads-up");
+    h.records.height = 17;
+    assert.equal(runReward(before, h).feat, "17 m above the snow");
+    h.records.chain = 6500;
+    h.found["track-change"] = { n: 1 };
+    assert.equal(runReward(before, h).item.name, "Eight Lefts");
+    h.found["heads-up"] = { n: 1 };
+    assert.equal(runReward(before, h).item.name, "Somebody Else");
+});
+
+test("the twelve sponsor notes each belong to a real unlock", () => {
+    for (const b of BRANDS.filter(b => b.index !== HOUSE)) {
+        const item = SPONSOR_GEAR.find(g => g.id === b.reward.item);
+        assert.equal(item.brand, b.index);
+        assert.ok(item.need && b.reward.note && SAYS[b.id] === b.tagline);
+    }
+});
+
+test("blocked storage leaves gear and tracking functional for the session", () => {
+    const blocked = {
+        getItem() { throw Error("private"); },
+        setItem() { throw Error("private"); },
+    };
+    const wardrobe = new Wardrobe(blocked);
+    wardrobe.wear("wrongfoot-board");
+    assert.equal(wardrobe.get("board").name, "Long Dennis");
+    const book = new GapBook(blocked);
+    book.setPin("heads-up");
+    assert.equal(book.pinned.id, "heads-up");
 });

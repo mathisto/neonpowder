@@ -11,9 +11,8 @@ const RECENT = 15;
 
 export class GoalBoard {
     /** @param {any} game @param {any} storage */
-    constructor(game, storage = globalThis.localStorage) {
+    constructor(game, storage) {
         this.game = game;
-        this.storage = storage;
         /** Sets finished so far. */
         this.sets = 0;
         /** The open goals, one per tier: { id, n, v, m, p, done }. */
@@ -23,7 +22,8 @@ export class GoalBoard {
         this._fresh = [];
         this._dirty = false;
         try {
-            const s = JSON.parse(storage.getItem(KEY) || "{}") || {};
+            this.storage = storage ?? globalThis.localStorage;
+            const s = JSON.parse(this.storage.getItem(KEY) || "{}") || {};
             this.sets = Math.max(0, s.sets | 0);
             this.recent = (s.recent || []).filter((id) => BY_ID.has(id));
             this.open = (s.open || []).filter((o) => BY_ID.has(o?.id) && Number.isFinite(o.n) && o.n > 0 && BY_ID.get(o.id).text(o.n, o.p))

@@ -1,7 +1,7 @@
 {
   "id": "bigduvet",
   "name": "Big Lump",
-  "tagline": "Bring the bed.",
+  "tagline": "Take the duvet outside.",
   "category": "Down jackets",
   "story": "The winter the boiler died, a hotel linen keeper sewed sleeves on a king-size duvet so the ski school could teach at nine, and she has slept until eleven ever since.",
   "colors": {
@@ -14,7 +14,9 @@
     "shade": "#7b66bd"
   },
   "voice": "Low and fond, in small words, like somebody leaning into a dark bedroom to say it snowed.",
+  "reward": {"item": "bigduvet-jacket", "note": "How was your nap up there?"},
   "ads": [
+    "We put sleeves on winter.",
     "Five more minutes.",
     "Fall somewhere soft.",
     "Ski softly. Someone is asleep.",

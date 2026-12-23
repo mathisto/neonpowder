@@ -1,7 +1,7 @@
 {
   "id": "obergrat",
   "name": "Obergrat",
-  "tagline": "We do not round.",
+  "tagline": "The last four tenths matter.",
   "category": "Alpine skis, and one snowboard",
   "story": "In 1931 a surveyor named Klara Ammelin measured the Obergrat ridge at 2,911.4 meters, the map office printed 2,911, and her family has built skis to go back up and check ever since.",
   "colors": {
@@ -12,7 +12,9 @@
     "stone": "#D9CBB0"
   },
   "voice": "States a measurement, then stops; corrects you politely and assumes you wanted to know.",
+  "reward": {"item": "obergrat-board2", "note": "I counted every gate twice."},
   "ads": [
+    "2,911.4 m. Kindly amend the map.",
     "We do not round.",
     "Your left turn was late.",
     "There is also a snowboard.",

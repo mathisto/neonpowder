@@ -14,7 +14,9 @@
     "soup": "#9e2d14"
   },
   "voice": "A short-order cook who has already started your sandwich: brief, warm, and firm about crusts.",
+  "reward": {"item": "thirdthermos-jacket", "note": "I put your coat on the warm chair."},
   "ads": [
+    "We saved you the corner piece.",
     "Coldest person goes first.",
     "Crusts are load-bearing.",
     "All runs end here.",

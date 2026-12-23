@@ -1,7 +1,7 @@
 {
   "id": "halflight",
   "name": "Halflight",
-  "tagline": "Good morning. Keep it down.",
+  "tagline": "Before the lifts start.",
   "category": "Powder and all-mountain snowboards",
   "story": "A lift mechanic who rode down alone every morning before opening started building boards quiet enough to suit the hour.",
   "colors": {
@@ -14,7 +14,9 @@
     "cream": "#fbe9d3"
   },
   "voice": "Speaks low and early, in short friendly sentences, like someone passing you a cup in a dark kitchen while the house sleeps.",
+  "reward": {"item": "halflight-board3", "note": "I saw your line on my way up."},
   "ads": [
+    "The chair is still warm.",
     "If you can read this, you're late.",
     "Good morning. Keep it down.",
     "Forty minutes ago.",

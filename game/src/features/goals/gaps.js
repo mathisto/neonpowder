@@ -131,14 +131,14 @@ export function paidGaps(found) {
 
 /** Which gaps were landed, how often, and the best air each was part of. */
 export class GapBook {
-    constructor(storage = globalThis.localStorage) {
-        this.storage = storage;
+    constructor(storage) {
         /** @type {Record<string, { n: number, best: number, at: number }>} */
         this.found = {};
         /** A gap shown on the HUD to try for, by id, or "". */
         this.pin = "";
         try {
-            const s = JSON.parse(storage.getItem(KEY) || "{}") || {};
+            this.storage = storage ?? globalThis.localStorage;
+            const s = JSON.parse(this.storage.getItem(KEY) || "{}") || {};
             for (const [id, v] of Object.entries(s.found || {})) {
                 if (BY_ID.has(id) && v?.n > 0) this.found[id] = { n: v.n, best: v.best || 0, at: v.at || 0 };
             }

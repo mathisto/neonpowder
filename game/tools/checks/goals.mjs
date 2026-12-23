@@ -130,14 +130,14 @@ export default async ({ run, shot, log }) => {
         const fresh = G.goals.map((x) => x.done);
         g.runs.finish("Check");
         await g.ride(0.1);
-        const results = g.results.extra.innerText;
+        const results = g.results.dialog.innerText;
         return { sets: [sets, G.sets], news, done, fresh, results, cards: [...cards] };
     });
     ok(set.sets[1] === set.sets[0] + 1 && set.done.every(Boolean) && !set.fresh.some(Boolean), "a set is finished and replaced: " + JSON.stringify(set));
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
     ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
-    ok(/Brought to you by [A-Z]/.test(set.results), "a sponsor is thanked: " + set.results);
+    ok(/New jacket: Tomato Soup, To Wear/.test(set.results) && /Spare Mug: I put your coat/.test(set.results), "first finish thanks Spare Mug: " + set.results);
     if (out) await shot(out + "/results.png");
 
     // ---- wear what was earned; what is not earned stays put

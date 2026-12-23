@@ -1,12 +1,14 @@
 {
   "id": "sundayriot",
   "name": "Sunday Racket",
-  "tagline": "Clothes you can hear.",
+  "tagline": "Find your friends in a whiteout.",
   "category": "Ski and snowboard clothing",
   "story": "In 1984 a textile printer was fined forty crowns for hanging a jacket out on Quiet Sunday, and she has been turning it up ever since.",
   "colors": { "cloth": "#12b7b2", "ink": "#15110f", "accent": "#ffba1f", "tomato": "#f4452a", "cobalt": "#1c3fd7", "cream": "#fff3dc" },
   "voice": "Cheerful, short and slightly too loud, like someone talking with headphones on, and always polite about the neighbors.",
+  "reward": {"item": "sundayriot-jacket", "note": "We’re sending the loud one."},
   "ads": [
+    "The lining got a noise complaint.",
     "Turn that jacket down.",
     "We heard your pants.",
     "Make a racket.",

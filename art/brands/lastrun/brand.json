@@ -1,7 +1,7 @@
 {
   "id": "lastrun",
   "name": "Last Run Mutual",
-  "tagline": "We'll be along shortly.",
+  "tagline": "Nobody walks back alone.",
   "category": "Insurance for people who slide downhill, and for what follows them",
   "story": "A lodge's lost-property clerk noticed whose gloves never got collected, started a fund for them in 1971, and in 1979 let the Drifthound join because it kept hitting trees.",
   "colors": {
@@ -14,7 +14,9 @@
     "shade": "#7FC4A8"
   },
   "voice": "A kind, tidy letter from somebody who has seen this before and has already put the kettle on.",
+  "reward": {"item": "lastrun-board", "note": "I've brushed the snow off your copy."},
   "ads": [
+    "We have the other mitten.",
     "We also insure the Drifthound. Trees, mostly.",
     "You lie there. We'll do the form.",
     "We'll be along shortly.",

@@ -1,7 +1,7 @@
 {
   "id": "murk",
   "name": "Whom",
-  "tagline": "Nobody you know.",
+  "tagline": "See everyone. Be anyone.",
   "category": "Goggles",
   "story": "A fairground mirror maker noticed that people in front of a mirror never look at who is holding it, and she has been hiding shy riders behind good lenses ever since.",
   "colors": {
@@ -14,7 +14,9 @@
     "teal": "#1f9f9c"
   },
   "voice": "Polite, brief and slightly to one side of you, like someone answering a door they had hoped you wouldn't knock on.",
+  "reward": {"item": "murk-board", "note": "The other rider saw a shadow."},
   "ads": [
+    "You haven't seen me.",
     "You again.",
     "Don't wave.",
     "Somebody just passed you.",

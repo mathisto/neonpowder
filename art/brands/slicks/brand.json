@@ -1,7 +1,7 @@
 {
   "id": "slicks",
   "name": "Uncle Slick's",
-  "tagline": "Tall tales. True temperatures.",
+  "tagline": "Trust the thermometer.",
   "category": "ski and board wax",
   "story": "Slick lied about everything except the temperature of the snow, so his niece paints his stories on the tins and prints the right number underneath.",
   "colors": {
@@ -14,7 +14,9 @@
     "brass": "#c98319"
   },
   "voice": "Tells you something impossible in a level voice, then gives you the snow temperature to the degree.",
+  "reward": {"item": "slicks-board", "note": "At a hundred I quit counting. The pig kept up."},
   "ads": [
+    "The shadow took the next lift.",
     "Waxed once. Still going.",
     "Lost: one pig. Last seen ahead.",
     "Slick outran his shadow. It caught up at lunch.",

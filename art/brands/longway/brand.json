@@ -1,7 +1,7 @@
 {
   "id": "longway",
   "name": "Longabout",
-  "tagline": "Sit on the left.",
+  "tagline": "We take the long way.",
   "category": "Lifts, passes, small planes and helicopters",
   "story": "A mail pilot who flew home the long way for the view found that people would pay to come along, and has been selling them the detour ever since.",
   "colors": {
@@ -14,7 +14,9 @@
     "wine": "#a04a60"
   },
   "voice": "A purser who has announced this mountain every morning for years and still stops to look: courteous, exact about times and compass points, never in a hurry.",
+  "reward": {"item": "longway-board", "note": "You crossed both ropes. How was the view?"},
   "ads": [
+    "We've extended the view.",
     "Sit on the left.",
     "We come back for you at four.",
     "Twice around, then we land.",

@@ -96,6 +96,8 @@ export class Runs {
             tricks: 0, bails: 0, gates: 0, distance: 0, best: "", bestPts: 0,
             perfects: 0, longestChain: 0, bestChain: 0, topSpeed: 0, maxAir: 0,
         };
+        // Snapshot progress before the first frame can credit any distance, landings or gates.
+        this.game?.features?.by?.goals?.beginRun?.();
         this._emit({ kind: "runStart", seconds: this.seconds, mode: this.mode });
         this.mode.start?.(this);
     }

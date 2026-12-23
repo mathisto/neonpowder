@@ -103,12 +103,7 @@ export const SPONSOR_GEAR = [
 ];
 
 /** What each says over its own gear: its tagline or one of its ads. */
-export const SAYS = {
-    halflight: "Good morning. Keep it down.", wrongfoot: "Both ends are the front.", obergrat: "There is also a snowboard.",
-    murk: "Don't wave.", clacker: "Listen for it.", bigduvet: "Bring the bed.", sundayriot: "Turn that jacket down.",
-    yowl: "Open wide.", thirdthermos: "Coldest person goes first.", slicks: "Waxed once. Still going.",
-    longway: "Twice around, then we land.", lastrun: "Your deductible is one mitten.",
-};
+export const SAYS = Object.fromEntries(BRANDS.map(b => [b.id, b.tagline]));
 
 const HINT = new Map(GAPS.map((g) => [g.id, g.hint.replace(/\.$/, "")]));
 

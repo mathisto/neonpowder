@@ -54,39 +54,50 @@
 .gl-item-sub { color: var(--frost-dim); font-variant-numeric: tabular-nums; }
 .gl-item.done .gl-item-text, .gl-item.done .gl-item-sub { color: var(--acid); }
 
-.gl-gear { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.gl-gear-glow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.gl-gear-brand { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pm .gl-tile { display: grid; grid-template-rows: auto auto auto 1fr; justify-items: center; gap: 3px; padding: 10px 8px;
-    text-align: center; line-height: 1.25; }
-.gl-pic { display: grid; place-items: center; width: 100%; min-height: 58px; }
-.gl-pic > canvas { display: block; width: auto; height: 58px; max-width: 100%; }
-/* A picture's room is there before the picture. */
-.gl-gear-board .gl-pic, .gl-gear-glow .gl-pic, .gl-gear-brand .gl-pic { max-width: 208px; margin: 5px 0; }
-.gl-gear-board .gl-pic, .gl-gear-brand .gl-pic { aspect-ratio: 244 / 104; }
-.gl-gear-glow .gl-pic { aspect-ratio: 244 / 51; min-height: 0; }
-.gl-pic > .gl-pic-board, .gl-pic > .gl-pic-glow { width: 100%; height: auto; }
-/* An odd one out takes the row. */
-.gl-gear-brand .gl-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.gl-tile-name { font-weight: 800; color: var(--frost); }
-.gl-tile-state { font-weight: 600; color: var(--accent); text-wrap: balance; }
-.gl-tile-far:empty { display: none; }
-.pm .gl-tile[aria-pressed="true"] { border-color: var(--accent); background: rgba(34, 243, 255, 0.1); }
-.pm .gl-tile.locked { cursor: default; border-style: dashed; }
-.pm .gl-tile.locked:hover { border-color: rgba(242, 238, 254, 0.3); }
-.gl-tile.locked .gl-pic { filter: grayscale(0.6) brightness(0.7); }
-.gl-tile.locked .gl-tile-name, .gl-tile.locked .gl-tile-state, .gl-tile-far { color: var(--frost-dim); }
 
-/* A brand's name on its own cloth, with a line from it, over its gear. */
-.gl-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 28px 0 8px; padding: 8px 14px 8px 8px; border-radius: 6px; }
-.gl-page .gl-brand h2 { margin: 0; color: inherit; }
-.gl-brand p { font-size: 19px; font-weight: 700; line-height: 1.25; }
-.gl-lockup { display: block; width: 168px; aspect-ratio: 3 / 1; }
 .gl-marked { overflow: hidden; color: transparent; }
 .gl-badge { display: block; width: 100%; aspect-ratio: 1; }
-.gl-wall { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
-.pm .gl-jump { display: grid; place-items: center; min-height: 44px; padding: 2px; border-color: transparent; }
-
+.gl-reward { display:flex; align-items:flex-start; gap:14px; margin-top:16px; }
+.gl-reward .gl-badge { flex:0 0 48px; }
+.gl-reward strong { font:800 21px/1.2 Barlow,sans-serif; color:var(--dv-selection); }
+.gl-reward p { margin-top:4px; color:var(--dv-secondary); }
+.gl-slots { display:flex; gap:4px; margin-bottom:14px; }
+dialog.pm.pm-design .gl-slots button {
+    flex:1; min-height:48px; padding:8px 4px; background:transparent;
+    border:0; border-block-end:2px solid var(--dv-rule); border-radius:0;
+    font:800 clamp(17px,2vw,22px)/1.15 Barlow,sans-serif;
+}
+dialog.pm.pm-design .gl-slots button[aria-pressed=true] { color:var(--dv-selection); border-color:currentColor; border-block-end-width:4px; }
+.gl-gear { margin-top:14px; }
+dialog.pm.pm-design .gl-gear button.gl-tile {
+    display:grid; grid-template-columns:30% minmax(0,1fr) auto; gap:18px; align-items:center;
+    width:100%; min-height:84px; padding:14px; text-align:left; cursor:pointer;
+    border:0; border-radius:0; border-top:1px solid var(--dv-rule);
+    font:600 17px/1.3 Barlow,sans-serif;
+}
+.gl-pic { display:grid; place-items:center; }
+.gl-pic canvas { display:block; width:100%; height:auto; }
+.gl-gear-jacket .gl-pic canvas { max-width:96px; }
+.gl-piece { display:grid; gap:5px; overflow-wrap:anywhere; }
+.gl-maker { display:flex; align-items:center; gap:8px; font-weight:700; }
+.gl-maker .gl-badge { width:25px; }
+.gl-motto { font-style:italic; color:var(--dv-secondary); font-weight:500; }
+.gl-need:empty { display:none; }
+.gl-tile-name { font:800 22px/1.1 Barlow,sans-serif; }
+.gl-tile-state { font-weight:800; }
+.gl-tile[aria-pressed=true] .gl-tile-state { color:var(--dv-selection); }
+dialog.pm.pm-design .gl-gear-page button:enabled:focus {
+    outline:2px solid var(--dv-text); outline-offset:-2px; color:var(--dv-action-ink);
+    background:var(--dv-selection);
+}
+.gl-gear-page .gl-tile:focus :is(.gl-tile-state,.gl-motto) { color:inherit; }
+@media(max-width:680px) {
+    dialog.pm.pm-design .gl-gear button.gl-tile {
+        grid-template-columns:30% minmax(0,1fr); padding:12px 6px; gap:6px 12px;
+    }
+    .gl-tile-state { grid-column:2; }
+    .gl-tile-name { font-size:19px; }
+}
 .gl-count { font-size: 20px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
 .gl-book { margin-top: 8px; }
 .pm .gl-gap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; width: 100%; padding: 9px 8px;
@@ -101,8 +112,3 @@
 .gl-gap-row.found .gl-gap-best { color: var(--frost); }
 .pm .gl-gap-row[aria-pressed="true"] { background: rgba(34, 243, 255, 0.1); }
 .pm .gl-gap-row[aria-pressed="true"] .gl-gap-times { color: var(--accent); }
-@media (max-width: 440px) {
-    .gl-gear { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .gl-gear-glow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .gl-wall { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}

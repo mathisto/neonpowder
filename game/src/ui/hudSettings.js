@@ -1,7 +1,7 @@
 /** Riding preferences are separate from renderer tuning and survive reloads. */
 export const HUD_DEFAULTS = Object.freeze({
     preset: "contextual", speed: false, history: false, teaching: true,
-    danger: true, textScale: 1, pinnedGoal: "",
+    danger: true, textScale: 1, pinnedGoal: "", pinnedGear: "",
 });
 export const HUD_SCHEMA = Object.freeze([
     { key: "preset", label: "Riding HUD", type: "select", options: ["contextual", "detailed", "hidden"] },
@@ -16,7 +16,7 @@ const listeners = new Set();
 export function validHudValue(key, value) {
     if (key === "preset") return ["contextual", "detailed", "hidden"].includes(value) ? value : HUD_DEFAULTS.preset;
     if (key === "textScale") return Number.isFinite(Number(value)) ? Math.max(1, Math.min(2, Number(value))) : 1;
-    if (key === "pinnedGoal") return typeof value === "string" ? value.slice(0, 120) : "";
+    if (key === "pinnedGoal" || key === "pinnedGear") return typeof value === "string" ? value.slice(0, 120) : "";
     if (typeof HUD_DEFAULTS[key] === "boolean") return typeof value === "boolean" ? value : HUD_DEFAULTS[key];
     return undefined;
 }

@@ -27,10 +27,10 @@ import { BY_ID } from "./goalData.js";
 import { GEAR, Wardrobe, called, earned, nextBySets } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
-import { GoalHud, resultsBlock, sponsorRow } from "./hud.js";
+import { GoalHud, resultsBlock, sponsorRow, rewardRow } from "./hud.js";
 import { goalsPage, gapsPage, gearPage } from "./page.js";
 import { loadSheets, sheets } from "./sponsorBoards.js";
-import { sponsorLine } from "./sponsorLine.js";
+import { sponsorLine, startGear, runReward } from "./sponsorLine.js";
 
 /** Seconds a finished set stays on screen before the next one. */
 const SET_PAUSE = 3.5;
@@ -57,8 +57,8 @@ export function create(game) {
     let nextSet = 0, saveIn = SAVE_EVERY, lookIn = LOOK_EVERY, chainWas = false;
     /** Cards waiting for the middle of the screen: [tone, name, points, stats]. */
     const cards = [];
-    const inRun = { goals: [], gaps: new Map() };
-    let resultsEl = null, boardTex = null, printed = "", lastSponsor = -1;
+    const inRun = { gear: null, goals: [], gaps: new Map() };
+    let resultsEl = null, receipt = null, boardTex = null, printed = "", lastSponsor = -1;
     const frame = { game, ch, runs, tricks, speed: 0 };
     /** What gear is earned by; see `Have` in gear.js. */
     const have = {
@@ -192,13 +192,6 @@ export function create(game) {
     // ------------------------------------------------------------ goals
     const countGoals = (dt) => {
         const on = runs.state !== "free";
-        for (const ev of runs.events) {
-            if (ev.kind !== "runStart") continue;
-            board.settle();
-            board.reset("run");
-            inRun.goals.length = 0;
-            inRun.gaps.clear();
-        }
         frame.speed = ch.grounded || ch.rail ? ch.speed : 0;
         board.feed("tick", dt, frame, on);
         // A chain that closed and opened again in one frame starts over between the two.
@@ -255,13 +248,32 @@ export function create(game) {
         resultsEl = resultsBlock(inRun.goals, inRun.gaps,
             next && `${next.name} ${next.slot === "glow" ? "edge glow" : next.slot}, ${togo} ${togo === 1 ? "set" : "sets"} to go`);
         const night = (game.night?.amount ?? 0) >= 0.5;
-        resultsEl.append(sponsorRow(sponsorLine(ev.run, { night, place: ev.place, of: ev.of, nth: runs.lifetime.runs, last: lastSponsor })));
-        lastSponsor = Number(resultsEl.lastElementChild.dataset.brand);
+        receipt?.remove();
+        const reward = runReward(inRun.gear, have);
+        if (reward) {
+            self.recentGear = reward.item;
+            receipt = rewardRow(reward);
+            game.results.placeEl.after(receipt);
+            lastSponsor = reward.brand?.index ?? -1;
+        } else {
+            const line = sponsorLine(ev.run, { night, place: ev.place, of: ev.of, nth: runs.lifetime.runs, last: lastSponsor });
+            resultsEl.append(sponsorRow(line));
+            lastSponsor = line.brand;
+        }
+        inRun.gear = null;
         box.append(resultsEl);
     };
 
     const self = {
         events, board, book, wardrobe, wear, have, owned,
+        recentGear: null,
+        beginRun() {
+            board.settle();
+            board.reset("run");
+            inRun.gear = startGear(have, book.pin);
+            inRun.goals.length = 0;
+            inRun.gaps.clear();
+        },
         get goals() {
             return board.open.map((o) => ({
                 id: o.id, tier: BY_ID.get(o.id).tier, text: board.text(o), v: o.v, n: o.n, done: o.done, progress: board.progress(o),
@@ -306,7 +318,7 @@ export function create(game) {
             if (cards.length && dt > 0 && !(hud._card > CARD_LEFT) && (ch.grounded || ch.rail) && ch.bail <= 0) {
                 hud.card(.../** @type {[string, string, string, string]} */ (cards.shift()));
             }
-            view.update(dt, runs.state !== "free");
+            view.update(dt, runs.state !== "free", have);
             lookIn -= dt;
             if (lookIn <= 0) {
                 lookIn = LOOK_EVERY;

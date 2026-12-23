@@ -6,6 +6,8 @@
 
 import { BRANDS, piecePx, sheetUrl } from "../../brands/brands.js";
 import { MARKS } from "../../brands/layout.js";
+import { GEAR_BY_ID, earned, howTo } from "./gear.js";
+import { soFar } from "./sponsorGear.js";
 import { BY_ID } from "./goalData.js";
 import { hudSettings, hudAttention, setHudSetting } from "../../ui/hudSettings.js";
 
@@ -50,7 +52,7 @@ export class GoalHud {
         this._noticeTime = 0;
     }
 
-    update(dt, inRun) {
+    update(dt, inRun, have) {
         let bright = inRun;
         for (let i = 0; i < 3; i++) {
             const r = this.rows[i], o = this.board.open[i];
@@ -92,13 +94,22 @@ export class GoalHud {
             this.root.classList.toggle("quiet", !bright);
         }
         const p = this.book.pinned;
-        const key = p ? p.id : "";
-        if (key !== this._pin) {
+        const gear = GEAR_BY_ID.get(hudSettings.pinnedGear);
+        if (hudSettings.pinnedGear && (!gear || earned(gear, have))) setHudSetting("pinnedGear", "");
+        const key = hudSettings.pinnedGear || p?.id || "";
+        this._countdown = (this._countdown || 0) - dt;
+        if (key !== this._pin || (gear && this._countdown <= 0)) {
             this._pin = key;
-            this.pin.textContent = p ? `Gap to try: ${p.hint.replace(/\.$/, "")}` : "";
+            this._countdown = 0.5;
+            if (!hudSettings.pinnedGear) this.pin.textContent = p ? `Gap to try: ${p.hint.replace(/\.$/, "")}` : "";
+            else {
+                const progress = gear.need ? soFar(gear.need, have)
+                    : gear.sets ? `${have.sets} of ${gear.sets}` : `${have.gaps} of ${gear.gaps}`;
+                const text = `${gear.name}: ${howTo(gear)}` + (progress ? `. ${progress}` : "");
+                if (this.pin.textContent !== text) this.pin.textContent = text;
+            }
         }
-        // A gap is also an explicit tracking choice. One objective owns the space.
-        this.pin.hidden = !!hudSettings.pinnedGoal || !p;
+        this.pin.hidden = !!hudSettings.pinnedGoal || !key;
         this.title.hidden = true;
         if (hudSettings.pinnedGoal && !this.board.open.some((o) => o.id === hudSettings.pinnedGoal)) setHudSetting("pinnedGoal", "");
         const safeNotice = hudAttention.priority === "riding";
@@ -145,4 +156,15 @@ export function sponsorRow(s) {
     putMark(el("span", "gl-badge", p), s.brand, "badge");
     el("span", "", p, `Brought to you by ${s.name}. ${s.says}`);
     return p;
+}
+
+export function rewardRow({ item, brand, says, feat, more }) {
+    const box = el("div", "gl-reward");
+    if (brand) putMark(el("span", "gl-badge", box), brand.index, "badge");
+    const body = el("div", "", box);
+    const kind = item.slot === "glow" ? "edge glow" : item.slot;
+    el("strong", "", body, `New ${kind}: ${item.name}`);
+    el("div", "", body, feat + (more ? `. ${more} more in Gear.` : ""));
+    if (brand) el("p", "", body, `${brand.name}: ${says}`);
+    return box;
 }

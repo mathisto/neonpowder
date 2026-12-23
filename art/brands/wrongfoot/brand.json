@@ -13,7 +13,9 @@
     "toner": "#121110"
   },
   "voice": "Prints corrections, politely and exactly, for things nobody else noticed, and takes the blame for all of them.",
+  "reward": {"item": "wrongfoot-board3", "note": "Correction. The second rail was intentional."},
   "ads": [
+    "Please read this sign backward.",
     "Both ends are the front.",
     "Sorry about your rail.",
     "Lost: one right foot. Reward: a spare left.",

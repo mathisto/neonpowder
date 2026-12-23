@@ -1,7 +1,7 @@
 {
   "id": "clacker",
   "name": "Kachunk",
-  "tagline": "Listen for it.",
+  "tagline": "Hear both boots lock.",
   "category": "Bindings and boots",
   "story": "A tool-and-die shop that spent 31 years making latches for lunchboxes and cellar doors, until a press setter fixed her apprentice's binding over lunch and four machines stopped to hear it shut.",
   "colors": {
@@ -13,7 +13,9 @@
     "shade": "#c08a00"
   },
   "voice": "Talks like a shop foreman reading a parts list aloud: numbers first, plain verbs, one dry remark, then back to work.",
+  "reward": {"item": "clacker-board", "note": "Both boots returned. File under Fig. 2."},
   "ads": [
+    "Two clicks. Lunch is over.",
     "Listen for it.",
     "27 pieces. We answer for every one.",
     "We make 8, 9 and 10. You bring the knees.",

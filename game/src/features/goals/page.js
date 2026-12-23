@@ -1,14 +1,14 @@
 /**
  * Three pages in the pause menu. "Goals" has the open goals, each with a button
- * to swap it; "Gaps" is the book; "Gear" is what the rider can wear, by brand.
+ * to swap it; "Gaps" is the book; "Gear" is what the rider can wear, by slot.
  * Everything a pad has to reach is a button, because the menu moves its focus
  * between buttons and scrolls the focused one into view.
  */
 
 import { TIERS } from "./goalData.js";
 import { GAPS } from "./gaps.js";
-import { HOUSE_GEAR, SLOTS, called, earned, howTo, nextBySets } from "./gear.js";
-import { SAYS, SPONSOR_GEAR, soFar } from "./sponsorGear.js";
+import { GEAR, SLOTS, called, earned, howTo, nextBySets } from "./gear.js";
+import { SAYS, soFar } from "./sponsorGear.js";
 import { drawBoard, deckPath, W, H } from "./boardArt.js";
 import { loadSheets } from "./sponsorBoards.js";
 import { BRANDS, HOUSE } from "../../brands/brands.js";
@@ -108,7 +108,7 @@ export function goalsPage(f) {
                 const goal = f.board.open[i];
                 if (goal) {
                     const next = hudSettings.pinnedGoal === goal.id ? "" : goal.id;
-                    if (next) f.book.setPin("");
+                    if (next) { f.book.setPin(""); setHudSetting("pinnedGear", ""); }
                     setHudSetting("pinnedGoal", next);
                 }
                 sync();
@@ -168,6 +168,7 @@ export function gapsPage(f) {
             const best = el("span", "gl-gap-best", side);
             const times = el("span", "gl-gap-times", side);
             b.onclick = () => {
+                setHudSetting("pinnedGear", "");
                 setHudSetting("pinnedGoal", "");
                 f.book.setPin(f.book.pin === g.id ? "" : g.id);
                 sync();
@@ -195,124 +196,111 @@ export function gapsPage(f) {
 
 const PICTURE = { jacket: jacketPicture, board: boardPicture, glow: glowPicture };
 
-/**
- * Our own gear, then each sponsor's under its name, with a row of badges on top
- * that jump to one. The pictures are drawn when the page is first looked at, so
- * starting the game does not wait for them.
- * @param {any} f the feature in index.js
- */
+/** Choose a slot first. Keep the same buttons when equipping so the pad never loses its place. */
 export function gearPage(f) {
-    /** @type {any} */
-    const ui = { tiles: [], jumps: [], marks: [] };
-    let drawn = false;
-
-    /** One brand's name on its own cloth, and a line from it. */
-    const header = (parent, brand, line) => {
-        const b = BRANDS[brand], box = el("div", "gl-brand", parent);
-        box.style.background = b.colors.cloth;
-        box.style.color = b.colors.ink;
-        const h = el("h2", "", box);
-        h.id = "gl-brand-" + b.id;
-        // The name is there as text until the lockup covers it, and for screen readers after.
-        ui.marks.push([el("span", "gl-lockup", h, b.name), brand, "lockup"]);
-        el("p", "", box, line);
-        return h;
-    };
-    const tile = (grid, g) => {
-        const b = button("gl-tile", grid);
-        const pic = el("span", "gl-pic", b);
-        pic.setAttribute("aria-hidden", "true");
-        el("span", "gl-tile-name", b, g.name);
-        const state = el("span", "gl-tile-state", b), far = el("span", "gl-tile-far", b);
-        b.onclick = () => {
-            if (!earned(g, f.have)) return;
-            f.wear(g.id);
-            sync();
-        };
-        ui.tiles.push({ g, b, state, far, pic });
-        return b;
-    };
-    const group = (parent, cls, label, items) => {
-        const grid = el("div", "gl-gear " + cls, parent);
-        grid.setAttribute("role", "group");
-        grid.setAttribute("aria-labelledby", label);
-        return items.map((g) => tile(grid, g))[0];
-    };
-
+    const groups = [], rows = [];
+    let selected = "jacket", seen = null, artReady = false;
     const build = () => {
         const page = el("section", "gl-page gl-gear-page");
-        el("p", "gl-note", page, "Ride to earn it, press it to wear it. Friends in your room see your jacket. In the Magenta Shell they see the outfit color picked under Multiplayer.");
-        const wall = el("div", "gl-wall", page);
-        wall.setAttribute("role", "group");
-        wall.setAttribute("aria-label", "Jump to a brand");
-        const jump = (brand, items, first, h) => {
-            const b = button("gl-jump", wall);
-            b.style.background = BRANDS[brand].colors.cloth;
-            ui.marks.push([el("span", "gl-badge", b), brand, "badge"]);
-            b.onclick = () => {
-                first.focus({ preventScroll: true });
-                h.scrollIntoView({ block: "start" });
-            };
-            ui.jumps.push({ b, items, name: BRANDS[brand].name });
-        };
-
-        const own = el("div", "gl-house", page);
-        const h = header(own, HOUSE, "Earned with goals and gaps.");
-        let first = null;
+        const slots = el("div", "gl-slots", page);
+        slots.setAttribute("role", "group");
+        slots.setAttribute("aria-label", "Gear type");
+        const summary = el("p", "gl-note", page);
+        summary.setAttribute("role", "status");
         for (const [slot, name] of SLOTS) {
-            const t = el("h3", "", own, name);
-            t.id = "gl-" + slot;
-            const b = group(own, "gl-gear-" + slot, t.id, HOUSE_GEAR.filter((g) => g.slot === slot));
-            first ||= b;
+            const pick = button("dv-button", slots);
+            pick.textContent = name;
+            const list = el("div", "gl-gear gl-gear-" + slot, page);
+            list.setAttribute("role", "group");
+            list.setAttribute("aria-label", name);
+            pick.onclick = () => { selected = slot; sync(); };
+            const items = GEAR.filter(g => g.slot === slot);
+            groups.push({ pick, list, items, slot, summary });
+            for (const g of items) {
+                const b = button("gl-tile", list);
+                const pic = el("span", "gl-pic", b);
+                pic.setAttribute("aria-hidden", "true");
+                const details = el("span", "gl-piece", b);
+                el("span", "gl-tile-name", details, g.name);
+                const brand = BRANDS[g.brand ?? HOUSE];
+                const maker = el("span", "gl-maker", details);
+                const mark = el("span", "gl-badge", maker);
+                mark.setAttribute("aria-hidden", "true");
+                putMark(mark, brand.index, "badge");
+                el("span", "", maker, brand.name);
+                const motto = g.brand === undefined ? null : el("span", "gl-motto", details);
+                const need = el("span", "gl-need", details);
+                const state = el("span", "gl-tile-state", b);
+                b.onclick = () => {
+                    if (earned(g, f.have)) f.wear(g.id);
+                    else {
+                        const follow = hudSettings.pinnedGear !== g.id;
+                        f.book.setPin(follow && g.need?.[0] === "gap" ? g.need[1] : "");
+                        setHudSetting("pinnedGoal", "");
+                        setHudSetting("pinnedGear", follow ? g.id : "");
+                    }
+                    sync();
+                };
+                rows.push({ g, b, state, need, pic, brand, motto });
+            }
         }
-        jump(HOUSE, HOUSE_GEAR, first, h.parentElement);
-
-        for (const b of BRANDS) {
-            const items = SPONSOR_GEAR.filter((g) => g.brand === b.index);
-            if (!items.length) continue;
-            const box = el("div", "", page), top = header(box, b.index, SAYS[b.id]);
-            jump(b.index, items, group(box, "gl-gear-brand", top.id, items), top.parentElement);
-        }
-        // Hidden until its tab is chosen, so the first time it can be seen is the time to draw.
-        new IntersectionObserver((seen, watch) => {
-            if (!seen.some((e) => e.isIntersecting)) return;
+        new IntersectionObserver((entries, watch) => {
+            if (!entries.some(e => e.isIntersecting)) return;
             watch.disconnect();
-            draw();
+            artReady = true;
+            paint();
         }).observe(page);
         sync();
         return page;
     };
-    const paint = ({ g, pic }) => {
-        const c = PICTURE[g.slot](g);
-        c.className = "gl-pic-" + g.slot;
-        pic.replaceChildren(c);
-    };
-    const draw = () => {
-        if (drawn) return;
-        drawn = true;
-        // The sponsors' boards are plain in their color until the sheets are here.
-        for (const t of ui.tiles) paint(t);
-        for (const [e, brand, kind] of ui.marks) putMark(e, brand, kind);
-        loadSheets().then(() => {
-            for (const t of ui.tiles) if (t.g.brand !== undefined && t.g.slot === "board") paint(t);
-        }, () => { drawn = false; });
-    };
-    const sync = () => {
-        // Asked for again if the art did not come the first time.
-        if (!drawn && ui.tiles[0]?.b.offsetParent) draw();
-        for (const { g, b, state, far } of ui.tiles) {
+
+    function paint() {
+        if (!artReady) return;
+        const boards = [];
+        for (const { g, pic } of rows) {
+            if (g.slot !== selected || pic.firstChild) continue;
+            pic.append(PICTURE[g.slot](g));
+            if (g.brand !== undefined && g.slot === "board") boards.push({ g, pic });
+        }
+        if (boards.length) loadSheets().then(() => {
+            for (const { g, pic } of boards) pic.replaceChildren(boardPicture(g));
+        }, () => { /* The local color preview stays usable without the sheet. */ });
+    }
+
+    function sync() {
+        const recent = f.recentGear;
+        if (recent && recent !== seen) {
+            seen = recent;
+            selected = recent.slot;
+        }
+        for (const { pick, list, items, slot, summary } of groups) {
+            pick.setAttribute("aria-pressed", String(selected === slot));
+            list.hidden = selected !== slot;
+            if (!list.hidden) {
+                const count = items.filter(g => earned(g, f.have)).length;
+                summary.textContent = `${count} of ${items.length} unlocked. ` +
+                    (count === items.length ? "Collection complete." : hudSettings.preset === "hidden" ? "Tracking is hidden with the HUD." : "Track a piece to see its goal while riding.");
+            }
+        }
+        for (const { g, b, state, need, brand, motto } of rows) {
             const own = earned(g, f.have);
             const worn = f.wardrobe.worn[g.slot] === g.id;
-            state.textContent = worn ? "Wearing" : own ? "Wear" : howTo(g);
-            far.textContent = own || !g.need ? "" : soFar(g.need, f.have);
-            b.classList.toggle("locked", !own);
-            b.setAttribute("aria-pressed", String(worn));
-            // Kept in the focus order, so a pad can read what earns it.
-            b.setAttribute("aria-disabled", String(!own));
+            if (motto) motto.textContent = worn ? brand.ads[0] : SAYS[brand.id];
+            const pinned = hudSettings.pinnedGear === g.id;
+            state.textContent = worn ? "Wearing" : own ? "Wear" : pinned ? "Untrack" : "Track";
+            const progress = pinned && g.need ? soFar(g.need, f.have) : "";
+            need.textContent = own ? "" : howTo(g) + (progress ? ". " + progress : "");
+            b.setAttribute("aria-pressed", String(own ? worn : pinned));
+            // Sort in DOM order for both keyboard and controller. Avoid moving a focused row.
+            const rank = own ? (g === recent ? 0 : 1) : 2;
+            if (b.dataset.rank !== String(rank)) {
+                b.dataset.rank = String(rank);
+                const list = b.parentElement;
+                const before = [...list.children].find(x => Number(x.dataset.rank) > rank);
+                if (before && !(b.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING)) list.insertBefore(b, before);
+            }
         }
-        for (const { b, items, name } of ui.jumps) {
-            b.setAttribute("aria-label", `${name}, ${items.filter((g) => earned(g, f.have)).length} of ${items.length} earned`);
-        }
-    };
+        paint();
+    }
     return { name: "Gear", build, sync };
 }

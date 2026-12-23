@@ -63,9 +63,9 @@ export const HOUSE_GEAR = [
 /** @type {any[]} */
 export const GEAR = [...HOUSE_GEAR, ...SPONSOR_GEAR];
 
-export const SLOTS = [["jacket", "Jackets"], ["board", "Boards"], ["glow", "Board edge glow"]];
+export const SLOTS = [["jacket", "Jackets"], ["board", "Boards"], ["glow", "Edge glow"]];
 const FIRST = { jacket: "magenta", board: "chevron", glow: "glow-magenta" };
-const BY_ID = new Map(GEAR.map((g) => [g.id, g]));
+export const GEAR_BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 
 /** @param {Item} g @param {Have} have */
 export function earned(g, have) {
@@ -93,17 +93,17 @@ export function called(g) {
 
 /** What the rider wears, saved, and put on the rider. */
 export class Wardrobe {
-    constructor(storage = globalThis.localStorage) {
-        this.storage = storage;
+    constructor(storage) {
         this.worn = { ...FIRST };
         try {
-            const s = JSON.parse(storage.getItem(KEY) || "{}") || {};
-            for (const k of Object.keys(FIRST)) if (BY_ID.get(s[k])?.slot === k) this.worn[k] = s[k];
+            this.storage = storage ?? globalThis.localStorage;
+            const s = JSON.parse(this.storage.getItem(KEY) || "{}") || {};
+            for (const k of Object.keys(FIRST)) if (GEAR_BY_ID.get(s[k])?.slot === k) this.worn[k] = s[k];
         } catch { /* storage blocked */ }
     }
 
     get(slot) {
-        return BY_ID.get(this.worn[slot]);
+        return GEAR_BY_ID.get(this.worn[slot]);
     }
 
     /** Take off anything that is not earned (a wiped book, an edited save). @param {Have} have */
@@ -112,7 +112,7 @@ export class Wardrobe {
     }
 
     wear(id) {
-        const g = BY_ID.get(id);
+        const g = GEAR_BY_ID.get(id);
         if (!g) return;
         this.worn[g.slot] = id;
         try { this.storage.setItem(KEY, JSON.stringify(this.worn)); } catch { /* storage full */ }
