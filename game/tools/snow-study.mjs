@@ -3,7 +3,7 @@ globalThis.location = { search: "?seed=" + (process.argv[2] || "0") };
 const snow = await import("../src/terrain/drifts.js");
 const { cutTrack } = await import("../src/terrain/contact.js");
 const { Snowpack } = await import("../src/terrain/snowpack.js");
-const { line, width } = await import("../src/core/course.js");
+const { bank: bankEdge, width } = await import("../src/core/course.js");
 const { powderDepth } = snow;
 const field = { texel: .0390625, stroke(){} };
 const relief = snow.driftRelief ?? (d=>1.32*d*d-.09);
@@ -11,7 +11,7 @@ const bank = snow.millDeposit ?? (()=>0);
 const metrics = {cover:[],relief:[],floor:[],bank:[],rise:[]};
 let along=0,across=0;
 for(let z=0;z<3000;z+=2) {
-    const x0 = line(z), w = width(z);
+    const w = width(z);
     for(let x=-120;x<120;x+=2){
         const d=powderDepth(x,z), h = relief(d);
         metrics.cover.push(d);
@@ -21,9 +21,16 @@ for(let z=0;z<3000;z+=2) {
         along += (d-powderDepth(x+6.77,z+4.26))**2;
         across += (d-powderDepth(x-4.26,z+6.77))**2;
     }
-    for (const s of [-1,1]) metrics.bank.push(bank(x0+(w+12)*s,z,12));
+    // Mill always uses seed zero. Bilinear x sampling on the 2 m grid,
+    // exactly 12 m beyond the outermost fork, on an even z row.
+    if (globalThis.location.search === "?seed=0") for (const s of [-1,1]) {
+        const edge = bankEdge(z,s) + w*s, x = edge + 12*s;
+        const left = Math.floor(x/2)*2, t = (x-left)/2;
+        metrics.bank.push((1-t)*bank(left,z,(left-edge)*s) + t*bank(left+2,z,(left+2-edge)*s));
+    }
 }
 for(const [name,a] of Object.entries(metrics)){
+    if (!a.length) continue;
     a.sort((a,b)=>a-b);
     console.log(name,[.01,.1,.5,.9,.99,1].map(p=>a[Math.floor(p*(a.length-1))].toFixed(4)).join(" "));
 }
