@@ -1,15 +1,6 @@
-/**
- * The pause menu: Start / Menu / + on a pad, Escape or P on the keyboard, or
- * losing the mouse capture. The world stops while it is open.
- *
- * A native <dialog> (shown modal) carries focus and Escape. Resume and the
- * timed run sit at the top; under them the settings are split into pages
- * (Ride, Progress, Controls, Settings, Multiplayer). Long content scrolls inside
- * the dialog. A pad drives
- * it too: D-pad or left stick moves between rows, left and right change a
- * value, LB and RB turn the page, A activates, B or Start resumes.
- *
- * Options are saved in localStorage and applied at load.
+/** The paused mountain stays visible behind the short navigation lists.
+ * Native dialogs handle focus containment and Escape. Detail tabs and direct
+ * links share the same feature-owned panels. Only confirmed actions end runs.
  */
 
 import { S, set, applyPreset } from "../core/settings.js";
@@ -20,8 +11,8 @@ import { MODES } from "../game/runs.js";
 import { loadMenuDesign } from "./deliveratorBridge.js";
 import { createControlsView } from "./controls/controlsView.js";
 import { createHudSettingsView } from "./controls/hudSettingsView.js";
-import { selectField } from "./controls/dom.js";
-import { getCapture } from "../core/bindings.js";
+import { button } from "./controls/dom.js";
+import { getCapture, noteDevice } from "../core/bindings.js";
 
 const STORE = "neonpowder.options.v1";
 /** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
@@ -125,27 +116,30 @@ export class PauseMenu {
         d.setAttribute("aria-labelledby", "pm-title");
         d.addEventListener("cancel", (e) => {
             e.preventDefault();
-            this.close();
+            this._back();
         });
-
-        const head = el("div", { className: "pm-head" }, [
-            el("h1", { id: "pm-title", textContent: "Paused" }),
-        ]);
-        const resume = el("button", { className: "pm-primary", textContent: "Resume", type: "button" });
-        resume.onclick = () => this.close();
-        const run = el("button", { textContent: "Start a timed run", type: "button" });
-        run.onclick = () => {
-            this.runs.pick("score");
-            this.close();
-            this._wantRun = true;
-        };
-        // In a run: back to free riding without a result.
-        const quit = (this.quitBtn = el("button", { textContent: "Leave the run", type: "button" }));
-        quit.onclick = () => {
-            this.runs.quit();
-            this.close();
-        };
-        const actions = el("div", { className: "pm-actions" }, [resume, run, quit]);
+        d.addEventListener("keydown", (e) => {
+            this._hint(false);
+            if (e.defaultPrevented || this.controlsView.capturing) return;
+            // Consecutive Escape presses can produce non-cancelable native close
+            // requests. Consume nested Back here, except for native select popups.
+            if (e.key === "Escape" && this.section && !(e.target instanceof HTMLSelectElement)) {
+                e.preventDefault();
+                if (!e.repeat) this._back();
+                return;
+            }
+            if (!(e.target instanceof HTMLButtonElement)) return;
+            const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+            if (step) {
+                e.preventDefault();
+                this._move(step);
+            }
+        });
+        d.addEventListener("pointerdown", () => this._hint(false));
+        this.title = el("h1", { id: "pm-title" });
+        this.backBtn = button("Back", () => this._back());
+        this.direct = button("Resume", () => this.close(), "pm-primary");
+        const head = el("div", { className: "pm-head" }, [this.backBtn, this.title, this.direct]);
 
         // ---- music
         const url = el("input", {
@@ -252,19 +246,19 @@ export class PauseMenu {
         this.controlsView = createControlsView({ coach: this.coach });
         this.hudSettingsView = createHudSettingsView();
         this.subpages = new Map();
-        this.groupSyncs = [];
+        this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
         const ride = [["Modes", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps", "Gear"].includes(name));
         if (this.recordsView) progress.push(["Records", this.recordsView]);
-        if (this.historyView) progress.push(["History", this.historyView]);
+        if (this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
         const pages = [["Ride", this._group("Ride", ride)], ["Progress", this._group("Progress", progress)], ["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]];
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
         if (this.net) pages.push(["Multiplayer", this._buildNet()]);
-        const tabs = el("div", { className: "pm-tabs" });
+        const tabs = this.tabs = el("div", { className: "pm-tabs" });
         tabs.setAttribute("role", "tablist");
-        tabs.setAttribute("aria-label", "Settings");
+        tabs.setAttribute("aria-label", "Sections");
         this.pages = pages.map(([name, panel], i) => {
             const tab = el("button", { type: "button", textContent: name, id: "pm-tab-" + i, className: "pm-tab" });
             tab.setAttribute("role", "tab");
@@ -281,78 +275,214 @@ export class PauseMenu {
             panel.setAttribute("aria-labelledby", tab.id);
             return { tab, panel };
         });
-        const body = el("div", { className: "pm-body" }, [actions, tabs, ...pages.map((p) => p[1])]);
-        const hint = el("p", {
-            className: "pm-hint",
-            textContent: "Pad: D-pad moves, left and right change, LB and RB turn the page, A selects, B or Start resumes.",
+        this.body = el("div", { className: "pm-body" }, pages.map((p) => p[1]));
+        this.hint = el("footer", { className: "pm-hint" });
+        this.root = el("nav");
+        this.resumeBtn = button("Resume", () => this.close());
+        this.root.append(this.resumeBtn);
+        this.lists = el("div", { className: "pm-lists" }, [this.root]);
+        for (const { tab } of this.pages) {
+            const name = tab.textContent;
+            this.root.append(button(name, () => this._section(name)));
+            const group = this.groups.get(name);
+            if (group) this.lists.append(group.nav);
+        }
+        this.room = el("p", { className: "pm-room", hidden: true });
+        d.append(head, this.room, this.lists, tabs, this.body, this.hint);
+        this.pageIndex = 0;
+        this.confirm = el("dialog", { className: "ctl-capture pm-confirm" });
+        this.confirm.setAttribute("aria-labelledby", "pm-question");
+        this.confirm.setAttribute("aria-describedby", "pm-loss");
+        this.confirm.addEventListener("keydown", (e) => {
+            if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+            e.preventDefault();
+            this._move(e.key === "ArrowUp" ? -1 : 1);
         });
-        d.append(head, body, hint);
-        this._page(0);
-        document.body.appendChild(d);
-        this.resumeBtn = resume;
+        document.body.append(d, this.confirm);
     }
 
-    /** Native submenu preserves feature-owned panels and their addPage API. */
     _group(name, entries) {
         const root = el("section", { className: "pm-group" });
-        if (!entries.length) {
-            root.append(el("p", { textContent: "Progress appears as you ride." }));
-            return root;
+        const nav = el("nav");
+        this.groups.set(name, { root, nav });
+        if (name === "Ride") {
+            this.runBtn = button("", () => this.startRun(this.runs.state === "free" ? "score" : this.runs.mode.id));
+            nav.append(this.runBtn);
         }
-        const items = entries.map(([label, source]) => ({ label, source, panel: typeof source === "function" ? source() : source }));
-        const show = (value) => {
+        const items = entries.map(([label, source]) => {
+            const item = { label, source, panel: typeof source === "function" ? source() : source };
+            root.append(item.panel);
+            nav.append(button(label, () => this.showPage(label)));
+            this.subpages.set(label, { group: name });
+            return item;
+        });
+        root._refresh = (value = root.dataset.subpage || items[0]?.label) => {
             for (const item of items) {
-                if (item.label === value && typeof item.source === "function") {
-                    const fresh = item.source(); item.panel.replaceWith(fresh); item.panel = fresh;
+                if (value === item.label && typeof item.source === "function") {
+                    const fresh = item.source();
+                    item.panel.replaceWith(fresh);
+                    item.panel = fresh;
                 }
-                item.panel.hidden = item.label !== value;
+                item.panel.hidden = value !== item.label;
             }
             root.dataset.subpage = value;
         };
-        const field = selectField(name + " page", entries.map(([label]) => [label, label]), show);
-        field.wrap.classList.add("pm-subpage-select");
-        root.append(field.wrap);
-        for (const { label, panel } of items) {
-            root.append(panel);
-            this.subpages.set(label, { group: name, show: () => { field.select.value = label; show(label); } });
+        if (name === "Ride") {
+            this.quitBtn = button("Leave the run", () => this.confirmRun("Leave the run", () => {
+                this.runs.quit();
+                this.close();
+            }));
+            nav.append(this.quitBtn);
         }
-        show(entries[0][0]);
-        this.groupSyncs.push(() => show(field.select.value));
-        root._refresh = () => show(field.select.value);
+        nav.append(button("Back", () => this._back()));
         return root;
     }
 
-    /** Open a top-level page or named feature subpage without numeric indices. */
+    _section(name, from = "") {
+        if (!this.detail && this.section !== undefined) {
+            const current = this.groups.get(this.section)?.nav || this.root;
+            current.dataset.scroll = String(this.lists.scrollTop);
+        }
+        const group = this.groups.get(name);
+        if (name && !group) return this.showPage(name);
+        this.section = name;
+        this.detail = false;
+        this.dialog.classList.add("pm-compact");
+        this.backBtn.hidden = this.direct.hidden = this.body.hidden = this.tabs.hidden = true;
+        this.title.textContent = name || "Paused";
+        this.lists.hidden = false;
+        const list = group?.nav || this.root;
+        for (const nav of this.lists.children) nav.hidden = nav !== list;
+        const target = [...list.children].find((b) => b.textContent === from) || list.firstElementChild;
+        this._hint(this.pad);
+        this.lists.scrollTop = from ? Number(list.dataset.scroll || 0) : 0;
+        target.focus();
+    }
+
+    _back() {
+        if (this.confirm.open) return this.confirm.close();
+        if (this.controlsView.capturing) return this.controlsView.cancel();
+        if (this.detail) {
+            if (this.controlsView.backToList()) return;
+            const sub = this.groups.get(this.section)?.root.dataset.subpage;
+            return sub ? this._section(this.section, sub) : this._section("", this.section);
+        }
+        if (this.section) return this._section("", this.section);
+        this.close();
+    }
+
+    _hint(pad) {
+        this.pad = pad;
+        const back = this.section ? "Back" : "Resume";
+        const [accept, cancel] = {
+            xbox: ["A", "B"], playstation: ["Cross", "Circle"],
+            nintendo: ["B", "A"], generic: ["South", "East"],
+        }[this.controlsView.glyphFamily];
+        const hint = pad ? accept + "  Select    " + cancel + "  " + back
+            : "Enter  Select    Esc  " + back;
+        const text = hint + (pad && this.detail ? "    " + this.controlsView.bumpers + "  Sections" : "");
+        if (this.hint.textContent !== text) this.hint.textContent = text;
+        this.dialog.classList.toggle("pm-pad", !!pad);
+    }
+
     showPage(name) {
         const sub = this.subpages.get(name);
         const index = this.pages.findIndex((p) => p.tab.textContent === (sub?.group || name));
         if (index < 0) return false;
-        this._page(index);
-        sub?.show();
+        this._page(index, sub ? name : undefined);
         return true;
     }
 
-    /** Show settings page `i` (wrapping), and keep focus inside what is shown. */
-    _page(i) {
-        this.controlsView?.cancel();
+    _page(i, destination) {
+        if (this.confirm.open || this.controlsView.capturing) return;
         const n = this.pages.length;
         i = ((i % n) + n) % n;
+        if (!this.detail) {
+            const current = this.groups.get(this.section)?.nav || this.root;
+            current.dataset.scroll = String(this.lists.scrollTop);
+        }
         this.pageIndex = i;
-        this.pages[i].panel._refresh?.();
+        const { tab, panel } = this.pages[i];
+        this.section = tab.textContent;
+        this.detail = true;
+        this.dialog.classList.remove("pm-compact");
+        this.lists.hidden = true;
+        this.backBtn.hidden = this.direct.hidden = this.body.hidden = this.tabs.hidden = false;
+        panel._refresh?.(destination);
+        this.title.textContent = panel.dataset.subpage || this.section;
         this.pages.forEach((p, k) => {
-            const on = k === i;
-            p.panel.hidden = !on;
-            p.tab.setAttribute("aria-selected", String(on));
-            p.tab.tabIndex = on ? 0 : -1;
+            p.panel.hidden = k !== i;
+            p.tab.setAttribute("aria-selected", String(k === i));
+            p.tab.tabIndex = k === i ? 0 : -1;
         });
-        const a = document.activeElement;
-        if (a && this.dialog.contains(a) && a.offsetParent === null) this.pages[i].tab.focus();
+        this._hint(this.pad);
+        this.body.scrollTop = 0;
+        tab.focus();
     }
 
-    /** Turn the page from its tab, keeping focus on the tabs. */
     _turn(step) {
-        this._page(this.pageIndex + step);
-        this.pages[this.pageIndex].tab.focus();
+        const index = this.pages.findIndex((p) => p.tab.textContent === this.section);
+        this._page(index < 0 ? (step > 0 ? 0 : -1) : index + step);
+    }
+
+    startRun(id = this.runs.mode.id) {
+        const mode = MODES.get(id);
+        if (!mode) return;
+        const name = id === "score" ? "timed run" : mode.name;
+        this.confirmRun((this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
+            this.runs.pick(id);
+            this.close();
+            this._wantRun = true;
+        });
+    }
+
+    confirmRun(label, accept) {
+        if (this.runs.state === "free") return accept();
+        this.ask(label, "Your current run will end without a result.", accept);
+    }
+
+    ask(label, loss, accept) {
+        const d = this.confirm;
+        const cancel = button("Cancel", () => d.close());
+        d.replaceChildren(el("h1", { id: "pm-question", textContent: label + "?" }),
+            el("p", { id: "pm-loss", textContent: loss }), cancel,
+            button(label, () => { d.close(); accept(); }));
+        d.showModal();
+        cancel.focus();
+    }
+
+    _history() {
+        const box = el("section", { className: "pm-history" });
+        const rows = [...this.runs.history].reverse();
+        const list = el("ol");
+        const older = button("Older runs", () => show(offset + 5));
+        const newer = button("Newer runs", () => show(offset - 5));
+        const page = el("p", { role: "status" });
+        let offset = 0;
+        function show(start) {
+            offset = start;
+            newer.disabled = !offset;
+            older.disabled = offset + 5 >= rows.length;
+            list.replaceChildren();
+            for (const run of rows.slice(offset, offset + 5)) {
+                const mode = MODES.get(run.mode || "score");
+                const value = run.value ?? run.score;
+                list.append(el("li", {}, [
+                    el("strong", { textContent: mode?.name || run.mode }),
+                    el("span", { textContent: new Date(run.at).toLocaleString() }),
+                    el("b", { textContent: mode?.format?.(value) ?? value.toLocaleString() }),
+                ]));
+            }
+            page.textContent = rows.length ? "Runs " + (offset + 1) + " to " + Math.min(offset + 5, rows.length) + " of " + rows.length
+                : "Finish a run to save your first result.";
+            if (start && older.disabled) newer.focus();
+            if (!start && newer.disabled) older.focus();
+        }
+        const results = el("div", {}, [el("h2", { textContent: "Finished runs" }), page, list]);
+        if (rows.length > 5) results.append(newer, older);
+        show(0);
+        box.append(results, this.historyView());
+        return box;
     }
 
     /** Every way to ride, each a button with a line on what it is. */
@@ -363,11 +493,7 @@ export class PauseMenu {
                 el("span", { className: "pm-mode-name", textContent: m.name }),
                 el("span", { className: "pm-mode-blurb", textContent: m.blurb }),
             ]);
-            b.onclick = () => {
-                this.runs.pick(m.id);
-                this.close();
-                this._wantRun = true;
-            };
+            b.onclick = () => this.startRun(m.id);
             return b;
         }));
     }
@@ -471,6 +597,8 @@ export class PauseMenu {
         }
         if (inRoom && document.activeElement !== this.netCode) this.netCode.value = net.room;
         this.netStatus.textContent = net.status();
+        this.room.hidden = !inRoom;
+        this.room.textContent = inRoom ? "Room " + net.room + " is still playing." : "";
     }
 
     _check(label, key, apply, read) {
@@ -540,7 +668,7 @@ export class PauseMenu {
         this.quitBtn.hidden = this.runs.state === "free";
         for (const p of extraPages) p.sync?.();
         this.syncProgress?.();
-        for (const sync of this.groupSyncs) sync();
+        this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
     }
 
     _syncMusic() {
@@ -558,11 +686,16 @@ export class PauseMenu {
         this.isOpen = true;
         this._sync();
         if (document.pointerLockElement) document.exitPointerLock();
+        this.pad = input.lastDevice === "gamepad";
+        this._section("");
+        this._prev = this._padState();
+        this._repeat = 0.4;
         this.dialog.showModal();
         this.resumeBtn.focus();
     }
 
     close() {
+        if (this.confirm.open) this.confirm.close();
         this.controlsView?.cancel();
         if (!this.isOpen) return;
         this.isOpen = false;
@@ -590,7 +723,7 @@ export class PauseMenu {
         if (!this.isOpen) {
             if (input.menuPressed && !overlayUp) this.open();
             else if (input.lockLost && this.started && !overlayUp) this.open();
-        } else if (input.menuPressed && (input.menuFromPad || !(document.activeElement instanceof HTMLInputElement
+        } else if (!this.confirm.open && !this.controlsView.capturing && input.menuPressed && (input.menuFromPad || !(document.activeElement instanceof HTMLInputElement
             && document.activeElement.type === "text"))) {
             // Start always resumes. P typed into a text field is just a letter.
             this.close();
@@ -606,7 +739,7 @@ export class PauseMenu {
         return true;
     }
 
-    _pad(dt) {
+    _padState() {
         const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
         const now = {};
         for (const p of pads) {
@@ -622,8 +755,17 @@ export class PauseMenu {
             now.lb = now.lb || b(4);
             now.rb = now.rb || b(5);
         }
-        if (this.controlsView?.capturing) {
-            if (now.b && !this._prev.b) this.controlsView.cancel();
+        return now;
+    }
+
+    _pad(dt) {
+        const now = this._padState();
+        if (Object.values(now).some(Boolean)) {
+            noteDevice("gamepad");
+            this._hint(true);
+        }
+        if (now.b && !this._prev.b) {
+            this._back();
             this._prev = now;
             return;
         }
@@ -643,20 +785,21 @@ export class PauseMenu {
         if (fire === "up" || fire === "down") this._move(fire === "up" ? -1 : 1);
         if (fire === "left" || fire === "right") this._change(fire === "left" ? -1 : 1);
         if (now.a && !this._prev.a) this._activate();
-        if (now.b && !this._prev.b) this.close();
-        if (now.lb && !this._prev.lb) this._page(this.pageIndex - 1);
-        if (now.rb && !this._prev.rb) this._page(this.pageIndex + 1);
+        if (now.lb && !this._prev.lb) this._turn(-1);
+        if (now.rb && !this._prev.rb) this._turn(1);
         this._prev = now;
     }
 
     _focusables() {
         // Only what is on the shown page, and only the selected page tab.
-        return [...this.dialog.querySelectorAll("button, input, select")]
+        const scope = this.confirm.open ? this.confirm : this.dialog.querySelector("dialog[open]") || this.dialog;
+        return [...scope.querySelectorAll("button, input, select")]
             .filter((e) => !e.disabled && e.offsetParent !== null && !(e.role === "tab" && e.tabIndex < 0));
     }
 
     _move(step) {
         const list = this._focusables();
+        if (!list.length) return;
         const i = list.indexOf(document.activeElement);
         const next = list[(i + step + list.length) % list.length] || list[0];
         next.focus();

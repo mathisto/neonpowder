@@ -21,7 +21,7 @@ export function createControlsView({ coach } = {}) {
     let context = "all", deviceMode = "auto", device = input.lastDevice || "keyboard", glyphFamily = "generic";
     let pending = null, sourceButton = null, lastScheme = "", lastDevice = "", captureStarted = false;
     const header = element("header", "", "ctl-heading");
-    header.append(element("h2", "Controls"), element("p", "Choose an action to see or change its keyboard controls. Select Classic or Advanced for the controller.", "ctl-muted"));
+    header.append(element("p", "Select an action to change its keys or check your controller layout.", "ctl-muted"));
     const filters = element("div", "", "ctl-filters");
     const deviceField = selectField("Device", [["auto", "Follow last input"], ["keyboard", "Keyboard & mouse"], ["gamepad", "Controller"]], (value) => { deviceMode = value; sync(true); });
     const presetField = selectField("Controller preset", [["advanced", "Advanced"], ["classic", "Classic"]], (value) => { setScheme(value); sync(true); });
@@ -120,7 +120,12 @@ export function createControlsView({ coach } = {}) {
         list.replaceChildren();
         for (const action of actions) {
             const item = element("li");
-            const select = button("", () => { selected = action.id; renderList(); renderDetail(); list.querySelector(`[data-action="${selected}"]`)?.focus(); }, "ctl-action");
+            const select = button("", () => {
+                selected = action.id;
+                for (const row of list.querySelectorAll("button")) row.setAttribute("aria-pressed", String(row === select));
+                renderDetail();
+                (detail.querySelector("button") || detail.querySelector("h3")).focus();
+            }, "ctl-action");
             select.dataset.action = action.id;
             select.setAttribute("aria-pressed", String(selected === action.id));
             select.append(element("span", action.label), element("span", currentBindings(action.id).filter(Boolean).map((b) => bindings.formatBinding(b, { glyphFamily })).join(" / ") || "Unbound", "ctl-binding-summary"));
@@ -133,11 +138,12 @@ export function createControlsView({ coach } = {}) {
         detail.replaceChildren();
         if (!action) return;
         const heading = element("h3", action.label);
+        heading.tabIndex = -1;
         const meaning = { hold: "Hold this input for the action.", press: "Press once to activate.", chord: "Hold the listed inputs together.", "hold-release": "Hold to charge on snow, then release to jump." };
         const description = element("p", meaning[action.semantics] || action.semantics || "", "ctl-semantics");
         const figure = element("figure", "", "ctl-figure");
-        figure.append(deviceDiagram(device, currentBindings(action.id), glyphFamily), element("figcaption", "Highlighted controls apply to this action. The complete bindings and instructions are below.", "ctl-muted"));
-        detail.append(heading, description, figure);
+        figure.append(deviceDiagram(device, currentBindings(action.id), glyphFamily), element("figcaption", "Highlighted controls apply to this action.", "ctl-muted"));
+        detail.append(heading, description);
         const slots = element("div", "", "ctl-slots");
         currentBindings(action.id).forEach((binding, slot) => {
             const group = element("div", "", "ctl-slot");
@@ -158,7 +164,7 @@ export function createControlsView({ coach } = {}) {
             }
             slots.append(group);
         });
-        detail.append(slots);
+        detail.append(slots, figure);
         if (device === "keyboard") detail.append(button("Reset this action", () => {
             const result = bindings.resetAction(action.id);
             if (result?.ok === false) {
@@ -214,5 +220,13 @@ export function createControlsView({ coach } = {}) {
         });
     });
     sync(true);
-    return { element: root, sync, cancel: closeCapture, get capturing() { return capture.open; }, destroy() { closeCapture(); unsubscribe(); root.remove(); } };
+    function backToList() {
+        if (!detail.contains(document.activeElement)) return false;
+        list.querySelector('[aria-pressed="true"]')?.focus();
+        return true;
+    }
+    return { element: root, sync, cancel: closeCapture, backToList,
+        get glyphFamily() { return glyphFamily; },
+        get bumpers() { return ({ generic: "Bumpers", xbox: "LB/RB", playstation: "L1/R1", nintendo: "L/R" })[glyphFamily]; },
+        get capturing() { return capture.open; }, destroy() { closeCapture(); unsubscribe(); root.remove(); } };
 }

@@ -4,13 +4,13 @@ import { element, selectField } from "./dom.js";
 /** Presentation only; the HUD owner applies these persistent preferences. */
 export function createHudSettingsView() {
     const root = element("section", "", "ctl-page ctl-hud-settings");
-    root.append(element("h2", "Riding HUD"), element("p", "Contextual keeps ordinary riding clear. Detailed keeps score and history visible. Hidden hides riding information; danger cues remain unless you turn them off.", "ctl-muted"));
+    root.append(element("p", "Contextual shows cues as you ride. Detailed keeps scores and history visible. Hidden leaves only the danger cues you choose.", "ctl-muted"));
     const fields = element("div", "", "ctl-hud-fields");
     const controls = [];
     for (const spec of HUD_SCHEMA) {
         let input, wrap, output;
         if (spec.type === "select") {
-            const field = selectField(spec.label, spec.options.map((v) => [v, v.charAt(0).toUpperCase() + v.slice(1)]), (v) => setHudSetting(spec.key, v));
+            const field = selectField("Display", spec.options.map((v) => [v, v.charAt(0).toUpperCase() + v.slice(1)]), (v) => setHudSetting(spec.key, v));
             input = field.select; wrap = field.wrap;
         } else {
             wrap = element("div", "", "dv-field ctl-hud-field");
@@ -37,7 +37,7 @@ export function createHudSettingsView() {
         sample.append(element("span", "62 km/h", "ctl-preview-speed"), element("strong", "Clean landing"), element("span", "Avalanche · keep moving", "ctl-preview-danger"));
         figure.append(element("figcaption", label), sample); previews.append(figure); samples.push(sample);
     }
-    root.append(fields, element("h3", "Text size over the mountain"), element("p", "Illustrative contrast previews. The live mountain and active event decide which cues appear.", "ctl-muted"), previews);
+    root.append(fields, previews);
     function sync() {
         for (const { spec, input, output } of controls) {
             if (spec.type === "boolean") input.checked = hudSettings[spec.key]; else input.value = hudSettings[spec.key];

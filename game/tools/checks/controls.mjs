@@ -83,7 +83,7 @@ export default async ({ run, page, shot, log }) => {
                 const rgb = (text) => text.trim().startsWith("#") ? text.trim().slice(1).match(/../g).map((v) => parseInt(v, 16)) : text.match(/[\d.]+/g).slice(0, 3).map(Number);
                 const lum = (text) => rgb(text).map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
                 const ratio = (a, b) => { a = lum(a); b = lum(b); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
-                const style = getComputedStyle(menu), muted = getComputedStyle(menu.querySelector(".ctl-muted")), primary = getComputedStyle(SNOWFLOW.menu.resumeBtn);
+                const style = getComputedStyle(menu), muted = getComputedStyle(menu.querySelector(".ctl-muted")), primary = getComputedStyle(SNOWFLOW.menu.direct);
                 return { width: innerWidth, night: SNOWFLOW.night.enabled,
                     open: menu.open, visibleControls: visible.length,
                     sideways: menu.scrollWidth > menu.clientWidth || list.scrollWidth > list.clientWidth,

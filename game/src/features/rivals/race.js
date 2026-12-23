@@ -491,12 +491,12 @@ export class RaceMode {
             b.type = "button";
             el("span", "pm-mode-name", b, c.name);
             el("span", "pm-mode-blurb", b, `${(c.length / 1000).toFixed(1)} km, ${c.gates.length - 1} checkpoints. ${this._bestText(c)}.`);
-            b.onclick = () => {
+            b.onclick = () => this._menu.confirmRun("Race " + c.name, () => {
                 game.runs.pick(this.mode.id);
                 this.pick = c;
                 this._menu.close();
                 this._menu._wantRun = true;
-            };
+            });
         }
         this.castEl.replaceChildren();
         for (const c of CAST) {

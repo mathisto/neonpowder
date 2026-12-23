@@ -267,20 +267,21 @@ class Daily {
             b.onclick = act;
             return b;
         };
-        const race = button("Race your best line", () => {
+        const race = button("Race your best line", () => menu.confirmRun("Race your best line", () => {
             const b = this.best;
             menu.close();
             this._again = true;
             this._place({ x: b.x[0], z: b.z[0], facing: b.facing[0], speed: b.speed }, false)
                 .then(() => this._startMode("score"));
-        });
-        const clear = button("Clear your best line", () => {
+        }));
+        const clear = button("Clear your best line", () => menu.ask("Clear your best line", "The saved ghost for this mountain will be lost.", () => {
             dropLine(WORLD_SEED);
             this.best = null;
             this.mine.show(null);
             sync();
-        });
-        const home = button("Back to the usual mountain", () => this._go_(""));
+            menu.pages[menu.pageIndex].tab.focus();
+        }));
+        const home = button("Back to the usual mountain", () => menu.confirmRun("Return to the usual mountain", () => this._go_("")));
         const sync = () => {
             where.textContent = !WORLD_SEED ? "This is the usual mountain."
                 : this.day >= 0 ? `This is the daily mountain of ${dateName(this.day)}.`

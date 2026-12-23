@@ -7,8 +7,11 @@ export default async ({ page, run, shot }) => {
         await page.evaluate((n) => {
             const g = SNOWFLOW;
             g.menu.open();
-            const list = [...document.querySelectorAll(".pm .pm-mode, .pm .pm-actions button")];
+            g.menu.showPage("Modes");
+            if (n === "Start a timed run") n = "Timed run";
+            const list = [...g.menu.dialog.querySelectorAll(".pm-modes .pm-mode")];
             list.find((b) => (b.querySelector(".pm-mode-name") || b).textContent === n).click();
+            if (g.menu.confirm.open) g.menu.confirm.lastElementChild.click();
         }, name);
         await run(() => SNOWFLOW.ride(3, { drive: (i) => { i.tuck = 1; } }));
     };

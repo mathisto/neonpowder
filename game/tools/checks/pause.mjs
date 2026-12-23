@@ -1,0 +1,94 @@
+// Exercise the actual native dialog with keyboard, pointer and simulated pad.
+import assert from "node:assert/strict";
+export default async ({ page, run, shot, log }) => {
+    const press = (key) => page.keyboard.press(key);
+    const focus = async (label) => assert.equal(await run(() => document.activeElement.textContent), label);
+    const photo = async (label) => { if (process.env.SHOTS) await shot(process.env.SHOTS + "/" + label + ".png"); };
+    await run(async () => {
+        document.querySelector("#boot")?.remove();
+        const g = SNOWFLOW;
+        await g.ride(4, { render: true, drive: (i) => { i.tuck = .5; } });
+        g.menu.open();
+        await document.fonts.ready;
+    });
+    await focus("Resume");
+    await photo("paused");
+    for (let i = 0; i < 4; i++) await press("ArrowDown");
+    await focus("Settings");
+    await press("Enter");
+    await focus("Riding HUD");
+    await photo("settings");
+    await press("Enter");
+    await focus("Settings");
+    await press("Escape");
+    await focus("Riding HUD");
+    await press("Escape");
+    await focus("Settings");
+    await press("ArrowUp");
+    await press("Enter");
+    await focus("Controls");
+    await page.locator('[data-action="turnRight"]').click();
+    assert.equal(await run(() => document.activeElement.dataset.focus), "turnRight-change-0");
+    await press("Escape");
+    assert.equal(await run(() => document.activeElement.dataset.action), "turnRight");
+    await press("Escape");
+    await focus("Controls");
+
+    const result = await run(() => {
+        const menu = SNOWFLOW.menu;
+        const saved = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
+        const pad = { connected: true, buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] };
+        Object.defineProperty(navigator, "getGamepads", { value: () => [pad], configurable: true });
+        const tap = (index) => {
+            pad.buttons[index].pressed = true;
+            menu._pad(.017);
+            pad.buttons[index].pressed = false;
+            menu._pad(.017);
+        };
+        try {
+            tap(13);
+            tap(0);
+            tap(0);
+            tap(4);
+            const tab = document.activeElement;
+            tap(13);
+            const device = document.activeElement.labels?.[0]?.textContent;
+            tap(1);
+            return [tab.textContent, tab.tabIndex, device, document.activeElement.textContent];
+        } finally {
+            if (saved) Object.defineProperty(navigator, "getGamepads", saved);
+            else delete navigator.getGamepads;
+        }
+    });
+    assert.deepEqual(result, ["Controls", 0, "Device", "Controls"]);
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+        assert.ok(await run(() => {
+            const d = SNOWFLOW.menu.dialog;
+            return d.scrollWidth <= d.clientWidth && [...d.querySelectorAll("nav:not([hidden]) button")].every((b) => b.getBoundingClientRect().height >= 44);
+        }));
+        await photo("pause-" + width);
+    }
+    await press("Escape");
+    assert.equal(await run(() => SNOWFLOW.menu.isOpen), false);
+    await run(() => {
+        const g = SNOWFLOW;
+        g.runs.start("score");
+        g.menu.open();
+    });
+    await press("ArrowDown");
+    await press("Enter");
+    await focus("Restart timed run");
+    await press("Enter");
+    await focus("Cancel");
+    await photo("confirm");
+    await press("Escape");
+    await focus("Restart timed run");
+    assert.equal(await run(() => SNOWFLOW.runs.state), "run");
+    await page.getByRole("button", { name: "Leave the run", exact: true }).click();
+    await focus("Cancel");
+    await press("ArrowDown");
+    await press("Enter");
+    assert.deepEqual(await run(() => [SNOWFLOW.menu.isOpen, SNOWFLOW.runs.state]), [false, "free"]);
+    log("pause passed");
+};
