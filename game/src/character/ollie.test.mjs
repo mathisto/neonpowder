@@ -10,6 +10,7 @@ registerHooks({
     },
 });
 const { CharacterController } = await import("./controller.js");
+const { lessonMode } = await import("../features/goals/season.js");
 const { Heli } = await import("../features/machines/heli.js");
 const { ROTOR, SKID } = await import("../features/machines/meshes.js");
 const rig = { chaseYaw: 0, addTrauma() {} };
@@ -21,6 +22,57 @@ function rider(floor = () => 0) {
 }
 for (const hz of [30,60,144]) {
     const h = 1 / hz;
+    function slope(grade, glide, speed = 0) {
+        const c = rider((x, z) => -grade * z);
+        c.terrain.normalAt = (x, z, n) => n.set(0, 1, grade).normalize();
+        c.realGlide = glide;
+        c.velocity.z = c.speed = speed;
+        return c;
+    }
+    test("tuck reduces air resistance without thrust in real glide at " + hz, () => {
+        const rest = slope(0, true), upright = slope(.27, true), tucked = slope(.27, true);
+        const packed = slope(.27, true), flat = slope(0, true, 10);
+        rest.input.tuck = tucked.input.tuck = flat.input.tuck = 1;
+        packed.snowDrag = 0.85;
+        for (const c of [rest, upright, tucked, packed, flat]) {
+            for (let i = 0; i < 6 * hz; i++) c.update(h, rig);
+        }
+        assert.equal(rest.speed, 0);
+        assert.ok(flat.speed < 10 && flat.speed > 0);
+        assert.ok(upright.speed > 11.3 && upright.speed < 11.4);
+        assert.ok(tucked.speed > upright.speed && tucked.speed < 11.6);
+        assert.ok(packed.speed > upright.speed);
+        rest.input.jumpHeld = true;
+        rest.update(h, rig);
+        rest.input.jumpHeld = false;
+        rest.update(h, rig);
+        assert.ok(rest.velocity.z > 0.9 && !rest.grounded);
+    });
+    test("both glide models can pass the two-turn lesson on the reference grade at " + hz, () => {
+        for (const glide of [false, true]) {
+            const c = slope(.27, glide);
+            const lesson = lessonMode();
+            const runs = {
+                stats: {},
+                game: {
+                    character: c,
+                    placeRider(x, z, { speed }) { c.velocity.z = c.speed = speed; },
+                },
+                finish(msg) { this.result = msg; },
+            };
+            lesson.start(runs);
+            let i = 0;
+            for (; i < lesson.seconds * hz && !runs.result; i++) {
+                const goal = c.position.z < 14 ? 3 : c.position.z < 34 ? -3 : 0;
+                const steer = 3 * (Math.atan2(goal - c.position.x, 6) - c.facing);
+                c.input.moveX = Math.max(-1, Math.min(1, steer));
+                c.update(h, rig);
+                lesson.update(h, runs);
+            }
+            if (process.env.MEASURE) console.log({ hz, glide, lessonSeconds: i * h });
+            assert.ok(runs.stats.lesson.passed && i * h < lesson.seconds);
+        }
+    });
     function release(c) {
         c.input.jumpHeld = true;
         for (let i = 0; i < 0.7 * hz; i++) c.update(h,rig);

@@ -229,8 +229,9 @@ test("release of a charged lip hold on the next wall does not pop twice", () => 
 });
 
 test("stalled rider recovers by turning downhill then across at each step rate", () => {
-    for (const hz of [30, 60, 144]) {
+    for (const hz of [30, 60, 144]) for (const glide of [false, true]) {
         const c = rider(0, 0, 26);
+        c.realGlide = glide;
         const a = c.pipeRide;
         for (let k = 0; k < hz * 6; k++) step(c, 1 / hz);
         assert.ok(a.slowTime > 0.4 && a.airs === 0);

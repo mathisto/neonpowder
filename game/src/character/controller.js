@@ -87,6 +87,11 @@ const CHARGE_T = 0.6;
 // The rider alone can raise the board about 0.55 m on level snow. Park
 // features and pipe walls keep their tuned approach and landing arcs.
 const EARTH_G = 9.81;
+// Assumed rider with gear and cold mountain air. CdA in m² falls as the
+// rider tucks. See docs/research/ride-dynamics.md for calibration limits.
+const AERO = 1.04 / (2 * 82);
+const CDA_UPRIGHT = 0.55;
+const CDA_TUCK = 0.48;
 const OLLIE_TAP = 1.48;
 const OLLIE_FULL = 3.30;
 
@@ -216,6 +221,8 @@ export class CharacterController {
     constructor(terrain) {
         this.terrain = terrain;
         this.mill = MILL;
+        // The mode is fixed for a run. Tests can compare both glide models.
+        this.realGlide = false;
         /** Controls: null reads the pad; an AI rider sets its own (see `bindControls`). */
         this.input = null;
 
@@ -602,7 +609,8 @@ export class CharacterController {
             const T = onKick ? Math.min(LOOK_T, Math.max(0.5 / Math.max(this.speed, 1), 1.1 * h)) : LOOK_T;
             const ax = this.position.x + this.velocity.x * T;
             const az = this.position.z + this.velocity.z * T;
-            const ballistic = gy + gvy * T - 0.5 * GRAVITY * this.ext.gravity * T * T;
+            const gravity = (this.realGlide && !onKick ? EARTH_G : GRAVITY) * this.ext.gravity;
+            const ballistic = gy + gvy * T - 0.5 * gravity * T * T;
             const ahead = this.terrain.heightAt(ax, az);
             this.position.y = gy;
             this._groundVy = gvy;
@@ -611,11 +619,13 @@ export class CharacterController {
                 // This lip can still point downhill. Project the previous
                 // contact along its true tangent rather than the softened
                 // board normal and release only when it clears the snow.
-                const gravity = GRAVITY * this.ext.gravity;
                 const dx = 0.003 * this.velocity.x, dz = 0.003 * this.velocity.z;
                 const tangent = (this.terrain.heightAt(px + dx, pz + dz) - this.terrain.heightAt(px - dx, pz - dz)) / 0.006;
                 const contact = py + (tangent - gravity * h * 0.5) * h;
-                if (contact > gy && py + (tangent - gravity * (h + T) * 0.5) * (h + T) > ahead + 0.015) {
+                // A gap of a few microns can open and close within a
+                // single tick. Require 1 m/s² of separation acceleration
+                // before releasing so the same lip cannot score twice.
+                if (contact > gy + 0.5 * h * h && py + (tangent - gravity * (h + T) * 0.5) * (h + T) > ahead + 0.015) {
                     this.position.y = contact;
                     this.vy = tangent - gravity * h;
                     this._takeOff("crest");
@@ -811,7 +821,7 @@ export class CharacterController {
             this._charge = 0;
         }
         this.launch = why;
-        this.airGravity = GRAVITY;
+        this.airGravity = this.realGlide && why === "crest" ? EARTH_G : GRAVITY;
         this._ollie = false;
         this._trim = 0;
         // A launch kicker (a cable kicker, a ramp before a tower or a stand of
@@ -1462,7 +1472,13 @@ export class CharacterController {
         // fall line, so facing along it pulls forward. (SNOWFLOW had this sign
         // reversed; its symmetric dunes hid it, a real grade does not.)
         this.terrain.normalAt(this.position.x, this.position.z, _n);
-        const pull = pipePull ?? (_n.x * fx + _n.z * fz) * SLOPE_PULL;
+        const glide = this.realGlide && pipePull === undefined;
+        const fall = _n.x * fx + _n.z * fz;
+        // Only horizontal velocity is stored. A grade tan(theta) gives a
+        // horizontal component g sin(theta) cos(theta) of slope gravity.
+        const grade = glide ? fall / Math.max(0.2, _n.y) : 0;
+        const cos2 = 1 / (1 + grade * grade);
+        const pull = glide ? EARTH_G * grade * cos2 : pipePull ?? fall * SLOPE_PULL;
 
         const bailing = this.bail > 0;
         // A manual is not a tuck; dragging the tail scrubs a little speed. A
@@ -1474,7 +1490,8 @@ export class CharacterController {
         const boost = this._boost > 0 && !bailing ? BOOST * (this._boost / BOOST_T) : 0;
         this._boost = Math.max(0, (this._boost || 0) - h);
         this.boosting = boost > 0;
-        const thrust = CRUISE + pull + TUCK * tuck + boost + (bailing ? 0 : this.ext.thrust);
+        const drive = glide ? pull : CRUISE + pull + TUCK * tuck;
+        const thrust = drive + boost + (bailing ? 0 : this.ext.thrust);
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
@@ -1519,8 +1536,19 @@ export class CharacterController {
         // Quadratic drag, lighter in a tuck, heavier in fresh powder.
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            const k0 = (1 - 0.3 * tuck) * (1 + 0.16 * this._fore * depth);
-            const drag = DRAG * k0 * this.snowDrag * s * s * 0.02 + 0.9;
+            const plow = 1 + 0.16 * this._fore * depth;
+            let drag;
+            if (glide) {
+                // Resolve snow resistance and aerodynamic drag separately.
+                // Along-slope air speed is s / cos(theta). Project both
+                // forces back to the horizontal velocity after computing it.
+                const area = CDA_UPRIGHT + (CDA_TUCK - CDA_UPRIGHT) * tuck;
+                const mu = 0.028 + 0.030 * (this.snowDrag - GROOM_DRAG);
+                drag = EARTH_G * mu * plow * cos2 + AERO * area * s * s / Math.sqrt(cos2);
+            } else {
+                const k0 = (1 - 0.3 * tuck) * plow;
+                drag = DRAG * k0 * this.snowDrag * s * s * 0.02 + 0.9;
+            }
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
