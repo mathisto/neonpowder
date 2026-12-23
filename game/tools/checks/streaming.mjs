@@ -57,6 +57,29 @@ export default async ({ run }) => run(async () => {
             }
         }
         assert(ropes > 0, "no lifts checked");
-        return { windows, ropes };
+        const { SnowGuns } = await import("/src/world/snowGuns.js");
+        let base=110, hill=108, covered=true;
+        const guns=Object.assign(Object.create(SnowGuns.prototype),{
+            terrain:{heightAt:x=>x===0 ? base : hill}, hf:{covers:()=>covered},
+        });
+        const gun={w:{gx:0,gz:0,x:8,z:15}};
+        guns._solve(gun);
+        const mouth=gun.mouth;
+        gun.ok=false;
+        guns._solve(gun);
+        assert(gun.ok && gun.mouth===mouth, "recomputed unchanged gun");
+        for(const delta of [[1,0],[0,0.01],[-1,1]]){
+            base+=delta[0]; hill+=delta[1];
+            const fresh={w:gun.w};
+            guns._solve(gun);
+            guns._solve(fresh);
+            assert(gun.speed===fresh.speed && gun.tLand===fresh.tLand &&
+                gun.mouth.every((v,i)=>v===fresh.mouth[i]), "stale snow gun aim");
+        }
+        covered=false; guns._solve(gun);
+        assert(!gun.ready && !gun.ok,"gun beyond terrain");
+        covered=true; guns._solve(gun);
+        assert(gun.ready && gun.ok,"gun did not return");
+        return { windows, ropes, gun:true };
     } finally { g.S.freezeTime = frozen; }
 });

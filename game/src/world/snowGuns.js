@@ -191,14 +191,19 @@ export class SnowGuns {
         const { w } = g;
         const t = this.terrain;
         if (!this.hf.covers(w.gx, w.gz, 4) || !this.hf.covers(w.x, w.z, 4)) { g.ok = false; g.ready = false; return; }
+        // A gun owns one immutable site. Most heightfield swaps move the
+        // window without moving either endpoint of its ballistic arc.
+        const gy = t.heightAt(w.gx, w.gz);
+        const top = t.heightAt(w.x, w.z) + 0.3;
         g.ok = true;
+        if (g.ready && g.gy === gy && g.top === top) return;
         g.ready = true;
-        g.gy = t.heightAt(w.gx, w.gz);
+        g.gy = gy;
+        g.top = top;
         const dx = w.x - w.gx, dz = w.z - w.gz;
         const D = Math.hypot(dx, dz);
         g.dx = dx / D; g.dz = dz / D;
         g.mouth = [w.gx + g.dx * 0.9 * Math.cos(ELEV), g.gy + MOUTH_H + 0.9 * Math.sin(ELEV), w.gz + g.dz * 0.9 * Math.cos(ELEV)];
-        const top = t.heightAt(w.x, w.z) + 0.3;
         // Bisect the speed: landing short or long of the whale's center.
         let lo = 4, hi = 40;
         for (let i = 0; i < 24; i++) {
