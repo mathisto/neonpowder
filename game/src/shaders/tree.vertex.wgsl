@@ -8,7 +8,7 @@
 
 /// Bough cards: (across -1..1, out 0..1, bough). Trunk, tape: a unit trunk.
 attribute position: vec3f;
-/// Part: 0 trunk, 1 bough, 3 tape on a tree-run gate.
+/// Part: 0 trunk, 1 bough, 2 + height snow pillow, 3 tape on a tree-run gate.
 attribute part: f32;
 attribute treeA: vec4f;
 attribute treeB: vec4f;
@@ -49,7 +49,12 @@ fn main(input: VertexInputs) -> FragmentInputs {
     var o: TreeLocal;
     var load = i2.y;
 #ifdef TREE_BAKE
-    if (part > 0.5 && part < 1.5) { o = treeBough(p.x, p.y, i32(p.z), k, i1.w, 0.55, 1.0, vec2f(0.0)); }
+    if (part > 1.5 && part < 2.5) {
+        // Far representations retain their original cards, without near caps.
+        o = treeBough(p.x, p.y, i32(p.z), k, i1.w, 0.55, 1.0, vec2f(0.0));
+        o.p = vec3f(1000.0);
+    }
+    else if (part > 0.5 && part < 1.5) { o = treeBough(p.x, p.y, i32(p.z), k, i1.w, 0.55, 1.0, vec2f(0.0)); }
     else { if (part > 2.5) { p = vec3f(0.0); } o = treeTrunk(p, k); }
     // Instance i0 = (view, kind): turn the tree and lay it in its cell.
     let q = treeTurn(o.p, i0.z);
@@ -71,6 +76,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
         // More on the side the wind blows onto.
         let side = treeTurn(vec3f(o.along.x, 0.0, o.along.z), i0.z);
         load -= 0.22 * dot(side.xz, uniforms.treeWind.xy);
+    } else if (part > 1.5 && part < 2.5) {
+        o = treePillow(p, part, i0, i1, k, load, away);
     } else {
         // The tape exists only on marked trees; elsewhere it folds into the trunk.
         if (part > 2.5 && i2.z < 0.5) { p = vec3f(p.x * 0.5, p.y, p.z * 0.5); }

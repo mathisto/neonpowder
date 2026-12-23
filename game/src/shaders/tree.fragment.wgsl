@@ -44,6 +44,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let dy = dpdy(uv0);
     let foot = sqrt(max(dot(dx * size, dx * size), dot(dy * size, dy * size)));
     let bough = part > 0.5 && part < 1.5;
+    let pillow = part > 1.5 && part < 2.5;
 
     // Which side of the card this is: the true face, turned to the viewer.
 #ifdef TREE_BAKE
@@ -74,7 +75,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var graded = 0.0;
     var tone = 0.4;
     var bark = 1.0;
-    if (bough) {
+    if (pillow) {
+        // The rim is actual closed geometry, so its snow turns away from the
+        // light rather than exposing a green back face at a grazing angle.
+        N = Nc * select(-1.0, 1.0, dot(Nc, V) >= 0.0);
+        ao *= 0.9;
+    } else if (bough) {
         bark = step(0.75, uv0.x);
         let along = normalize(input.vAlong - Nc * dot(input.vAlong, Nc));
         // The map's x runs across the bough, the other way on a turned-over card.
@@ -105,7 +111,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     q.thin = 0.0;
     var snow = 0.0;
     var albedo: vec3f;
-    if (bough) {
+    if (pillow) {
+        snow = 1.0;
+        albedo = TREE_SNOW;
+        q.thin = 0.08;
+    } else if (bough) {
         // The pillow is 1 in the map and stays until a rider knocks it off; the
         // dusting on the needles comes with the load.
         snow = smoothstep(0.62 - 0.45 * load, 0.86 - 0.45 * load, graded) * smoothstep(-0.35, -0.05, load);

@@ -181,11 +181,42 @@ export function buildTree(lod) {
             }
         }
     }
+    // A small closed pillow follows the same bough frame as the needle cards.
+    // The first part of the bit-reversed list spans the whole crown. Only the
+    // nearest band and its shadow proxy carry these; the shader folds them
+    // flat beyond 15 m and on branches with no substantial snow load.
+    if (lod !== 1) for (let i = 0; i < 16; i++) snowPillow(pos, part, idx, i, lod === 0 ? 24 : 12, lod === 0 ? 8 : 6);
     tube(pos, part, idx, [-0.07, 0.03, 0.3, 0.65, 1], () => 1, s.trunk, 0);
     // Tape round the trunk at chest height, just proud of the bark. The shader
     // shows it only on trees that carry a color; elsewhere it folds away.
     if (s.ribbon) tube(pos, part, idx, [0.11, 0.135], () => 1.25, s.trunk, 3);
     return { positions: pos, part, indices: idx, triangles: idx.length / 3 };
+}
+
+/** Closed snow, encoded in the existing streams: part - 2 is height/bough length. */
+function snowPillow(pos, part, idx, branch, along, around) {
+    const first = pos.length / 3;
+    pos.push(0, 0, branch); part.push(2);
+    for (let j = 1; j < along; j++) {
+        const v = j / along * 0.94;
+        for (let a = 0; a < around; a++) {
+            const angle = a / around * Math.PI * 2, y = Math.sin(angle);
+            pos.push(Math.cos(angle), v, branch);
+            part.push(2 + y * (y > 0 ? 0.057 : 0.008));
+        }
+    }
+    const last = pos.length / 3;
+    pos.push(0, 0.94, branch); part.push(2);
+    for (let a = 0; a < around; a++) {
+        const b = (a + 1) % around;
+        idx.push(first, first + 1 + b, first + 1 + a);
+        for (let j = 0; j < along - 2; j++) {
+            const p = first + 1 + j * around;
+            idx.push(p + a, p + b, p + around + b, p + a, p + around + b, p + around + a);
+        }
+        const p = first + 1 + (along - 2) * around;
+        idx.push(p + a, p + b, last);
+    }
 }
 
 function tube(pos, part, idx, ys, radius, sides, id) {

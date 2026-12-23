@@ -136,6 +136,49 @@ fn treeBough(u: f32, v: f32, i: i32, k: i32, seed: f32, load: f32, keep: f32, sh
     return o;
 }
 
+/// Closed near-field snow. Uses the card's own branch arc, wind and shedding;
+/// both camera depth and proxy shadows call this exact placement. The belly
+/// crosses the old card, so its lower rim never hovers over the needles.
+// Snow outline of the authored loaded bough, sampled from trees-stuff's snow
+// channel at 33 rows. Its unequal lobes, not a generic oval, meet the needle
+// card. The lighter branch maps have broken dustings and stay as cards.
+// Regenerate after changing the tree art: python art/trees/profile.py.
+const PILLOW_EDGE = array<vec2f, 33>(
+    vec2f(0.0), vec2f(-0.1016, 0.0938), vec2f(-0.2422, 0.2227), vec2f(-0.3398, 0.3203),
+    vec2f(-0.4219, 0.3984), vec2f(-0.4727, 0.4570), vec2f(-0.5039, 0.4844), vec2f(-0.5312, 0.4961),
+    vec2f(-0.6016, 0.4883), vec2f(-0.6641, 0.5312), vec2f(-0.7109, 0.5977), vec2f(-0.7148, 0.6445),
+    vec2f(-0.5039, 0.6719), vec2f(-0.5469, 0.6953), vec2f(-0.5898, 0.7148), vec2f(-0.6172, 0.7344),
+    vec2f(-0.6367, 0.7578), vec2f(-0.6016, 0.7734), vec2f(-0.5781, 0.4961), vec2f(-0.4180, 0.3945),
+    vec2f(-0.4453, 0.4375), vec2f(-0.4609, 0.4570), vec2f(-0.4570, 0.4219), vec2f(-0.3594, 0.4648),
+    vec2f(-0.3438, 0.5000), vec2f(-0.3164, 0.5156), vec2f(-0.3555, 0.3633), vec2f(-0.3750, 0.3672),
+    vec2f(-0.3398, 0.3516), vec2f(-0.2578, 0.3008), vec2f(0.0), vec2f(0.0), vec2f(0.0));
+
+fn treePillow(p: vec3f, part: f32, i0: vec4f, i1: vec4f, k: i32, load: f32, away: f32) -> TreeLocal {
+    // The extra vertices become one point outside the small close-up zone;
+    // avoid the branch arc, wind and brush work for the rest of the forest.
+    if (away >= 15.0) { return TreeLocal(vec3f(0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.0), 1.0); }
+    let i = i32(p.z);
+    let a = textureLoad(treeData, vec2i(i, k * 2), 0);
+    let b = textureLoad(treeData, vec2i(i, k * 2 + 1), 0);
+    if (b.w > 0.5) { return TreeLocal(vec3f(0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.0), 1.0); }
+    let shed = treeShed(i0) * smoothstep(0.75, 0.1, a.x);
+    let close = 1.0 - smoothstep(7.0, 15.0, away);
+    let snow = (1.0 - smoothstep(1.0, 2.0, b.w)) * (1.0 - shed) * smoothstep(-0.15, 0.2, load);
+    let amount = close * snow;
+    let row = min(p.y * 32.0, 31.999);
+    let edge = mix(PILLOW_EDGE[i32(row)], PILLOW_EDGE[i32(row) + 1], fract(row));
+    let flip = select(1.0, -1.0, (i & 1) == 1);
+    let u = mix(edge.x, edge.y, p.x * 0.5 + 0.5) * flip * 0.97;
+    var o = treeBough(u * amount, p.y, i, k, i1.w, load, treeKeep(away), treeShake(i, i0, i1.w));
+    let len = a.z * (1.0 + 0.34 * (treeHash(i1.w, f32(i)) - 0.5));
+    let swell = min(1.0, (edge.y - edge.x) * 1.3);
+    o.p += o.n * ((part - 2.0) * len * amount * swell);
+    let across = normalize(cross(o.along, o.n));
+    o.n = normalize(o.n * ((part - 2.0) / 0.057) + across * (p.x * flip * 0.38)
+        - o.along * cos(p.y * 3.14159265) * 0.18);
+    return o;
+}
+
 /// The trunk and what hangs on it: `p` is on a unit trunk (radius 1 at y 0).
 fn treeTrunk(p: vec3f, k: i32) -> TreeLocal {
     let t = textureLoad(treeData, vec2i(BOUGH_MAX, k * 2), 0);
