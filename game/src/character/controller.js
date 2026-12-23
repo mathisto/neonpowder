@@ -128,6 +128,12 @@ const CLEAN_FLIP = 0.5;
 const SKETCH_SPIN = 0.95; // 54 deg
 const SKETCH_FLIP = 0.95;
 const BAIL_TIME = 1.7;
+const RIGHTING_TIME = 0.46;
+
+function fallWeight(seconds) {
+    const u = Scalar.Clamp(seconds / RIGHTING_TIME, 0, 1);
+    return u * u * (3 - 2 * u);
+}
 
 // Manuals (nose and tail presses on the snow). Lean forward or back to ride on
 // one end; a balance needle falls away from center faster the longer the press
@@ -669,7 +675,11 @@ export class CharacterController {
         const k = Math.max(0, into);
         this.velocity.x = (this.velocity.x + nx * k * 1.35) * 0.35;
         this.velocity.z = (this.velocity.z + nz * k * 1.35) * 0.35;
-        this._tumbleFlip = -Math.PI * (2.4 + 2.4 * hit);
+        // A glancing collision folds the leading shoulder instead of
+        // always throwing the rider through a complete forward roll.
+        const square = Scalar.Clamp(into / Math.max(this.speed, 1), 0, 1);
+        this._fallAge = 0.28 * (1 - square);
+        this._tumbleFlip = -(2.4 + 12.9 * hit * square);
         this._tumbleSpin = (Math.random() - 0.5) * 8;
         rig.addTrauma(0.9 + 0.4 * hit);
         rig.fovKick?.(-0.1 * hit);
@@ -855,7 +865,9 @@ export class CharacterController {
         this._fallSide = this.switch ? -1 : 1;
         this._fallAge = 0;
         this._tumbleLift = 0;
-        this._tumbleVy = 1.6 + 3.4 * hit;
+        // Keep early contact close to the snow. A high, long free flight
+        // reads as a second jump before any part of the rider gives way.
+        this._tumbleVy = 0.8 + 2.5 * hit;
     }
 
     /**
@@ -865,14 +877,20 @@ export class CharacterController {
      */
     _tumbleBounce(h) {
         if (!(this._tumbleVy > 0) && !(this._tumbleLift > 0)) return;
-        this._tumbleVy -= GRAVITY * h;
-        this._tumbleLift += this._tumbleVy * h;
+        // Solve the exact impact instant. Stepping beyond the snow first
+        // changed the impact speed and sometimes added a bounce at 30 Hz.
+        const vy = this._tumbleVy, lift = this._tumbleLift;
+        this._tumbleLift = lift + (vy - 0.5 * GRAVITY * h) * h;
+        this._tumbleVy = vy - GRAVITY * h;
         if (this._tumbleLift <= 0) {
-            const v = -this._tumbleVy;
+            const v = Math.sqrt(vy * vy + 2 * GRAVITY * lift);
             this._tumbleLift = 0;
             this.thud = Math.min(1, v / 6);
             if (v > 1.2) {
-                this._tumbleVy = v * 0.42;
+                const remain = Math.max(0, h - (vy + v) / GRAVITY);
+                const rebound = v * 0.42;
+                this._tumbleLift = (rebound - 0.5 * GRAVITY * remain) * remain;
+                this._tumbleVy = rebound - GRAVITY * remain;
                 this._tumbleSpin += (Math.random() - 0.5) * 6 * this.thud;
                 this._tumbleFlip *= 0.8;
                 this.velocity.x *= 1 - 0.12 * this.thud;
@@ -1236,9 +1254,12 @@ export class CharacterController {
         // A sketchy landing's leftover angle eases out on the snow. In a bail
         // the body tumbles first, then rights itself.
         if (this.grounded) {
-            if (this.bail > 0 && Math.abs(this._tumbleFlip) + Math.abs(this._tumbleSpin) > 0.6) {
-                this.flip += this._tumbleFlip * h;
-                this.spin += this._tumbleSpin * h;
+            if (this.bail > RIGHTING_TIME && Math.abs(this._tumbleFlip) + Math.abs(this._tumbleSpin) > 0.6) {
+                // Integrate the exponential velocity analytically. A frame
+                // at 30 Hz otherwise adds noticeably more roll than at 144.
+                const span = -Math.expm1(-2.2 * h) / 2.2;
+                this.flip += this._tumbleFlip * span;
+                this.spin += this._tumbleSpin * span;
                 this._tumbleBounce(h);
                 this._tumbleFlip = expDamp(this._tumbleFlip, 0, 2.2, h);
                 this._tumbleSpin = expDamp(this._tumbleSpin, 0, 2.2, h);
@@ -1247,8 +1268,13 @@ export class CharacterController {
                 this._tumbleSpin = 0;
                 this.spin = wrapPi(this.spin);
                 this.flip = wrapPi(this.flip);
-                this.spin = expDamp(this.spin, 0, this.bail > 0 ? 5 : 10, h);
-                this.flip = expDamp(this.flip, 0, this.bail > 0 ? 5 : 10, h);
+                // Give the legs time to roll the base back onto the snow
+                // before steering returns, even after a partial rotation.
+                const righting = this._fallSide && this.bail <= RIGHTING_TIME && h > 0;
+                const decay = righting ? fallWeight(this.bail) / fallWeight(this.bail + h)
+                    : Math.exp(-(this.bail > 0 ? 5 : 10) * h);
+                this.spin *= decay;
+                this.flip *= decay;
                 if (Math.abs(this.spin) < 1e-3) this.spin = 0;
                 if (Math.abs(this.flip) < 1e-3) this.flip = 0;
             }

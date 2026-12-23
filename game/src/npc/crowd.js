@@ -303,6 +303,9 @@ export class Puppet {
         m.air01 = s.air; m.crouch01 = s.crouch; m.grab = s.grab;
         m.grab01 += ((s.grab ? 1 : 0) - m.grab01) * (1 - Math.exp(-(s.grab ? 14 : 8) * h));
         m.bail = s.bail;
+        // The transform below turns the board. The skeleton also needs the
+        // angles to catch that rotation in the chest, knees and shoulders.
+        m.spin = s.spin; m.flip = s.flip;
         m._tumbleLift = s.bounce || 0;
         m.atk01 = s.atk || 0; m.atkPhase = s.atkPhase || 0; m.atkKind = s.atkKind | 0;
         m.atkDirX = s.atkDirX || 0; m.atkDirZ = s.atkDirZ ?? 1; m.atkSide = s.atkSide | 0; m.weapon = s.weapon | 0;

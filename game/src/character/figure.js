@@ -394,7 +394,11 @@ export class Figure {
             this.sink = -0.06 - supportedLift(this.terrain, ch, -this.sink - 0.06);
         }
         ch.crashLift = 0;
-        if (this._fresh || !(ch.bail > 0) || ch.captor || ch.pose) this.crash.active = false;
+        const fall = ch.bail > 0 && !ch.captor && !ch.pose;
+        if (this._fresh || !fall) this.crash.active = false;
+        if (fall) this.crash.begin(this, ch, h, this._fresh ? ch.velocity.x : this._lastVX, this._fresh ? ch.velocity.z : this._lastVZ);
+        this._lastVX = ch.velocity?.x || 0;
+        this._lastVZ = ch.velocity?.z || 0;
         for (let f = 0; f < 2; f++) {
             const q = plantFoot(ch, f, -this.sink - 0.06, this._feet[f]);
             for (let i = 0; i < 3; i++) this.plant[f * 3 + i] = q[i];
@@ -427,7 +431,7 @@ export class Figure {
         }
 
         // The same final pose feeds skin, cloth, carried objects and clips.
-        if (ch.bail > 0 && !ch.captor && !ch.pose) this.crash.step(this, ch, h);
+        if (this.crash.active) this.crash.step(this, ch, h);
 
         // ------------------------------------------------------------- skin
         for (let b = 0; b < BONE_COUNT; b++) {
@@ -809,6 +813,12 @@ export class Figure {
         const root = this._root;
         for (let i = 0; i < 3; i++) root[i] = (feet[0][i] + feet[1][i]) * 0.5 + S[3 + i] * cl + S[6 + i] * f + S[i] * r;
 
+        if (this.crash.active) {
+            const mx = (feet[0][0] + feet[1][0]) * 0.5, my = (feet[0][1] + feet[1][1]) * 0.5, mz = (feet[0][2] + feet[1][2]) * 0.5;
+            const pos = this.crash.drift(this, ch, h, 0, S, root[0] - mx, root[1] - my, root[2] - mz);
+            root[0] = mx + pos[0]; root[1] = my + pos[1]; root[2] = mz + pos[2];
+        }
+
         // ---- chest --------------------------------------------------------
         // A swing turns the shoulders with it (see swingTwist).
         const ak = clamp(ch.atk01 || 0, 0, 1), tw = swingTwist(ch);
@@ -963,9 +973,13 @@ export class Figure {
         let tx = mx + G[0] * s * x[o] + G[3] * x[o + 1] + G[6] * x[o + 2] - sx;
         let ty = my + G[1] * s * x[o] + G[4] * x[o + 1] + G[7] * x[o + 2] - sy;
         let tz = mz + G[2] * s * x[o] + G[5] * x[o + 1] + G[8] * x[o + 2] - sz;
+        if (this.crash.active) {
+            const pos = this.crash.drift(this, ch, h, s, G, tx, ty, tz);
+            tx = pos[0]; ty = pos[1]; tz = pos[2];
+        }
         // Between folded up and nearly straight, an arm stays an arm.
         let d = Math.hypot(tx, ty, tz) || 1;
-        const reach = ARM_LEN * 0.93, near = 0.2, k0 = d > reach ? reach / d : d < near ? near / d : 1;
+        const reach = ARM_LEN * (this.crash.active ? 0.98 : 0.93), near = 0.2, k0 = d > reach ? reach / d : d < near ? near / d : 1;
         tx = sx + tx * k0; ty = sy + ty * k0; tz = sz + tz * k0;
 
         let grip = ch.ski ? 1 : 0.3, limp = 1;

@@ -1,26 +1,24 @@
 /**
  * A powered ragdoll for ordinary wipeouts. The ride owns the board's
  * trajectory, the two bound feet and the time at which control returns.
- * Simulate angles about the existing rig's joints in world space, carrying
- * all children rigidly. This preserves lengths without iterative stitching.
+ * Inertial endpoints solve pelvis and glove positions *before* two-bone
+ * IK. The spine, neck and elbow hinges then react around those joints.
  * Impact and gravity load a softer joint more than a braced one. The final
  * support correction moves the board and skeleton together for drawing.
  */
 import { boardAxes } from "./stance.js";
 
 // Parent axis (matrix column), subtree [first,last], load point,
-// angular spring frequency, travel, inertia scale. A second shoulder
-// axis lets a trailing arm swing back as well as out to the side.
+// angular spring frequency, travel, inertia scale. Rotate the spine
+// around all three axes and allow the head to trail the shoulders.
 const DOF = [
-    [0, 0, 1, 11, 4, 12, 0.47, 1.3],
-    [0, 8, 1, 11, 4, 13, 0.38, 1.1],
-    [2, 0, 3, 5, 4, 17, 0.29, 2.6],
-    [2, 0, 6, 8, 8, 9, 0.84, 1.9],
-    [2, 8, 6, 8, 8, 10, 0.65, 1.6],
-    [6, 0, 7, 8, 8, 12, 0.56, 2.9],
-    [2, 0, 9, 11, 11, 9, 0.84, 1.9],
-    [2, 8, 9, 11, 11, 10, 0.65, 1.6],
-    [9, 0, 10, 11, 11, 12, 0.56, 2.9],
+    [0, 0, 1, 11, 4, 9, 0.66, 1.55],
+    [0, 8, 1, 11, 4, 9, 0.56, 1.35],
+    [0, 4, 1, 11, 6, 8, 0.48, 1.4],
+    [2, 0, 3, 5, 4, 13, 0.36, 2.1],
+    [2, 8, 3, 5, 4, 14, 0.29, 2],
+    [6, 0, 7, 8, 8, 11, 0.56, 2.5],
+    [9, 0, 10, 11, 11, 11, 0.56, 2.5],
 ];
 
 // Contact spheres along the posed rig. Head and gloves extend beyond
@@ -73,25 +71,92 @@ export class CrashPose {
         this.angle = new Float64Array(DOF.length);
         this.rate = new Float64Array(DOF.length);
         this.load = new Float64Array(18);
+        // World-space displacement from the ankles or shoulder, and
+        // relative velocity. A rotating board cannot rotate these rigidly.
+        this.offset = new Float64Array(9);
+        this.velocity = new Float64Array(9);
+        this.local = new Float64Array(3);
         this.active = false;
+    }
+
+    begin(fig, ch, dt, oldX, oldZ) {
+        this.first = !this.active;
+        if (this.first) {
+            this.angle.fill(0);
+            this.rate.fill(0);
+            this.load.fill(0);
+            this.velocity.fill(0);
+            this.active = true;
+        }
+        // Sample before the ordinary stance springs consume the landing.
+        // Avoid integrating the same kick while paused.
+        this.jolt = dt > 0 ? clamp(fig._jolt || 0, -7, 7) : 0;
+        this.kickX = this.first ? clamp(oldX - ch.velocity.x, -9, 9) : 0;
+        this.kickZ = this.first ? clamp(oldZ - ch.velocity.z, -9, 9) : 0;
+        const u = clamp(ch.bail / 0.38, 0, 1);
+        this.weight = u * u * (3 - 2 * u);
+    }
+
+    /**
+     * Offset in the unrotated rig, returned in scratch storage. Integrate a
+     * loose spring in the world frame. Apply the previous support force at
+     * the contacting arm or leg, then project into the anatomical workspace.
+     * Store the projected state so a joint stop cannot accumulate wind-up.
+     */
+    drift(fig, ch, dt, side, basis, x, y, z) {
+        const hip = side === 0, k = hip ? 0 : side < 0 ? 3 : 6;
+        const p = this.offset, v = this.velocity, out = this.local;
+        const m = ch.trickActive ? ch.trickMatrix.m : null;
+        const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
+        const freq = hip ? 11 : 6.7, damp = 1 / (1 + freq * 0.98 * h);
+        const pressure = hip ? this.load[0] + 0.4 * (this.load[13] + this.load[16])
+            : side < 0 ? this.load[8] + 0.6 * this.load[7] : this.load[11] + 0.6 * this.load[10];
+        const gravity = fig._fly || ch._tumbleLift > 0 ? 0 : -17;
+        for (let i = 0; i < 3; i++) {
+            const goal = m ? m[i] * x + m[i + 4] * y + m[i + 8] * z : i === 0 ? x : i === 1 ? y : z;
+            const kick = i === 0 ? this.kickX : i === 1 ? -this.jolt : this.kickZ;
+            const a = i === 0 ? -fig._ax : i === 1 ? gravity + pressure : -fig._az;
+            let pos = this.first ? goal : p[k + i], speed = v[k + i] + kick * (hip ? 0.29 : 0.63);
+            for (let t = 0; t < n; t++) {
+                speed = clamp((speed + ((goal - pos) * freq * freq + a * (hip ? 0.7 : 1)) * h) * damp, -8, 8);
+                pos += h * speed;
+            }
+            v[k + i] = speed;
+            p[k + i] = pos;
+        }
+
+        // Inverse rigid rotation. The hip may buckle and shift toward one
+        // binding, but neither arm may swing through the rib cage.
+        for (let i = 0; i < 3; i++) {
+            const a = i * 4;
+            out[i] = m ? p[k] * m[a] + p[k + 1] * m[a + 1] + p[k + 2] * m[a + 2] : p[k + i];
+        }
+        const project = (axis) => out[0] * basis[axis] + out[1] * basis[axis + 1] + out[2] * basis[axis + 2];
+        const right = hip ? clamp(project(0), -0.24, 0.24) : side * clamp(side * project(0), 0.025, 0.53);
+        const up = hip ? clamp(project(3), 0.285, 0.75) : clamp(project(3), -0.52, 0.43);
+        const front = hip ? clamp(project(6), -0.31, 0.22) : clamp(project(6), -0.32, 0.52);
+        const reach = hip ? 1 : Math.min(1, 0.529 / Math.hypot(right, up, front));
+        for (let i = 0; i < 3; i++) out[i] = reach * (basis[i] * right + basis[i + 3] * up + basis[i + 6] * front);
+        for (let i = 0; i < 3; i++) {
+            const next = m ? m[i] * out[0] + m[i + 4] * out[1] + m[i + 8] * out[2] : out[i];
+            const diff = next - p[k + i];
+            if (diff * v[k + i] < 0) v[k + i] *= Math.exp(-55 * Math.min(0.03, Math.abs(diff)));
+            p[k + i] = next;
+        }
+        out[0] = x + (out[0] - x) * this.weight;
+        out[1] = y + (out[1] - y) * this.weight;
+        out[2] = z + (out[2] - z) * this.weight;
+        return out;
     }
 
     step(fig, ch, dt) {
         const w = fig.world, terrain = fig.terrain;
-        if (!this.active) {
-            this.angle.fill(0);
-            this.rate.fill(0);
-            this.load.fill(0);
-            this.active = true;
-        }
         const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
-        const u = clamp(ch.bail / 0.38, 0, 1);
-        const weight = u * u * (3 - 2 * u);
+        const weight = this.weight;
         // Relative acceleration at the moving base. The jolt is a change
         // of speed, so apply it once, not as a force over a variable tick.
         const fx = -fig._ax, fz = -fig._az;
-        const fy = fig._fly ? 0 : -17;
-        const dv = dt > 0 ? clamp(fig._jolt || 0, -6, 6) : 0;
+        const fy = fig._fly || ch._tumbleLift > 0 ? 0 : -17;
         for (let j = 0; j < DOF.length; j++) {
             const [parent, col, first, last, end, freq, limit, scale] = DOF[j];
             const a = parent * 16 + col, b = first * 16 + 12, e = end * 16 + 12;
@@ -100,8 +165,10 @@ export class CrashPose {
             // Component of force along the angular tangent (axis x lever).
             const inv = scale / Math.max(0.09, Math.hypot(dx, dy, dz));
             const tx = (ay * dz - az * dy) * inv, ty = (az * dx - ax * dz) * inv, tz = (ax * dy - ay * dx) * inv;
-            const torque = tx * fx + ty * (fy + this.load[end]) + tz * fz;
-            let x = this.angle[j], v = this.rate[j] - ty * dv * 0.48;
+            const pressure = first === 1 ? this.load[4] + this.load[2] + 0.5 * (this.load[6] + this.load[9]) : this.load[end];
+            const torque = tx * fx + ty * (fy + pressure) + tz * fz;
+            const impulse = tx * this.kickX + tz * this.kickZ - ty * this.jolt;
+            let x = this.angle[j], v = this.rate[j] + impulse * 0.63;
             // Elbow flexion is a hinge. Stay inside the playable range of
             // the two-bone solution even when the target arm is straight.
             let lo = -limit, hi = limit;
@@ -114,7 +181,7 @@ export class CrashPose {
                 hi = Math.min(hi, sign > 0 ? 2.55 - bend : bend - 0.1);
             }
             for (let i = 0; h > 0 && i < n; i++) {
-                v = clamp((v + (torque - freq * freq * x) * h) / (1 + 1.18 * freq * h), -6, 6);
+                v = clamp((v + (torque - freq * freq * x) * h) / (1 + 0.97 * freq * h), -9, 9);
                 x += v * h;
                 if (x < lo || x > hi) {
                     x = clamp(x, lo, hi);
