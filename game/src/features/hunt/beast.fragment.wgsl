@@ -3,7 +3,7 @@
 //
 // surf.z says what a triangle is; the rest depends on it:
 //   0      hide: x wet (gums, tongue, raw edges), y bare bone or tooth, w along a tooth
-//   0.25   a lock of hair: x 1 with ice in it, y root to tip, w its own number
+//   0.25..0.33 hair (long..short): x 1 with ice, y root to tip, w its own number
 //   0.5    an eye: w how far it faces ahead
 //   0.75   a claw: w root to tip
 //   1      ice: x frosted over, w from the hide to the point
@@ -122,6 +122,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let thick = clamp((blood - soak) * 1.5 + 0.15 + (n01(p * vec3f(19.0, 7.0, 19.0) + 11.0) - 0.5) * 0.7, 0.0, 1.0);
 
     if (hair) {
+        let undercoat = clamp((code - 0.25) * 12.5, 0.0, 1.0);
         // Farther off the picture is an average: ask for less of it, so the coat keeps its fullness.
         let texels = max(length(dux), length(duy)) * 1024.0;
         let far = clamp(log2(max(texels, 1.0)) * 0.11, 0.0, 0.26);
@@ -131,7 +132,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let root = smoothstep(0.0, 0.55, t);
         T = normalize(input.vTangent);
         let across = normalize(cross(N, T));
-        N = normalize(N + across * (lock.b - 0.5) * 0.7);
+        N = normalize(N + across * (lock.b - 0.5) * mix(0.7, 0.5, undercoat));
         if (dot(N, V) < 0.0) { N = normalize(N - V * dot(N, V) * 1.4); }
         ao = (0.38 + 0.62 * root) * (0.30 + 0.85 * lock.g);
         albedo *= (0.72 + 0.46 * t) * (0.35 + 0.95 * lock.g);

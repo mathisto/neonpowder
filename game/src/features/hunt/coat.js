@@ -69,11 +69,18 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
         const cell = 0.05 + L * 0.22, hash = tuft(x / cell, y / cell, z / cell);
         const g0 = hash() - 0.5, g1 = hash() - 0.5, g2 = hash() - 0.5, tone = hash();
         const long = clamp01((L - 0.09) / 0.12);
+        // Short undercoat lies along the hide. Its old lifted, rolled cards
+        // read as overlapping scales beside the long, freely hanging mane.
+        // A continuous length mask keeps the boundary between them soft.
+        const short = clamp01((0.18 - L) / 0.12);
         const kind = L < 0.075 ? SHORT : r() < 0.05 * long * (1 - dark) + 0.03 * long * mat ? ICED : r() < 0.15 ? WISP : r() < mat * 0.7 ? MAT : LONG;
         L *= (0.72 + 0.5 * r()) * (1 + 0.30 * g2) * (kind === WISP ? 1.2 : 1);
+        // Keep the original footprint: narrowing the cards reveals bare hide
+        // when the flank stretches in a lunge. Reduce their stand-off instead.
         const W = Math.min(0.085, 0.021 + L * 0.21) * (0.8 + 0.4 * r()) * wide * (kind === SHORT ? 1.25 : 1);
-        const lift = lift0 * (0.45 + 0.9 * r()) + (kind === WISP ? 0.12 : 0) + 0.05;
-        let dx = at(F, 4, 0) / 127.5 - 1 + g0 * 0.42 + (r() - 0.5) * 0.22, dy = at(F, 4, 1) / 127.5 - 1 + g1 * 0.32 + (r() - 0.5) * 0.18, dz = at(F, 4, 2) / 127.5 - 1 + g2 * 0.25 + (r() - 0.5) * 0.18;
+        const lift = (lift0 * (0.45 + 0.9 * r()) + (kind === WISP ? 0.12 : 0) + 0.05) * (1 - 0.35 * short);
+        const fuzz = 1 - 0.65 * short;
+        let dx = at(F, 4, 0) / 127.5 - 1 + (g0 * 0.42 + (r() - 0.5) * 0.22) * fuzz, dy = at(F, 4, 1) / 127.5 - 1 + (g1 * 0.32 + (r() - 0.5) * 0.18) * fuzz, dz = at(F, 4, 2) / 127.5 - 1 + (g2 * 0.25 + (r() - 0.5) * 0.18) * fuzz;
         q = dx * nx + dy * ny + dz * nz;
         dx -= nx * q; dy -= ny * q; dz -= nz * q;
         q = Math.hypot(dx, dy, dz) || 1;
@@ -97,10 +104,11 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
         const stain = at(K, 4, 3) / 255;
 
         const joints = Math.max(1, Math.min(seg, Math.round(L * 15 + 0.6))), h = L / joints, base = out.position.length / 3;
-        const roll = (r() - 0.5) * (kind === SHORT ? 0.5 : 1.0), cr = Math.cos(roll), sr = Math.sin(roll);
+        const roll = (r() - 0.5) * (kind === SHORT ? 0.5 : 1.0) * fuzz, cr = Math.cos(roll), sr = Math.sin(roll);
         const tile = kind[0] + Math.floor(r() * kind[1]), flip = r() < 0.5, u0 = (tile % 8) / 8, v0 = tile < 8 ? 0 : 0.5;
         const seed1 = r();
-        let px = x - nx * 0.006, py = y - ny * 0.006, pz = z - nz * 0.006;
+        const buried = 0.006 - 0.002 * short;
+        let px = x - nx * buried, py = y - ny * buried, pz = z - nz * buried;
         for (let j = 0; j <= joints; j++) {
             const e = j / joints;
             q = Math.hypot(dx, dy, dz) || 1;
@@ -113,7 +121,7 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
             const ax = sx * cr + ox * sr, ay = sy * cr + oy * sr, az = sz * cr + oz * sr;
             const wd = W * 0.5 * (0.8 + 0.45 * e - 0.25 * e * e);
             // The tangent's length is how far the wind moves it.
-            const give = 1e-3 + L * e * e;
+            const give = 1e-3 + L * e * e * (1 - 0.3 * short);
             for (const m of [-1, 1]) {
                 out.position.push(px + ax * wd * m, py + ay * wd * m, pz + az * wd * m);
                 let bx = nx + ax * m * 0.16, by = ny + ay * m * 0.16, bz = nz + az * m * 0.16;
@@ -123,7 +131,8 @@ export function layCoat(p, count, { wide = 1, seg = 4, seed = 7 } = {}) {
                 const uu = flip ? -m : m;
                 out.uv.push(u0 + (0.5 + uu * 0.49) / 8, v0 + (0.004 + e * 0.992) * 0.5);
                 out.color.push(c[0], c[1], c[2], stain);
-                out.surf.push(kind === ICED ? 1 : 0, e, HAIR, seed1);
+                // 0.25..0.33 stays inside the hair range of all three passes.
+                out.surf.push(kind === ICED ? 1 : 0, e, HAIR + short * 0.08, seed1);
                 out.tangent.push(tx * give, ty * give, tz * give);
                 out.skin.push(...skin);
             }
