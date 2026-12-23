@@ -14,9 +14,30 @@ Design and copy for review · December 23, 2026 · Game inspected at `8d7afb0`
 
 Let the game explain the reward. Keep both buttons immediate. The jacket is already in Gear. Show it the next time the player opens Gear and leave their current outfit on until they choose to change.
 
-## Copy for approval
+## Permanent taglines for review
 
-Approve each sign and each note separately. The current column quotes [the existing gear headings](../../game/src/features/goals/sponsorGear.js). Keep the permanent marks and taglines. Each proposed sign fits the [seven-word brief](../../art/brands/BRIEF.md). Nothing here changes game text or artwork.
+Wrongfoot and Spare Mug already make a promise that fits the product. Keep those two. For the rest, give the product a job and keep the punch line optional.
+
+| Brand | What it stands for | Proposed line |
+|---|---|---|
+| Halflight | Quiet powder boards for the crew opening the mountain | **Before the lifts start.** |
+| Wrongfoot | A park board that treats switch as normal | **Both ends are the front.** Keep |
+| Obergrat | Precision skis from a family still disputing the mountain survey | **The last four tenths matter.** |
+| Whom | Mirrored goggles for the shy rider | **See everyone. Be anyone.** |
+| Kachunk | A binding you can check by ear | **Hear both boots lock.** |
+| Big Lump | Down jackets with the warmth of a hotel quilt | **Take the duvet outside.** |
+| Sunday Racket | Loud outerwear for the friend who always gets separated | **Find your friends in a whiteout.** |
+| Yowl | Lime and spruce fizz from the night crew at the snow guns | **Crack one after last chair.** |
+| Spare Mug | A tow hut that welcomes the coldest rider first | **Coldest person goes first.** Keep |
+| Uncle Slick's | A wax shop that tells tall tales and prints the actual snow temperature | **Trust the thermometer.** |
+| Longabout | Scenic flights and lifts for riders who love the trip up | **We take the long way.** |
+| Last Run Mutual | A riders' fund that gets you home after a bad fall | **Nobody walks back alone.** |
+
+Try Halflight at dawn, Sunday Racket in a storm and Last Run Mutual at the lodge. If the image already makes the point, print just the mark. Keep rescue and safety instructions free of advertising.
+
+## Campaign copy for approval
+
+Approve each sign and each note separately. The current column quotes [the existing gear headings](../../game/src/features/goals/sponsorGear.js). The campaign ideas work with the existing marks while permanent lines are under review. Each proposed sign fits the [seven-word brief](../../art/brands/BRIEF.md). Nothing here changes game text or artwork.
 
 | Sponsor | Current gear line | Proposed sign | Proposed note and occasion | Placement and purpose |
 |---|---|---|---|---|
