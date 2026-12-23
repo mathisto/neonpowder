@@ -15,6 +15,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
+import { SnowWear } from "./snowWear.js";
 import { Figure, BONE_COUNT } from "./figure.js";
 import { Drape, NODES, WIND_TEXEL } from "./drape.js";
 import { buildBody, POSE_STREAMS } from "./build.js";
@@ -62,6 +63,8 @@ export class Character {
         this.panels = [this.drape.nodes, { count: 1, pos: new Float32Array(3), prev: new Float32Array(3) }];
         /** How far each hand is closed, left and right, with the panels so a clip has it too. */
         this.grip = this.panels[1].pos;
+        this.snowWear = new SnowWear();
+        this.panels.push(this.snowWear);
 
         // ---- transform texture -------------------------------------------
         this._texData = new Float32Array(TEX_W * TEX_H * 4);
@@ -123,7 +126,7 @@ export class Character {
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
-                    "matAlbedo", "matParams", "jacketBrand", "jacketCut",
+                    "matAlbedo", "matParams", "jacketBrand", "jacketCut", "snowZones", "snowDust",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "ambientIntensity", "sssStrength",
                     "screenSize",
@@ -194,10 +197,12 @@ export class Character {
      * Pose the skeleton, swing what hangs on it, upload both.
      *
      * @param {number} dt
+     * @param {import("../vfx/particles.js").SprayField} [spray]
      */
-    update(dt) {
+    update(dt, spray) {
         const ch = this.controller;
         this.figure.update(dt, ch);
+        this.snowWear.update(dt, ch, this.figure, weather, this._visible && spray);
         if (this._needSettle) {
             this.drape.settle();
             this._needSettle = false;
@@ -289,6 +294,8 @@ export class Character {
 
         m.setArray4("matAlbedo", this._matAlbedo);
         m.setArray4("matParams", this._matParams);
+        m.setArray4("snowZones", this.snowWear.zones);
+        m.setFloat("snowDust", this.snowWear.pos[8]);
         m.setFloat("sssStrength", S.sssStrength);
         m.setVector2("screenSize", _screen);
     }

@@ -281,6 +281,7 @@ async function boot() {
         flushInput();
         input.runPressed = restart;
         contact.resetStroke();
+        figure.snowWear.reset();
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;
         ch.grounded = true;
@@ -537,7 +538,7 @@ async function boot() {
         // When replay hands back a frozen frame its captured pose already
         // includes the previous contact sample. Advance only on a live tick.
         if (dt > 0) character.trackSink = contact._offset;
-        figure.update(dt);
+        figure.update(dt, spray);
         // Board base sits under the ankles, which the figure sinks into the snow.
         // The board's base sits 6 cm under the foot plant (the boot soles).
         character.boardLift = -figure.figure.sink - 0.06;

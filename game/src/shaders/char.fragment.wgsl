@@ -80,6 +80,8 @@ uniform matAlbedo: array<vec4f, 16>;
 /// Whose name is on the jacket, -1 for nobody's.
 uniform jacketBrand: f32;
 uniform jacketCut: f32;
+uniform snowZones: array<vec4f, 2>;
+uniform snowDust: f32;
 #endif
 uniform matParams: array<vec4f, 16>;
 
@@ -296,6 +298,36 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             ao *= mix(1.0, m.z, fade * 0.7);
         }
     }
+
+#ifndef NPC
+    // Cuffs catch spray, the high points collect falling snow. All masks
+    // live on the garment so a turn or flip cannot slide the powder around.
+    if (slot == 0 || slot == 1 || slot == 7 || slot == 12 || slot == 15 || slot == 5 || (slot == 3 && input.vBind.y < 1.25)) {
+        let p = input.vBind;
+        let limbs = uniforms.snowZones[0];
+        let body = uniforms.snowZones[1];
+        let side = smoothstep(-0.055, 0.055, p.x);
+        let shin = mix(limbs.x, limbs.y, side) * (1.0 - smoothstep(0.27, 0.76, p.y) * 0.85);
+        let torso = mix(body.y, body.x, smoothstep(-0.06, 0.06, p.z));
+        let pants = mix(shin, body.z, smoothstep(0.50, 0.88, p.y));
+        let coat = mix(body.z, torso, smoothstep(0.88, 1.18, p.y));
+        let arm = mix(limbs.z, limbs.w, side);
+        let contact = mix(mix(pants, coat, smoothstep(0.72, 0.90, p.y)), arm, smoothstep(0.18, 0.75, sleeve));
+        let high = smoothstep(1.29, 1.46, p.y) * (1.0 - smoothstep(1.47, 1.55, p.y)) + smoothstep(1.62, 1.74, p.y);
+        let deposit = mix(contact, body.w, smoothstep(1.49, 1.60, p.y)) + uniforms.snowDust * high;
+        if (deposit > 0.02) {
+            // Coarse clumps with a granular edge, softening at grazing angles.
+            let q = p.xy + p.z * vec2f(0.71, -0.83);
+            let pixel = max(length(dbx), length(dby));
+            let ridge = noise2(q * 16.0) + 0.55 * noise2(q * 63.0 + 3.0) * (1.0 - smoothstep(0.008, 0.024, pixel));
+            let width = 0.10 + min(0.25, pixel * 9.0);
+            let caught = 0.53 * deposit + 0.42 * (1.0 - ao) + ridge * 0.70;
+            let cover = smoothstep(0.54 - width, 0.54 + width, caught) * smoothstep(0.02, 0.33, deposit);
+            albedo = mix(albedo, vec3f(0.73, 0.79, 0.86), cover * 0.94);
+            roughness = mix(roughness, 0.92, cover);
+        }
+    }
+#endif
 
     // ------------------------------------------------------------- lighting
     let NdotL = dot(N, L);
