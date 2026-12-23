@@ -20,9 +20,13 @@ export default async ({ run, log }) => {
             must(historyView(g.hud).querySelector("h2"), "on-demand history is unavailable");
             const goal = g.features.by.goals.board.open[0];
             must(goal, "no goals available to pin");
-            setHudSetting("pinnedGoal", goal.id);
+            g.features.by.goals.board.choose(goal.id);
+            await g.ride(0.1);
+            must(g.hud.root.querySelector(".gl-row").hidden, "practice is counting the next run’s goal");
+            g.runs.start("score");
             await g.ride(0.1);
             must([...g.hud.root.querySelectorAll(".gl-row")].filter((e) => !e.hidden).length === 1, "pin shows more than one goal");
+            g.runs.quit();
             setHudSetting("textScale", 2);
             must(g.hud.root.style.getPropertyValue("--hud-scale") === "2", "text scale not applied");
             setHudSetting("preset", "hidden");
