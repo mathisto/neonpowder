@@ -1,5 +1,6 @@
+import { finishGantry } from "./millGate.js";
 import { footpath } from "../world/resort.js";
-import { WORKSHOP, FINISH, FORKS, branch, clearway, line, bank } from "../core/course.js";
+import { WORKSHOP, FINISH, GATE_HALF, TOWERS, FORKS, branch, clearway, line } from "../core/course.js";
 import { registerMode } from "./runs.js";
 import { Build, WHITE, registerSolid, structureMaterial, worldMesh } from "../features/landmarks/kit.js";
 import { seg } from "../world/lifts.js";
@@ -20,9 +21,13 @@ function markCourse(game) {
     }
     for (const side of [-1,1]) {
         for (let z = 15; z < FINISH; z += 95) {
-            flag(bank(z,side)+side*14,z,side,blue,2.1);
+            flag(line(z)+side*13,z,side,blue,2.1);
         }
-        for (let i = 0; i < 5; i++) flag(side*19,FINISH-i*9,side,orange,5-i*.5);
+        // Funnel into the timing gate from the final landing.
+        for (let i = 1; i <= 7; i++) {
+            const z = FINISH-i*13;
+            flag(line(z)+side*(18-.45*i),z,side,orange,5.6-i*.48);
+        }
     }
     for (const f of FORKS) {
         const side = Math.sign(f.x);
@@ -30,7 +35,7 @@ function markCourse(game) {
             flag(branch(f,z)+side*13,z,side,orange,2.8);
         }
         // A route arrow faces the uphill rider at each split.
-        const x = line(f.from+25)+side*16, z = f.from+25, y = height(x,z);
+        const x = line(f.from-18)+side*14, z = f.from-18, y = height(x,z);
         for (const d of [-1,1]) b.bar([x+d,y-0.5,z],[x+d,y+3,z],0.06);
         b.box(x,y+2.45,z,1.45,.68,.065,ink);
         for (const d of [-1,1]) b.neon([x-.4*side,y+2.45+d*.44,z-.1],[x+.4*side,y+2.45,z-.1],.075,WHITE);
@@ -55,8 +60,8 @@ function markCourse(game) {
         }
         for (const h of [10,12,15]) b.bar([x,y+h,z],[x,y+h+.19,z],4.05,iron,32);
     }
-    tank(18,106);
-    tank(-18,FINISH+4);
+    for (const [x,z] of TOWERS) tank(x,z);
+    finishGantry(b,height,obstacles);
     // Bridge railings follow the packed crossing. The snow deck is the actual riding surface.
     for (const side of [-1,1]) {
         let previous;
@@ -161,12 +166,12 @@ export function createCourse(game) {
         const distance = Math.max(0, Math.ceil(FINISH-z));
         course.label = distance.toLocaleString("en-US") + " m";
         const fork = FORKS.find(f => z >= f.from-110 && z <= f.from+110);
-        const lane = FORKS.find(f => Math.abs(x-branch(f,z)) < 12 && Math.abs(x-line(z)) > 26);
+        const lane = FORKS.find(f => z >= f.from && z <= f.to && Math.abs(x-branch(f,z)) < 12 && Math.abs(x-line(z)) > 26);
         let cue = "";
         if (z < 105) cue = "Mill Creek";
         else if (z > FINISH-135) cue = "Finish";
         else if (lane) cue = lane.name;
-        else if (fork) cue = fork.x < 0 ? "↖  Upper shelf" : fork.name+"  ↗";
+        else if (fork) cue = fork.x < 0 ? "↖  "+fork.name : fork.name+"  ↗";
         if (lane && dt > 0) routes.add(lane.name);
         if (clearway(x,z) > 24) cue = x < line(z) ? "Course  →" : "←  Course";
         if (cue !== hint.textContent) hint.textContent = cue;
@@ -177,7 +182,9 @@ export function createCourse(game) {
         }
         peak = Math.max(peak, ch.airTime);
         stale = ch.speed < 1.2 && !ch.bail && !game.input.brake ? stale+dt : 0;
-        if (Math.abs(x)>112 || z < -45 || stale > 3) {
+        // Missing the timing beam gives a second approach, never a time
+        // for crossing through the trees beside the race enclosure.
+        if (Math.abs(x)>112 || z < -45 || stale > 3 || (z >= FINISH && Math.abs(x) > GATE_HALF)) {
             recovery++;
             stale = 0;
             const at = Math.max(0, Math.min(FINISH-100,z-45));
@@ -195,8 +202,8 @@ export function createCourse(game) {
     const course = { label: FINISH + " m", collide, free: ride };
     game.features.list.push({name:"mill",errors:0,f:{materials:[material],draw,warmUp}});
     registerMode({
-        id:"mill", name:"Mill Creek", board:() => "mill-creek-v1", lowWins:true,
-        blurb:"Ride from the summit to the base.", seconds:null,
+        id:"mill", name:"Mill Creek", board:() => "mill-creek-v2", lowWins:true,
+        blurb:"Pick your line through four forks and cross beneath the finish gantry.", seconds:null,
         value: r => Math.round(r.elapsed*100)*10, format:clock,
         start() {
             routes.clear();

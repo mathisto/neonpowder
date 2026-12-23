@@ -327,7 +327,7 @@ const STRAND = [1, 2, 4, 3, 0];
  * tip of the tree: the shader finds it as it finds the card's own vertices, so
  * the decorations ride the same droop, lean and sway. `position` and `normal` are
  * an offset in metres for a DECOR_REF_H tree, turned by the tree's yaw and scaled
- * to its height. `aux` = (part, color, -, phase): parts 4 bulb, 5 bauble, 6
+ * to its height. `aux` = (part, color, ball radius, phase): parts 4 bulb, 5 bauble, 6
  * star; bulb colors 0 warm white, 1 red, 2 green, 3 blue, 4 amber; bauble
  * colors 0 red, 1 gold, 2 silver.
  * @param {number} lod 0 near or 1 middle
@@ -362,7 +362,7 @@ export function buildDecor(lod) {
             const th = (k / 6) * Math.PI;
             prof.push([0.05 + ball * (1 - Math.cos(th)), ball * Math.sin(th)]);
         }
-        lathe(g, [0.25 * (rnd(b, 15) - 0.5), 0.93, q.i], [5, color, 0, rnd(b, 17)], [out[0] * 0.05, 0, out[2] * 0.05], [0, -1, 0], prof, near ? 8 : 6);
+        lathe(g, [0.25 * (rnd(b, 15) - 0.5), 0.93, q.i], [5, color, ball, rnd(b, 17)], [out[0] * 0.05, 0, out[2] * 0.05], [0, -1, 0], prof, near ? 8 : 6);
         b++;
     }
     star(g, near ? 1 : 1.25);

@@ -20,6 +20,7 @@ uniform heightRes: f32;
 uniform treeWind: vec4f;
 uniform treeBrush: array<vec4f, 4>;
 uniform treeFace: vec4f;
+uniform treeDrops: array<vec4f, 4>;
 uniform cameraPos: vec3f;
 
 var heightTex: texture_2d<f32>;

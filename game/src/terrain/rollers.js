@@ -1,13 +1,18 @@
-import { line } from "../core/course.js";
+import { line, separation } from "../core/course.js";
 
-function lip(z, slope, skew, side = 0) {
-    return { x: line(z) + side, z, front: 13, tangent: 2, slope, crown: 2, tail: 19, skew };
+function lip(z, slope, skew, alternate = false, front = 13) {
+    return { x: line(z) + (alternate ? separation(z) : 0), z, front, tangent: 2, slope, crown: 2, tail: 19, skew };
 }
 
 export const ROLLS = [
-    lip(300,0.29,-0.15), lip(625,0.43,-0.14), lip(815,0.40,0.12),
-    lip(1180,0.32,0.10), lip(1350,0.38,0.08,-42), lip(1890,0.33,0.08),
-    lip(2390,0.42,0.12), lip(2540,0.33,-0.15), lip(2870,0.28,0.16),
+    lip(300,0.30,-0.15),
+    // The creek double or a high crossing followed by a single step-down.
+    lip(625,0.43,-0.14), lip(715,0.35,0.10,true,16), lip(815,0.40,0.12),
+    lip(1190,0.32,0.10), lip(1350,0.40,0.08,true,16),
+    // Launch toward the wheel or take the longer bow round the mill race.
+    lip(1780,0.32,-0.07), lip(1890,0.36,0.08), lip(2040,0.39,-0.11,true),
+    lip(2390,0.42,0.12), lip(2540,0.37,-0.15), lip(2670,0.36,0.06,true),
+    lip(2870,0.28,0.16),
 ];
 
 /** Add to the same base height for rendering and collision. No launch trigger. */

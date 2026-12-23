@@ -466,6 +466,7 @@ export class Trees {
         /** Tests set their own [near, far] here; see BANDS. */
         this.bands = null;
 
+        this._dropData = new Float32Array(BRUSHED * 4);
         this._brushData = new Float32Array(BRUSHED * 4);
         this._faces = new Float32Array(BRUSHED);
         this._faceVector = new Vector4();
@@ -671,7 +672,7 @@ export class Trees {
             {
                 attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
                 uniforms: [
-                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace",
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace", "treeDrops",
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
@@ -713,7 +714,7 @@ export class Trees {
                 "treeDecorPrepass" + lod, this.scene, { vertex: "treeDecorPrepass", fragment: "treePrepass" },
                 {
                     attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
-                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace", "cameraPos"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace", "treeDrops", "cameraPos"],
                     samplers: ["heightTex", "treeData"],
                     shaderLanguage: ShaderLanguage.WGSL,
                 }
@@ -1113,6 +1114,11 @@ export class Trees {
         const hf = this.hf;
         const wa = (S.windDirection * Math.PI) / 180;
         this._shedding.write(this._brushData, cameraPos, this._faces);
+        this._shedding.write(this._dropData, cameraPos, null, this._shedding.drops);
+        for (let i=0; i<2; i++) {
+            this.decorMaterials[i].setArray4("treeDrops", this._dropData);
+            this.decorPrepassMats?.[i].setArray4("treeDrops", this._dropData);
+        }
         this._faceVector.copyFromFloats(this._faces[0], this._faces[1], this._faces[2], this._faces[3]);
         this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength * weather.windScale, this._time);
         for (const m of this.allMats) {

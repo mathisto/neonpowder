@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { line, separation, clearway, FINISH } from "./course.js";
+import { line, separation, clearway, FINISH, FORKS, width, TOWERS, WORKSHOP } from "./course.js";
 import { ROLLS, rollHeight } from "../terrain/rollers.js";
 
 test("Mill Creek branches stay in bounds and rejoin at the finish", () => {
@@ -28,4 +28,21 @@ test("wind lips rise on the riding surface and leave a bypass", () => {
         assert.equal(rollHeight(x,z+tail), 0);
         assert.equal(rollHeight(x+11,z), 0);
     }
+});
+
+test("four independent spans and clear approaches to the mill", () => {
+    assert.equal(FORKS.length,4);
+    for (const {from,to,x} of FORKS) {
+        assert.equal(separation(from),0);
+        assert.equal(separation(to),0);
+        let spread = 0;
+        for (let z=from;z<=to;z++) {
+            const gap = separation(z)*x;
+            assert.ok(gap >= 0 && width(z) >= 8);
+            spread = Math.max(spread,gap);
+        }
+        assert.ok(spread > 85);
+    }
+    for (const [x,z] of TOWERS) assert.ok(clearway(x,z) > 22);
+    for (let j=-10;j<=10;j++) assert.ok(clearway(WORKSHOP.x,WORKSHOP.z+j) > 23);
 });

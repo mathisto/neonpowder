@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { buildDecor } from "./treeMesh.js";
 import { TreeShedding } from "./treeShedding.js";
 import { TreePiles } from "../terrain/treePiles.js";
 
@@ -56,4 +57,36 @@ test("tree deposits arrive with clods, hold a smooth rideable crown and persist 
         assert.equal(piles.count, 8);
         assert.equal(piles.height(2, 1), peak);
     }
+});
+
+test("only real glass detaches, a trunk blow releases more and snowfall never rehangs it", () => {
+    const state = new TreeShedding(), t = { ...tree, decor:1, yaw:.73 };
+    state.take({x:-1,z:3},1);
+    assert.equal(state.drops.length,0);
+    state.take(t,.3,.4);
+    const first = state.drops[0].k;
+    assert.ok(first && !(first & (first-1)));
+    state.update(.11,0);
+    state.take(t,1,.5,true);
+    const mask = state.drops[0].k;
+    assert.ok(mask & first);
+    assert.equal(state.drops[0].at,0);
+    const g = buildDecor(0), balls = new Set();
+    for (let i=0; i<g.aux.length/4; i++) {
+        if (g.aux[i*4] !== 5) continue;
+        const bough = g.anchor[i*3+2];
+        if (mask & (1 << (bough-3))) {
+            assert.ok(g.aux[i*4+2] > 0);
+            balls.add(bough);
+        }
+    }
+    assert.equal(balls.size,5);
+    state.update(180,1);
+    state.take(t,1,1,true);
+    const data = new Float32Array(16);
+    state.write(data,t,null,state.drops);
+    assert.equal(data[3],mask);
+    assert.ok(data[2] >= 180);
+    for (let x=4; x<60; x++) state.take({...t,x},1,0,true);
+    assert.equal(state.drops.length,32);
 });

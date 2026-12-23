@@ -1,4 +1,4 @@
-import { MILL, clearway } from "../core/course.js";
+import { MILL, clearway, width } from "../core/course.js";
 /**
  * Groomed runs and snow-gun whales.
  *
@@ -104,7 +104,7 @@ function pipeFade(ci, z) {
 export function groomSD(x, z, out = null) {
     if (MILL) {
         if (out) { out.v = x; out.ci = 0; }
-        return clearway(x, z) - 11;
+        return clearway(x, z) - width(z);
     }
     let best = 1e9;
     const c = Math.floor(x / CELL_X);
