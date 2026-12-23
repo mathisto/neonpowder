@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { powderDepth } from "./drifts.js";
 import { cutTrack, ImpactBowls } from "./contact.js";
 
 function section({ yaw = 0, lean = 0, load = 0, packed = false, scale = 1, dx = 0, dz = 1, body = false } = {}) {
@@ -17,9 +18,29 @@ test("straight passes share endpoints and pressure across headings and cadences"
             assert.equal(x, dx);
             assert.equal(z, dz);
             assert.ok(Math.abs(width - 0.205) < 1e-6);
-            assert.ok(Math.abs(depth - 0.088 * 0.52) < 1e-6);
+            assert.ok(Math.abs(depth - (0.073 + 0.031 * powderDepth(x, z)) * 0.52) < 1e-6);
         }
     }
+});
+
+test("the wind deposit varies across a slope without seams or changes to packed tracks", () => {
+    let min = 1, max = 0, peakStep = 0;
+    for (let z = -160; z <= 160; z += 2) {
+        for (let x = -80; x <= 80; x += 2) {
+            const powder = powderDepth(x, z);
+            assert.ok(powder >= 0 && powder <= 1);
+            min = Math.min(min, powder);
+            max = Math.max(max, powder);
+            peakStep = Math.max(peakStep, Math.abs(powder - powderDepth(x + 0.01, z)));
+            if (x % 20 || z % 32) continue;
+            const sample = packed => cutTrack({ texel: 0.04, stroke() {} },
+                x, z - 1, x, z, 0, 0, 0, packed, 1);
+            assert.equal(sample(true), 0.024 * 0.52);
+            assert.equal(sample(false), (0.073 + 0.031 * powder) * 0.52);
+        }
+    }
+    assert.ok(min < 0.05 && max > 0.95);
+    assert.ok(peakStep < 0.004);
 });
 
 test("loaded edge, skid, landing and body leave different sections", () => {

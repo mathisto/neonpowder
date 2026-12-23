@@ -27,6 +27,7 @@ import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { latchTricks, input as padInput, rumble as padRumble } from "../core/input.js";
 import { expDamp } from "../core/camera.js";
 import { PipeRide } from "./pipeRide.js";
+import { powderDepth } from "../terrain/drifts.js";
 import { groomSD, whaleUnder } from "../terrain/groom.js";
 
 /**
@@ -509,7 +510,8 @@ export class CharacterController {
                 : this.tracks.inTrack ? "track"
                 : groomSD(px0, pz0) < 0 ? "groomed" : "powder";
             const want = surface === "whale" ? WHALE_DRAG : surface === "track" ? TRACK_DRAG
-                : surface === "groomed" ? GROOM_DRAG : POWDER_DRAG;
+                : surface === "groomed" ? GROOM_DRAG
+                : this.pipeRide.active ? POWDER_DRAG : POWDER_DRAG * (0.92 + 0.20 * powderDepth(px0, pz0));
             this.snowDrag = expDamp(this.snowDrag, want, want < this.snowDrag ? 6 : 2.5, h);
             if (this.grounded && !this.rail) {
                 // Plowing into a whale: one heavy thump. Fresh corduroy: a fine,

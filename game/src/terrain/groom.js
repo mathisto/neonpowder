@@ -21,6 +21,7 @@
  */
 
 import { CELL_X, CELL_Z, P_LANE, P_LANE_PIPE, P_PIPE, P_RAIL, hash, pipeCell, lineCell, cellFeatures } from "./park.js";
+import { DRIFT_WGSL } from "./drifts.js";
 import { SEED_WGSL } from "../core/worldSeed.js";
 import { P_COURSE } from "../world/slalom.js";
 import { COL as LIFT_COL } from "../world/lifts.js";
@@ -305,6 +306,7 @@ fn groomWindrow(sd: f32) -> f32 {
     return ${WINDROW_H.toFixed(3)} * exp(-t * t);
 }
 
+${DRIFT_WGSL}
 const GROOM_PASS_W: f32 = ${PASS_W.toFixed(3)};
 `;
 

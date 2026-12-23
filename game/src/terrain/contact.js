@@ -1,3 +1,5 @@
+import { powderDepth } from "./drifts.js";
+
 /**
  * Board contact in meters on the unrolled slope. A stroke stores two
  * endpoints, not a rate. Drawing it again asks for the same indentation.
@@ -18,7 +20,9 @@ export function cutTrack(field, x0, z0, x, z, yaw, lean, load, packed, scale, ag
     const offset = body || ski ? 0 : 0.09 * lean;
     const rightX = offset * fz / scale, rightZ = -offset * fx;
     const pressure = body ? 1.8 : 0.52 + 0.42 * edge + 0.28 * skid + 0.85 * load;
-    const depth = (packed ? 0.024 : 0.088) * pressure * age;
+    // Use the same settled depth for a live pass and a re-stamped old track.
+    const yielding = packed ? 0.024 : 0.073 + 0.031 * powderDepth(x, z);
+    const depth = yielding * pressure * age;
     const along = (dx * fx + dz * fz) / length;
     const bias = Math.abs(slip) > 0.28 ? Math.sign(slip) : -lean;
     const side = Math.max(-1, Math.min(1, bias * Math.sign(along || 1)));

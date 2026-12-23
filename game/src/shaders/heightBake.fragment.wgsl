@@ -41,7 +41,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let groom = groomField(p);
     let groomed = 1.0 - smoothstep(-2.0, 1.5, groom.x);
     let rock = rockField(p, uniforms.windAngle) * (1.0 - groomed);
-    h += rock.x;
+    // Accumulation is relief in the same bake that grounds the board. Cats
+    // clear the center, then the lee shoulder rises over several board lengths.
+    // Pipe grading and landmark cuts below remove the accumulation there.
+    let powder = powderDepth(p);
+    let loose = smoothstep(0.0, 8.5, groom.x);
+    let drift = powder * powder * loose;
+    h += rock.x + (1.32 * drift - 0.09 * loose) * clamp(uniforms.heightAmp * 2.5, 0.0, 1.0);
 
     // The endless downhill. A constant grade toward +Z, in absolute world
     // coordinates, so a re-bake centred anywhere joins the last one exactly.
@@ -85,7 +91,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // The windrow the blade leaves just outside a run's edge, and the whales.
     // Both stay in the CPU mirror as terrain, so the board rides them.
-    h += groomWindrow(groom.x);
+    // Break the continuous blade ridge into low worn sections and loaded banks.
+    h += groomWindrow(groom.x) * mix(0.30, 1.46, powder);
     let whale = whaleField(p);
     h += whale.x + whale.y * 0.07 * noise2(p * 0.8);
 
