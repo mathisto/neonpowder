@@ -21,7 +21,7 @@ const STORE = "neonpowder.options.v1";
 /** The snowfall the game ships with; the menu's slider scales it (1 = 100%). */
 const SNOW_BASE = S.snowfall;
 const DEFAULTS = {
-    master: 1, music: 1, builtIn: true,
+    master: 1, music: 1, builtIn: true, arcadeCues: false,
     runSeconds: 120, trickLog: 12, riders: 18, fights: "fightBack", snow: 1, hound: "timed",
     quality: "ultra", resolutionScale: 1,
     bloom: true, dof: false, ssr: true, grain: true, showMountains: true,
@@ -97,6 +97,7 @@ export class PauseMenu {
     _applyAll() {
         const o = this.opts;
         this.sfx.setVolume(o.master);
+        this.sfx.arcadeCues = o.arcadeCues;
         this.music.setVolume(o.music);
         this.yt.setVolume(o.master * o.music);
         if (!o.builtIn) this.music.setEnabled(false);
@@ -179,6 +180,7 @@ export class PauseMenu {
         urlRow.classList.add("pm-wide");
 
         const music = el("section", {}, [
+            this._check("Arcade chimes", "arcadeCues", v => { this.sfx.arcadeCues = v; }),
             this._check("Built-in tracks", "builtIn", (v) => {
                 if (!this.yt.player) this.music.setEnabled(v);
             }),

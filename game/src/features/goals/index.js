@@ -189,7 +189,7 @@ export function create(game) {
         chime(notes.map((f) => f * 2.003), 0.055, 0.5, 0.05, "sine");
     };
     const chime = (notes, gap, dur, level, type) => {
-        if (sfx.ctx && sfx.master) notes.forEach((f, i) => sfx._tone(f, dur, level, type, 0.12 + i * gap));
+        if (sfx.arcadeCues && sfx.ctx && sfx.master) notes.forEach((f, i) => sfx._tone(f, dur, level, type, 0.12 + i * gap));
     };
 
     // ------------------------------------------------------------ goals

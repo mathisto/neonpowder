@@ -8,6 +8,16 @@
  * thing that is wrong.
  */
 export default async ({ run }) => {
+    await run(async () => {
+        const sfx = SNOWFLOW.sfx;
+        sfx._start();
+        const start = performance.now();
+        while (!sfx.houndCall && performance.now() - start < 10000) await new Promise(resolve => setTimeout(resolve, 50));
+        if (!(sfx.houndCall?.duration > 3)) throw Error("Drifthound effect failed to decode");
+        sfx.beast("howl", 1);
+        sfx.howl();
+        if (sfx.lastCall?.source.buffer !== sfx.houndCall) throw Error("Drifthound call was not routed");
+    });
     const out = await run(async () => {
         const g = SNOWFLOW, f = g.features.by.hunt, k = f.kill, h = g.hound, c = g.character, log = [];
         const wrong = [];

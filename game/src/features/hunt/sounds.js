@@ -1,10 +1,4 @@
-/**
- * The sound of it, synthesized like the rest of the game (audio/sfx.js, whose
- * helpers these lean on). Wet sounds are noise through a filter that wobbles as
- * it closes; bone is the game's own snap, stacked. No scream: a synthesized one
- * was silly, and the breath knocked out of the rider at the hit is worse.
- */
-
+/** Contact effects share the game mix. The call uses the same recording as a retreat. */
 export class HuntSounds {
     constructor(sfx, music) {
         this.sfx = sfx;
@@ -121,31 +115,8 @@ export class HuntSounds {
         this.sfx._burst(0.12 * v, 1800, 0.12, "lowpass");
     }
 
-    /** The howl: two voices, the second a breath behind and not quite in tune, off the far side of the valley. */
     howl() {
-        if (!this.on) return;
-        const { ctx, master } = this.sfx, t = ctx.currentTime;
-        const echo = ctx.createDelay(1.2), fb = ctx.createGain(), send = ctx.createGain(), dull = ctx.createBiquadFilter();
-        echo.delayTime.value = 0.43; fb.gain.value = 0.42; send.gain.value = 0.4;
-        dull.type = "lowpass"; dull.frequency.value = 900;
-        send.connect(echo); echo.connect(dull); dull.connect(fb); fb.connect(echo); dull.connect(master);
-        for (const [i, k] of [[0, 1], [1, 0.503], [2, 1.012]]) {
-            const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), v = ctx.createOscillator(), vg = ctx.createGain();
-            const at = t + i * 0.05;
-            o.type = i === 1 ? "square" : "sawtooth";
-            const F = [[0, 190], [0.32, 415], [0.62, 470], [1.7, 452], [2.5, 300]];
-            for (const [s, hz] of F) o.frequency[s ? "linearRampToValueAtTime" : "setValueAtTime"](hz * k, at + s);
-            v.frequency.value = 5.1; vg.gain.setValueAtTime(0, at); vg.gain.linearRampToValueAtTime(9 * k, at + 1.1);
-            v.connect(vg).connect(o.frequency);
-            f.type = "bandpass"; f.Q.value = 1.7;
-            f.frequency.setValueAtTime(420, at); f.frequency.linearRampToValueAtTime(980, at + 0.6); f.frequency.linearRampToValueAtTime(520, at + 2.4);
-            const L = [0.55, 0.32, 0.36][i];
-            g.gain.setValueAtTime(0.0005, at); g.gain.linearRampToValueAtTime(L, at + 0.28); g.gain.setValueAtTime(L, at + 1.5); g.gain.exponentialRampToValueAtTime(0.0005, at + 2.55);
-            o.connect(f).connect(g); g.connect(master); g.connect(send);
-            o.start(at); v.start(at); o.stop(at + 2.7); v.stop(at + 2.7);
-        }
-        // Loops that feed themselves are cut once they are quiet.
-        setTimeout(() => { send.disconnect(); echo.disconnect(); fb.disconnect(); dull.disconnect(); }, 7000);
+        if (this.on) this.sfx.howl();
     }
 
     /** The music goes under water until it is let up. */

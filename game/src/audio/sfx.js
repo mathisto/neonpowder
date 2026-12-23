@@ -19,6 +19,7 @@ import { onAction, getInputContext } from '../core/bindings.js';
  * the first key press, click or touch. M toggles mute.
  */
 
+import { scrub, edgeGain } from "./edgeMix.js";
 import { input } from "../core/input.js";
 
 const MASTER = 0.8;
@@ -55,6 +56,10 @@ export class Sfx {
             return;
         }
         const ctx = (this.ctx = new AudioContext());
+        fetch("/sounds/drifthound.mp3")
+            .then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data))
+            .then(buffer => { this.houndCall = buffer; })
+            .catch(() => { /* A missing call should never block the rest of the mix. */ });
         fetch("/sounds/snow-impact.wav")
             .then((r) => r.arrayBuffer()).then((data) => ctx.decodeAudioData(data))
             .then((buffer) => { this.impact = buffer; })
@@ -198,7 +203,7 @@ export class Sfx {
         this.whistleGain.gain.setTargetAtTime(Math.max(0, sp - 0.45) * 0.12 * gust, t, 0.2);
         this.whistleBp.frequency.setTargetAtTime(1400 + sp * 1400, t, 0.3);
         const turn = Math.max(-1, Math.min(1, ch.carve * 1.5));
-        this.windPan.pan.setTargetAtTime(turn * 0.6, t, 0.12);
+        this.windPan.pan.setTargetAtTime(turn * 0.16, t, 0.12);
 
         // Carve: only with the board on the snow.
         const onSnow = ch.grounded && !ch.rail ? 1 : 0;
@@ -207,10 +212,11 @@ export class Sfx {
         const groomed = surface === "groomed" ? 1 : 0;
         const packed = surface === "track" || groomed ? 1 : 0;
         const whale = surface === "whale" ? 1 : 0;
-        this.carveGain.gain.setTargetAtTime(onSnow * Math.min(1, ch.speed / 18) * edge * (packed ? 0.7 : 0.6), t, k);
+        const slide = scrub(ch);
+        this.carveGain.gain.setTargetAtTime(onSnow * edgeGain(ch.speed, edge, packed, slide), t, k);
         // A whale is wet machine snow: a low, heavy hush.
         this.carveBp.frequency.setTargetAtTime(whale ? 520 : packed ? 3200 : 900 + 900 * edge, t, 0.08);
-        this.cordGain.gain.setTargetAtTime(onSnow * groomed * Math.min(1, ch.speed / 14) * 0.16, t, 0.08);
+        this.cordGain.gain.setTargetAtTime(onSnow * groomed * Math.min(1, ch.speed / 14) * 0.075, t, 0.08);
         this.cordOsc.frequency.setTargetAtTime(Math.min(900, Math.max(40, ch.speed / 0.045)), t, 0.05);
         this.carveBp.Q.setTargetAtTime(packed ? 1.4 : 0.7, t, 0.1);
 
@@ -240,7 +246,7 @@ export class Sfx {
             this._drop(170, 60, 0.18, 0.35 + 0.3 * ch.pop);
         }
         // Perfect pop: a bright rising chime; the landing boost gets a whoosh.
-        if (ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
+        if (this.arcadeCues && ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
         if (ch.boostStart) this._burst(0.35, 900, 0.5, "bandpass");
         if (ch.bermHop > 0) this._thump(0.25 * ch.bermHop + 0.1, 110, 0.1);
         if (ch.landImpact > 0 && !ch.bailHit) {
@@ -258,10 +264,10 @@ export class Sfx {
         }
 
         // Cleared something in the air: a quick upward pair.
-        if (this.overs?.fresh) [784, 1175].forEach((f, i) => this._tone(f, 0.12, 0.09, "triangle", i * 0.06));
+        if (this.arcadeCues && this.overs?.fresh) [784, 1175].forEach((f, i) => this._tone(f, 0.12, 0.09, "triangle", i * 0.06));
 
         // One-shots from the trick system.
-        for (const ev of tricks.events) {
+        if (this.arcadeCues) for (const ev of tricks.events) {
             if (ev.kind === "land") {
                 const n = tricks.chain ? tricks.chain.moves.length : 1;
                 const step = PENTA[Math.min(PENTA.length - 1, n - 1)];
@@ -282,9 +288,9 @@ export class Sfx {
         }
         // Run clock: a start chime, a buzzer, and a fanfare for the result.
         for (const ev of this.runs ? this.runs.events : []) {
-            if (ev.kind === "runStart") [392, 523, 659].forEach((f, i) => this._tone(f, 0.16, 0.1, "square", i * 0.09));
+            if (this.arcadeCues && ev.kind === "runStart") [392, 523, 659].forEach((f, i) => this._tone(f, 0.16, 0.1, "square", i * 0.09));
             else if (ev.kind === "buzzer") this._tone(196, 0.6, 0.16, "sawtooth");
-            else if (ev.kind === "runEnd") [523, 659, 784, 1047, 1319].forEach((f, i) => this._tone(f, 0.35, 0.11, "triangle", i * 0.08));
+            else if (this.arcadeCues && ev.kind === "runEnd") [523, 659, 784, 1047, 1319].forEach((f, i) => this._tone(f, 0.35, 0.11, "triangle", i * 0.08));
         }
         if (input.grab && !this._grab && air) this._burst(0.1, 900, 0.08, "bandpass");
         this._grab = input.grab;
@@ -567,27 +573,31 @@ export class Sfx {
             this._thump(level * 0.7, 70, 0.3);
             this._crunch(level * 0.4, 0, 0.14, 1000);
         } else if (kind === "howl") {
-            const ctx2 = ctx, t = ctx2.currentTime;
-            const o = ctx2.createOscillator();
-            o.type = "sawtooth";
-            o.frequency.setValueAtTime(260 * v, t);
-            o.frequency.linearRampToValueAtTime(520 * v, t + 0.5);
-            o.frequency.linearRampToValueAtTime(430 * v, t + 1.3);
-            const vib = ctx2.createOscillator();
-            vib.frequency.value = 5.5;
-            const vg = ctx2.createGain();
-            vg.gain.value = 9;
-            vib.connect(vg).connect(o.frequency);
-            const lp = filter(ctx2, "lowpass", 1400, 0.8, null);
-            const g = ctx2.createGain();
-            g.gain.setValueAtTime(0, t);
-            g.gain.linearRampToValueAtTime(level * 0.22, t + 0.25);
-            g.gain.setValueAtTime(level * 0.22, t + 1.0);
-            g.gain.exponentialRampToValueAtTime(0.0005, t + 1.5);
-            o.connect(lp).connect(g).connect(this.master);
-            o.start(t); vib.start(t);
-            o.stop(t + 1.55); vib.stop(t + 1.55);
+            this.howl(level * 0.56);
         }
+    }
+
+    /** The departure and the catch are the same animal at two distances.
+     * Skip only the measured leading quiet. A replay can interrupt a long tail. */
+    howl(level = 1) {
+        const ctx = this.ctx;
+        if (!this.houndCall || !ctx || ctx.state !== "running") return;
+        const t = ctx.currentTime;
+        if (this.lastCall) {
+            this.lastCall.level.gain.setTargetAtTime(0, t, 0.02);
+            this.lastCall.source.stop(t + 0.1);
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = this.houndCall;
+        const volume = gain(ctx, Math.min(1, level) * 0.92, this.master);
+        source.connect(volume);
+        this.lastCall = { source, level: volume };
+        source.onended = () => {
+            if (this.lastCall?.source === source) this.lastCall = null;
+            source.disconnect();
+            volume.disconnect();
+        };
+        source.start(t, 0.18);
     }
 
     /** A throaty growl: a low saw and noise through a lowpass, with a rough tremolo. */
