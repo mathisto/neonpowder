@@ -38,8 +38,9 @@ function survey() {
     return hf;
 }
 const hf = survey();
-for (const groom of [false,true]) for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route+" at "+hz+" Hz "+(groom ? "with surface drag" : "slow approach"), () => {
+for (const tuck of [0,1]) for (const groom of [false,true]) for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route+" at "+hz+" Hz "+(groom ? "with surface drag" : "slow approach")+(tuck ? " tucked" : " upright"), () => {
     assert.ok(MILL);
+    input.tuck = tuck;
     const c = new CharacterController(hf), rig = {chaseYaw:0, addTrauma() {}};
     c.position.set(0,hf.heightAt(0,0),0);
     c.velocity.z = c.speed = 8;
@@ -71,8 +72,9 @@ for (const groom of [false,true]) for (const hz of [30,60,144]) for (let route =
     }
     const lips = [300, ...(route & 1 ? [715] : [625,815]), route & 2 ? 1350 : 1190,
         ...(route & 4 ? [2040] : [1780,1890]), 2390, route & 8 ? 2670 : 2540, 2870];
-    if (process.env.MEASURE) console.log(JSON.stringify({groom,hz,route,time,worst,flights,impacts}));
+    if (process.env.MEASURE) console.log(JSON.stringify({tuck,groom,hz,route,time,worst,flights,impacts}));
     assert.equal(impacts.length,flights.length);
+    assert.equal(flights.length,lips.length,JSON.stringify(flights));
     assert.ok(Math.max(...impacts)<8,JSON.stringify(impacts));
     assert.ok(lips.every(z => flights.some(at => Math.abs(at-z)<3)), JSON.stringify(flights));
     assert.ok(worst < 12 && time > 120 && time < 210);
