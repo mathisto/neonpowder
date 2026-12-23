@@ -16,10 +16,13 @@ import { Vector3, Color3, Color4 } from "@babylonjs/core/Maths/math";
 import { registerShaders } from "./shaders/registry.js";
 import { S, onChange } from "./core/settings.js";
 import { sampleWeather, weather } from "./core/weather.js";
+import { SnowClods } from "./vfx/snowClods.js";
+import { warmScenePipelines } from "./core/prewarm.js";
 import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
 import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
+import { setInputContext } from "./core/bindings.js";
 import { RiderWakes } from "./npc/wakes.js";
 import { ChargeSpray, thudPuff } from "./vfx/chargeSpray.js";
 import { PauseMenu } from "./ui/pauseMenu.js";
@@ -186,6 +189,8 @@ async function boot() {
 
     // Airborne snow: footfall kick now, the surf plume and spell spray later.
     const spray = new SprayField(scene, terrain, sky, shadows);
+    const clods = new SnowClods(scene, terrain, sky, shadows);
+    clods.registerPrepass(depthPass);
 
     // Feet and the surf groove write into the terrain state buffer through here.
     const contact = new SnowContact(character, terrain.deform, figure.figure, spray);
@@ -327,13 +332,15 @@ async function boot() {
     const game = {
         engine, scene, rig, character, figure, placeRider, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
         overlay, terrain, sky, shadows, post, depthPass, youtube, coach, net, npcs, combat, weapons, hound, guns, overs, park, rails,
-        S, input, weather,
+        S, input, weather, clods,
         /** Slow motion: a feature may lower it for a moment, and puts it back. */
         timeScale: 1,
     };
     runs.game = game;
     const features = new Features(game);
     night.addConsumers(...features.materials);
+    night.addConsumers(clods.material);
+    trees.clods = clods;
     const menu = new PauseMenu({ night, music, sfx, runs, overlay, yt: youtube, net, npcs, combat, hound });
     const autoQuality = new AutoQuality(menu, coach);
     const results = new RunResults(runs);
@@ -353,6 +360,7 @@ async function boot() {
     await figure.warmUp();
     spray.update(0, rig.camera.position);
     await spray.warmUp();
+    await clods.warmUp();
     await wake.warmUp();
     board.update(rig.camera.position);
     await board.warmUp();
@@ -378,9 +386,12 @@ async function boot() {
     // A few real frames so every render target is allocated and every pipeline
     // has actually been bound at least once.
     for (let i = 0; i < 3; i++) {
-        scene.render();
+        engine.beginFrame();
+        try { scene.render(); } finally { engine.endFrame(); }
         await loading.nextFrame();
     }
+    await warmScenePipelines(scene, () => loading.nextFrame());
+    post.resetHistory();
 
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
@@ -406,6 +417,7 @@ async function boot() {
         dt *= game.timeScale;
         time += dt;
 
+        setInputContext(character.grounded ? "ground" : "air");
         pollInput();
         drive?.(input);
         // A feature may stop the world too (a replay on screen).
@@ -526,6 +538,7 @@ async function boot() {
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
         spray.update(dt, rig.camera.position);
+        clods.update(dt, character, rig.camera.position);
         const tVfx = performance.now();
 
         if (render) {

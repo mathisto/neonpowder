@@ -66,6 +66,7 @@ import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 
 import { CrowdGear } from "./gear.js";
+import { countEvent } from "../core/perf.js";
 import npcSkinLib from "./npcSkin.wgsl?raw";
 import npcVert from "./npc.vertex.wgsl?raw";
 import npcDepthVert from "./npcDepth.vertex.wgsl?raw";
@@ -608,6 +609,7 @@ export class Crowd {
 
     /** Both levels of a look, written into a slot's room. */
     _fill(slot, code) {
+        countEvent("crowd wardrobe packs");
         const base = slot * this._room.vertices, look = packedLook(this.model, code, slot);
         let at = 0;
         for (let lod = 0; lod < 2; lod++) {
@@ -643,6 +645,7 @@ export class Crowd {
             if (this._level[slot] !== level) { this._level[slot] = level; changed = true; }
         }
         if (!changed) return;
+        countEvent("crowd index uploads");
         let n = 0;
         this._shown = 0;
         for (let slot = 0; slot < SLOTS; slot++) {

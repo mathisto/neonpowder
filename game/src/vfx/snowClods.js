@@ -8,12 +8,13 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { ClodAnchors, CLOD_ANCHORS, CLODS_PER_ANCHOR } from "./clodAnchors.js";
 import vertex from "./clods.vertex.wgsl?raw";
 import fragment from "./clods.fragment.wgsl?raw";
-import prepassFragment from "../shaders/prepass.fragment.wgsl?raw";
+import prepassFragment from "../shaders/prepassMoving.fragment.wgsl?raw";
 
 const POSE = ["clodTime", "cameraPos"];
 const ATTRIBUTES = ["position", "normal", "clod"];
@@ -111,9 +112,9 @@ export class SnowClods {
         m.setFloat("shadowTexel", sh.texelSize);
         m.setFloat("shadowSoftness", 1.2);
         m.setFloat("shadowBias", 0.025);
-        m.setFloat("fogDensity", S.fogDensity);
+        m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
         m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-        m.setFloat("fogStart", S.fogStart);
+        m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
         m.setFloat("aerialStrength", S.aerialStrength);
     }
 

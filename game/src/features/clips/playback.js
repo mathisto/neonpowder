@@ -111,6 +111,18 @@ export class Playback {
         // Grains lying on the snow lose speed on every frame drawn, held or not.
         const sp = g.spray;
         this._restoreSpray = rememberArrays([sp.pos, sp.vel, sp.age, sp.life, sp.size, sp.seed, sp.kind, sp.drag, sp.opacity]);
+        const clods = g.clods;
+        if (clods) {
+            const state = remember(clods.anchors), data = rememberArrays([clods.anchors.data]);
+            const visible = clods.mesh.isVisible;
+            this._restoreClods = () => {
+                state(); data();
+                clods.dataTex.update(clods.anchors.data);
+                clods.mesh.isVisible = visible;
+            };
+            clods.mesh.isVisible = false;
+            this._cover(clods, "update", () => {});
+        }
         // The cloth solver moves a little even at dt 0, so it rests too.
         this._cover(g.figure, "update", () => {});
     }
@@ -126,6 +138,7 @@ export class Playback {
         const sp = g.spray;
         this._undo = [
             () => this._restoreSpray(),
+            () => this._restoreClods?.(),
             remember(sp), remember(sp.snowfall), remember(g.contact), remember(g.tracks), remember(g.wake),
             rememberArrays([fig.figure.skin, fig.figure.world, fig.figure.joint, ...fig.panels.map((p) => p.pos)]),
             rememberArrays([g.npcs.crowd._tex, g.npcs.crowd._albedo]),
@@ -162,6 +175,11 @@ export class Playback {
         // An empty sky and unmarked snow to replay in.
         sp.age.fill(1);
         sp.life.fill(0);
+        if (g.clods) {
+            g.clods.anchors.clear();
+            g.clods.anchors.time = 0;
+            g.clods.dataTex.update(g.clods.anchors.data);
+        }
         g.wake._owed = [0, 0, 0];
         g.npcs.crowd._albedo.set(clip.albedo);
         const live = g.terrain.deform;
@@ -192,6 +210,7 @@ export class Playback {
         this._cover(g.tracks, "update", () => {});
         this._cover(g.wake, "update", () => {});
         this._cover(sp, "update", (dt, cam) => proto(sp).update.call(sp, this.dt, cam));
+        if (g.clods) this._cover(g.clods, "update", (_dt, ch, cam) => proto(g.clods).update.call(g.clods, this.dt, ch, cam));
         this._cover(g.night, "update", (dt, cam, who) => {
             proto(g.night).update.call(g.night, this.dt, cam, who, false);
             this._filmLamp(cam.position);
@@ -461,7 +480,9 @@ export class Playback {
         this._restoreRider?.();
         this._restoreRig?.();
         this._restoreSpray?.();
+        this._restoreClods?.();
         this._restoreRider = this._restoreRig = this._restoreSpray = null;
+        this._restoreClods = null;
     }
 }
 

@@ -9,8 +9,8 @@
  *
  * The instances' `tag` is (whose outfit the first person wears, a phase).
  * Twenty outfits go round, so one load is dressed in twenty ways. In the main
- * pass heads turn and legs swing a little; shadows and the depth prepass keep
- * the pose as it was made.
+ * pass heads turn, legs swing and paired jam gestures blend on the GPU. The
+ * shadow and depth shaders use the identical deformation.
  */
 
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -21,12 +21,15 @@ import { SPELL_LIGHT_UNIFORMS } from "../../spells/spellLights.js";
 import { loadMaps, loadModel } from "../../core/model.js";
 import { addCenters } from "../../character/build.js";
 import { SLOT, SURFACE } from "../../character/palette.js";
-import { B_HEAD, B_HOOD, B_THIGH_L, B_THIGH_R } from "../../character/figure.js";
+import { B_HEAD, B_HOOD, B_THIGH_L, B_THIGH_R, B_UPPER_R } from "../../character/figure.js";
 import { assemble, fullOutfit, lookCode, PATTERNS } from "../../npc/wardrobe.js";
 import { brandOf, hillOutfit } from "../../npc/sponsored.js";
 import { bindSheet, registerWorn } from "../../character/worn.js";
 import { basis, bend, solve } from "./poses.js";
 import { LOADS } from "./loads.js";
+import { gesturePose } from "./gestures.js";
+import motion from "./peopleMotion.wgsl?raw";
+import depthVert from "./peopleDepth.vertex.wgsl?raw";
 import vert from "./people.vertex.wgsl?raw";
 import frag from "./people.fragment.wgsl?raw";
 
@@ -46,16 +49,24 @@ export class People {
     /** @param {{ scene: any, sky: any, shadows: any }} game */
     constructor({ scene, sky, shadows }) {
         ShaderStore.ShadersStoreWGSL.peopleVertexShader = vert;
+        ShaderStore.IncludesShadersStoreWGSL.peopleMotion = motion;
+        ShaderStore.ShadersStoreWGSL.peopleMotionDepthVertexShader = depthVert;
         ShaderStore.ShadersStoreWGSL.peoplePixelShader = frag;
         registerWorn();
         this.scene = scene;
+        this.shadows = shadows;
+        this._motionMats = [];
+        this._depthMats = new Map();
+        this._heldGestures = new Map();
+        this.energy = 0;
+        this.time = 0;
         const m = this.material = new ShaderMaterial("people", scene, { vertex: "people", fragment: "people" }, {
-            attributes: ["position", "normal", "uv", "who", "bind", "idle", "tag"],
+            attributes: ["position", "normal", "uv", "who", "bind", "idle", "gesture", "gestureNormal", "tag"],
             uniforms: [
                 "world", "viewProjection", "cameraPos", "sunDir", "sunRadiance", "shR", "ambientIntensity",
                 "cascadeMatrices", "cascadeSplits", "cascadeParams", "shadowTexel", "shadowSoftness", "shadowBias",
                 "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                "glow", "time", "pattern", "matAlbedo", "matParams", ...SPELL_LIGHT_UNIFORMS,
+                "glow", "time", "gestureEnergy", "pattern", "matAlbedo", "matParams", ...SPELL_LIGHT_UNIFORMS,
             ],
             samplers: ["skyLUT", "cascade0", "cascade1", "cascade2", "detailTex", "brandTex"],
             shaderLanguage: ShaderLanguage.WGSL,
@@ -66,6 +77,7 @@ export class People {
         bindSheet(m, "brandTex", "marks");
         m.setFloat("glow", 0);
         m.setFloat("time", 0);
+        m.setFloat("gestureEnergy", 0);
         m.setFloat("shadowSoftness", 1.4);
         m.setFloat("shadowBias", 0.012);
         const albedo = new Float32Array(OUTFITS * 16 * 4), pattern = new Float32Array(OUTFITS * 4);
@@ -92,7 +104,51 @@ export class People {
     async part(name) {
         await (this._ready ||= this.load());
         const [load, level] = name.split(".");
-        return build(this._models, LOADS[load], Number(level));
+        return build(this._models, LOADS[load], Number(level), load);
+    }
+
+    /** Shared deformation in beauty, shadows and the linear-depth prepass. */
+    _motionDepth(key, matrix, fragment, defines) {
+        if (!this._depthMats.has(key)) {
+            const m = new ShaderMaterial("people_" + key, this.scene, { vertex: "peopleMotionDepth", fragment }, {
+                attributes: ["position", "idle", "gesture", "tag", "who"],
+                uniforms: ["world", matrix, "time", "gestureEnergy"],
+                shaderLanguage: ShaderLanguage.WGSL, defines,
+            });
+            m.backFaceCulling = false;
+            m.setFloat("time", this.time);
+            m.setFloat("gestureEnergy", this.energy);
+            this._depthMats.set(key, m);
+            this._motionMats.push(m);
+        }
+        return this._depthMats.get(key);
+    }
+
+    shadow(c) { return this._motionDepth("shadow" + c, "lightViewProjection", "terrainDepth", ["PEOPLE_SHADOW", "BOARD_CASCADE " + c]); }
+    prepass(moving) { return this._motionDepth("pre" + moving, "viewProjection", moving ? "prepassMoving" : "prepass", []); }
+
+    syncMotion(time, energy = this.energy) {
+        this.time = time;
+        this.energy = Math.min(1, Math.max(0, energy));
+        this.material.setFloat("time", time);
+        this.material.setFloat("gestureEnergy", this.energy);
+        for (const m of this._motionMats) {
+            m.setFloat("time", time);
+            m.setFloat("gestureEnergy", this.energy);
+        }
+    }
+
+    heldGesture(name) {
+        if (!this._heldGestures.has(name)) {
+            const p = LOADS[name][0], g = gesturePose(name, p.pose);
+            let value = null;
+            if (g) {
+                const a = solve(p.pose), b = solve(g.pose), at = (B_UPPER_R + 2) * 16 + 12;
+                value = { mode: g.mode, delta: [0, 1, 2].map(i => (b.world[at + i] - a.world[at + i]) * (p.look.height || 1)) };
+            }
+            this._heldGestures.set(name, value);
+        }
+        return this._heldGestures.get(name);
     }
 
     /**
@@ -106,8 +162,8 @@ export class People {
 }
 
 /** Streams of everyone in a load. */
-export function build({ crowd, gear }, people, level) {
-    const out = { position: [], normal: [], uv: [], who: [], bind: [], idle: [], index: [] };
+export function build({ crowd, gear }, people, level, loadName = "") {
+    const out = { position: [], normal: [], uv: [], who: [], bind: [], idle: [], gesture: [], gestureNormal: [], index: [] };
     people.forEach((p, i) => {
         // Things without anyone on them: boards and skis in a rack.
         if (p.things) {
@@ -116,6 +172,7 @@ export function build({ crowd, gear }, people, level) {
         }
         const k = solve(p.pose), st = assemble(crowd, lookCode(p.look, p.gear === "ski" ? "ski" : "board"), level ? 1 : 0);
         const { pos, nrm } = bend(st, k.skin), base = out.position.length / 3, n = st.count;
+        const g = gesturePose(loadName, p.pose), alternate = g ? bend(st, solve(g.pose).skin) : null;
         for (let v = 0; v < n; v++) {
             let head = 0, leg = 0, arm = 0;
             for (let b = 0; b < 4; b++) {
@@ -129,6 +186,11 @@ export function build({ crowd, gear }, people, level) {
             const lens = st.slot[v] === SLOT.LENS ? st.center : st.pos;
             out.bind.push(lens[v * 3], lens[v * 3 + 1], lens[v * 3 + 2]);
             idle(out.idle, pos, v, k, head, p.gear === "none" ? 0 : leg);
+            for (let a = 0; a < 3; a++) {
+                out.gesture.push(alternate ? alternate.pos[v * 3 + a] - pos[v * 3 + a] : 0);
+                out.gestureNormal.push(alternate ? alternate.nrm[v * 3 + a] - nrm[v * 3 + a] : 0);
+            }
+            out.gesture.push(g?.mode || 0);
         }
         for (const v of pos) out.position.push(v);
         for (const v of nrm) out.normal.push(v);
@@ -137,7 +199,20 @@ export function build({ crowd, gear }, people, level) {
         for (const g of k.gear) addGear(out, gear.parts[g.part + (level ? "Far" : "")], g.m, i, k, g.part === "ski");
         place(out, base, p, k);
     });
-    return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, k === "index" ? new Uint32Array(v) : new Float32Array(v)]));
+    const streams = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, k === "index" ? new Uint32Array(v) : new Float32Array(v)]));
+    // WebGPU guarantees only eight vertex buffers, independently of its higher
+    // attribute limit. Keep all three motion attributes in one physical buffer.
+    const count = streams.position.length / 3, packed = new Float32Array(count * 11);
+    for (let i = 0; i < count; i++) {
+        packed.set(streams.idle.subarray(i * 4, i * 4 + 4), i * 11);
+        packed.set(streams.gesture.subarray(i * 4, i * 4 + 4), i * 11 + 4);
+        packed.set(streams.gestureNormal.subarray(i * 3, i * 3 + 3), i * 11 + 8);
+    }
+    delete streams.idle;
+    delete streams.gesture;
+    delete streams.gestureNormal;
+    streams.motion = packed;
+    return streams;
 }
 
 /** How a vertex moves as the head turns about the neck, or as the legs swing about the knees. */
@@ -159,6 +234,8 @@ function addGear(out, part, m, i, k, ski) {
         out.who.push(GEAR_SLOT[slot[v]] ?? SLOT.LEATHER, i, ski ? IS_SKI : IS_BOARD, 0);
         // Along and across for the design; the base is told from the top by its height.
         out.bind.push(det < 0 ? -p[v * 3] : p[v * 3], slot[v] === 1 ? 1 : 0, p[v * 3 + 2]);
+        out.gesture.push(0, 0, 0, 0);
+        out.gestureNormal.push(0, 0, 0);
         if (k) idle(out.idle, at, 0, k, 0, 1);
         else out.idle.push(0, 0, 0, 0);
     }
@@ -180,7 +257,7 @@ function gather(out, base) {
         for (let r = 0; r < 3; r++) got[g].nrm[r] += out.normal[v * 3 + r];
     }
     const keep = {};
-    for (const [k, size] of [["uv", 2], ["who", 4], ["bind", 3], ["idle", 4]]) {
+    for (const [k, size] of [["uv", 2], ["who", 4], ["bind", 3], ["idle", 4], ["gesture", 4], ["gestureNormal", 3]]) {
         keep[k] = got.flatMap(({ v }) => out[k].slice(v * size, v * size + size));
         out[k].length = base * size;
     }
@@ -211,9 +288,10 @@ function place(out, base, p, k) {
     for (let v = base; v < out.position.length / 3; v++) {
         const q = [0, 1, 2].map((r) => o[r] + (out.position[v * 3 + r] - o[r]) * s), e = v * 4;
         for (let r = 0; r < 3; r++) out.position[v * 3 + r] = X[r] * q[0] + (r === 1 ? q[1] : 0) + Z[r] * q[2] + p.at[r];
-        for (const [a, at] of [[out.normal, v * 3], [out.idle, e]]) {
+        for (const [a, at] of [[out.normal, v * 3], [out.idle, e], [out.gesture, e], [out.gestureNormal, v * 3]]) {
             const [x, y, z] = [a[at], a[at + 1], a[at + 2]];
-            for (let r = 0; r < 3; r++) a[at + r] = X[r] * x + (r === 1 ? y : 0) + Z[r] * z;
+            const scale = a === out.gesture ? s : 1;
+            for (let r = 0; r < 3; r++) a[at + r] = (X[r] * x + (r === 1 ? y : 0) + Z[r] * z) * scale;
         }
     }
 }

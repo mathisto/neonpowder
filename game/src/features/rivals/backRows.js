@@ -10,6 +10,7 @@ import { Hardware } from "../../render/hardware/hardware.js";
 import { OUTFITS } from "../../render/people/people.js";
 import { HELD, RAIL } from "../../render/people/loads.js";
 import { glowOf } from "./neon.js";
+import { gestureWeight } from "../../render/people/gestures.js";
 
 /** Poses for someone with both arms up, one arm up, neither; with a light in the hand and without. */
 const BOTH = ["jamFists", "jamClapHigh", "jamArms"], ONE = ["jamFilm", "jamBell", "jamShout"];
@@ -65,7 +66,7 @@ export class BackRows {
             const l = Math.hypot(fx, fz), a = Math.atan2(fx / l, fz / l) + turn, c = Math.cos(a), s = -Math.sin(a);
             const x = site.x + v, z = site.z + u;
             // A fence is as high for the tall as for the small.
-            list.push({ set: this.sets[pose], held: HELD[pose], piece: PIECE[pose], lights, x, y: y(x, z) - 0.03, z, size: pose in CALMLY && !CALMLY[pose] ? 1 : size, c, s, outfit, phase, group: n % 3, k: CALMLY[pose] ?? 1 });
+            list.push({ set: this.sets[pose], held: HELD[pose], gesture: this.game.lifts.people.heldGesture(pose), piece: PIECE[pose], lights, x, y: y(x, z) - 0.03, z, size: pose in CALMLY && !CALMLY[pose] ? 1 : size, c, s, outfit, phase, k: CALMLY[pose] ?? 1 });
         };
         for (const s of [-1, 1]) {
             for (let u = 27; u < 104; u += 2.3 + rnd() * 1.6) put(s * (half + 2.6 + rnd() * 1.6), u);
@@ -77,18 +78,23 @@ export class BackRows {
     /** @param {number} t seconds @param {number} hype 0..1 @param {number} beat 0..1 */
     draw(t, hype, beat) {
         const hw = this.hardware, { sets, pieces } = this;
+        const people = this.game.lifts.people;
+        people.syncMotion(this.game.lifts.time, Math.min(1, hype + beat * 0.35));
         hw.material.setFloat("glow", glowOf(this.game.night, 1 + 1.6 * hype * (0.5 + 0.5 * Math.sin(t * 9)) + beat));
         hw.begin(this.game.rig.camera);
         const h = 0.02 + 0.2 * hype * hype + 0.22 * beat;
-        const hop = [0, 1, 2].map((i) => h * Math.abs(Math.sin(t * (4.6 + i * 0.35) + i * 2.1)));
         for (const p of this.list) {
-            const d = hw.distance(p.x, p.z, 4), y = p.y + hop[p.group] * p.k;
+            const d = hw.distance(p.x, p.z, 4), y = p.y + h * Math.abs(Math.sin(t * (4.6 + 0.25 * Math.sin(p.phase)) + p.phase)) * p.k;
             p.set.stand(d, p.x, y, p.z, p.size, p.size, p.size, p.c, p.s);
             p.set.mark(p.outfit, p.phase);
             if (!p.held) continue;
             const hold = (piece, e, up) => {
-                const a = p.held[0] * e * p.size, b = p.held[2] * p.size;
-                pieces[piece].stand(d, p.x + p.c * a - p.s * b, y + p.held[1] * p.size, p.z + p.s * a + p.c * b, 1, up, 1, p.c, p.s);
+                const g = p.gesture;
+                const w = g ? gestureWeight(people.time, p.phase, g.mode, people.energy) : 0;
+                const a = (p.held[0] + (g ? g.delta[0] * w : 0)) * e * p.size;
+                const b = (p.held[2] + (g ? g.delta[2] * w : 0)) * p.size;
+                const yHeld = p.held[1] + (g ? g.delta[1] * w : 0);
+                pieces[piece].stand(d, p.x + p.c * a - p.s * b, y + yHeld * p.size, p.z + p.s * a + p.c * b, 1, up, 1, p.c, p.s);
             };
             if (p.piece) hold(p.piece, 1, 1);
             else for (const [e, stick, r] of p.lights) hold(stick, e, 0.8 + 0.5 * r);
@@ -98,6 +104,7 @@ export class BackRows {
 
     /** Nobody. */
     clear() {
+        this.game.lifts.people.syncMotion(this.game.lifts.time, 0);
         this.list.length = 0;
         this.hardware.begin();
         this.hardware.end();

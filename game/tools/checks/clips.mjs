@@ -26,6 +26,7 @@ export default async ({ run, log }) => {
                 position: V(ch.position), velocity: V(ch.velocity), chain: JSON.stringify(g.tricks.chain), score: g.tricks.score,
                 clock: [g.runs.state, g.runs.left, g.runs.elapsed], camera: [V(cam.position), V(cam.rotation), cam.fov],
                 skin: sum(g.figure.figure.skin), spray: [sum(g.spray.pos), sum(g.spray.vel), sum(g.spray.age)],
+                clods: g.clods ? [sum(g.clods.anchors.data), g.clods.anchors.time, g.clods.anchors.emitted, g.clods.mesh.isVisible] : null,
                 riders: g.npcs.riders.map((n) => V(n.ch.position)), lifts: g.lifts.time, trees: g.trees._time,
             });
             g.figure.panels.forEach((p, i) => { o["cloth" + i] = [sum(p.pos), sum(p.prev)]; });

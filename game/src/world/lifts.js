@@ -734,7 +734,7 @@ export class Lifts {
         this._chairs(dt, camera.position, ch, rig);
         this._towers();
         this.hardware.end();
-        this.people.material.setFloat("time", this.time);
+        this.people.syncMotion(this.time);
 
         const sky = this.sky;
         for (const m of [this.material, this.chairMaterial, ...this.extraMaterials]) {

@@ -299,7 +299,10 @@ fn aerialTransmittance(
     let wY = worldPos.y + SLOPE_GRADE_VALUE * worldPos.z;
     let dy = wY - camY;
     var integral: f32;
-    if (abs(dy) < 0.01) {
+    if (abs(heightFalloff) < 1e-5) {
+        // Uniform density is the finite k->0 limit, including sloping rays.
+        integral = dist;
+    } else if (abs(dy) < 0.01) {
         integral = exp(-heightFalloff * camY) * dist;
     } else {
         // ∫ exp(-k*y(t)) dt along the ray, closed form.

@@ -32,6 +32,7 @@ import { Park, kickerHeight, pipeBakeHeight, pipeCell, CELL_X, CELL_Z, PIPE_LIP 
 import { S } from "../core/settings.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { bakeOnce } from "../core/gpuUtil.js";
+import { countEvent } from "../core/perf.js";
 
 export const WORLD_SIZE = 2048; // metres across the whole field
 export const HEIGHT_RES = 4096; // 0.5 m per texel
@@ -164,6 +165,7 @@ export class Heightfield {
         this.auxTex.render();
         this.origin.copyFrom(this._next);
         this.recenters++;
+        countEvent("terrain recenters");
 
         this._readback(x, z)
             .catch((e) => console.warn("[heightfield] readback failed", e))
@@ -190,6 +192,8 @@ export class Heightfield {
             return;
         }
         const src = /** @type {Float32Array} */ (raw);
+        countEvent("terrain readbacks");
+        countEvent("terrain readback bytes", src.byteLength);
 
         // Derived rather than assumed. `readPixels` may hand back the texture's
         // own channel count or a widened RGBA copy depending on the backend, and

@@ -479,7 +479,7 @@ export class Sky {
             sh[2] += this._cloudRadiance.b * 3.5449 * storm;
         }
         const n = this.night ? this.night.amount : 0;
-        if (n * this.swell > 0) this._swellSH(sh, n * this.swell);
+        if (n * this.swell > 0) this._swellSH(sh, n * this.swell * (1 - storm));
         if (n > 0) {
             // Moonlit snow throws its light up. The bake grades the whole night
             // sky to blue, ground included, which leaves a red jacket nothing to
@@ -555,4 +555,4 @@ const FAR_PARALLAX = 0.2;
 /** The snow's wrap: `wrapAmount` in snow.fragment.wgsl. */
 const SNOW_WRAP = 0.62;
 /** Fresh snow reflects most of what hits it, slightly more at the blue end. */
-const SNOW_ALBEDO = [0.83, 0.86, 0.91];
+const SNOW_ALBEDO = [0.880, 0.895, 0.925];

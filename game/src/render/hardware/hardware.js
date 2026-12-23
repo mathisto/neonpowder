@@ -21,6 +21,7 @@ import { Color3, Vector4 } from "@babylonjs/core/Maths/math";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesDeclaration";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesVertex";
@@ -203,10 +204,10 @@ export class Hardware {
                 let first = 0, last = cascades;
                 while (first < 2 && ends[first] < near - THROW) first++;
                 while (last > 1 && ends[last - 2] > far + THROW) last--;
-                if (shadow && last > first) this.shadows.registerCaster(m, (c) => this._shadow(c), last, first);
+                if (shadow && last > first) this.shadows.registerCaster(m, (c) => skin?.shadow ? skin.shadow(c) : this._shadow(c), last, first);
                 if (ghost || !prepass) return m;
-                this._pre.push({ m, moving });
-                if (this._depth) this._register(this._depth, m, moving);
+                this._pre.push({ m, moving, skin });
+                if (this._depth) this._register(this._depth, m, moving, skin);
             }
             return m;
         });
@@ -227,10 +228,14 @@ export class Hardware {
     /** For things made before the depth pass (the lifts). */
     registerPrepass(depthPass) {
         this._depth = depthPass;
-        for (const { m, moving } of this._pre) this._register(depthPass, m, moving);
+        for (const { m, moving, skin } of this._pre) this._register(depthPass, m, moving, skin);
     }
 
-    _register(depthPass, m, moving) {
+    _register(depthPass, m, moving, skin) {
+        if (skin?.prepass) {
+            depthPass.registerCaster(m, skin.prepass(moving));
+            return;
+        }
         const k = moving ? "_moving" : "_still";
         this[k] ||= depthMaterial(this.name + "Prepass", this.scene, "liftPrepass", moving ? "prepassMoving" : "prepass", "viewProjection", []);
         depthPass.registerCaster(m, this[k]);
@@ -316,6 +321,13 @@ function fill(m, part, mats) {
     const p = part || NOTHING, n = p.position.length / 3;
     for (const [k, v] of Object.entries(p)) {
         if (k === "index") continue;
+        if (k === "motion") {
+            const buffer = new Buffer(m.getEngine(), v, false, 11);
+            m.setVerticesBuffer(buffer.createVertexBuffer("idle", 0, 4));
+            m.setVerticesBuffer(buffer.createVertexBuffer("gesture", 4, 4));
+            m.setVerticesBuffer(buffer.createVertexBuffer("gestureNormal", 8, 3));
+            continue;
+        }
         if (k !== "kind") { m.setVerticesData(k === "uv" ? VertexBuffer.UVKind : k, v, false, v.length / n); continue; }
         const mat = new Float32Array(n * 4);
         for (let i = 0; i < n; i++) {

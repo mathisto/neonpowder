@@ -2,6 +2,7 @@
 // loads that were posed at load time, each dressed from its own outfits.
 
 #include<instancesDeclaration>
+#include<peopleMotion>
 
 attribute position: vec3f;
 attribute normal: vec3f;
@@ -9,10 +10,13 @@ attribute uv: vec2f;
 attribute who: vec4f;        // slot, which person of the load, how much of it is sleeve (2: a board, 3: a ski), indoors
 attribute bind: vec3f;       // place on the clothes; on the lens, place on the glass; on a board, place on it
 attribute idle: vec4f;       // how far a turn of the head or a swing of the legs (w = 1) moves it
+attribute gesture: vec4f;    // paired pose position delta, gesture mode
+attribute gestureNormal: vec3f;
 attribute tag: vec2f;        // the load's first outfit, a phase
 
 uniform viewProjection: mat4x4f;
 uniform time: f32;
+uniform gestureEnergy: f32;
 uniform pattern: array<vec4f, 20>; // the jacket's, its brand, the board's, the skis' (-1 for none)
 
 varying vWorld: vec3f;
@@ -30,11 +34,10 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let outfit = i32(me.y + vertexInputs.tag.x + 0.5) % 20;
     let ph = vertexInputs.tag.y + me.y * 2.1;
     let t = uniforms.time;
-    let head = 0.20 * sin(t * 0.37 + ph) * sin(t * 0.21 + ph * 1.7) + 0.05 * sin(t * 0.9 + ph * 2.3);
-    let legs = 0.05 * sin(t * 1.35 + ph) + 0.03 * sin(t * 2.1 + ph * 1.3);
-    let w = finalWorld * vec4f(vertexInputs.position + vertexInputs.idle.xyz * select(head, legs, vertexInputs.idle.w > 0.5), 1.0);
+    let weight = gestureWeight(t, ph, vertexInputs.gesture.w, uniforms.gestureEnergy);
+    let w = finalWorld * vec4f(peoplePoint(vertexInputs.position, vertexInputs.idle, vertexInputs.gesture, ph, t, uniforms.gestureEnergy), 1.0);
     vertexOutputs.vWorld = w.xyz;
-    vertexOutputs.vNormal = (finalWorld * vec4f(vertexInputs.normal, 0.0)).xyz;
+    vertexOutputs.vNormal = (finalWorld * vec4f(normalize(vertexInputs.normal + vertexInputs.gestureNormal * weight), 0.0)).xyz;
     vertexOutputs.vUV = vertexInputs.uv;
     let worn = uniforms.pattern[outfit];
     let kind = select(worn.x + 0.9 * me.z, 1.0 - me.z, me.z > 1.5);

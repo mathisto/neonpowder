@@ -204,8 +204,8 @@ export class SprayField {
 
         const h = Math.min(dt, 1 / 30);
         const wa = (S.windDirection * Math.PI) / 180;
-        const wx = Math.sin(wa) * 2.4 * S.windStrength;
-        const wz = Math.cos(wa) * 2.4 * S.windStrength;
+        const wx = Math.sin(wa) * 2.4 * S.windStrength * weather.windScale;
+        const wz = Math.cos(wa) * 2.4 * S.windStrength * weather.windScale;
 
         const d = this._texData;
         let live = 0;

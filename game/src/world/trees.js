@@ -59,6 +59,7 @@ import { Vector2, Vector4 } from "@babylonjs/core/Maths/math.vector";
 
 import { S } from "../core/settings.js";
 import { weather } from "../core/weather.js";
+import { TreeShedding } from "./treeShedding.js";
 import { rumble } from "../core/input.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { loadMaps } from "../core/model.js";
@@ -444,6 +445,9 @@ export class Trees {
         this._sinceBuild = 0;
         this._time = 0;
         this._brush = new Map();
+        this._shedding = new TreeShedding();
+        /** Shared GPU clod emitter, set by main; fine fallout still uses spray. */
+        this.clods = null;
         /** Night glow on the gate tape, 0..1; main.js leaves it to night. */
         this.night = null;
         /** Sound for brushing the branches, and the camera rig to jolt; main.js sets them. */
@@ -1106,7 +1110,7 @@ export class Trees {
             const b = this._brushed[i], age = b ? this._time - b.at : -1;
             this._brushData.set(age >= 0 && age < 60 ? [b.x, b.z, age, b.k] : [0, 0, 0, 0], i * 4);
         }
-        this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength, this._time);
+        this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength * weather.windScale, this._time);
         for (const m of this.allMats) {
             // By reference: a re-bake later this frame moves it in place.
             m.setVector2("worldOrigin", hf.origin);
@@ -1379,8 +1383,7 @@ export class Trees {
         const lvl = Math.min(1, sp / 20) * (0.4 + 0.6 * depth);
         this._remember(t, 0.35 + 0.65 * depth);
         this.lastBrush = { depth, speed: sp, lost: sp * (1 - k), t: this._time };
-        this._shed(t, p, ch, 14 + 30 * depth + Math.min(24, sp));
-        this._puff(t, p, ch, depth);
+        if (this._shed(t, p, ch, 14 + 30 * depth + Math.min(24, sp))) this._puff(t, p, ch, depth);
         this.sfx?.brush(lvl, depth);
         rumble(0.06 + 0.3 * lvl, 0.2 + 0.4 * lvl, 80 + 80 * depth);
         this._rig?.addTrauma?.(0.05 + 0.2 * lvl);
@@ -1414,22 +1417,32 @@ export class Trees {
         }
     }
 
-    /** A puff of snow shaken off a tree around the rider. */
+    /** A falling load from the contacted bough, followed by fine powder. */
     _shed(t, p, ch, count) {
         const sp = this.spray;
-        if (!sp) return;
+        const available = this._shedding.take(t, this._time, count);
+        if (!available || !sp) return;
         const v = ch.velocity;
-        let n = count;
+        const ground = this._ground(t);
+        const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz) || 1;
+        const rBough = Math.min(d, t.h * t.w * 0.15);
+        const xBough = t.x + dx / d * rBough;
+        const zBough = t.z + dz / d * rBough;
+        const yBough = Math.min((ground ?? p.y) + t.h * 0.72, Math.max(p.y + 2, (ground ?? p.y) + t.h * 0.28));
+        const load = Math.min(1, t.snow);
+        this.clods?.burst(xBough, yBough, zBough, v.x * 0.08, v.z * 0.08, available * Math.min(1, count / 70) * load);
+        let n = count * available;
         if (n < 1) n = Math.random() < n ? 1 : 0;
         for (let i = 0; i < n; i++) {
             const a = Math.random() * Math.PI * 2;
             const r = 0.3 + Math.random() * 1.1;
             const high = Math.random() < 0.35;
             sp.emit(
-                p.x + Math.cos(a) * r, p.y + (high ? 1.8 + Math.random() * 2.2 : 0.5 + Math.random() * 1.4), p.z + Math.sin(a) * r,
-                v.x * 0.3 + Math.cos(a) * 0.8, high ? -0.8 - Math.random() : 0.4 + Math.random() * 1.2, v.z * 0.3 + Math.sin(a) * 0.8,
+                xBough + Math.cos(a) * r, high ? yBough : yBough - Math.random() * 1.1, zBough + Math.sin(a) * r,
+                v.x * 0.08 + Math.cos(a) * 0.6, -0.5 - Math.random(), v.z * 0.08 + Math.sin(a) * 0.6,
                 0.05 + Math.random() * 0.1, 0.9 + Math.random() * 1.1, 0, 2.6
             );
         }
+        return available;
     }
 }
