@@ -3,15 +3,16 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync, gunzipSync } from "node:zlib";
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "../../public/models");
 const src = readFileSync(new URL("./model.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
-const { parseModel } = await import("data:text/javascript," + encodeURIComponent(src));
+const { parseModel, unpackModel } = await import("data:text/javascript," + encodeURIComponent(src));
 
-test("every model file reads, faces outward and stays in range", () => {
+test("every model file reads, faces outward and stays in range", async () => {
     for (const f of (existsSync(dir) ? readdirSync(dir) : []).filter((n) => n.endsWith(".npm"))) {
         const b = readFileSync(join(dir, f));
-        const m = parseModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+        const m = parseModel(await unpackModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
         for (const [name, p] of Object.entries(m.parts)) {
             const n = p.position.length / 3, at = `${f} ${name}`;
             assert.ok(p.index.length % 3 === 0 && p.index.every((i) => i < n), `${at}: indices`);
@@ -28,4 +29,22 @@ test("every model file reads, faces outward and stays in range", () => {
             assert.ok(agree > 0.97 * p.index.length / 3, `${at}: ${agree} of ${p.index.length / 3} triangles face outward`);
         }
     }
+});
+
+test("compressed and raw model envelopes preserve every source byte and parsed stream", async () => {
+    for (const f of readdirSync(dir).filter((n) => n.endsWith(".npm"))) {
+        const stored = readFileSync(join(dir, f));
+        const raw = stored.subarray(0, 4).toString() === "NPMZ" ? gunzipSync(stored.subarray(4)) : stored;
+        const wrapped = Buffer.concat([Buffer.from("NPMZ"), gzipSync(raw, { mtime: 0 })]);
+        const decoded = await unpackModel(wrapped.buffer.slice(wrapped.byteOffset, wrapped.byteOffset + wrapped.length));
+        assert.deepEqual(Buffer.from(decoded), raw, f);
+        assert.deepEqual(parseModel(decoded), parseModel(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), f);
+        const plain = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
+        assert.equal(await unpackModel(plain), plain, "raw development exports need no copy");
+    }
+});
+
+test("truncated compressed models reject rather than silently returning partial geometry", async () => {
+    const truncated = Buffer.concat([Buffer.from("NPMZ"), gzipSync(Buffer.from("NPM1"))]).subarray(0, 12);
+    await assert.rejects(unpackModel(truncated.buffer.slice(truncated.byteOffset, truncated.byteOffset + truncated.length)));
 });

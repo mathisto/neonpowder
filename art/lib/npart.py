@@ -17,6 +17,7 @@ game/src/character/figure.js (BIND).
 """
 
 import bpy
+import gzip
 import json
 import os
 import struct
@@ -349,7 +350,8 @@ def export(name, parts, meta=None, small=()):
     os.makedirs(MODELS, exist_ok=True)
     path = os.path.join(MODELS, name + ".npm")
     with open(path, "wb") as f:
-        f.write(b"NPM1" + struct.pack("<I", len(j)) + j + blob)
+        payload = b"NPM1" + struct.pack("<I", len(j)) + j + blob
+        f.write(b"NPMZ" + gzip.compress(payload, compresslevel=9, mtime=0))
     size = os.path.getsize(path) / 1024
     print(f"wrote {path}: {size:.0f} KB, " + ", ".join(
         f"{p} {len(s['position'])} verts {len(s['index']) // 3} tris" for p, s in parts.items()))

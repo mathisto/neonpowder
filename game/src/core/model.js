@@ -1,7 +1,9 @@
 /**
  * Models made in Blender (art/lib/npart.py writes them).
  *
- * `<name>.npm` in public/models: "NPM1", the length of a JSON header, the
+ * `<name>.npm` in public/models: "NPMZ" and a gzip-compressed NPM1 payload.
+ * Raw NPM1 remains readable for development exports. NPM1 holds the
+ * length of a JSON header, the
  * header, then the arrays it lists. A file holds one or more parts (levels of
  * detail, or pieces), each with position, normal, uv, index and whatever else
  * the model needs (bone weights, material slots). Vectors are stored as 16-bit
@@ -16,6 +18,14 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 const TYPES = { f32: Float32Array, i8: Int8Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array, u32: Uint32Array };
+
+/** Lossless transport envelope, decoded once behind the loading screen. */
+export async function unpackModel(buf) {
+    const bytes = new Uint8Array(buf);
+    if (bytes[0] !== 78 || bytes[1] !== 80 || bytes[2] !== 77 || bytes[3] !== 90) return buf;
+    const stream = new Blob([bytes.subarray(4)]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
+}
 
 /**
  * @param {ArrayBuffer} buf
@@ -50,7 +60,7 @@ export function loadModel(name) {
         loaded.set(name, fetch(`${import.meta.env.BASE_URL}models/${name}.npm`).then((r) => {
             if (!r.ok) throw new Error(`model ${name}: ${r.status}`);
             return r.arrayBuffer();
-        }).then(parseModel));
+        }).then(unpackModel).then(parseModel));
     }
     return loaded.get(name);
 }
