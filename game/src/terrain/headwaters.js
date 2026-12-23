@@ -19,13 +19,22 @@ export function forestLimit(x,z) {
 function spur(x,z,at,span,foot,grade,height) {
     const along=(z-at)/span;
     if (Math.abs(along)>=1) return 0;
-    // A broken, steep face with a long shoulder behind. No noise lookup at ride time.
-    const d=x-foot-grade*(z-at) + 5*Math.sin(z*.071+x*.018) + 2*Math.sin(z*.17);
-    if (d < -16 || d > 100) return 0;
+    // Broken strata. Each scarp steps back from the one below, leaving
+    // a bench where the grade can hold snow. Offset their erosion channels
+    // along the ridge so the silhouette breaks into buttresses.
+    const u=x-foot-grade*(z-at);
+    if (u < -40 || u > 134) return 0;
+    const gulch=Math.sin(z*.054+at)+.44*Math.sin(z*.172+x*.09);
+    const d=u+6*gulch+2.2*Math.sin(z*.34+x*.23);
+    const joint=Math.abs(Math.sin(z*.206+x*.197)+.36*Math.sin(z*.47-x*.3));
+    const notch=step(.08,1.1,joint);
     const end=1-along*along;
-    const bench=step(-16,9,d)+.22*step(12,31,d);
-    const ribs=.90+.065*Math.cos(.18*z+.22*x)+.035*Math.cos(.53*z-.27*x);
-    return height*end*end*bench*step(100,35,d)*ribs;
+    const low=step(-24,-7,d+2.4*notch)*(.22+.08*notch);
+    const ledge=step(-1,10,d-4*Math.sin(.097*z)+3*notch)*(.22+.10*notch);
+    const high=step(17,36,d+5*Math.sin(.13*z+2))*(.25+.08*notch);
+    const apron=step(-37,41,u)*.15;
+    return height*end*end*(apron+low+ledge+high)*step(130,52,u)*(.84+.12*gulch);
+
 }
 
 export function headwaters(x,z,center,offset,half) {
@@ -40,7 +49,7 @@ export function headwaters(x,z,center,offset,half) {
     const release=1-w*opening*.83;
     const rib=spur(x,z,196,256,81,-.13,48)
         +spur(-x,z,563,160,89,.15,29)
-        +spur(-x,z,1305,364,104,.07,61)
+        +spur(-x,z,1305,364,111,.07,47)
         +spur(x,z,1575,154,97,-.10,22)
         +spur(x,z,2170,223,96,.19,32);
     // A shallow cross-slope through the traverse. Fade it well before the

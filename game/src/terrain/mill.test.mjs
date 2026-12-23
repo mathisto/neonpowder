@@ -38,13 +38,16 @@ function survey() {
     return hf;
 }
 const hf = survey();
-for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route+" at "+hz+" Hz", () => {
+for (const groom of [false,true]) for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route+" at "+hz+" Hz "+(groom ? "with surface drag" : "slow approach"), () => {
     assert.ok(MILL);
     const c = new CharacterController(hf), rig = {chaseYaw:0, addTrauma() {}};
     c.position.set(0,hf.heightAt(0,0),0);
     c.velocity.z = c.speed = 8;
     c.facing = 0;
-    const flights = [];
+    // The live controller queries groomed-snow friction only when its
+    // tracks sensor is attached. A clear lane has no prior rider ruts.
+    if (groom) c.tracks = { sense() {}, crossed:0, inTrack:false };
+    const flights = [], impacts = [];
     let worst = 0, time = 0;
     while (c.position.z < FINISH && time < 210) {
         const lead = Math.max(8,c.speed*.55);
@@ -54,14 +57,23 @@ for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route
         const yaw = Math.atan2(line(z)+(alt ? separation(z) : 0)-c.position.x,lead);
         input.moveX = c.grounded ? Math.min(1,Math.max(-1,(yaw-c.facing)*3)) : 0;
         const ground = c.grounded;
+        const px=c.position.x, pz=c.position.z, vx=c.velocity.x, vz=c.velocity.z, vy=c.vy;
         c.update(1/hz,rig);
+        if (!ground && c.grounded) {
+            const dx=hf.heightAt(px+.5,pz)-hf.heightAt(px-.5,pz);
+            const dz=hf.heightAt(px,pz+.5)-hf.heightAt(px,pz-.5);
+            const normalSpeed=Math.max(0,(dx*vx+dz*vz-vy)/Math.hypot(dx,dz,1));
+            impacts.push(normalSpeed);
+        }
         time += 1/hz;
         if (ground && !c.grounded) flights.push(Math.round(c.position.z));
         worst = Math.max(worst,clearway(c.position.x,c.position.z));
     }
     const lips = [300, ...(route & 1 ? [715] : [625,815]), route & 2 ? 1350 : 1190,
         ...(route & 4 ? [2040] : [1780,1890]), 2390, route & 8 ? 2670 : 2540, 2870];
-    if (process.env.MEASURE) console.log({hz,route,time,worst,flights});
+    if (process.env.MEASURE) console.log(JSON.stringify({groom,hz,route,time,worst,flights,impacts}));
+    assert.equal(impacts.length,flights.length);
+    assert.ok(Math.max(...impacts)<8,JSON.stringify(impacts));
     assert.ok(lips.every(z => flights.some(at => Math.abs(at-z)<3)), JSON.stringify(flights));
     assert.ok(worst < 12 && time > 120 && time < 210);
     assert.ok(c.position.z >= FINISH && Math.abs(c.position.x) < GATE_HALF);
