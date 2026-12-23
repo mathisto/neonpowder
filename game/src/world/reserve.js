@@ -14,6 +14,7 @@
  * the ground (`JUMP`, `POND`, `TUNNEL`) are written into both from here.
  */
 
+import { BASIN } from "../core/course.js";
 import { CELL_X, CELL_Z, hash } from "../terrain/park.js";
 
 /** Block size, cells. */
@@ -74,6 +75,7 @@ const _sites = new Map();
 
 /** The landmark of `kind` in block (bi, bj), or null. */
 function siteIn(bi, bj, kind) {
+    if (BASIN) return null;
     const key = (bi * 4096 + bj) * 4 + kind;
     let s = _sites.get(key);
     if (s !== undefined) return s;

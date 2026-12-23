@@ -41,6 +41,7 @@
  * Collision uses a spatial hash of the same chunks.
  */
 
+import { BASIN, clearway } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 // Side effect: installs thin instancing on Mesh. Without it the calls below
@@ -249,6 +250,9 @@ export function pisteHalfWidth(k, z) {
 
 /** Metres into the forest from the nearest run's edge; negative on a run. */
 export function forestDepth(x, z) {
+    // The widest fork stays open across its entire traverse. Leave space
+    // for the bank lamps and feather the forest edge with long clearings.
+    if (BASIN) return clearway(x, z) - 29 - 13 * vnoise(x, z, 82, 140);
     const k0 = Math.round(x / PISTE_P);
     let e = Infinity;
     for (let k = k0 - 1; k <= k0 + 1; k++) {
@@ -783,6 +787,7 @@ export class Trees {
      * rectangle, for the lifts to build (`Lifts.rampSources`).
      */
     overRamps(x0, z0, x1, z1) {
+        if (BASIN) return [];
         const out = [];
         for (let cj = Math.floor(z0 / PYLON_Z); cj <= Math.floor((z1 + 40) / PYLON_Z); cj++) {
             for (let ci = Math.floor(x0 / PYLON_X); ci <= Math.floor(x1 / PYLON_X); ci++) {
@@ -796,6 +801,7 @@ export class Trees {
 
     /** The tree run in park cell (ci, cj), or null. Cached. */
     runAt(ci, cj) {
+        if (BASIN) return null;
         const key = ckey(ci, cj);
         let run = this._runs.get(key);
         if (run !== undefined) return run;
@@ -863,6 +869,7 @@ export class Trees {
      * over, or null where no strip long enough is clear. Cached.
      */
     hopAt(hi, hj) {
+        if (BASIN) return null;
         const key = ckey(hi, hj);
         let hop = this._hops.get(key);
         if (hop === undefined) {
@@ -931,9 +938,9 @@ export class Trees {
     /** Generate one chunk's trees: the forest, and any tree-run trees standing in it. */
     _chunk(ci, cj) {
         const x0 = ci * CHUNK, z0 = cj * CHUNK, x1 = x0 + CHUNK, z1 = z0 + CHUNK;
-        const clear = clearances(this.park, x0, z0, x1, z1, this);
-        const kickers = flights(this.park, x0, z0, x1, z1);
-        const runs = [...this.runsIn(x0, z0, x1, z1), ...this.hopsIn(x0, z0, x1, z1)];
+        const clear = BASIN ? null : clearances(this.park, x0, z0, x1, z1, this);
+        const kickers = BASIN ? null : flights(this.park, x0, z0, x1, z1);
+        const runs = BASIN ? [] : [...this.runsIn(x0, z0, x1, z1), ...this.hopsIn(x0, z0, x1, z1)];
         const trees = [];
         const n = CHUNK / CAND;
         for (let j = 0; j < n; j++) {
@@ -941,9 +948,14 @@ export class Trees {
                 const gi = ci * n + i, gj = cj * n + j;
                 const x = (gi + 0.15 + 0.7 * hash(gi, gj, 111)) * CAND;
                 const z = (gj + 0.15 + 0.7 * hash(gi, gj, 112)) * CAND;
-                const d = density(x, z);
+                // Windswept start, islands of short spruce, then closed forest.
+                // Vary the elevation of the tree line across the basin.
+                const canopy = BASIN ? smooth(Math.min(1, Math.max(0,
+                    (z - 330 + 380 * (vnoise(x, z, 165, 141) - 0.5)) / 820))) : 1;
+                if (!canopy) continue;
+                const d = density(x, z) * canopy;
                 if (d <= 0 || hash(gi, gj, 113) >= d * CAND * CAND) continue;
-                if (blocked(x, z, clear) || inFlight(x, z, kickers)) continue;
+                if (!BASIN && (blocked(x, z, clear) || inFlight(x, z, kickers))) continue;
                 let inRun = false;
                 for (const t of runs) {
                     if (x > t.box.x0 && x < t.box.x1 && z > t.box.z0 && z < t.box.z1) { inRun = true; break; }
@@ -953,7 +965,7 @@ export class Trees {
                 const e = forestDepth(x, z);
                 // Younger, shorter trees at the edge of the run.
                 const h = e < EDGE ? 6 + 7 * Math.pow(r(), 1.2) : 7.5 + 6.5 * r();
-                trees.push(tree(x, z, h, 0.82 + 0.32 * r(), r));
+                trees.push(tree(x, z, h * (0.5 + 0.5 * canopy), 0.82 + 0.32 * r(), r));
             }
         }
         // A run's own trees live in whichever chunks they stand in, so the
