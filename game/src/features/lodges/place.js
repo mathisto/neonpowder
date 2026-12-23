@@ -23,7 +23,7 @@ import { landmarkCell } from "../../world/reserve.js";
 import { WORLD_SEED } from "../../core/worldSeed.js";
 import { brandIndex, pickBrand } from "../../brands/assign.js";
 import { CAT_BLOCK, PASS, catLine, catRuns, gondolaAt } from "../machines/place.js";
-import { BLOCK as RACE_BLOCK, courseAtBlock } from "../rivals/courses.js";
+import { BLOCK as RACE_BLOCK, surveyCourse } from "../rivals/courses.js";
 
 /** One lodge at most in this much of each run, m. */
 export const LODGE_BLOCK = 520;
@@ -133,7 +133,11 @@ function toSegment(x, z, ax, az, bx, bz) {
  *   and the side of a kicker's, rail's or lift's lane, m
  * @returns {string|null}
  */
-export function conflict(world, x, z, r, { deep = 0, shoulder = -1.2, middle = MIDDLE, aside = 6 } = {}) {
+export function conflict(world, x, z, r, options) {
+    return allOf(findConflict(world, x, z, r, options));
+}
+
+function* findConflict(world, x, z, r, { deep = 0, shoulder = -1.2, middle = MIDDLE, aside = 6 } = {}) {
     const { park, trees } = world;
     if (Math.abs(x) < START[0] + r && z > START[1] - r && z < START[2] + r) return "start";
     const wood = forestDepth(x, z);
@@ -180,7 +184,7 @@ export function conflict(world, x, z, r, { deep = 0, shoulder = -1.2, middle = M
         if (Math.hypot((x - w.x) / (w.b + r + 2), (z - w.z) / (w.a + r + 8)) < 1 || Math.hypot(x - w.gx, z - w.gz) < r + 3) return "whale";
     }
     for (let j = Math.floor(z / RACE_BLOCK) - 3; j <= Math.floor(z / RACE_BLOCK); j++) {
-        const race = courseAtBlock(world, k, j);
+        const race = yield* surveyCourse(world, k, j);
         if (race && onRace(race, x, z, r)) return "race";
     }
     // Last, because the trees have to be grown to be asked.
@@ -211,9 +215,9 @@ function onRace(race, x, z, r) {
 }
 
 /** Is all of a plan clear, stood at (x, z) and turned by `yaw`? */
-function roomFor(world, plan, gap, x, z, yaw, may) {
+function* roomFor(world, plan, gap, x, z, yaw, may) {
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    for (const [px, pz, r] of plan) if (conflict(world, x + px * c + pz * s, z - px * s + pz * c, r + gap, may)) return false;
+    for (const [px, pz, r] of plan) if (yield* findConflict(world, x + px * c + pz * s, z - px * s + pz * c, r + gap, may)) return false;
     return true;
 }
 
@@ -272,12 +276,13 @@ export function* findLodge(world, k, j) {
         for (let i = 0; i < n && !found; i++) {
             const z = z0 + ((from + i / n) % 1) * span, w = pisteHalfWidth(k, z), m = Math.floor((w + LODGE_WOODS - (middle || MIDDLE) - 9) / off);
             for (let c = 0; c < 2 * m && !found; c++) {
+                if (c && !(c % 4)) yield;
                 // By the trees if there is room, else a little farther out on the snow.
                 const side = c & 1 ? -side0 : side0, x = pisteCenter(k, z) + side * (w + LODGE_WOODS - 6 - off * (c >> 1));
                 let yaw = Math.max(-0.6, Math.min(0.6, 0.85 * facing(k, x, z, 75)));
                 // Straight up the hill it is narrower.
-                if (middle && !roomFor(world, LODGE_ROOM, gap, x, z, yaw, may)) yaw *= 0.3;
-                if (!roomFor(world, LODGE_ROOM, gap, x, z, yaw, may) || others.some((l) => Math.hypot(l.x - x, l.z - z) < APART)) continue;
+                if (middle && !(yield* roomFor(world, LODGE_ROOM, gap, x, z, yaw, may))) yaw *= 0.3;
+                if (!(yield* roomFor(world, LODGE_ROOM, gap, x, z, yaw, may)) || others.some((l) => Math.hypot(l.x - x, l.z - z) < APART)) continue;
                 if (!seen(world, k, x, z - 9, 60)) continue;
                 found = { key, kind: "lodge", k, j, x, z, yaw, side, look: hash(k, j, 504), signs: signsOf(k, j) };
             }
@@ -285,6 +290,7 @@ export function* findLodge(world, k, j) {
         }
         if (found) break;
     }
+    if (_lodges.has(key)) return _lodges.get(key);
     _lodges.set(key, found);
     return found;
 }
@@ -343,6 +349,7 @@ export function* findBoards(world, k, i) {
             });
         });
     }
+    if (_boards.has(key)) return _boards.get(key);
     _boards.set(key, out);
     return out;
 }
@@ -376,6 +383,7 @@ function* find(world, k, i, kind, n, gap, least, may = { deep: BOARD_WOODS }) {
     const welcome = k === 0 && i < WELCOME, plan = KINDS[kind], side0 = hash(k, i, 511) < 0.5 ? -1 : 1, size = plan.panels[0][3];
     const reach = kind === "pair" ? 6 : kind === "big" ? 5 : kind === "one" ? 3.6 : 1.9, tries = [];
     for (let c = 0; c < n; c++) {
+        if ((c & 31) === 0) yield;
         const side = c & 1 ? -side0 : side0;
         let z = (i + 0.14 + 0.72 * hash(k * 64 + c, i, 512)) * BOARD_BLOCK;
         if (k === 0 && i === 0) z = 48 + (z / BOARD_BLOCK) * (BOARD_BLOCK - 55);
@@ -392,11 +400,11 @@ function* find(world, k, i, kind, n, gap, least, may = { deep: BOARD_WOODS }) {
     for (const t of tries) {
         const { x, z, yaw } = t;
         if (++asked % 4 === 0) yield;
-        if (!roomFor(world, plan.room, gap, x, z, yaw, may)) continue;
+        if (!(yield* roomFor(world, plan.room, gap, x, z, yaw, may))) continue;
         // Nothing in front of a lodge, and nothing against one.
         let hides = false;
         for (let j = Math.floor(z / LODGE_BLOCK) - 1; j <= Math.floor(z / LODGE_BLOCK) + 1; j++) {
-            const l = lodgeAt(world, k, j);
+            const l = yield* findLodge(world, k, j);
             if (l && (Math.hypot(l.x - x, l.z - z) < 19 || (z < l.z && l.z - z < 60 && Math.abs(l.x - x) < 15))) hides = true;
         }
         if (!hides && seen(world, k, x, z - 1, 55)) return t;
@@ -445,11 +453,11 @@ export function sitesIn(world, x0, z0, x1, z1, out = [], must = () => true) {
 
 /**
  * The searches for a stretch of run `k`, for doing them ahead of time: one race
- * course, one lodge or one board each, as generators that stop often. (A race
- * course is one long step: it is the rivals' own code, asked for its answer.)
+ * course, one lodge or one board each. Nested checks for nearby race gates
+ * and buildings must yield too, even outside the requested stretch.
  */
 export function* survey(world, k, z0, z1) {
-    for (let j = Math.max(0, Math.floor(z0 / RACE_BLOCK) - 3); j <= Math.floor(z1 / RACE_BLOCK); j++) { courseAtBlock(world, k, j); yield; }
+    for (let j = Math.max(0, Math.floor(z0 / RACE_BLOCK) - 3); j <= Math.floor(z1 / RACE_BLOCK); j++) { yield* surveyCourse(world, k, j); yield; }
     for (let j = Math.max(0, Math.floor(z0 / LODGE_BLOCK) - 1); j <= Math.floor(z1 / LODGE_BLOCK) + 1; j++) yield* findLodge(world, k, j);
     // A run of odd number asks what its neighbors have first.
     for (const n of k & 1 ? [k - 1, k + 1, k] : [k]) {

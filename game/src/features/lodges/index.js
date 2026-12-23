@@ -154,7 +154,12 @@ export function create(game) {
                 }
             })();
         }
-        while (work && deadline.timeRemaining() > 3) if (work.next().done) work = null;
+        // The browser can grant a long idle period even with the next
+        // render imminent. Check our own clock between candidate searches.
+        const stop = performance.now() + 1.5;
+        while (work && deadline.timeRemaining() > 3 && performance.now() < stop) {
+            if (work.next().done) work = null;
+        }
         soon();
     }
     /** A browser with no idle callback: one search at a time. */

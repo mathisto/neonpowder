@@ -140,16 +140,32 @@ const _cache = new Map();
 /** The course of run `k`, block `j`, or null where there is no room for a start. */
 export function courseAtBlock(world, k, j) {
     const id = "c" + k + "," + j;
-    if (!_cache.has(id)) _cache.set(id, build(world, k, j, id));
+    if (_cache.has(id)) return _cache.get(id);
+    // A rider already at a start needs the full result immediately.
+    const work = surveyCourse(world, k, j);
+    let step;
+    do { step = work.next(); } while (!step.done);
+    return step.value;
+}
+
+/** Build far courses incrementally without publishing partial gates. */
+export function* surveyCourse(world, k, j) {
+    const id = "c" + k + "," + j;
+    if (!_cache.has(id)) {
+        const course = yield* build(world, k, j, id);
+        // A restart or teleport can fill the cache while we are suspended.
+        if (!_cache.has(id)) _cache.set(id, course);
+    }
     return _cache.get(id);
 }
 
-function build(world, k, j, id) {
+function* build(world, k, j, id) {
     if (j < 0) return null;
     // The start: the first clear shelf in the block, wide enough for four.
     let start = null;
     const z0 = j * BLOCK + 90;
     for (let z = z0; !start && z < z0 + 320; z += 10) {
+        yield;
         for (let i = 0; i < 9 && !start; i++) {
             const x = pisteCenter(k, z) + (hash(k * 31 + i, Math.round(z), 401) - 0.5) * 1.3 * pisteHalfWidth(k, z);
             if (openSnow(world, x, z - 12, z + 42, 9)) start = { x, z };
@@ -163,6 +179,7 @@ function build(world, k, j, id) {
         const last = i === n - 1;
         let best = null, score = -1e9;
         for (let c = 0; c < 14; c++) {
+            yield;
             const z = pz + LEG_MIN + (LEG_MAX - LEG_MIN) * hash(k * 7 + c, j * 13 + i, 403);
             const room = pisteHalfWidth(k, z) - (last ? ARCH_HALF + 6 : CP_HALF + 1);
             // Toward either side of the run more than its middle.
