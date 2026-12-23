@@ -45,6 +45,11 @@ export class RailMeshes {
         this.scene = scene;
         this.park = park;
         this._warmColumn = -4;
+        // Flags probe the same static obstacles repeatedly. Keep the small
+        // neighborhood here, including rejected cells. Rider-built ramps
+        // and race gates are still checked dynamically in _inWay.
+        this._lampCells = new Map();
+        this._liftCells = new Map();
         // A crowded stretch has 82,000 vertices: with room for it from the start, all is never sent again on the way.
         this.ware = new ParkMesh("rails", { scene, sky, shadows }, { room: { v: 128000, i: 300000 } });
         this.mesh = this.ware.mesh;
@@ -89,12 +94,24 @@ export class RailMeshes {
         if (forestDepth(x, z) > -2 || coursesIn(x - 1.5, z - 6, x + 1.5, z + 4).length) return true;
         const { park } = this, k = Math.round(x / COL), j = Math.floor(z / BLOCK);
         for (let i = k - 1; i <= k + 1; i++) {
-            const L = liftAt(i, j, park) || gondolaAt(i, j, park);
+            const key = i + "," + j;
+            let L = this._liftCells.get(key);
+            if (L === undefined) {
+                L = liftAt(i, j, park) || gondolaAt(i, j, park) || null;
+                if (this._liftCells.size >= 128) this._liftCells.clear();
+                this._liftCells.set(key, L);
+            }
             if (L && Math.abs(x - L.x) < L.half + 1.6 && z > L.sites[0] - 30 && z < L.sites[L.sites.length - 1] + 14) return true;
         }
         const ci = Math.floor(x / PYLON_X), cj = Math.floor(z / PYLON_Z);
         for (let b = cj - 1; b <= cj + 1; b++) for (let a = ci - 1; a <= ci + 1; a++) {
-            const p = pylonAt(a, b, park);
+            const key = a + "," + b;
+            let p = this._lampCells.get(key);
+            if (p === undefined) {
+                p = pylonAt(a, b, park);
+                if (this._lampCells.size >= 512) this._lampCells.clear();
+                this._lampCells.set(key, p);
+            }
             if (p && Math.hypot(p.x - x, p.z - z) < 1.6) return true;
         }
         for (const f of park.featuresIn(x - 30, z - 50, x + 30, z + 50)) {

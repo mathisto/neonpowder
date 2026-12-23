@@ -57,5 +57,17 @@ try {
         assert.equal(row.value,immediate);
         assert.equal(courseAtBlock(world,9,1),immediate);
     }
-    console.log(JSON.stringify({seed,sites:sites.length,courses:courses.length,digest,rows},null,2));
+    const {RailMeshes}=await load("terrain/railMeshes");
+    const {dressingIn,freeSnow}=await load("render/parkware/dressing");
+    const rails=Object.assign(Object.create(RailMeshes.prototype),{park:world.park,_lampCells:new Map(),_liftCells:new Map()});
+    const sitesFree=(x,z,k)=>freeSnow(x,z,k)&&!rails._stands(x,z);
+    const flags=[...dressingIn(-300,-50,300,limit+600,sitesFree)];
+    const dressing=createHash("sha256").update(JSON.stringify(flags)).digest("hex");
+    const originalDressing = {
+        0:"f099d844cc9637b08a72326575b0255b436511fe3cac987fb769e4f4c1a4a1a2",
+        7:"d737437817ad5f27f0762be8b2d94989f706a280d75e4a1994b4088e70879b50",
+        31:"b5e62e0f4ec065179790be9112e207c825d5428edb5b3220d5d25206553150f9",
+    };
+    if(limit===2400 && Object.hasOwn(originalDressing,seed)) assert.equal(dressing,originalDressing[seed]);
+    console.log(JSON.stringify({seed,dressing,clusters:flags.length,sites:sites.length,courses:courses.length,digest,rows},null,2));
 } finally { await server.close(); }
