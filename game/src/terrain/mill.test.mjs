@@ -38,7 +38,7 @@ function survey() {
     return hf;
 }
 const hf = survey();
-for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route, () => {
+for (const hz of [30,60,144]) for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descent on fork combination "+route+" at "+hz+" Hz", () => {
     assert.ok(MILL);
     const c = new CharacterController(hf), rig = {chaseYaw:0, addTrauma() {}};
     c.position.set(0,hf.heightAt(0,0),0);
@@ -54,13 +54,14 @@ for (let route = 0; route < 2**FORKS.length; route++) test("Mill physical descen
         const yaw = Math.atan2(line(z)+(alt ? separation(z) : 0)-c.position.x,lead);
         input.moveX = c.grounded ? Math.min(1,Math.max(-1,(yaw-c.facing)*3)) : 0;
         const ground = c.grounded;
-        c.update(1/30,rig);
-        time += 1/30;
+        c.update(1/hz,rig);
+        time += 1/hz;
         if (ground && !c.grounded) flights.push(Math.round(c.position.z));
         worst = Math.max(worst,clearway(c.position.x,c.position.z));
     }
     const lips = [300, ...(route & 1 ? [715] : [625,815]), route & 2 ? 1350 : 1190,
         ...(route & 4 ? [2040] : [1780,1890]), 2390, route & 8 ? 2670 : 2540, 2870];
+    if (process.env.MEASURE) console.log({hz,route,time,worst,flights});
     assert.ok(lips.every(z => flights.some(at => Math.abs(at-z)<3)), JSON.stringify(flights));
     assert.ok(worst < 12 && time > 120 && time < 210);
     assert.ok(c.position.z >= FINISH && Math.abs(c.position.x) < GATE_HALF);

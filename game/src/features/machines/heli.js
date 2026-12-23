@@ -256,7 +256,7 @@ export class Heli {
      */
     _meet(ch) {
         if (ch.grounded || ch.rail || ch.captor || ch.bail > 0 || ch.airTime < 0.04) return false;
-        const p = ch.position, g = G * (ch.ext?.gravity ?? 1);
+        const p = ch.position, g = (ch.airGravity ?? G) * (ch.ext?.gravity ?? 1);
         if (Math.hypot(p.x - this.p.x, p.z - this.p.z) > REACH) return false;
         const { terrain } = this.game;
         const c = this._catch;
@@ -284,7 +284,7 @@ export class Heli {
 
     /** Slide in under the rider: the pull that puts the skid there on time, corrected every frame. */
     catch(dt, ch) {
-        const c = this._catch, p = ch.position, g = G * (ch.ext?.gravity ?? 1);
+        const c = this._catch, p = ch.position, g = (ch.airGravity ?? G) * (ch.ext?.gravity ?? 1);
         c.left -= dt;
         if (ch.grounded || ch.rail || ch.captor || ch.bail > 0 || c.left < -0.4) return void this._go(this.t < 0.2 ? "low" : "leave");
         const T = Math.max(c.left, 0), f = Math.atan2(ch.velocity.x, ch.velocity.z);

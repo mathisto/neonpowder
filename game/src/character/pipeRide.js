@@ -282,8 +282,7 @@ export class PipeRide {
                     c.pushHop(hop);
                     this.cancelIntent();
                     this.active = false;
-                    c._takeOff("jump");
-                    c.vy = gvy + pop;
+                    c._pop(ch * (0.55 + 0.45 * ch), gvy);
                     c.boardNormal.copyFrom(_up);
                     this._finishFrame(h);
                     return true;
@@ -436,16 +435,6 @@ export class PipeRide {
         const P = c.park.pipeAt(c.position.x, c.position.z, _pipe);
         const wall = P ? P.angle : a.tilt0;
         this.tilt = wall * (1 - 0.55 * Math.sin(Math.PI * p));
-    }
-
-    /** The impact speed for a landing into the pipe: into the wall, not straight down. */
-    impact() {
-        const c = this.c;
-        const P = c.park && c.park.pipeAt(c.position.x, c.position.z, _pipe);
-        if (!P) return undefined;
-        const th = P.angle;
-        const into = -(c.vy * Math.cos(th) - c.velocity.x * Math.sin(th));
-        return Math.max(0, into);
     }
 
     /** Just landed: back into the pipe, if this is one. */

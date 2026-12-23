@@ -111,7 +111,8 @@ export default async ({ run, log, page }) => {
                 T.need(!M.gondolas.live.has(T.key.slice(0, T.key.lastIndexOf(":"))), "the line is still in reach: not far enough");
             },
             async helicopter() {
-                await T.put(0, 1100, { facing: 0, speed: 12 });
+                // Same approach to the authored lip as machines.mjs.
+                await T.put(-10.2, 1266, { facing: 0, speed: 12 });
                 M.heli.call(null);
                 const cruise = (i) => { i.moveX = 0; if (ch.grounded) { ch.facing = 0; ch.velocity.set(0, 0, 14); } };
                 for (let n = 0; n < 3 && M.on?.kind !== "helicopter"; n++) {

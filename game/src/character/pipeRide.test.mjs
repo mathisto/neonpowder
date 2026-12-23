@@ -61,6 +61,19 @@ for (const hz of [30, 60, 144]) {
         }
     });
 
+    test("the floor gives the same small ollie as open snow at " + hz, () => {
+        const c = rider(0,0,45,0);
+        c.facing=0;
+        button(0,1);
+        for (let k=0; k<hz; k++) step(c,h);
+        button(0,0);
+        step(c,h);
+        assert.equal(c.airGravity,9.81);
+        for (let k=0; k<hz && !c.grounded; k++) step(c,h);
+        assert.ok(c.report.height > .54 && c.report.height < .57);
+        assert.equal(c.pipeRide.active,true);
+    });
+
     test("one hold gives one release on pipe, rail and open snow at " + hz + " Hz", () => {
         for (const type of ["pipe", "rail", "snow"]) {
             const c = rider();

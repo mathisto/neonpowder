@@ -74,13 +74,21 @@ const TUCK = 5.0;
 const BRAKE = 14;
 const DRAG = 0.42;
 const TURN = 2.35; // rad/s at full steer
-const GRIP = 7.5;
+// Limit ordinary turning demand with speed. At 25 m/s the old 2.35 rad/s
+// yaw command asked the snow to supply almost six times body weight sideways.
+// Let a deliberate emergency carve pivot into a skid instead.
+const CARVE_LIMIT = 20; // m/s², tune against the tightest Mill Creek approaches
 
 const GRAVITY = 17;
 /** Jump pop: a tap gives the low end, a full charge (CHARGE_T s) the high end. */
 const JUMP_TAP = 4.8;
 const JUMP_FULL = 10.6;
 const CHARGE_T = 0.6;
+// The rider alone can raise the board about 0.55 m on level snow. Park
+// features and pipe walls keep their tuned approach and landing arcs.
+const EARTH_G = 9.81;
+const OLLIE_TAP = 1.48;
+const OLLIE_FULL = 3.30;
 
 /**
  * Bunny hop: a tap pop (under HOP_TAP of a full charge) adds speed along the
@@ -116,10 +124,9 @@ const LIFT_GAP = 0.12;
  */
 const SPIN_MAX = Math.PI * 4;
 const FLIP_MAX = Math.PI * 3.2;
-const OLLIE_SPIN = Math.PI * 1.75;
-// A full charge reaches 3.30 m above a constant grade. Another 0.7 m
-// of space under the board distinguishes a natural lip or a drop.
-const TRICK_CLEARANCE = 4;
+const OLLIE_SPIN = Math.PI * 3.25;
+// A natural release needs about a metre of extra clearance to open flips.
+const TRICK_CLEARANCE = 1.6;
 /** Slowest a released rotation finishes at, rad/s. */
 const FINISH_MIN = Math.PI * 1.4;
 /** Stick past this counts as rotation input. */
@@ -370,6 +377,10 @@ export class CharacterController {
         this.crust = this.crustBreak = 0;
         /** Eased drag multiplier from the snow underfoot. */
         this.snowDrag = POWDER_DRAG;
+        this.airGravity = GRAVITY;
+        this._rollLoad = this._fore = this._compress = this._yawStep = 0;
+        /** Absolute edge load 0..1 and slip across the board in m/s. */
+        this.edgeLoad = this.edgeSlip = this.powder = 0;
         /** The snow underfoot: "powder", "groomed", "track" or "whale". */
         this.surface = "powder";
         /** Set for one frame when a berm hop fires: 0..1 strength. */
@@ -439,7 +450,13 @@ export class CharacterController {
         // A power carve turns two and a half times as hard.
         this.powerCarve = this.grounded && !this.pressDir && !bailing && this.speed > 3 ? input.powerCarve : 0;
         const turnK = this.pressDir ? 0.35 : this.powerCarve ? POWER_TURN : 1;
-        if (this.grounded) this.facing += steer * TURN * h * turnK;
+        if (this.grounded) {
+            // Preserve quick edge sets at low speed and small inputs at speed.
+            const rate = steer * TURN * turnK;
+            const limit = CARVE_LIMIT / Math.max(1, this.speed);
+            this._yawStep = h * (this.powerCarve ? rate : Scalar.Clamp(rate, -limit, limit));
+            this.facing += this._yawStep;
+        }
         const pipeYaw = this.pipeRide.camYaw();
         // A rider can roll backward while still pointing uphill. Keep
         // the last direction through a stop instead of flipping at zero.
@@ -479,14 +496,15 @@ export class CharacterController {
                 const k = c * (0.55 + 0.45 * c);
                 const perfect = this.lipZone && this._charge >= PERFECT_LO && this._charge <= PERFECT_HI;
                 this.pushHop(this.hopGain(c));
-                this.vy = (this._groundVy + (JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * this.ext.jump) * (perfect ? PERFECT_LIFT : 1);
-                this._takeOff(this.park?.kickerAt(this.position.x, this.position.z) ? "kicker" : "jump");
-                if (this.launch === "jump") {
-                    // Sample once, near the apex of a full charge. A natural
-                    // takeoff can earn a flip even without an authored kicker.
-                    const t = 0.62, p = this.position, v = this.velocity;
-                    const floor = this.terrain.heightAt(p.x + v.x * t, p.z + v.z * t);
-                    this._ollie = p.y + this.vy * t - 0.5 * GRAVITY * this.ext.gravity * t * t - floor < TRICK_CLEARANCE;
+                const kicker = this.park?.kickerAt(this.position.x, this.position.z);
+                if (kicker || this.ext.jump !== 1 || perfect) {
+                    this.vy = (this._groundVy + (JUMP_TAP + (JUMP_FULL - JUMP_TAP) * k) * this.ext.jump) * (perfect ? PERFECT_LIFT : 1);
+                    this._takeOff(kicker ? "kicker" : "jump");
+                } else {
+                    // Project the release along the current tangent, even on
+                    // the first frame after a teleport or another landing.
+                    const v = this.velocity;
+                    this._pop(k, -(_n.x * v.x + _n.z * v.z) / Math.max(_n.y, 0.2));
                 }
                 this.jump.perfect = perfect;
                 this.perfect = perfect;
@@ -533,8 +551,10 @@ export class CharacterController {
                 : groomSD(px0, pz0) < 0 ? "groomed" : "powder";
             const powder = surface === "powder" && !this.pipeRide.active ? powderDepth(px0, pz0) : 0;
             const pack = this.terrain.deform?.snowpack;
+            let packed = 0;
             if (pack?.enabled) {
                 pack.follow(px0, pz0);
+                if (surface === "powder") packed = pack.packed?.(px0, pz0) || 0;
                 const cover = powder > 0.54 && this.grounded && this.surf > 0.02 && !this.rail && !this.onWater && !this.park?.pipeAt(px0, pz0)
                     ? crustCover(powder) : 0;
                 const { x: vx, z: vz } = this.velocity;
@@ -544,9 +564,11 @@ export class CharacterController {
                 this.crustBreak = pack.load(px0, pz0, cover, pressure, h);
                 this.crust = pack.intact;
             }
+            this.powder = powder * (1 - packed);
+            const loose = POWDER_DRAG * (0.92 + 0.20 * powder - 0.28 * this.crust);
             const want = surface === "whale" ? WHALE_DRAG : surface === "track" ? TRACK_DRAG
                 : surface === "groomed" ? GROOM_DRAG
-                : this.pipeRide.active ? POWDER_DRAG : POWDER_DRAG * (0.92 + 0.20 * powder - 0.28 * this.crust);
+                : this.pipeRide.active ? POWDER_DRAG : loose + (TRACK_DRAG - loose) * packed;
             this.snowDrag = expDamp(this.snowDrag, want, want < this.snowDrag ? 6 : 2.5, h);
             if (this.grounded && !this.rail) {
                 // Plowing into a whale: one heavy thump. Fresh corduroy: a fine,
@@ -622,9 +644,9 @@ export class CharacterController {
 
         if (!this.grounded && !leftCrest) {
             this.airTime += h;
-            const dv = GRAVITY * this.ext.gravity * h;
+            const dv = this.airGravity * this.ext.gravity * h;
             this.vy -= dv;
-            this.position.y += (this.vy + (this.mill ? dv * 0.5 : 0)) * h;
+            this.position.y += (this.vy + (this.mill || this.airGravity === EARTH_G ? dv * 0.5 : 0)) * h;
             this._airStep(h);
             this.pipeRide.airStep(h);
             // Coming down onto a rail?
@@ -633,7 +655,7 @@ export class CharacterController {
                 return;
             }
             if (this.position.y <= gy) {
-                this._land(gy, rig, this.pipeRide.impact());
+                this._land(gy, rig);
                 this.pipeRide.landed();
                 const pack = this.terrain.deform?.snowpack;
                 if (pack?.enabled && this.tracks && this.surface === "powder" && this.landImpact > 2 &&
@@ -760,6 +782,18 @@ export class CharacterController {
         rumble(0.9, 0.8, 220);
     }
 
+    /** One ordinary release on open snow or the floor of a halfpipe. */
+    _pop(k, tangent) {
+        this.vy = tangent + OLLIE_TAP + (OLLIE_FULL - OLLIE_TAP) * k;
+        this._takeOff("jump");
+        this.airGravity = EARTH_G;
+        // Predict near the end of a full hop. Long natural drops can earn
+        // inversions but never switch gravity midway through the motion.
+        const t = 0.62, p = this.position, v = this.velocity;
+        const floor = this.terrain.heightAt(p.x + v.x * t, p.z + v.z * t);
+        this._ollie = p.y + (this.vy - 0.5 * EARTH_G * this.ext.gravity * t) * t - floor < TRICK_CLEARANCE;
+    }
+
     _takeOff(why) {
         // Popped off the front end with a jump: a nollie.
         const nollie = why === "jump" && this.pressDir > 0;
@@ -777,6 +811,7 @@ export class CharacterController {
             this._charge = 0;
         }
         this.launch = why;
+        this.airGravity = GRAVITY;
         this._ollie = false;
         this._trim = 0;
         // A launch kicker (a cable kicker, a ramp before a tower or a stand of
@@ -816,6 +851,8 @@ export class CharacterController {
             this.pipeRide.air = null;
             this.pipeRide.drift = this.pipeRide.tilt = this.pipeRide.angle = 0;
             this.pipeRide._uphill = false;
+            this.edgeLoad = this.edgeSlip = this.powder = 0;
+            this._rollLoad = this._fore = this._compress = this._yawStep = 0;
             this._reverseView = false;
         }
         this.captor = null;
@@ -969,7 +1006,16 @@ export class CharacterController {
     _land(gy, rig, impact) {
         const j = this.jump;
         if (this.tweak && input.jumpHeld) this._tweakHeld = true;
-        this.landImpact = impact ?? Math.max(0, this._groundVy - this.vy);
+        // Relative approach speed perpendicular to the landing, independent
+        // of takeoff angle. Remove the last fraction of a step below the plane.
+        if (impact === undefined) {
+            const n = this.groundNormal;
+            const closing = -(n.x * this.velocity.x + n.y * this.vy + n.z * this.velocity.z);
+            const extra = 2 * this.airGravity * this.ext.gravity * n.y * n.y * (gy - this.position.y);
+            impact = closing > 0 ? Math.sqrt(Math.max(0, closing * closing - extra)) : 0;
+        }
+        this.landImpact = impact;
+        this._compress = Scalar.Clamp((impact - 2) / 9, 0, 1);
         this.position.y = gy;
         this.grounded = true;
         this._groundVy = 0;
@@ -1298,6 +1344,16 @@ export class CharacterController {
         this.grab01 = expDamp(this.grab01, this.grab ? 1 : 0, this.grab ? 14 : 8, h);
         this.tweak01 = expDamp(this.tweak01 || 0, this.tweak && !this.grounded ? 1 : 0, 10, h);
 
+        if (this.pipeRide.active) this.powder = 0;
+        if (!this.grounded || this.rail || this.bail > 0 || this.captor || this.onWater) {
+            this.edgeLoad = this.edgeSlip = 0;
+            this._rollLoad = expDamp(this._rollLoad, 0, 12, h);
+            this._fore = expDamp(this._fore, 0, 9, h);
+            this._compress = 0;
+        } else {
+            const slip = this.velocity.x * Math.cos(this.facing) - this.velocity.z * Math.sin(this.facing);
+            this.edgeSlip = Math.abs(slip);
+        }
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
         this.speed01 = Scalar.Clamp(this.speed / 19.5, 0, 1);
         if (this.grounded) this.topSpeed = Math.max(this.topSpeed, this.speed);
@@ -1432,18 +1488,38 @@ export class CharacterController {
             this.velocity.z -= fz * cut;
         }
 
-        // Edge grip: kill sideways velocity, but not entirely.
+        // Rolling to the other edge passes through a flat base. The leading
+        // foot engages the cut. Tail pressure floats in loose snow but gives
+        // the nose less purchase. Keep a press's balance input independent.
+        const fore = !this.pressDir && !bailing ? input.weight || 0 : 0;
+        this._fore = expDamp(this._fore, fore, 8, h);
+        const request = Scalar.Clamp(steer * TURN * vf / CARVE_LIMIT, -1, 1);
+        this._rollLoad = expDamp(this._rollLoad, request, 11, h);
+        this._compress = expDamp(this._compress, 0, 10, h);
+        const pressure = (1 + 0.18 * this._fore) * (1 - 0.38 * this._compress);
+        this.edgeLoad = Math.min(1, Math.abs(this._rollLoad) * pressure);
         const rx = Math.cos(this.facing);
         const rz = -Math.sin(this.facing);
         const lat = this.velocity.x * rx + this.velocity.z * rz;
-        const grip = Math.min(1, GRIP * h);
-        this.velocity.x -= rx * lat * grip;
-        this.velocity.z -= rz * lat * grip;
+        // Rate and finite snow shear capacity are distinct. Overload the
+        // edge and the rider skids across the board until alignment returns.
+        const depth = this.pipeRide.active ? 0 : this.powder;
+        const hold = 1 - depth * 0.30;
+        const rate = 5.6 + 10 * this.edgeLoad * hold;
+        const maxForce = (12 + 15 * this.edgeLoad) * hold * pressure;
+        // Spread the new lateral speed from yaw over the whole step. If
+        // applied at the start, a 30 Hz edge damps it far more than at 144.
+        const x = rate * h, decay = Math.exp(-x);
+        const turn = this._yawStep * vf;
+        const delta = lat * (1 - decay) + turn * ((1 - decay) / x - decay);
+        const cut = Scalar.Clamp(delta, -maxForce * h, maxForce * h);
+        this.velocity.x -= rx * cut;
+        this.velocity.z -= rz * cut;
 
         // Quadratic drag, lighter in a tuck, heavier in fresh powder.
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            const k0 = 1 - 0.3 * tuck;
+            const k0 = (1 - 0.3 * tuck) * (1 + 0.16 * this._fore * depth);
             const drag = DRAG * k0 * this.snowDrag * s * s * 0.02 + 0.9;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;

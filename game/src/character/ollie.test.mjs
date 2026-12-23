@@ -57,6 +57,105 @@ for (const hz of [30,60,144]) {
             assert.ok(c.flip < -2 * Math.PI, String(c.flip));
         }
     });
+    test("a flat ollie unloads to realistic heights without summoning a skid at " + hz, () => {
+        for (const [charge,lo,hi] of [[0.06,0.12,0.14],[0.70,0.54,0.57]]) {
+            const c = rider();
+            c.velocity.z = c.speed = 14;
+            const heli = new Heli({ terrain: { ...c.terrain, heightfield: { covers: () => true } } }, {});
+            c.input.jumpHeld = true;
+            for (let i=0; i<charge*hz; i++) c.update(h,rig);
+            c.input.jumpHeld = false;
+            for (let i=0; i<hz; i++) {
+                c.update(h,rig);
+                if (c.grounded) break;
+                assert.equal(c.airGravity, 9.81);
+                // Even a perfectly aligned aircraft has too little clearance.
+                heli.p.z = c.position.z;
+                heli.v.z = c.velocity.z;
+                assert.equal(heli._meet(c), false);
+            }
+            const { height, airTime } = c.report;
+            if (process.env.MEASURE) console.log({hz,charge,height,airTime,impact:c.landImpact});
+            assert.ok(height>lo && height<hi);
+            assert.ok(Math.abs(2*c.landImpact/9.81-airTime) < h+1e-6);
+            c.launchFrom("kicker", 0, 6, 12);
+            assert.equal(c.airGravity,17);
+        }
+    });
+    test("landing pressure follows the new slope, not the takeoff at " + hz, () => {
+        for (const grade of [0,0.3,0.5,-0.2]) {
+            const c = rider((x,z)=>-grade*z);
+            c.terrain.normalAt = (x,z,n)=>n.set(0,1,grade).normalize();
+            c.launchFrom("crest",0,-10,20);
+            c.position.y = 0.10;
+            c._groundVy = 99;
+            for (let i=0; i<hz && !c.grounded; i++) c.update(h,rig);
+            assert.ok(c.grounded);
+            const expected = Math.sqrt((10-grade*20)**2+2*17*.10)/Math.hypot(1,grade);
+            // Authored arcs keep semi-implicit integration, with at most one
+            // step of vertical velocity error on the last partial step.
+            assert.ok(Math.abs(c.landImpact-expected)<17*h, String(c.landImpact));
+        }
+    });
+    test("edge transfer and fore pressure engage a finite grip at " + hz, () => {
+        function carve(powder=0, weight=0, steer=1) {
+            const c = rider();
+            c.powder=powder;
+            c.surface = powder ? "powder" : "track";
+            c.snowDrag = powder ? 1.4 : 0.9;
+            c.input.weight = weight;
+            c.input.moveX = steer;
+            c.velocity.z = c.speed = 28;
+            let peak = 0, slip = 0;
+            for (let i=0; i<hz*.5; i++) {
+                c.update(h,rig);
+                const a = c.acceleration;
+                peak = Math.max(peak,Math.abs(a.x*Math.cos(c.facing)-a.z*Math.sin(c.facing)));
+                slip = Math.max(slip,c.edgeSlip);
+            }
+            if (process.env.MEASURE) console.log({hz,powder,weight,steer,peak,slip,speed:c.speed});
+            return {c,peak,slip};
+        }
+        const {c,peak,slip} = carve();
+        assert.ok(peak>19 && peak<21);
+        assert.ok(slip>1.30 && slip<1.39);
+        assert.ok(c.edgeLoad>0.95);
+        c.input.moveX = -1;
+        let min=1;
+        for(let i=0;i<hz*.5;i++) {
+            c.update(h,rig); min=Math.min(min,c.edgeLoad);
+        }
+        assert.ok(min<0.14 && c.edgeLoad>0.95);
+        assert.ok(carve(.95).slip > slip);
+        const fore = carve(.95,1,.24);
+        const aft = carve(.95,-1,.24);
+        assert.ok(fore.c.edgeLoad > aft.c.edgeLoad);
+        assert.ok(fore.slip < aft.slip && aft.c.speed > fore.c.speed);
+        c.launchFrom("place",0,0,0);
+        assert.equal(c.edgeLoad+c.edgeSlip+c.powder,0);
+    });
+    test("compaction reduces drag and the loose layer on a second pass at " + hz, () => {
+        const c=rider();
+        c.tracks={ sense(){}, crossed:0, inTrack:false };
+        let packed=0;
+        c.terrain.deform={snowpack:{
+            enabled:true, follow(){}, load(){return 0;}, intact:0, packed(){return packed;},
+        }};
+        c.input.brake=1;
+        // Locate a powder patch without relying on a particular world seed.
+        for(let x=-80;x<80;x+=4) {
+            c.position.x=x;
+            c.update(h,rig);
+            if(c.surface==="powder" && c.powder>.4) break;
+        }
+        assert.ok(c.powder>.4);
+        const original=c.powder, drag=c.snowDrag;
+        packed=.68;
+        for(let i=0; i<hz; i++) c.update(h,rig);
+        assert.ok(Math.abs(c.powder-original*.32)<1e-6);
+        assert.ok(c.snowDrag<drag-.1);
+    });
+
     test("manual correction counters drift independently of steering at " + hz, () => {
         for (const sign of [-1,1]) {
             const c = rider();

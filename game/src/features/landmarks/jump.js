@@ -62,10 +62,6 @@ export class JumpFlight {
         if (this.flight) {
             const fall = Math.max(0, -ch.vy) / GLIDE_FALL;
             e.gravity *= AIR_GRAVITY * Math.max(0.02, 1 - fall * fall);
-            // The controller judges a landing against the snow it left from.
-            // Here that is a steep lip, a long way up: use the snow below.
-            const n = ch.groundNormal;
-            ch._groundVy = -(n.x * ch.velocity.x + n.z * ch.velocity.z) / Math.max(n.y, 0.2);
         }
     }
 

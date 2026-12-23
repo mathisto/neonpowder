@@ -92,8 +92,9 @@ export default async ({ run, log }) => {
         need(await catchChair(), "the chair was not caught a second time");
         await restart("chair");
 
-        // The helicopter's low pass: ride beside it, pop, and come down on a skid.
-        await put(0, 1100, { facing: 0, speed: 12 });
+        // A flat ollie no longer reaches the skid. Charge up the actual jump
+        // at z 1368 on the default seed, then meet the low pass on descent.
+        await put(-10.2, 1266, { facing: 0, speed: 12 });
         M.heli.call(null);
         const cruise = (i) => { i.moveX = 0; if (ch.grounded) { ch.facing = 0; ch.velocity.set(0, 0, 14); } };
         let tries = 0;
