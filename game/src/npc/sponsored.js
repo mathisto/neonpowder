@@ -4,7 +4,7 @@
  *
  * About half the hill wears nobody's name. The other half wears one brand from
  * head to foot, in one of that brand's outfits (brands/data.js). A board is
- * bought apart from the jacket, so the two need not match; skis are Obergrat's.
+ * bought apart from the jacket, so the two need not match; skis are Headwall Press's.
  *
  * It all comes from a hash of the seed. `randomOutfit` is asked first and what
  * it draws is kept, so everyone without a sponsor looks as they always have.
@@ -29,7 +29,7 @@ const CUT = {
     halflight: { pattern: ["plain", "yoke"] },
     wrongfoot: { pattern: ["plain", "yoke", "sleeves"], top: ["shell"] },
     obergrat: { pattern: ["yoke", "diagonal", "sleeves"], top: ["shell"] },
-    // Black, and black again. The silver coat would be seen.
+    // Reserve the warm lining for details.
     murk: { pattern: ["plain"], top: ["shell", "puffer"], outfits: [0, 2] },
     clacker: { pattern: ["yoke", "plain"] },
     bigduvet: { pattern: ["plain", "yoke"], top: ["puffer"] },
@@ -89,7 +89,7 @@ export function hillOutfit(seed, gear = "board") {
         o.look.pattern = pick(cut.pattern, 2);
         if (cut.top) o.look.top = pick(cut.top, 3);
         wear(o, brand, pick(cut.outfits || [0, 1, 2], 4));
-        // A hint of the lining is all the color anyone gets from Whom.
+        // Keep the Late Glass trim subdued.
         if (BRANDS[brand].id === "murk") o[SLOT.TRIM] = o[SLOT.STRAP] = [...o[SLOT.TRIM].slice(0, 3).map((v) => v * 0.3), 0.68];
     }
     if (gear === "ski") {

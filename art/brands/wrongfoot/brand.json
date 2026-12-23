@@ -1,54 +1,110 @@
 {
   "id": "wrongfoot",
-  "name": "Wrongfoot",
-  "tagline": "Both ends are the front.",
-  "category": "Park snowboards",
-  "story": "Two cousins learned to skate from a film shown on a laundry bedsheet, sitting behind the sheet because the good seats were taken, and have done everything backward since.",
+  "name": "Bench Nine",
+  "tagline": "Built behind the rope tow.",
+  "category": "A hill workshop pressing repairable park twins",
+  "story": "Every deck gets a shop number under the front foot. Bring a chipped edge to the bench after closing.",
   "colors": {
-    "cloth": "#ff5a0a",
-    "ink": "#121110",
-    "accent": "#f8f6ef",
-    "cone": "#ff5a0a",
-    "paper": "#f8f6ef",
-    "toner": "#121110"
+    "cloth": "#702f21",
+    "ink": "#f5e4c7",
+    "accent": "#dba058"
   },
-  "voice": "Prints corrections, politely and exactly, for things nobody else noticed, and takes the blame for all of them.",
-  "reward": {"item": "wrongfoot-board3", "note": "Correction. The second rail was intentional."},
   "ads": [
-    "Please read this sign backward.",
-    "Both ends are the front.",
-    "Sorry about your rail.",
-    "Lost: one right foot. Reward: a spare left.",
-    "Correction: Switch is not a person. We apologize to Switch.",
-    "Correction: the crash on page 4 was the trick.",
-    "If it felt strange, do it again the same way.",
-    "Finish last today and we owe you a board.",
-    "Would the owner of a black board please check which way he was going.",
-    "Dennis has never snowboarded. Dennis is on every board.",
-    "Our scissors are left-handed. Our cutter is learning.",
-    "Issue 9 is out. Issue 8 is still wet.",
-    "Dot saw your landing. She would like to print it."
+    "Built behind the rope tow.",
+    "Every deck gets a shop number under the front foot.",
+    "Bring a chipped edge to the bench after closing.",
+    "Shop Twin 152",
+    "Tow yard",
+    "A hill workshop pressing repairable park twins",
+    "Shop Twin 152 · exposed ply, stamped serial",
+    "Link the three yard rails without touching snow"
   ],
   "gear": [
-    { "name": "Long Dennis", "kind": "board", "line": "He is taller than you and he stands worse.", "feel": "Soft all the way through, so presses and butters hold longer and sloppy landings are forgiven. It wanders at high speed." },
-    { "name": "Team Photo", "kind": "board", "line": "Ten toes. All of them were told to smile.", "feel": "A perfectly even twin that rides switch as well as it rides forward, so there is no penalty for landing backward." },
-    { "name": "Eight Lefts", "kind": "board", "line": "He bought four pairs. The shop kept the other half.", "feel": "Stiffer, with extra edge under each foot. It grips on metal and pops higher, and it bites if you land crooked." },
-    { "name": "Sheet Music", "kind": "pants", "line": "Cut from a hotel's bedsheets. The hotel knows.", "feel": "Baggy enough to slow you a little in the air and make every grab look bigger." },
-    { "name": "Both Mitts", "kind": "gloves", "line": "Two lefts. You get used to it by lunch.", "feel": "Easier grabs with the front hand, clumsier ones with the back." },
-    { "name": "The Lid", "kind": "beanie", "line": "Pull it down until the crowd goes away.", "feel": "Steadies your nerves in contests, so the balance meter shakes less when people are watching." },
-    { "name": "Third Drawer Wax", "kind": "wax", "line": "We found it in the laundry. It works on zippers too.", "feel": "Quick on slush and boxes, ordinary everywhere else." },
-    { "name": "The Backward Lesson", "kind": "service", "line": "One hour with Ig. Bring the foot you don't use.", "feel": "Raises switch riding a notch and teaches you to save a bad landing." }
+    {
+      "name": "Shop Twin 152",
+      "kind": "board",
+      "line": "Every deck gets a shop number under the front foot."
+    },
+    {
+      "name": "Shop Twin 156",
+      "kind": "board",
+      "line": "156 cm team edition."
+    },
+    {
+      "name": "Shop Twin 149",
+      "kind": "board",
+      "line": "149 cm team edition."
+    },
+    {
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
+    },
+    {
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
+    },
+    {
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    }
   ],
-  "places": ["board", "kicker", "billboard", "fence", "loading-screen", "slalom", "chair", "lodge", "jacket", "checkpoint", "lift-pad", "cat", "snow-gun", "cabin", "tower", "helicopter"],
   "outfits": [
-    { "name": "Toner Low", "jacket": "#121110", "panel": "#f8f6ef", "pants": "#f8f6ef", "trim": "#ff5a0a", "hat": "#ff5a0a" },
-    { "name": "Road Crew", "jacket": "#ff5a0a", "panel": "#121110", "pants": "#121110", "trim": "#f8f6ef", "hat": "#121110" },
-    { "name": "Clean Sheet", "jacket": "#f8f6ef", "panel": "#ff5a0a", "pants": "#121110", "trim": "#121110", "hat": "#f8f6ef" }
+    {
+      "name": "Team",
+      "jacket": "#702f21",
+      "panel": "#191f26",
+      "trim": "#dba058",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#dba058",
+      "panel": "#702f21",
+      "trim": "#f5e4c7",
+      "pants": "#23272b",
+      "hat": "#702f21"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#f5e4c7",
+      "panel": "#702f21",
+      "trim": "#dba058",
+      "pants": "#23272b",
+      "hat": "#702f21"
+    }
+  ],
+  "places": [
+    "board",
+    "kicker",
+    "billboard",
+    "fence",
+    "loading-screen",
+    "slalom",
+    "chair",
+    "lodge",
+    "jacket",
+    "checkpoint",
+    "lift-pad",
+    "cat",
+    "snow-gun",
+    "cabin",
+    "tower",
+    "helicopter"
   ],
   "sponsor": {
-    "wants": "Riders who land backward, fall in new ways and go straight back up: switch landings, long presses, rails taken at the wrong end, and anyone who finished last twice in a week.",
-    "gives": "A board every time you wear one out, a page in Errata, a spare left glove, and free laundry on Tuesdays.",
-    "quirk": "Any trick you land by accident is yours to name, but you must write down how it went wrong and mail it in before the next snowfall.",
-    "contact": { "name": "Dot Marrable", "line": "Co-founder. She calls from the laundry, so half of every offer is lost under the dryers." }
+    "contact": {
+      "name": "Dot Marrable",
+      "line": "Tow yard team lead."
+    },
+    "wants": "Link the three yard rails without touching snow",
+    "gives": "Shop Twin 152 · exposed ply, stamped serial"
+  },
+  "reward": {
+    "item": "wrongfoot-board3",
+    "note": "Every deck gets a shop number under the front foot."
   }
 }

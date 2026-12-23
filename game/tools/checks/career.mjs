@@ -41,7 +41,7 @@ export default async ({ page, run, log }) => {
         return [receipt, expanded, JSON.parse(localStorage.getItem("corduroy.runs.v1"))[0].score,
             g.features.by.goals.owned.has("thirdthermos-jacket"), banner.textContent];
     });
-    assert.match(completed[0], /Summit insulated shell/);
+    assert.match(completed[0], /Ferry 3L/);
     assert.doesNotMatch(completed[0], /Spare Mug|Best trick|Share this run/);
     assert.match(completed[1], /Best trick/);
     assert.deepEqual(completed.slice(2,4), [5544, true]);

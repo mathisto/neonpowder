@@ -1,83 +1,80 @@
 {
   "id": "murk",
-  "name": "Whom",
-  "tagline": "See everyone. Be anyone.",
-  "category": "Goggles",
-  "story": "A fairground mirror maker noticed that people in front of a mirror never look at who is holding it, and she has been hiding shy riders behind good lenses ever since.",
+  "name": "Late Glass",
+  "tagline": "Read the last turn.",
+  "category": "Low-light optics for evening sessions",
+  "story": "The rose lens goes on when the shadows meet. A smoke strap cuts reflections at the frame.",
   "colors": {
-    "cloth": "#0b0b0f",
-    "ink": "#f6f8fa",
-    "accent": "#5fdc98",
-    "silver": "#c3c9d2",
-    "steel": "#737b88",
-    "violet": "#5a2fb4",
-    "teal": "#1f9f9c"
+    "cloth": "#301f33",
+    "ink": "#fbe4dc",
+    "accent": "#e09585"
   },
-  "voice": "Polite, brief and slightly to one side of you, like someone answering a door they had hoped you wouldn't knock on.",
-  "reward": {"item": "murk-board", "note": "The other rider saw a shadow."},
   "ads": [
-    "You haven't seen me.",
-    "You again.",
-    "Don't wave.",
-    "Somebody just passed you.",
-    "Nobody you know.",
-    "You look well. That's the lens.",
-    "Whom? Exactly.",
-    "Our team rider won today. We'll leave it there.",
-    "The person you're waiting for took the other run.",
-    "Goggles for the third chair along.",
-    "Would the owner of the black jacket please carry on.",
-    "Your hat is crooked. Lean in, we'll wait.",
-    "Ask at the counter. Pointing is fine."
+    "Read the last turn.",
+    "The rose lens goes on when the shadows meet.",
+    "A smoke strap cuts reflections at the frame.",
+    "Dusk lens",
+    "Night laps",
+    "Low-light optics for evening sessions",
+    "Dusk lens · rose tint, smoke strap",
+    "Beat the night split on all three sectors"
   ],
   "gear": [
     {
-      "name": "The O",
-      "kind": "goggles",
-      "line": "Everyone who looks at you will fix their hair.",
-      "feel": "A mirror lens so clean that rivals see themselves and lose sight of where you're looking, with a wide clear view from inside."
+      "name": "Dusk 155",
+      "kind": "board",
+      "line": "The rose lens goes on when the shadows meet."
     },
     {
-      "name": "The Other O",
-      "kind": "goggles",
-      "line": "For when it's already hard to see you.",
-      "feel": "A pale lens that pulls bumps and edges out of fog, flat light and night runs."
-    },
-    {
-      "name": "Which Way",
-      "kind": "helmet",
-      "line": "The back is the same as the front.",
-      "feel": "Striped all round, so nobody behind you can guess your next turn."
-    },
-    {
-      "name": "The Reversible Alibi",
+      "name": "Afterlight Shell",
       "kind": "jacket",
-      "line": "Black going up. Striped coming down.",
-      "feel": "Turn it inside out and whoever was following you, dog included, has to start again."
+      "line": "A smoke strap cuts reflections at the frame."
     },
     {
-      "name": "Hat, Low",
-      "kind": "beanie",
-      "line": "Pull until quiet.",
-      "feel": "Covers the ears properly, so wind and small talk both drop to a murmur."
+      "name": "Dusk lens",
+      "kind": "signature",
+      "line": "Rose tint, smoke strap."
     },
     {
-      "name": "No Reply",
-      "kind": "gloves",
-      "line": "Far too thick for a phone.",
-      "feel": "Very warm hands and a good reason for not having answered."
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
     },
     {
-      "name": "The Side Door",
-      "kind": "pass",
-      "line": "There is another way onto this lift.",
-      "feel": "Opens the staff gate, so you skip the line without having to stand in one and be recognized."
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
     },
     {
-      "name": "Left at the Counter",
-      "kind": "service",
-      "line": "Put the scratched one down and go to lunch.",
-      "feel": "A fresh lens is waiting when you come back, and you never have to explain what happened."
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    }
+  ],
+  "outfits": [
+    {
+      "name": "Team",
+      "jacket": "#301f33",
+      "panel": "#191f26",
+      "trim": "#e09585",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#e09585",
+      "panel": "#301f33",
+      "trim": "#fbe4dc",
+      "pants": "#23272b",
+      "hat": "#301f33"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#fbe4dc",
+      "panel": "#301f33",
+      "trim": "#e09585",
+      "pants": "#23272b",
+      "hat": "#301f33"
     }
   ],
   "places": [
@@ -98,39 +95,16 @@
     "snow-gun",
     "cat"
   ],
-  "outfits": [
-    {
-      "name": "Third Chair Along",
-      "jacket": "#0b0b0f",
-      "panel": "#c3c9d2",
-      "pants": "#1b1d24",
-      "trim": "#5a2fb4",
-      "hat": "#0b0b0f"
-    },
-    {
-      "name": "Hall of Mirrors",
-      "jacket": "#c3c9d2",
-      "panel": "#0b0b0f",
-      "pants": "#0b0b0f",
-      "trim": "#1f9f9c",
-      "hat": "#f6f8fa"
-    },
-    {
-      "name": "Puddle at Night",
-      "jacket": "#1b1d24",
-      "panel": "#2b1460",
-      "pants": "#0b0b0f",
-      "trim": "#5fdc98",
-      "hat": "#737b88"
-    }
-  ],
   "sponsor": {
-    "wants": "A rider who does the hard line when the lift is stopped and doesn't mention it at dinner: clean landings, long runs without a fall, night laps, and overtakes the other rider only notices at the bottom.",
-    "gives": "A new lens whenever one is scratched, the key to the side doors, a modest fee in an unmarked envelope, and a team board with somebody else's reflection on it.",
-    "quirk": "If a fan recognizes you in the lodge, you must agree that yes, people do say you look like them.",
     "contact": {
       "name": "Perrin",
-      "line": "Calls from the chair in front of yours and has never once turned round."
-    }
+      "line": "Night laps team lead."
+    },
+    "wants": "Beat the night split on all three sectors",
+    "gives": "Dusk lens · rose tint, smoke strap"
+  },
+  "reward": {
+    "item": "murk-board",
+    "note": "The rose lens goes on when the shadows meet."
   }
 }

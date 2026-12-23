@@ -16,25 +16,17 @@ const NUM = (v) => Math.round(v).toLocaleString("en-US");
  * @type {[string, (r: any, at: any) => number, (r: any, at: any) => string][]}
  */
 const NOTICES = [
-    ["lastrun", (r) => (/Drifthound/.test(r.cause || "") ? 9 : r.bails / 3), (r) => (/Drifthound/.test(r.cause || "") ? "Mauled? That's page two." : "We'll be along shortly.")],
-    ["slicks", (r) => (r.topSpeed * 3.6) / 115, (r) => `You did ${NUM(r.topSpeed * 3.6)} km/h. We'll be telling it as ${NUM(r.topSpeed * 3.6 * 2)}.`],
-    ["obergrat", (r) => r.gates / 12, (r) => `${NUM(r.gates)} gates. We counted.`],
-    ["yowl", (r) => r.bestPts / 2000, () => "We heard that one from the parking lot."],
-    ["sundayriot", (r) => r.longestChain / 7, (r) => `${NUM(r.longestChain)} tricks in one chain. Somebody complained.`],
-    ["clacker", (r) => (r.bails ? 0 : r.tricks / 12), (r) => `${NUM(r.tricks)} tricks, no falls. Walt didn't look up.`],
-    ["wrongfoot", (r, at) => (at.of > 3 && at.place === at.of ? 1.4 : 0), () => "Your lowest one yet. We'd like to print it."],
-    ["longway", (r) => r.distance / 4000, (r) => `You went ${(r.distance / 1000).toFixed(1)} km. There was a shorter way.`],
-    ["bigduvet", (r) => (r.tricks || r.elapsed < 30 ? 0 : 1.2), () => "No tricks at all. That looked restful."],
-    ["murk", (r, at) => (at.night ? 1.1 : 0), () => "Nobody saw that."],
+    ["lastrun", (r) => (/Drifthound/.test(r.cause || "") ? 9 : r.bails / 3), () => "Check your heel fit before the next lap."],
+    ["slicks", (r) => (r.topSpeed * 3.6) / 115, (r) => `Top speed of ${NUM(r.topSpeed * 3.6)} km/h.`],
+    ["obergrat", (r) => r.gates / 12, (r) => `${NUM(r.gates)} gates cleared.`],
+    ["yowl", (r) => r.bestPts / 2000, (r) => `${NUM(r.bestPts)} points in a single trick.`],
+    ["sundayriot", (r) => r.longestChain / 7, (r) => `${NUM(r.longestChain)} linked tricks.`],
+    ["clacker", (r) => (r.bails ? 0 : r.tricks / 12), (r) => `${NUM(r.tricks)} tricks without a fall.`],
+    ["wrongfoot", (r, at) => (at.of > 3 && at.place === at.of ? 1.4 : 0), () => "Meet the crew at the rope tow."],
+    ["longway", (r) => r.distance / 4000, (r) => `${(r.distance / 1000).toFixed(1)} km from the start.`],
+    ["bigduvet", (r) => (r.tricks || r.elapsed < 30 ? 0 : 1.2), () => "Look for soft snow on the lee side."],
+    ["murk", (r, at) => (at.night ? 1.1 : 0), () => "Rose lenses for the night shift."],
 ];
-
-/** What the others say when it is their turn. */
-const TURN = {
-    halflight: "Good morning. Keep it down.", wrongfoot: "If it felt strange, do it again the same way.", obergrat: "Your left turn was late.",
-    murk: "Somebody just passed you.", clacker: "Eight screws hold you on. Go and look.", bigduvet: "Five more minutes.",
-    sundayriot: "We heard your pants.", yowl: "The echo is free.", thirdthermos: "Sit down. You're dripping on the good stool.",
-    slicks: "Slick outran his shadow. It caught up at lunch.", longway: "Sit on the left.", lastrun: "The tree's account differs.",
-};
 
 /**
  * @param {any} run the finished run (game/runs.js)
@@ -53,7 +45,7 @@ export function sponsorLine(run, at = {}) {
         // Runs next to each other never get the same one, unless a notice came between.
         brand = sponsorOf("loading-screen", at.nth ?? 0);
         if (brand === at.last) brand = sponsorOf("loading-screen", (at.nth ?? 0) + 1);
-        says = TURN[BRANDS[brand].id];
+        says = BRANDS[brand].tagline;
     }
     return { brand, name: BRANDS[brand].name, says };
 }

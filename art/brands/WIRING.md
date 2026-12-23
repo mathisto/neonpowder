@@ -1,3 +1,28 @@
+# First winter sponsor art
+
+Use the checked-in SVGs and brand.json files as masters. Run `node art/brands/atlas.mjs` from the repository root after changing any art. Use `--data` for copy and palette changes that do not affect the sheets. Keep the kit's pinned resvg version and Python Pillow available. The outlined lettering is DM Sans Medium and JetBrains Mono Regular. No extra fonts load during play.
+
+The directories still use permanent save and placement keys. The former per-directory build.py and brand.md files record the previous campaign. Running those scripts would overwrite the new artwork.
+
+| Save key | Team |
+| --- | --- |
+| halflight | North Cut |
+| wrongfoot | Bench Nine |
+| obergrat | Headwall Press |
+| murk | Late Glass |
+| clacker | Third Cable |
+| bigduvet | Tarn Works |
+| sundayriot | Selvedge Snow |
+| yowl | Palm Seam |
+| thirdthermos | Storm Hem |
+| slicks | Rime Room |
+| longway | Blue Hour Editions |
+| lastrun | Heel House |
+
+The board and jacket slots remain cosmetic. The maker's wider catalog and desired terrain in the sponsor record give context for future events. Actual earnings are governed by sponsorGear.js and gear.js, including separate career contracts.
+
+## Archived wiring notes for the preceding campaign
+
 # Putting a sponsor on something
 
 Import from `game/src/brands/brands.js`; in WGSL, `#include<brandMark>`. A brand is a number: 0 to 11 are the sponsors in

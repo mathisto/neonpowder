@@ -36,7 +36,7 @@ test("the same rider is always in the same clothes, all from one brand", () => {
     assert.equal(seen.size, SPONSORS);
 });
 
-test("skis are Obergrat's, and the code gives back brand and board", () => {
+test("skis are Headwall Press's, and the code gives back brand and board", () => {
     for (const s of HILL.slice(0, 500)) {
         const ski = hillOutfit(s, "ski").deck, o = hillOutfit(s), c = markCode(o);
         assert.ok(ski === undefined || BRANDS[brandOf(ski)].id === "obergrat");

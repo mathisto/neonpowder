@@ -59,47 +59,45 @@ const board = (brand, name, need, deck = 0) =>
     ({ id: `${brand}-board${deck ? deck + 1 : ""}`, slot: "board", brand: brandIndex(brand), deck, name, need });
 
 export const SPONSOR_GEAR = [
-    // Three boards named for the minutes left until sunrise: the numbers are theirs.
-    board("halflight", "The One", ["ride", 1000], 2),
-    board("halflight", "The Twelve", ["ride", 12000], 1),
-    board("halflight", "The Forty", ["ride", 40000], 0),
-    jacket("halflight", "The Early Coat", 0, "#7f9db5", ["gap", "timber"]),
+    board("halflight", "Hazel 150", ["ride", 1000], 2),
+    board("halflight", "Red Fir 158", ["ride", 12000], 1),
+    board("halflight", "Alder 154", ["ride", 40000], 0),
+    jacket("halflight", "Timberline Shell", 0, "#be9167", ["gap", "timber"]),
 
-    board("wrongfoot", "Long Dennis", undefined, 0),
-    board("wrongfoot", "Eight Lefts", ["gap", "track-change"], 2),
-    board("wrongfoot", "Team Photo", ["gap", "wrong-way-toll"], 1),
+    board("wrongfoot", "Shop Twin 152", undefined, 0),
+    board("wrongfoot", "Shop Twin 149", ["gap", "track-change"], 2),
+    board("wrongfoot", "Shop Twin 156", ["gap", "wrong-way-toll"], 1),
 
-    // One length, one shape. The other two are the same board in their skis' prints.
-    board("obergrat", "The Exception", ["gates", 10], 0),
-    board("obergrat", "The Exception, Datum print", ["streak", 12], 1),
-    board("obergrat", "The Exception, Compass print", ["gates", 150], 2),
-    jacket("obergrat", "Foreman Jacket", 0, "#f0452a", ["streak", 20]),
+    board("obergrat", "Quarry 162", ["gates", 10], 0),
+    board("obergrat", "Quarry 158", ["streak", 12], 1),
+    board("obergrat", "Quarry 166", ["gates", 150], 2),
+    jacket("obergrat", "Basalt Shell", 0, "#d48c5f", ["streak", 20]),
 
-    board("murk", "Somebody Else", ["gap", "heads-up"]),
-    jacket("murk", "The Reversible Alibi", 0, "#c3c9d2", ["gap", "lamplighter"]),
+    board("murk", "Dusk 155", ["gap", "heads-up"]),
+    jacket("murk", "Afterlight Shell", 0, "#e09585", ["gap", "lamplighter"]),
 
-    board("clacker", "Fig. 1 and Fig. 2", ["high", 12]),
+    board("clacker", "Traverse 161", ["high", 12]),
 
-    board("bigduvet", "The Daybed"),
-    jacket("bigduvet", "The King", 0, "#ffdf83", ["hang", 3]),
+    board("bigduvet", "Inlet 148"),
+    jacket("bigduvet", "Cove Anorak", 0, "#8bc1bd", ["hang", 3]),
 
-    jacket("sundayriot", "The Defendant", 0, "#12b7b2", ["chain", 5000]),
-    board("sundayriot", "Now in Louder", ["gap", "laundry-day"]),
+    jacket("sundayriot", "Crew Shell", 0, "#d09c64", ["chain", 5000]),
+    board("sundayriot", "Shaper 153", ["gap", "laundry-day"]),
 
-    board("yowl", "The Gullet", ["fly", 50]),
-    jacket("yowl", "Pump House Shell", 0, "#c8f531", ["fly", 100]),
+    board("yowl", "Rope Tow 151", ["fly", 50]),
+    jacket("yowl", "Hide Panel Shell", 0, "#d2a16a", ["fly", 100]),
 
-    jacket("thirdthermos", "Summit insulated shell", 1, "#e0582f", ["runs", 1]),
-    board("thirdthermos", "The Pull", ["runs", 10]),
+    jacket("thirdthermos", "Ferry 3L", 1, "#dda14c", ["runs", 1]),
+    board("thirdthermos", "Breakwater 157", ["runs", 10]),
 
-    board("slicks", "The Thermometer", ["speed", 100]),
-    jacket("slicks", "Counter Coat", 0, "#c2454a", ["speed", 125]),
+    board("slicks", "Graphite 163", ["speed", 100]),
+    jacket("slicks", "Service Coat", 0, "#91b4c1", ["speed", 125]),
 
-    jacket("longway", "Purser's Coat", 0, "#4a74c4", ["gap", "last-stop"]),
-    board("longway", "Detour", ["gap", "cut-the-line"]),
+    jacket("longway", "Silver Print Shell", 0, "#92a8c1", ["gap", "last-stop"]),
+    board("longway", "Contact Sheet 157", ["gap", "cut-the-line"]),
 
-    board("lastrun", "Covered Area", ["bails", 1]),
-    jacket("lastrun", "The Adjuster", 0, "#48b89e", ["bails", 40]),
+    board("lastrun", "Yard 150", ["bails", 1]),
+    jacket("lastrun", "Approach Coat", 0, "#cd644d", ["bails", 40]),
 ];
 
 /** What each says over its own gear: its tagline or one of its ads. */

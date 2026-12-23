@@ -24,13 +24,6 @@ const KEY = careerKey("corduroy.rivals.v1");
 /**
  * A rival in their sponsor's clothes, on their sponsor's board. Each has one sponsor for both:
  *
- *   Quill     Obergrat        measures everything, and so do they
- *   Bracken   Kachunk         makes loud, heavy contact and rides away from it
- *   Paloma    Sunday Racket   wants to be watched from the lift
- *   Fenn      Uncle Slick's   points it straight, trees or not, and tells it well afterward
- *   Ottoline  Halflight       is gone before anyone else is up
- *   Sorrel    Whom            is noticed at the bottom
- *
  * `sponsor` is the brand's id, not a name to show. `fit` is the outfit's name in brands/data.js, `look` is npc/wardrobe.js, `skin` is linear.
  * `more` sets rows of the palette after that: 5 trim, 8 lens, 14 hair, 15 backpack.
  */
@@ -47,7 +40,7 @@ function team(sponsor, gear, fit, skin, look, more = {}) {
 export const CAST = [
     {
         id: "quill", name: "Quill", does: "Tucks and stays on the corduroy.", color: "#ff8a73",
-        ...team("obergrat", "ski", "Works Team", [0.3, 0.2, 0.15],
+        ...team("obergrat", "ski", "Team", [0.3, 0.2, 0.15],
             { hat: "helmet", top: "shell", legs: "slim", build: -1, height: 1.05, pattern: "diagonal" }, { 8: [0.55, 0.56, 0.6, 0.1] }),
         style: { pace: 1.02, groom: 1, trees: 1.2, ramps: -0.6, start: 0.7, shove: 0 },
         lines: {
@@ -60,7 +53,7 @@ export const CAST = [
     },
     {
         id: "bracken", name: "Bracken", does: "Rides close and swings first.", color: "#ffcf4a",
-        ...team("clacker", "board", "Second Shift", [0.22, 0.14, 0.09],
+        ...team("clacker", "board", "Ridge", [0.22, 0.14, 0.09],
             { hat: "beanie", top: "vest", legs: "baggy", build: 1, height: 1.05, pattern: "plain" }, { 5: [0.03, 0.03, 0.034, 0.68], 8: [0.95, 0.36, 0.05, 0.1] }),
         style: { pace: 0.98, groom: 0.5, trees: 0.8, ramps: 0, start: 0.45, shove: 1 },
         lines: {
@@ -73,7 +66,7 @@ export const CAST = [
     },
     {
         id: "paloma", name: "Paloma", does: "Takes every ramp and lands faster.", color: "#6fdcd6",
-        ...team("sundayriot", "board", "The Defendant", [0.135, 0.095, 0.072],
+        ...team("sundayriot", "board", "Ridge", [0.135, 0.095, 0.072],
             { hat: "hair", top: "shell", legs: "baggy", build: -1, height: 0.97, pattern: "sleeves" }, { 8: [0.95, 0.13, 0.62, 0.1], 14: [0.05, 0.018, 0.012, 0.5] }),
         style: { pace: 1.02, groom: 0.3, trees: 0.7, ramps: 1.6, start: 0.6, shove: 0 },
         lines: {
@@ -86,7 +79,7 @@ export const CAST = [
     },
     {
         id: "fenn", name: "Fenn", does: "Cuts through the trees.", color: "#8fd97a",
-        ...team("slicks", "board", "The Tin", [0.36, 0.25, 0.19],
+        ...team("slicks", "board", "Snow", [0.36, 0.25, 0.19],
             { hat: "hood", top: "shell", legs: "slim", build: 0, height: 0.99, pattern: "yoke" }, { 8: [0.1, 0.75, 0.55, 0.1] }),
         style: { pace: 0.97, groom: 0, trees: 0.12, ramps: 0, start: 0.55, shove: 0.2 },
         lines: {
@@ -99,7 +92,7 @@ export const CAST = [
     },
     {
         id: "ottoline", name: "Ottoline", does: "First off the line, slower by the end.", color: "#ffc6a6",
-        ...team("halflight", "ski", "One", [0.07, 0.045, 0.03],
+        ...team("halflight", "ski", "Ridge", [0.07, 0.045, 0.03],
             { hat: "helmet", top: "puffer", legs: "slim", build: 0, height: 0.94, pattern: "band" }, { 8: [0.12, 0.35, 0.95, 0.1] }),
         style: { pace: 1, groom: 0.7, trees: 1, ramps: -0.3, start: 1, shove: 0.1, fade: 0.09 },
         lines: {
@@ -112,7 +105,7 @@ export const CAST = [
     },
     {
         id: "sorrel", name: "Sorrel", does: "Sits behind you, passes late.", color: "#d2a6ff",
-        ...team("murk", "board", "Third Chair Along", [0.3, 0.2, 0.15],
+        ...team("murk", "board", "Team", [0.3, 0.2, 0.15],
             { hat: "beanie", top: "puffer", legs: "baggy", build: 1, height: 1.0, pattern: "plain", pack: 1 }, { 8: [0.55, 0.56, 0.6, 0.1], 15: [...dye([0.1022, 0.0284, 0.4564]), 0.6] }),
         style: { pace: 1, groom: 0.6, trees: 0.6, ramps: 0, start: 0.35, shove: 0.3, late: 0.09 },
         lines: {

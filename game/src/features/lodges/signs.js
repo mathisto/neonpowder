@@ -1,6 +1,6 @@
 /**
- * The lettering on the lodges: Spare Mug's menu and the name over its hatch,
- * Longabout's departures, Last Run Mutual's notice, and a rental sign for every
+ * The lettering on the lodges: Storm Hem's repair desk and the name over its hatch,
+ * Blue Hour's photo stops, Heel House's fitting notice, and a rental sign for every
  * sponsor that might have one. Drawn once on a canvas, from the companies' own
  * words (brands/data.js) and their marks. Where each piece is on the sheet is
  * known to the model too: art/lodge/build.py has the same rectangles.
@@ -18,9 +18,9 @@ const MENU = [8, 8, 576, 768], NOTICE = [600, 8, 324, 432], DEPART = [940, 8, 11
 export const RENTALS = { x: 1180, y: 580, w: 420, h: 84, dx: 428, dy: 88 };
 
 const by = (id) => BRANDS[brandIndex(id)];
-const MUG = by("thirdthermos"), MUTUAL = by("lastrun"), LONGABOUT = by("longway");
+const REPAIR = by("thirdthermos"), BOOTS = by("lastrun"), PHOTO = by("longway");
 /** Sponsors with a sign of their own on every lodge rent out no skis. */
-const OWN = [MUG.index, MUTUAL.index, LONGABOUT.index];
+const OWN = [REPAIR.index, BOOTS.index, PHOTO.index];
 const RENT = BRANDS.filter((b) => b.ads.length && !OWN.includes(b.index)).map((b) => b.index);
 /** The rental sign of a brand, by its place on the sheet. */
 export const rentalCell = (brand) => Math.max(0, RENT.indexOf(brand));
@@ -55,15 +55,15 @@ function draw(x, marks) {
     };
     x.textBaseline = "alphabetic";
 
-    // --- the menu: eight things, and none of them hurried
+    // --- repair services
     {
-        const [a, b, w, h] = MENU, c = MUG.colors;
+        const [a, b, w, h] = MENU, c = REPAIR.colors;
         cloth(MENU, c.ink);
         x.fillStyle = c.cloth;
         x.fillRect(a - 4, b - 4, w + 8, 128);
-        mark(MUG.index, "wordmark", a + w / 2, b + 60, 84);
+        mark(REPAIR.index, "wordmark", a + w / 2, b + 60, 84);
         x.textAlign = "left";
-        MUG.menu.forEach((m, i) => {
+        REPAIR.menu.forEach((m, i) => {
             const y = b + 166 + i * 74;
             x.fillStyle = c.cloth;
             fit(x, m.name, w - 40, 37);
@@ -80,20 +80,20 @@ function draw(x, marks) {
         x.strokeRect(a + 3, b + 3, w - 6, h - 6);
     }
     // --- the name over the hatch
-    cloth(FASCIA, MUG.colors.cloth);
-    mark(MUG.index, "wordmark", FASCIA[0] + FASCIA[2] / 2, FASCIA[1] + FASCIA[3] / 2, 172);
+    cloth(FASCIA, REPAIR.colors.cloth);
+    mark(REPAIR.index, "wordmark", FASCIA[0] + FASCIA[2] / 2, FASCIA[1] + FASCIA[3] / 2, 172);
 
-    // --- departures
+    // --- photo stops
     {
-        const [a, b, w] = DEPART, c = LONGABOUT.colors;
+        const [a, b, w] = DEPART, c = PHOTO.colors;
         cloth(DEPART, c.cloth);
-        mark(LONGABOUT.index, "wordmark", a + 270, b + 58, 78);
+        mark(PHOTO.index, "wordmark", a + 270, b + 58, 78);
         x.textAlign = "right";
         x.fillStyle = c.amber;
         x.font = `800 44px ${UI}`;
-        x.fillText("Departures", a + w - 28, b + 74);
+        x.fillText("Photo stops", a + w - 28, b + 74);
         x.textAlign = "left";
-        LONGABOUT.destinations.forEach((d, i) => {
+        PHOTO.destinations.forEach((d, i) => {
             const y = b + 116 + i * 70;
             x.fillStyle = i % 2 ? "#0c1e3c" : "#16305a";
             x.fillRect(a + 14, y, w - 28, 64);
@@ -108,11 +108,11 @@ function draw(x, marks) {
             lines.slice(0, 2).forEach((l, n) => x.fillText(l, a + 372, y + (lines.length > 1 ? 28 + n * 26 : 41)));
         });
     }
-    // --- the insurer's notice
+    // --- boot fitting
     {
-        const [a, b, w, h] = NOTICE, c = MUTUAL.colors;
+        const [a, b, w, h] = NOTICE, c = BOOTS.colors;
         cloth(NOTICE, c.cloth);
-        mark(MUTUAL.index, "lockup", a + w / 2, b + 62, 92);
+        mark(BOOTS.index, "lockup", a + w / 2, b + 62, 92);
         x.fillStyle = c.white;
         x.fillRect(a + 14, b + 122, w - 28, h - 136);
         x.fillStyle = c.ink;
@@ -120,7 +120,7 @@ function draw(x, marks) {
         x.font = `700 24px ${UI}`;
         let y = b + 156;
         for (const i of [0, 4, 5]) {
-            for (const l of wrap(x, MUTUAL.policy[i], w - 56)) {
+            for (const l of wrap(x, BOOTS.policy[i], w - 56)) {
                 if (y > b + h - 22) break;
                 x.fillText(l, a + 28, y);
                 y += 27;

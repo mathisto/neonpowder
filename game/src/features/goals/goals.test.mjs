@@ -274,7 +274,10 @@ test("sponsors' gear has art, words and a brand that says something real", () =>
         assert.ok(g.brand >= 0 && g.brand < HOUSE, g.id);
         const b = BRANDS[g.brand];
         assert.ok(b.tagline === SAYS[b.id] || b.ads.includes(SAYS[b.id]), `${b.name} never said: ${SAYS[b.id]}`);
-        if (g.slot === "board") assert.ok(piecePx.deck(g.brand, g.deck));
+        if (g.slot === "board") {
+            assert.ok(piecePx.deck(g.brand, g.deck));
+            assert.equal(b.gear.filter(x => x.kind === "board")[g.deck].name, g.name);
+        }
         else {
             assert.ok(b.gear.some((x) => x.kind === "jacket" && x.name === g.name), `${b.name} makes no ${g.name}`);
             for (const c of [g.shell, g.yoke, g.trim, g.pants]) assert.ok(c.length === 3 && c.every((v) => v >= 0 && v <= 0.561), g.id);
@@ -283,22 +286,22 @@ test("sponsors' gear has art, words and a brand that says something real", () =>
         const text = howTo(g) + (g.need ? soFar(g.need, have(0, 0, [], 3)) : "");
         assert.ok(!/undefined|NaN|—/.test(text) && text.length < 100 && (!g.need || howTo(g)), `${g.id}: ${text}`);
     }
-    assert.equal(called(GEAR.find((g) => g.id === "longway-jacket")), "the Purser's Coat");
-    assert.equal(called(GEAR.find((g) => g.id === "yowl-board")), "the Gullet board");
+    assert.equal(called(GEAR.find((g) => g.id === "longway-jacket")), "the Silver Print Shell jacket");
+    assert.equal(called(GEAR.find((g) => g.id === "yowl-board")), "the Rope Tow 151 board");
     assert.equal(called(GEAR.find((g) => g.id === "taillight")), "the Taillight jacket");
 });
 
 test("the results thank the sponsor the run was made for, and nobody twice running", () => {
     const run = { cause: "", bails: 0, topSpeed: 20, gates: 0, bestPts: 300, longestChain: 2, tricks: 4, distance: 900, elapsed: 60 };
     const by = (r, at) => sponsorLine({ ...run, ...r }, at).name;
-    assert.equal(by({ bails: 5 }), "Last Run Mutual");
-    assert.equal(by({ cause: "Caught by the Drifthound", topSpeed: 40 }), "Last Run Mutual");
-    assert.equal(by({ topSpeed: 36 }), "Uncle Slick's");
-    assert.equal(by({ gates: 20 }), "Obergrat");
-    assert.equal(by({ bestPts: 4000 }), "Yowl");
-    assert.equal(by({ longestChain: 9 }), "Sunday Racket");
-    assert.equal(by({ tricks: 0 }), "Big Lump");
-    assert.equal(by({}, { night: true }), "Whom");
+    assert.equal(by({ bails: 5 }), "Heel House");
+    assert.equal(by({ cause: "Caught by the Drifthound", topSpeed: 40 }), "Heel House");
+    assert.equal(by({ topSpeed: 36 }), "Rime Room");
+    assert.equal(by({ gates: 20 }), "Headwall Press");
+    assert.equal(by({ bestPts: 4000 }), "Palm Seam");
+    assert.equal(by({ longestChain: 9 }), "Selvedge Snow");
+    assert.equal(by({ tricks: 0 }), "Tarn Works");
+    assert.equal(by({}, { night: true }), "Late Glass");
     let last = -1;
     const seen = new Set();
     for (let nth = 1; nth < 80; nth++) {
@@ -373,7 +376,7 @@ test("first finish owns the receipt, free ride discoveries stay out", () => {
     const result = runReward(before, h);
     assert.equal(result.item.id, "thirdthermos-jacket");
     assert.equal(result.more, 2);
-    assert.equal(result.says, "I put your coat on the warm chair.");
+    assert.equal(result.says, "A long back panel keeps snow out on wet chairs.");
     assert.equal(runReward(startGear(h, ""), h), null);
 });
 
@@ -384,9 +387,9 @@ test("a tracked gap beats another new gap and a banked chain, records report act
     assert.equal(runReward(before, h).feat, "17 m above the snow");
     h.records.chain = 6500;
     h.found["track-change"] = { n: 1 };
-    assert.equal(runReward(before, h).item.name, "Eight Lefts");
+    assert.equal(runReward(before, h).item.name, "Shop Twin 149");
     h.found["heads-up"] = { n: 1 };
-    assert.equal(runReward(before, h).item.name, "Somebody Else");
+    assert.equal(runReward(before, h).item.name, "Dusk 155");
 });
 
 test("the twelve sponsor notes each belong to a real unlock", () => {
@@ -404,7 +407,7 @@ test("blocked storage leaves gear and tracking functional for the session", () =
     };
     const wardrobe = new Wardrobe(blocked);
     wardrobe.wear("wrongfoot-board");
-    assert.equal(wardrobe.get("board").name, "Long Dennis");
+    assert.equal(wardrobe.get("board").name, "Shop Twin 152");
     const book = new GapBook(blocked);
     book.setPin("heads-up");
     assert.equal(book.pinned.id, "heads-up");

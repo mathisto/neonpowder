@@ -1,55 +1,110 @@
 {
   "id": "bigduvet",
-  "name": "Big Lump",
-  "tagline": "Take the duvet outside.",
-  "category": "Down jackets",
-  "story": "The winter the boiler died, a hotel linen keeper sewed sleeves on a king-size duvet so the ski school could teach at nine, and she has slept until eleven ever since.",
+  "name": "Tarn Works",
+  "tagline": "Float on a shorter board.",
+  "category": "Wide powder shapes with a short running length",
+  "story": "Extra width carries a short nose over soft snow. The split tail sinks into the turn.",
   "colors": {
-    "cloth": "#b9a6ea",
-    "ink": "#3b2a5c",
-    "accent": "#ffdf83",
-    "sky": "#bfdcf6",
-    "blush": "#f9bec4",
-    "pillow": "#faf9ff",
-    "shade": "#7b66bd"
+    "cloth": "#19445b",
+    "ink": "#e6efe7",
+    "accent": "#8bc1bd"
   },
-  "voice": "Low and fond, in small words, like somebody leaning into a dark bedroom to say it snowed.",
-  "reward": {"item": "bigduvet-jacket", "note": "How was your nap up there?"},
   "ads": [
-    "We put sleeves on winter.",
-    "Five more minutes.",
-    "Fall somewhere soft.",
-    "Ski softly. Someone is asleep.",
-    "It snowed. Don't get up. Come out.",
-    "Our king fits one.",
-    "Get up here, you big lump.",
-    "You wake up at the top.",
-    "Sleep on the lift. We'll nudge you.",
-    "The mountain has been lying down for ages.",
-    "First chair is at eleven if you get there at eleven.",
-    "Whoever is on the P.A., a little lower, please.",
-    "Good night, slope four. Good night, snow gun."
+    "Float on a shorter board.",
+    "Extra width carries a short nose over soft snow.",
+    "The split tail sinks into the turn.",
+    "Inlet 148",
+    "Creek banks",
+    "Wide powder shapes with a short running length",
+    "Inlet 148 · blue base, forked tail",
+    "Clear both creek banks on the same descent"
   ],
   "gear": [
-    { "name": "The King", "kind": "jacket", "line": "Eleven baffles and a pillow sewn in behind your head.", "feel": "The warmest thing on the hill and the softest crash; you spin slower and catch more wind." },
-    { "name": "The Twin", "kind": "jacket", "line": "For people who like the edge of the bed.", "feel": "Half the padding of the King, so you turn and spin nearly as fast as usual and still get up from most falls." },
-    { "name": "Fitted Sheets", "kind": "pants", "line": "Elastic at all four corners. They stay on.", "feel": "Sitting down in the snow costs you nothing, and a landing on your seat counts as a landing." },
-    { "name": "Pillowcases", "kind": "gloves", "line": "Mittens. Put one under your cheek.", "feel": "Hand drags are smoother and slower; fiddly grabs are harder to hold." },
-    { "name": "Lights Out", "kind": "beanie", "line": "Unroll it once for ears, twice for a nap.", "feel": "You rest twice as fast on lifts, provided nobody needs you to see." },
-    { "name": "Headboard", "kind": "helmet", "line": "Every bed should have one.", "feel": "A padded helmet that shortens the dizzy part after a hard landing." },
-    { "name": "The Nudge", "kind": "service", "line": "Somebody kind wakes you before the top station.", "feel": "Sleep the whole lift ride, arrive rested, and never miss the unload." },
-    { "name": "Tucking In", "kind": "service", "line": "We zip you up, all the way, and say good night.", "feel": "One visit at the lodge keeps the cold off for your next three runs." }
+    {
+      "name": "Inlet 148",
+      "kind": "board",
+      "line": "Extra width carries a short nose over soft snow."
+    },
+    {
+      "name": "Cove Anorak",
+      "kind": "jacket",
+      "line": "The split tail sinks into the turn."
+    },
+    {
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
+    },
+    {
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
+    },
+    {
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    },
+    {
+      "name": "Utility pack",
+      "kind": "bag",
+      "line": "A dry pocket inside the back panel."
+    }
   ],
-  "places": ["chair", "jacket", "billboard", "lodge", "lift-pad", "fence", "loading-screen", "tower", "cabin", "board", "checkpoint", "snow-gun", "cat", "slalom", "kicker", "helicopter"],
   "outfits": [
-    { "name": "Slept In", "jacket": "#ffdf83", "panel": "#fff2ab", "pants": "#b9a6ea", "trim": "#3b2a5c", "hat": "#b9a6ea" },
-    { "name": "Spare Room", "jacket": "#bfdcf6", "panel": "#ebf6ff", "pants": "#7b66bd", "trim": "#f9bec4", "hat": "#f0a0b0" },
-    { "name": "Other Side of the Pillow", "jacket": "#b9a6ea", "panel": "#e5dcfc", "pants": "#3b2a5c", "trim": "#ffdf83", "hat": "#ffdf83" }
+    {
+      "name": "Team",
+      "jacket": "#19445b",
+      "panel": "#191f26",
+      "trim": "#8bc1bd",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#8bc1bd",
+      "panel": "#19445b",
+      "trim": "#e6efe7",
+      "pants": "#23272b",
+      "hat": "#19445b"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#e6efe7",
+      "panel": "#19445b",
+      "trim": "#8bc1bd",
+      "pants": "#23272b",
+      "hat": "#19445b"
+    }
+  ],
+  "places": [
+    "chair",
+    "jacket",
+    "billboard",
+    "lodge",
+    "lift-pad",
+    "fence",
+    "loading-screen",
+    "tower",
+    "cabin",
+    "board",
+    "checkpoint",
+    "snow-gun",
+    "cat",
+    "slalom",
+    "kicker",
+    "helicopter"
   ],
   "sponsor": {
-    "wants": "Long, unhurried runs, big slow floats, and a rider who falls well: loose arms, no swearing, a moment lying there looking at the sky.",
-    "gives": "A King in your size, a pillow with your name on the hem, and a cash bonus for every crash you get up from smiling.",
-    "quirk": "Clause 6: the Rider shall not own an alarm clock. If one is given to the Rider as a present, the Company will look after it.",
-    "contact": { "name": "Bram Marsh", "line": "The founder's brother and our night manager; he calls at 8:40 in the evening and whispers, because someone in the room is always asleep." }
+    "contact": {
+      "name": "Bram Marsh",
+      "line": "Creek banks team lead."
+    },
+    "wants": "Clear both creek banks on the same descent",
+    "gives": "Inlet 148 · blue base, forked tail"
+  },
+  "reward": {
+    "item": "bigduvet-jacket",
+    "note": "Extra width carries a short nose over soft snow."
   }
 }

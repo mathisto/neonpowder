@@ -139,7 +139,7 @@ export default async ({ run, shot, log }) => {
     ok(set.news.includes("set") && set.news.includes("gear"), "the news of it");
     ok(set.cards.includes("All three goals done") && set.cards.some((c) => /^New /.test(c)), "a card for the set and one for the gear: " + set.cards);
     ok(/Ride 5 m/.test(set.results) && /Next to earn/.test(set.results), "results: " + set.results);
-    ok(/Summit insulated shell/.test(set.results) && !/Spare Mug:|I put your coat/.test(set.results), "compact first finish: " + set.results);
+    ok(/Ferry 3L/.test(set.results) && !/Spare Mug:|I put your coat/.test(set.results), "compact first finish: " + set.results);
     if (out) await shot(out + "/results.png");
 
     // ---- wear what was earned; what is not earned stays put

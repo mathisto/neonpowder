@@ -16,18 +16,18 @@ const BRAND_BADGE: i32 = 3;    // 1 : 1
 // Written by art/brands/atlas.mjs.
 // <atlas>
 const BRAND_CLOTH = array<vec3f, 13>(
-    vec3f(0.02519, 0.04374, 0.08022), // Halflight
-    vec3f(1.00000, 0.10224, 0.00304), // Wrongfoot
-    vec3f(0.70838, 0.03310, 0.00802), // Obergrat
-    vec3f(0.00335, 0.00335, 0.00478), // Whom
-    vec3f(1.00000, 0.55201, 0.00000), // Kachunk
-    vec3f(0.48515, 0.38133, 0.82279), // Big Lump
-    vec3f(0.00605, 0.47353, 0.44520), // Sunday Racket
-    vec3f(0.01600, 0.00518, 0.04231), // Yowl
-    vec3f(0.57112, 0.07421, 0.01096), // Spare Mug
-    vec3f(0.00478, 0.04667, 0.02732), // Uncle Slick's
-    vec3f(0.00518, 0.01938, 0.06848), // Longabout
-    vec3f(0.36625, 0.70838, 0.53948), // Last Run Mutual
+    vec3f(0.00857, 0.03560, 0.02732), // North Cut
+    vec3f(0.16203, 0.02843, 0.01521), // Bench Nine
+    vec3f(0.02956, 0.04519, 0.06480), // Headwall Press
+    vec3f(0.02956, 0.01370, 0.03310), // Late Glass
+    vec3f(0.01521, 0.02315, 0.03434), // Third Cable
+    vec3f(0.00972, 0.05781, 0.10462), // Tarn Works
+    vec3f(0.09306, 0.04374, 0.02029), // Selvedge Snow
+    vec3f(0.03955, 0.02315, 0.01521), // Palm Seam
+    vec3f(0.00802, 0.02217, 0.05951), // Storm Hem
+    vec3f(0.01764, 0.02217, 0.02956), // Rime Room
+    vec3f(0.00700, 0.01764, 0.05448), // Blue Hour Editions
+    vec3f(0.02956, 0.02843, 0.02624), // Heel House
     vec3f(0.05448, 0.01938, 0.14996), // Neon Powder
 );
 /// Left edge and width of a wordmark, a lockup, a pattern and a badge, texels.

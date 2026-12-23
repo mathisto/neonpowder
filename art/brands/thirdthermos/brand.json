@@ -1,65 +1,145 @@
 {
   "id": "thirdthermos",
-  "name": "Spare Mug",
-  "tagline": "Coldest person goes first.",
-  "category": "Coffee, cocoa and grilled cheese at every lodge",
-  "story": "Dot Amberley ran the tow-rope hut with two mugs, hers and a spare on the nail by the door, and the spare is the one people kept coming in for.",
+  "name": "Storm Hem",
+  "tagline": "Last chair in a downpour.",
+  "category": "Shells cut long for sitting in wet snow",
+  "story": "A long back panel keeps snow out on wet chairs. Ochre tape seals each seam under the hood.",
   "colors": {
-    "cloth": "#c74d1b",
-    "ink": "#fdedcd",
-    "accent": "#f7ac2e",
-    "brown": "#35180c",
-    "toast": "#dd8f3d",
-    "crust": "#8b4418",
-    "soup": "#9e2d14"
+    "cloth": "#162945",
+    "ink": "#e8edf2",
+    "accent": "#dda14c",
+    "brown": "#54432d"
   },
-  "voice": "A short-order cook who has already started your sandwich: brief, warm, and firm about crusts.",
-  "reward": {"item": "thirdthermos-jacket", "note": "I put your coat on the warm chair."},
   "ads": [
-    "We saved you the corner piece.",
-    "Coldest person goes first.",
-    "Crusts are load-bearing.",
-    "All runs end here.",
-    "Two handles. You brought two hands.",
-    "Sit down. You're dripping on the good stool.",
-    "We butter the outside. Think it over on the lift.",
-    "Cut corner to corner. We had a meeting.",
-    "The Drifthound has never come in. It's the bell on the door.",
-    "Whoever has the yellow mug, there's more.",
-    "Tell us about your run. We have until the cheese melts.",
-    "Now serving: the kid who can't feel her chin.",
-    "Your sandwich is ready. Your sandwich has been ready."
+    "Last chair in a downpour.",
+    "A long back panel keeps snow out on wet chairs.",
+    "Ochre tape seals each seam under the hood.",
+    "Ferry 3L",
+    "Storm route",
+    "Shells cut long for sitting in wet snow",
+    "Ferry 3L · deep navy, taped ochre seams",
+    "Finish the full storm route without a fall"
   ],
   "gear": [
-    { "name": "The Spare", "kind": "drink", "line": "Yellow enamel, two handles, chipped once at the factory so you can relax.", "feel": "Both hands warm up at the same speed, so your grabs come back sooner." },
-    { "name": "Pocket Grilled Cheese", "kind": "food", "line": "Wrapped in foil. Left pocket for warmth, right pocket for lunch.", "feel": "A slow, steady warmth for one long run, and then a sandwich." },
-    { "name": "The Long Flask", "kind": "drink", "line": "Holds four cocoas. Three if you're the one carrying it.", "feel": "You can warm up at the top and skip a trip to the lodge." },
-    { "name": "Summit insulated shell", "kind": "jacket", "line": "Soup red, so the next bowl won't show.", "feel": "Warm and a little heavy; you stay out longer and spin slower." },
-    { "name": "Oven Mitts, Outdoor", "kind": "gloves", "line": "Tested on a skillet, then on a T-bar.", "feel": "Your hands stay warm all day, though small buckles become a project." },
-    { "name": "The Lid", "kind": "beanie", "line": "Keeps the steam in.", "feel": "Your head stays warm and people can find you in fog." },
-    { "name": "The Pull", "kind": "board", "line": "A grilled cheese, stretched to 156 centimeters.", "feel": "Soft in the middle and firm at both crusts: easy to press, calm on landings." },
-    { "name": "Stool With Your Name On It", "kind": "service", "line": "Masking tape and a marker. We take it seriously.", "feel": "A guaranteed seat and a free refill at every lodge you've ridden to." }
+    {
+      "name": "Breakwater 157",
+      "kind": "board",
+      "line": "A long back panel keeps snow out on wet chairs."
+    },
+    {
+      "name": "Ferry 3L",
+      "kind": "jacket",
+      "line": "A long back panel keeps snow out on wet chairs."
+    },
+    {
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
+    },
+    {
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
+    },
+    {
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    },
+    {
+      "name": "Utility pack",
+      "kind": "bag",
+      "line": "A dry pocket inside the back panel."
+    }
   ],
-  "menu": [
-    { "name": "The Corner to Corner", "line": "Grilled cheese, cut the only way it's cut. Pull it apart slowly; people are watching." },
-    { "name": "Double Black Coffee", "line": "Brewed at first chair, stirred with some effort. The spoon stands up when you do." },
-    { "name": "Cocoa, Full Depth", "line": "Six inches of cocoa under two of cream. Marshmallows are rated for one adult." },
-    { "name": "Tomato Soup With a Landing", "line": "A wide bowl with a crouton in the middle. Aim for the crouton." },
-    { "name": "The Whiteout", "line": "Four cheeses on white bread. You won't see the plate until it's over." },
-    { "name": "Yard Sale Fries", "line": "Everything you dropped on the way down, but potatoes, with gravy to find them in." },
-    { "name": "Pickle, Attended", "line": "One cold pickle. Somebody will stand with you while you eat it." },
-    { "name": "Last Chair Pie", "line": "Whatever pie is left at four o'clock. It has been apple nine years running." }
-  ],
-  "places": ["lodge", "billboard", "cabin", "loading-screen", "lift-pad", "chair", "cat", "jacket", "checkpoint", "tower", "fence", "board", "snow-gun", "kicker", "slalom", "helicopter"],
   "outfits": [
-    { "name": "Counter Shift", "jacket": "#c74d1b", "panel": "#fdedcd", "pants": "#35180c", "trim": "#f7ac2e", "hat": "#f7ac2e" },
-    { "name": "Soup and Sandwich", "jacket": "#9e2d14", "panel": "#dd8f3d", "pants": "#f8d796", "trim": "#35180c", "hat": "#fdedcd" },
-    { "name": "Clean Apron", "jacket": "#fdedcd", "panel": "#c74d1b", "pants": "#8b4418", "trim": "#35180c", "hat": "#c74d1b" }
+    {
+      "name": "Ridge",
+      "jacket": "#dda14c",
+      "panel": "#162945",
+      "trim": "#e8edf2",
+      "pants": "#23272b",
+      "hat": "#162945"
+    },
+    {
+      "name": "Team",
+      "jacket": "#162945",
+      "panel": "#191f26",
+      "trim": "#dda14c",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#e8edf2",
+      "panel": "#162945",
+      "trim": "#dda14c",
+      "pants": "#23272b",
+      "hat": "#162945"
+    }
+  ],
+  "places": [
+    "lodge",
+    "billboard",
+    "cabin",
+    "loading-screen",
+    "lift-pad",
+    "chair",
+    "cat",
+    "jacket",
+    "checkpoint",
+    "tower",
+    "fence",
+    "board",
+    "snow-gun",
+    "kicker",
+    "slalom",
+    "helicopter"
   ],
   "sponsor": {
-    "wants": "Riders who stay out until last chair, finish the run after a bad fall, and stop for people sitting in the snow. Long, complete runs impress them more than one big trick.",
-    "gives": "A stool at every lodge, a tab nobody adds up, the team board, and a hot sandwich waiting at the finish of any race you complete, whatever place you came in.",
-    "quirk": "Clause 9: the Rider shall give up their place in line to any person measurably colder, and shall finish the crusts.",
-    "contact": { "name": "Winnie Tack", "line": "Runs the counter, calls from the kitchen wall phone, and hangs up to flip things without saying so." }
-  }
+    "contact": {
+      "name": "Winnie Tack",
+      "line": "Storm route team lead."
+    },
+    "wants": "Finish the full storm route without a fall",
+    "gives": "Ferry 3L · deep navy, taped ochre seams"
+  },
+  "reward": {
+    "item": "thirdthermos-jacket",
+    "note": "A long back panel keeps snow out on wet chairs."
+  },
+  "menu": [
+    {
+      "name": "Shell repair",
+      "line": "Drop off torn sleeves at the service window."
+    },
+    {
+      "name": "Seam sealing",
+      "line": "Allow one night for the tape to set."
+    },
+    {
+      "name": "Cuff replacement",
+      "line": "Choose a short cuff or a storm cuff."
+    },
+    {
+      "name": "Zipper service",
+      "line": "Spare pulls available at the desk."
+    },
+    {
+      "name": "Hood adjustment",
+      "line": "Bring your helmet for fitting."
+    },
+    {
+      "name": "Drying racks",
+      "line": "Hang wet layers inside the west door."
+    },
+    {
+      "name": "Loaner shells",
+      "line": "Available while your shell is in the shop."
+    },
+    {
+      "name": "Pickup",
+      "line": "Collect repairs before last chair."
+    }
+  ]
 }

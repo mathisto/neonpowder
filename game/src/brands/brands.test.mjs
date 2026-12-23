@@ -48,7 +48,10 @@ test("the facts are whole", () => {
         assert.equal(brandIndex(b.id), i);
         assert.ok(b.name && b.colors.cloth && b.linear.cloth.length === 3);
     });
-    assert.equal(BRANDS[brandIndex("murk")].name, "Whom");
+    assert.deepEqual(BRANDS.slice(0, HOUSE).map(b => b.name), [
+        "North Cut", "Bench Nine", "Headwall Press", "Late Glass", "Third Cable", "Tarn Works",
+        "Selvedge Snow", "Palm Seam", "Storm Hem", "Rime Room", "Blue Hour Editions", "Heel House",
+    ]);
     assert.equal(brandIndex("nobody"), -1);
     for (const i of sold) {
         const b = BRANDS[i];

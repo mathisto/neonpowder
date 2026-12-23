@@ -1,94 +1,110 @@
 {
   "id": "halflight",
-  "name": "Halflight",
-  "tagline": "Before the lifts start.",
-  "category": "Powder and all-mountain snowboards",
-  "story": "A lift mechanic who rode down alone every morning before opening started building boards quiet enough to suit the hour.",
+  "name": "North Cut",
+  "tagline": "Turn where the trees let you.",
+  "category": "Directional boards for tight trees, with taper to release the tail",
+  "story": "Short tail for quick exits between trees. The core stops short of the tail inserts.",
   "colors": {
-    "cloth": "#2c3b50",
-    "ink": "#d3e3ee",
-    "accent": "#ffb48a",
-    "night": "#18222f",
-    "steel": "#7f9db5",
-    "rose": "#e98f7c",
-    "cream": "#fbe9d3"
+    "cloth": "#17352e",
+    "ink": "#f0e5cf",
+    "accent": "#be9167"
   },
-  "voice": "Speaks low and early, in short friendly sentences, like someone passing you a cup in a dark kitchen while the house sleeps.",
-  "reward": {"item": "halflight-board3", "note": "I saw your line on my way up."},
   "ads": [
-    "The chair is still warm.",
-    "If you can read this, you're late.",
-    "Good morning. Keep it down.",
-    "Forty minutes ago.",
-    "The other seat was for you.",
-    "Set the alarm. Apologize at lunch.",
-    "It snowed all night and never made a sound. Try to keep up.",
-    "You can sleep at noon. We do.",
-    "Ask what your board says about you. Ours can't recall.",
-    "One track down the middle. Good morning, Nell.",
-    "Our shop opens at four and shuts at noon. So does the good snow.",
-    "Halflight wishes a good morning to everyone already on the way down."
+    "Turn where the trees let you.",
+    "Short tail for quick exits between trees.",
+    "The core stops short of the tail inserts.",
+    "Alder 154",
+    "Woods line",
+    "Directional boards for tight trees, with taper to release the tail",
+    "Alder 154 · ash grain, single black slash",
+    "Clean both woods lines on separate runs"
   ],
   "gear": [
     {
-      "name": "The Forty",
+      "name": "Alder 154",
       "kind": "board",
-      "line": "Forty minutes to sunrise. The moon is still up and so are you.",
-      "feel": "The powder board. Rides high in deep snow, turns slow and wide, and lands so softly the Drifthound hears you late."
+      "line": "Short tail for quick exits between trees."
     },
     {
-      "name": "The Twelve",
+      "name": "Red Fir 158",
       "kind": "board",
-      "line": "Twelve minutes to sunrise, when the clouds find out first.",
-      "feel": "The everywhere board. Forgives a late turn, holds its speed on groomed snow and floats well enough off it."
+      "line": "158 cm team edition."
     },
     {
-      "name": "The One",
+      "name": "Hazel 150",
       "kind": "board",
-      "line": "One minute left. Point it.",
-      "feel": "The fast board. Stiff and steady with a hard edge, happiest when you go straight; it needs a good rider to turn it."
+      "line": "150 cm team edition."
     },
     {
-      "name": "Flat Light",
-      "kind": "goggles",
-      "line": "For the hour with no shadows in it.",
-      "feel": "Bumps, dips and drops show up sooner in dawn, dusk, cloud and storm."
-    },
-    {
-      "name": "The Early Coat",
+      "name": "Timberline Shell",
       "kind": "jacket",
-      "line": "Lined with felt, so it doesn't swish. Nell can't stand a swish.",
-      "feel": "Warm at the top of the first chair and silent in the trees. You notice other riders before they notice you."
+      "line": "The core stops short of the tail inserts."
     },
     {
-      "name": "Mitten, Left and Right",
-      "kind": "gloves",
-      "line": "One of them is made to hold a cup.",
-      "feel": "Grabs are easier to hold, and a hot drink lasts twice as long on the lift."
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
     },
     {
-      "name": "Both Ears",
-      "kind": "beanie",
-      "line": "Thin over the ears, so you can hear your edges.",
-      "feel": "The sound of the snow under you comes through clearly, and with it the ice ahead."
-    },
-    {
-      "name": "Wake-Up Call",
-      "kind": "service",
-      "line": "Dot rings at ten to five. She lets it ring.",
-      "feel": "You start the day on the first chair, with every run untouched."
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
     }
   ],
-  "places": ["chair", "board", "lift-pad", "billboard", "loading-screen", "lodge", "tower", "jacket", "cabin", "fence", "checkpoint", "snow-gun", "helicopter", "cat", "slalom", "kicker"],
   "outfits": [
-    { "name": "Forty", "jacket": "#2c3b50", "panel": "#18222f", "pants": "#22324a", "trim": "#ffb48a", "hat": "#dd8a70" },
-    { "name": "Twelve", "jacket": "#7f9db5", "panel": "#ffc6a0", "pants": "#2c3b50", "trim": "#fbe9d3", "hat": "#d3e3ee" },
-    { "name": "One", "jacket": "#ffb48a", "panel": "#fbe9d3", "pants": "#5b7892", "trim": "#2c3b50", "hat": "#2c3b50" }
+    {
+      "name": "Team",
+      "jacket": "#17352e",
+      "panel": "#191f26",
+      "trim": "#be9167",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#be9167",
+      "panel": "#17352e",
+      "trim": "#f0e5cf",
+      "pants": "#23272b",
+      "hat": "#17352e"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#f0e5cf",
+      "panel": "#17352e",
+      "trim": "#be9167",
+      "pants": "#23272b",
+      "hat": "#17352e"
+    }
+  ],
+  "places": [
+    "chair",
+    "board",
+    "lift-pad",
+    "billboard",
+    "loading-screen",
+    "lodge",
+    "tower",
+    "jacket",
+    "cabin",
+    "fence",
+    "checkpoint",
+    "snow-gun",
+    "helicopter",
+    "cat",
+    "slalom",
+    "kicker"
   ],
   "sponsor": {
-    "wants": "Riders who are first onto new snow, link long clean turns from the top to the bottom, land without a slap and leave the hill as they found it. Tricks are fine if they're quiet.",
-    "gives": "A board each season, the first chair on the mornings that count, and a key to the shop's back door, where the stove is.",
-    "quirk": "If a stranger shares the first chair with you, you must say good morning, and then nothing more until the top.",
-    "contact": "Dot Amsel, who runs the team by telephone, calls only before sunrise and has never been heard to raise her voice, including the time the shop was on fire."
+    "contact": {
+      "name": "Dot Amsel",
+      "line": "Woods line team lead."
+    },
+    "wants": "Clean both woods lines on separate runs",
+    "gives": "Alder 154 · ash grain, single black slash"
+  },
+  "reward": {
+    "item": "halflight-board3",
+    "note": "Short tail for quick exits between trees."
   }
 }

@@ -1,54 +1,110 @@
 {
   "id": "clacker",
-  "name": "Kachunk",
-  "tagline": "Hear both boots lock.",
-  "category": "Bindings and boots",
-  "story": "A tool-and-die shop that spent 31 years making latches for lunchboxes and cellar doors, until a press setter fixed her apprentice's binding over lunch and four machines stopped to hear it shut.",
+  "name": "Third Cable",
+  "tagline": "Hold the long edge.",
+  "category": "Bindings with a highback shaped for sustained heel pressure",
+  "story": "A brushed heel cup tucks close to the edge. An offset highback follows the calf.",
   "colors": {
-    "cloth": "#ffc400",
-    "ink": "#141517",
-    "accent": "#f7f8f5",
-    "steel": "#9aa3a8",
-    "pale": "#dfe4e4",
-    "shade": "#c08a00"
+    "cloth": "#212a34",
+    "ink": "#e8ece9",
+    "accent": "#a2becb"
   },
-  "voice": "Talks like a shop foreman reading a parts list aloud: numbers first, plain verbs, one dry remark, then back to work.",
-  "reward": {"item": "clacker-board", "note": "Both boots returned. File under Fig. 2."},
   "ads": [
-    "Two clicks. Lunch is over.",
-    "Listen for it.",
-    "27 pieces. We answer for every one.",
-    "We make 8, 9 and 10. You bring the knees.",
-    "That's the sound of staying on.",
-    "If you didn't hear it, do it again.",
-    "40 grams heavier. We know which 40.",
-    "Part No. 1 is still in stock.",
-    "Eight screws hold you on. Go and look.",
-    "Carry a No. 3 screwdriver. Lend it out.",
-    "Our apologies to everyone in the gondola.",
-    "We used to make lunchbox latches. None came back.",
-    "The Drifthound heard you buckle in. Let it worry."
+    "Hold the long edge.",
+    "A brushed heel cup tucks close to the edge.",
+    "An offset highback follows the calf.",
+    "Traverse highback",
+    "High traverse",
+    "Bindings with a highback shaped for sustained heel pressure",
+    "Traverse highback · brushed alloy, ink strap",
+    "Ride the high traverse through all four gates"
   ],
   "gear": [
-    { "name": "No. 27 Binding", "kind": "bindings", "line": "Twenty-seven pieces, and the drawing comes in the box.", "feel": "The all-rounder: turns answer a little sooner and landings hold a little longer." },
-    { "name": "No. 9 Press", "kind": "bindings", "line": "Plate steel heel loop. Bring lunch, it takes a while to break in.", "feel": "Very stiff: strong edges at speed and big landings, slower spins." },
-    { "name": "Loose Tolerance", "kind": "bindings", "line": "We measured the wobble and left it in on purpose.", "feel": "Soft and forgiving: easier presses and tweaks, less grip when it gets fast." },
-    { "name": "Second Shift Boot", "kind": "boots", "line": "Shuts with two ladder straps, because laces are string.", "feel": "Firm ankles: steadier carving and less wobble on rough snow." },
-    { "name": "Steel Toe Boot", "kind": "boots", "line": "There is no steel in it. There is a very firm toe.", "feel": "More push off the toes: higher hops and quicker toe turns." },
-    { "name": "Spare Pawl, Pair", "kind": "bindings", "line": "Part 27-15-B. The bit that makes the noise.", "feel": "You strap in faster at the start and after a fall." },
-    { "name": "Setter's Mitts", "kind": "gloves", "line": "Cut so you can still hold a screwdriver.", "feel": "Grabs come easier and last longer." },
-    { "name": "Bench Check", "kind": "service", "line": "Walt goes over all eight screws. He will find one.", "feel": "Restores worn gear and steadies your next few landings." }
+    {
+      "name": "Traverse 161",
+      "kind": "board",
+      "line": "A brushed heel cup tucks close to the edge."
+    },
+    {
+      "name": "Traverse highback",
+      "kind": "signature",
+      "line": "Brushed alloy, ink strap."
+    },
+    {
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
+    },
+    {
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
+    },
+    {
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    },
+    {
+      "name": "Utility pack",
+      "kind": "bag",
+      "line": "A dry pocket inside the back panel."
+    }
   ],
-  "places": ["lift-pad", "tower", "kicker", "billboard", "cat", "chair", "slalom", "snow-gun", "lodge", "fence", "board", "jacket", "loading-screen", "checkpoint", "cabin", "helicopter"],
   "outfits": [
-    { "name": "Second Shift", "jacket": "#ffc400", "panel": "#141517", "pants": "#2b2d30", "trim": "#f7f8f5", "hat": "#141517" },
-    { "name": "Shop Coat", "jacket": "#8e989d", "panel": "#ffc400", "pants": "#141517", "trim": "#ffc400", "hat": "#ffc400" },
-    { "name": "Scrap Bin", "jacket": "#1c1e20", "panel": "#9aa3a8", "pants": "#ffc400", "trim": "#dfe4e4", "hat": "#9aa3a8" }
+    {
+      "name": "Team",
+      "jacket": "#212a34",
+      "panel": "#191f26",
+      "trim": "#a2becb",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#a2becb",
+      "panel": "#212a34",
+      "trim": "#e8ece9",
+      "pants": "#23272b",
+      "hat": "#212a34"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#e8ece9",
+      "panel": "#212a34",
+      "trim": "#a2becb",
+      "pants": "#23272b",
+      "hat": "#212a34"
+    }
+  ],
+  "places": [
+    "lift-pad",
+    "tower",
+    "kicker",
+    "billboard",
+    "cat",
+    "chair",
+    "slalom",
+    "snow-gun",
+    "lodge",
+    "fence",
+    "board",
+    "jacket",
+    "loading-screen",
+    "checkpoint",
+    "cabin",
+    "helicopter"
   ],
   "sponsor": {
-    "wants": "Riders who come down on both feet and ride away: long runs without a fall, heavy landings held clean, and rough lines finished.",
-    "gives": "Bindings and boots, every spare part by number, a bench check before each event, and the team board with Fig. 1 on the nose and Fig. 2 on the tail.",
-    "quirk": "Any part the rider breaks must come back in a labeled envelope with a pencil drawing of how it happened, to scale.",
-    "contact": { "name": "Walt Imrie", "line": "Final inspection. Calls at 6:10 in the morning from the shop floor and will not turn off the press." }
+    "contact": {
+      "name": "Walt Imrie",
+      "line": "High traverse team lead."
+    },
+    "wants": "Ride the high traverse through all four gates",
+    "gives": "Traverse highback · brushed alloy, ink strap"
+  },
+  "reward": {
+    "item": "clacker-board",
+    "note": "A brushed heel cup tucks close to the edge."
   }
 }

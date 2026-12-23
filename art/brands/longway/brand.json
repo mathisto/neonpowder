@@ -1,73 +1,168 @@
 {
   "id": "longway",
-  "name": "Longabout",
-  "tagline": "We take the long way.",
-  "category": "Lifts, passes, small planes and helicopters",
-  "story": "A mail pilot who flew home the long way for the view found that people would pay to come along, and has been selling them the detour ever since.",
+  "name": "Blue Hour Editions",
+  "tagline": "One frame from every winter.",
+  "category": "Local photographers licensing limited topsheets to board builders",
+  "story": "A silver print of the tree line runs tip to tail. Local riders choose the last frame of the season.",
   "colors": {
-    "cloth": "#10264a",
-    "ink": "#fbeed3",
-    "accent": "#ff6f52",
-    "sea": "#2b8f86",
-    "foam": "#b5e0ca",
-    "amber": "#ffcf9c",
-    "wine": "#a04a60"
+    "cloth": "#142442",
+    "ink": "#e2e7f2",
+    "accent": "#92a8c1",
+    "amber": "#92a8c1",
+    "foam": "#e2e7f2"
   },
-  "voice": "A purser who has announced this mountain every morning for years and still stops to look: courteous, exact about times and compass points, never in a hurry.",
-  "reward": {"item": "longway-board", "note": "You crossed both ropes. How was the view?"},
   "ads": [
-    "We've extended the view.",
-    "Sit on the left.",
-    "We come back for you at four.",
-    "Twice around, then we land.",
-    "Every seat is the window seat.",
-    "Fourteen minutes late, on purpose.",
-    "The chair slows down at tower eleven. Look up.",
-    "The direct flight leaves at nine. We wave to it.",
-    "Your pilot has seen this mountain every day since spring. She asked for the shift.",
-    "The ten-fifteen will leave at ten-forty, when the sun comes round.",
-    "Passengers on the right may swap at the halfway tower.",
-    "Please wave to the lift operator. He has been waving since eight.",
-    "Six mountains. Bring a pencil."
+    "One frame from every winter.",
+    "A silver print of the tree line runs tip to tail.",
+    "Local riders choose the last frame of the season.",
+    "Contact Sheet 157",
+    "Photo line",
+    "Local photographers licensing limited topsheets to board builders",
+    "Contact Sheet 157 · silver gelatin tree line",
+    "Collect every course’s alternate-line stamp"
   ],
   "gear": [
-    { "name": "Day Ticket", "kind": "pass", "line": "Good until the last chair. The last chair is the good one.", "feel": "Opens the lifts on one mountain from first chair to last for a single day." },
-    { "name": "Tower Eleven Season Pass", "kind": "pass", "line": "We took your photo from the left.", "feel": "One card for the whole winter, so you stop counting runs and start wasting them." },
-    { "name": "The Four O'Clock Helicopter", "kind": "trip", "line": "We leave you up there. Then we come back.", "feel": "Sets you on a summit with no lift and no tracks, once a day, with a long run home if you miss the ride." },
-    { "name": "Postal Seat", "kind": "trip", "line": "Cheapest way to fly. You share with the parcels.", "feel": "A low fare to another mountain that leaves when the mail does, so you go where it is going." },
-    { "name": "Halfway Cabin", "kind": "service", "line": "Stop the gondola at the middle tower and get out.", "feel": "A new place to start a run, halfway up, above the trees." },
-    { "name": "Purser's Coat", "kind": "jacket", "line": "Nine pockets and one of them has a map in it.", "feel": "Warm on a slow chair, and shows the next secret place a little sooner." },
-    { "name": "Window Seat Goggles", "kind": "goggles", "line": "Wide on both sides, a little wider on the left.", "feel": "You see further around you, so landings and other riders surprise you less." },
-    { "name": "Detour", "kind": "board", "line": "Nobody asked it to be quick.", "feel": "Long, steady and forgiving on big open faces, slow to turn in the park." }
+    {
+      "name": "Contact Sheet 157",
+      "kind": "board",
+      "line": "A silver print of the tree line runs tip to tail."
+    },
+    {
+      "name": "Silver Print Shell",
+      "kind": "jacket",
+      "line": "Local riders choose the last frame of the season."
+    },
+    {
+      "name": "Ridge fleece",
+      "kind": "layer",
+      "line": "Half zip with a tall collar."
+    },
+    {
+      "name": "Shop five-panel",
+      "kind": "hat",
+      "line": "Soft brim and an embroidered crest."
+    },
+    {
+      "name": "Patrol cuff",
+      "kind": "hat",
+      "line": "Double knit with a fold-over cuff."
+    },
+    {
+      "name": "Utility pack",
+      "kind": "bag",
+      "line": "A dry pocket inside the back panel."
+    }
   ],
-  "places": ["lift-pad", "chair", "cabin", "helicopter", "tower", "billboard", "loading-screen", "lodge", "checkpoint", "jacket", "board", "fence", "cat", "kicker", "slalom", "snow-gun"],
   "outfits": [
-    { "name": "Purser", "jacket": "#10264a", "panel": "#ff6f52", "pants": "#1d3a66", "trim": "#fbeed3", "hat": "#ff6f52" },
-    { "name": "Last Light", "jacket": "#ff6f52", "panel": "#ffcf9c", "pants": "#10264a", "trim": "#fbeed3", "hat": "#a04a60" },
-    { "name": "Float Plane", "jacket": "#2b8f86", "panel": "#fbeed3", "pants": "#155b63", "trim": "#ff6f52", "hat": "#fbeed3" }
+    {
+      "name": "Team",
+      "jacket": "#142442",
+      "panel": "#191f26",
+      "trim": "#92a8c1",
+      "pants": "#23272b",
+      "hat": "#191f26"
+    },
+    {
+      "name": "Ridge",
+      "jacket": "#92a8c1",
+      "panel": "#142442",
+      "trim": "#e2e7f2",
+      "pants": "#23272b",
+      "hat": "#142442"
+    },
+    {
+      "name": "Snow",
+      "jacket": "#e2e7f2",
+      "panel": "#142442",
+      "trim": "#92a8c1",
+      "pants": "#23272b",
+      "hat": "#142442"
+    }
+  ],
+  "places": [
+    "lift-pad",
+    "chair",
+    "cabin",
+    "helicopter",
+    "tower",
+    "billboard",
+    "loading-screen",
+    "lodge",
+    "checkpoint",
+    "jacket",
+    "board",
+    "fence",
+    "cat",
+    "kicker",
+    "slalom",
+    "snow-gun"
   ],
   "sponsor": {
-    "wants": "Riders who take the far ridge when the near one is quicker: long lines, big airs with time to look around, new ground on every run.",
-    "gives": "Lift access first, then a seat on the mail plane, then the helicopter at four.",
-    "quirk": "The rider will send one handwritten postcard from every mountain we fly them to. We have kept all of them, including the rude ones.",
-    "contact": { "name": "Ida Larkspur", "line": "Reservations. Calls from a hangar and asks what is outside your window before she says who she is." }
+    "contact": {
+      "name": "Ida Larkspur",
+      "line": "Photo line team lead."
+    },
+    "wants": "Collect every course’s alternate-line stamp",
+    "gives": "Contact Sheet 157 · silver gelatin tree line"
   },
-  "tiers": [
-    { "id": "near-side", "name": "Near Side", "opens": "The village lifts and every run below the halfway tower.", "line": "The half of the mountain you can see from breakfast.", "color": "#62bfa5" },
-    { "id": "far-side", "name": "Far Side", "opens": "Every chair and gondola, the halfway stop, and the bowls behind the ridge.", "line": "Same mountain. It has been hiding the better half.", "color": "#ffcf9c" },
-    { "id": "top-station", "name": "Top Station", "opens": "The summit cable car, first cabin before the lifts open, and the last one down after dark.", "line": "Two hundred steps from the door to the top. We counted so you can stop to breathe.", "color": "#ff6f52" },
-    { "id": "all-the-way-about", "name": "All the Way About", "opens": "The four o'clock helicopter, a seat on the mail plane, and the places we leave off the map.", "line": "Tell us when you must be home and we will ignore it politely.", "color": "#a04a60" }
-  ],
+  "reward": {
+    "item": "longway-board",
+    "note": "A silver print of the tree line runs tip to tail."
+  },
   "destinations": [
-    { "id": "saltmere", "name": "Saltmere", "landscape": "Steep fjord walls with snow down to the tide line and a small harbor at the bottom of every run.", "line": "Ride until your board tastes of salt, then stop quickly.", "colors": ["#155b63", "#b5e0ca", "#fbeed3"] },
-    { "id": "ashlantern", "name": "Ashlantern", "landscape": "A sleeping volcano: one great cone, black sand under white snow, steam from the vents near the rim.", "line": "The chairs at the top are warm. Nobody installed that.", "colors": ["#2b2440", "#ff6f52", "#ffcf9c"] },
-    { "id": "hushwood", "name": "Hushwood", "landscape": "Low round hills of old forest, every tree buried to the tip and shaped by the wind into something else.", "line": "Speak up. The snow takes the first half of every sentence.", "colors": ["#2e4a7a", "#b5e0ca", "#f4f1ea"] },
-    { "id": "latelight", "name": "Latelight", "landscape": "A far northern island of long glaciers where the summer sun rolls along the horizon and does not go down.", "line": "Last chair is at midnight. Bring the dark goggles.", "colors": ["#a04a60", "#ff9c74", "#fbeed3"] },
-    { "id": "redstair", "name": "Redstair", "landscape": "High desert mesas in red bands, with snow on each ledge like a flight of steps.", "line": "Forty steps down. Take them in fours if you are feeling well.", "colors": ["#c9423c", "#ff9c74", "#10264a"] },
-    { "id": "the-ninefold", "name": "The Ninefold", "landscape": "Nine summits in a ring around one frozen lake, all so close in height that the maps disagree.", "line": "Nobody knows which is tallest, so we land on a different one each week.", "colors": ["#10264a", "#54709f", "#fbeed3"] }
-  ],
-  "slots": {
-    "ticket": { "mountain": [348, 232, 182, 46], "day": [566, 232, 82, 46], "rider": [728, 196, 170, 32], "number": [764, 250, 134, 32], "ink": "#10264a", "stubInk": "#fbeed3" },
-    "pass": { "photo": [56, 88, 234, 382], "name": [340, 520, 256, 48], "tier": [626, 520, 150, 48], "season": [806, 520, 104, 48], "ink": "#10264a" }
-  }
+    {
+      "name": "Mill Creek",
+      "line": "Follow the water tower to the timber bridge.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    },
+    {
+      "name": "Tow Yard",
+      "line": "Meet at the foot of the rope tow.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    },
+    {
+      "name": "Bellmouth",
+      "line": "Follow the drainage to the bells.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    },
+    {
+      "name": "Ferry Road",
+      "line": "Look for the culvert at the second turn.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    },
+    {
+      "name": "Slate Fan",
+      "line": "Stay high above the quarry.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    },
+    {
+      "name": "Valley Lights",
+      "line": "Meet below the radio mast.",
+      "colors": [
+        "#142442",
+        "#92a8c1",
+        "#e2e7f2"
+      ]
+    }
+  ]
 }
