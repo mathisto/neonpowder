@@ -47,6 +47,8 @@ export default async ({ run, log, shot }) => {
                 const d = args[0];
                 const effects = Object.values(engine._compiledEffects || {}).filter((e) => e.getPipelineContext?.()?.stages?.vertexStage?.module === d?.vertex?.module);
                 pipelineEvents.push({ kind: key, label: d?.label || "", vertex: d?.vertex?.module?.label || "", fragment: d?.fragment?.module?.label || "",
+                    primitive: d?.primitive, depthStencil: d?.depthStencil, multisample: d?.multisample,
+                    targets: d?.fragment?.targets, vertexBuffers: d?.vertex?.buffers,
                     effects: effects.map((e) => effectName(e.name)),
                     currentEffect: effectName(engine._currentEffect?.name), stack: new Error().stack?.split("\n").slice(1, 7) });
                 return original.apply(this, args);
