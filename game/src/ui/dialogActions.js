@@ -15,11 +15,12 @@ export function wireActions(dialog) {
 
 /** The actions now stack vertically. Preserve horizontal navigation for existing players. */
 export function actionPad() {
-    const now = { a: false, b: false, left: false, right: false };
+    const now = { a: false, b: false, left: false, right: false, scroll: 0 };
     for (const pad of navigator.getGamepads?.() || []) {
         if (!pad?.connected) continue;
         const pressed = (index) => !!pad.buttons[index]?.pressed;
-        const [x, y] = pad.axes;
+        const [x, y, , scroll] = pad.axes;
+        if (Math.abs(scroll) > 0.25) now.scroll = scroll;
         now.left ||= pressed(12) || pressed(14) || y < -0.6 || x < -0.6;
         now.right ||= pressed(13) || pressed(15) || y > 0.6 || x > 0.6;
         now.a ||= pressed(0);

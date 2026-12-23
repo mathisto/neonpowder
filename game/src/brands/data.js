@@ -1184,7 +1184,7 @@ export const BRANDS = [
                 "feel": "You can warm up at the top and skip a trip to the lodge.",
             },
             {
-                "name": "Tomato Soup, To Wear",
+                "name": "Summit insulated shell",
                 "kind": "jacket",
                 "line": "Soup red, so the next bowl won't show.",
                 "feel": "Warm and a little heavy; you stay out longer and spin slower.",

@@ -34,7 +34,7 @@
     { "name": "The Spare", "kind": "drink", "line": "Yellow enamel, two handles, chipped once at the factory so you can relax.", "feel": "Both hands warm up at the same speed, so your grabs come back sooner." },
     { "name": "Pocket Grilled Cheese", "kind": "food", "line": "Wrapped in foil. Left pocket for warmth, right pocket for lunch.", "feel": "A slow, steady warmth for one long run, and then a sandwich." },
     { "name": "The Long Flask", "kind": "drink", "line": "Holds four cocoas. Three if you're the one carrying it.", "feel": "You can warm up at the top and skip a trip to the lodge." },
-    { "name": "Tomato Soup, To Wear", "kind": "jacket", "line": "Soup red, so the next bowl won't show.", "feel": "Warm and a little heavy; you stay out longer and spin slower." },
+    { "name": "Summit insulated shell", "kind": "jacket", "line": "Soup red, so the next bowl won't show.", "feel": "Warm and a little heavy; you stay out longer and spin slower." },
     { "name": "Oven Mitts, Outdoor", "kind": "gloves", "line": "Tested on a skillet, then on a T-bar.", "feel": "Your hands stay warm all day, though small buckles become a project." },
     { "name": "The Lid", "kind": "beanie", "line": "Keeps the steam in.", "feel": "Your head stays warm and people can find you in fog." },
     { "name": "The Pull", "kind": "board", "line": "A grilled cheese, stretched to 156 centimeters.", "feel": "Soft in the middle and firm at both crusts: easy to press, calm on landings." },

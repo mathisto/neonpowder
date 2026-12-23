@@ -43,7 +43,7 @@ export class RunResults {
         const head = el("div", "pm-head", d);
         this.titleEl = el("h1", "", head, "Run over");
         this.titleEl.id = "pr-title";
-        const body = el("div", "pm-body", d);
+        const body = this.body = el("div", "pm-body", d);
 
         const top = el("div", "pr-top", body);
         this.scoreEl = el("div", "pr-score", top);
@@ -166,6 +166,7 @@ export class RunResults {
     _pad() {
         const now = actionPad();
         if (this._armed <= 0) {
+            if (!this.details.hidden && now.scroll) this.body.scrollTop += now.scroll * 9;
             const step = (now.right && !this._prev.right ? 1 : 0) - (now.left && !this._prev.left ? 1 : 0);
             if (step) {
                 const all = [...this.dialog.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetParent !== null);

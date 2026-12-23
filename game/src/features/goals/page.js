@@ -229,7 +229,7 @@ export function gearPage(f) {
                 mark.setAttribute("aria-hidden", "true");
                 putMark(mark, brand.index, "badge");
                 el("span", "", maker, brand.name);
-                    const need = el("span", "gl-need", details);
+                const need = el("span", "gl-need", details);
                 const state = el("span", "gl-tile-state", b);
                 b.onclick = () => {
                     if (earned(g, f.have)) f.wear(g.id);

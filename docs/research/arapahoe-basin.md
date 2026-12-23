@@ -1,4 +1,6 @@
-# Arapahoe Basin · Frontside
+# Arapahoe Basin · Frontside (retired)
+
+> Archived study. The course and elevation payload have been removed. Old links now load Infinite. The instructions below describe the former build.
 
 Open `/?track=basin` for a solo descent. From either world, pause and choose Ride to switch mountains. Changing worlds reloads the game after confirmation. The default URL keeps infinite riding. Daily and shared challenge links keep their original world.
 
