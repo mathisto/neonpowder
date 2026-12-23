@@ -16,7 +16,7 @@ fn decorPlace(off: vec3f, n: vec3f, anchor: vec3f, aux: vec4f, i0: vec4f, i1: ve
     var yaw = i0.z;
     if (anchor.z > -0.5) {
         let i = i32(anchor.z);
-        lp = treeBough(anchor.x, anchor.y, i, treeKind(i2), i1.w, i2.y, treeKeep(distance(cam.xz, i0.xy)), treeShake(i, i0, i1.w)).p;
+        lp = treeBough(anchor.x, anchor.y, i, treeKind(i2), i1.w, i2.y * (1.0 - treeShed(i0, i1.w, i, treeKind(i2))), treeKeep(distance(cam.xz, i0.xy)), treeShake(i, i0, i1.w)).p;
     }
     let at = vec3f(i0.x, treeGround(i0.xy), i0.y) + treeStand(lp, i0, i1);
     if (aux.x > 5.5) {

@@ -161,7 +161,7 @@ fn treePillow(p: vec3f, part: f32, i0: vec4f, i1: vec4f, k: i32, load: f32, away
     let a = textureLoad(treeData, vec2i(i, k * 2), 0);
     let b = textureLoad(treeData, vec2i(i, k * 2 + 1), 0);
     if (b.w > 0.5) { return TreeLocal(vec3f(0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.0), 1.0); }
-    let shed = treeShed(i0) * smoothstep(0.75, 0.1, a.x);
+    let shed = treeShed(i0, i1.w, i, k);
     let close = 1.0 - smoothstep(7.0, 15.0, away);
     let snow = (1.0 - smoothstep(1.0, 2.0, b.w)) * (1.0 - shed) * smoothstep(-0.15, 0.2, load);
     let amount = close * snow;
@@ -169,7 +169,7 @@ fn treePillow(p: vec3f, part: f32, i0: vec4f, i1: vec4f, k: i32, load: f32, away
     let edge = mix(PILLOW_EDGE[i32(row)], PILLOW_EDGE[i32(row) + 1], fract(row));
     let flip = select(1.0, -1.0, (i & 1) == 1);
     let u = mix(edge.x, edge.y, p.x * 0.5 + 0.5) * flip * 0.97;
-    var o = treeBough(u * amount, p.y, i, k, i1.w, load, treeKeep(away), treeShake(i, i0, i1.w));
+    var o = treeBough(u * amount, p.y, i, k, i1.w, load * (1.0 - shed), treeKeep(away), treeShake(i, i0, i1.w));
     let len = a.z * (1.0 + 0.34 * (treeHash(i1.w, f32(i)) - 0.5));
     let swell = min(1.0, (edge.y - edge.x) * 1.3);
     o.p += o.n * ((part - 2.0) * len * amount * swell);
@@ -236,13 +236,21 @@ fn treeShake(i: i32, i0: vec4f, seed: f32) -> vec2f {
     return m;
 }
 
-/// Snow lost to a rider, 0..1: gone at once, back over the next minute.
-fn treeShed(i0: vec4f) -> f32 {
+/// Snow lost to a rider. The CPU replaces it only with fresh snowfall.
+fn treeShed(i0: vec4f, seed: f32, i: i32, k: i32) -> f32 {
     var s = 0.0;
     for (var j = 0; j < 4; j++) {
         let q = uniforms.treeBrush[j];
         if (q.w <= 0.0 || abs(q.x - i0.x) + abs(q.y - i0.y) > 0.05) { continue; }
-        s = max(s, q.w * smoothstep(0.0, 0.25, q.z) * (1.0 - smoothstep(20.0, 60.0, q.z)));
+        // Bucket by the resting direction of each bough, keeping the far
+        // side loaded. Higher tiers break loose just after the skirt.
+        let a = textureLoad(treeData, vec2i(i, k * 2), 0);
+        let turn = a.y + 0.7 * (treeHash(seed + 3.7, f32(i)) - 0.5) - i0.z;
+        let facing = cos(turn - uniforms.treeFace[j]);
+        let side = smoothstep(-0.64, 0.30, facing);
+        let low = 1.0 - smoothstep(0.30, 0.68, a.x);
+        let delay = a.x * 0.32;
+        s = max(s, min(1.0, q.w * 1.25) * side * low * smoothstep(delay, delay + 0.10, q.z));
     }
     return s;
 }

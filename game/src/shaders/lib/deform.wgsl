@@ -16,8 +16,22 @@
 // height and gradient both vanish at its rim. See terrain/contact.js.
 uniform impactBowls: array<vec4f, 8>;
 uniform impactCount: f32;
+uniform treePiles: array<vec4f, 8>;
+uniform pileCount: f32;
 
 fn impactProfile(p: vec2f) -> vec3f {
+    // Same soft crown and derivative as TreePiles.height. Snow can land
+    // inside an impact and different boughs can fall into the same drift.
+    var pile = vec3f(0.0);
+    for (var i = 0; i < i32(uniforms.pileCount); i++) {
+        let b = uniforms.treePiles[i];
+        let q = p - b.xy;
+        let rr = b.z * b.z;
+        let s = 1.0 - dot(q, q) / rr;
+        if (s > 0.0) {
+            pile += b.w * s * s * vec3f(s, -6.0 * q / rr);
+        }
+    }
     for (var i = 0; i < i32(uniforms.impactCount); i++) {
         let b = uniforms.impactBowls[i];
         let q = p - b.xy;
@@ -25,11 +39,11 @@ fn impactProfile(p: vec2f) -> vec3f {
         let t = dot(q, q) / rr;
         if (t < 1.0) {
             let k = b.w * (1.0 - t);
-            return vec3f(k * (3.4 * t - 1.0) * (1.0 - t),
+            return pile + vec3f(k * (3.4 * t - 1.0) * (1.0 - t),
                 k * (5.4 - 10.2 * t) * 2.0 * q / rr);
         }
     }
-    return vec3f(0.0);
+    return pile;
 }
 
 /// World XZ → deformation-buffer UV. The sampler must be in wrap mode.

@@ -20,6 +20,7 @@ uniform worldSize: f32;
 uniform heightRes: f32;
 uniform treeWind: vec4f;
 uniform treeBrush: array<vec4f, 4>;
+uniform treeFace: vec4f;
 
 var heightTex: texture_2d<f32>;
 var heightTexSampler: sampler;

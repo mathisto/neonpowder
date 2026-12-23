@@ -22,6 +22,7 @@ uniform worldSize: f32;
 uniform heightRes: f32;
 uniform treeWind: vec4f;
 uniform treeBrush: array<vec4f, 4>;
+uniform treeFace: vec4f;
 uniform treeFarEnd: vec2f;
 
 var heightTex: texture_2d<f32>;
@@ -49,7 +50,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
 #else
         let keep = treeKeep(away);
 #endif
-        o = treeBough(p.x, p.y, i32(p.z), k, i1.w, i2.y, keep, treeShake(i32(p.z), i0, i1.w));
+        o = treeBough(p.x, p.y, i32(p.z), k, i1.w, i2.y * (1.0 - treeShed(i0, i1.w, i32(p.z), k)), keep, treeShake(i32(p.z), i0, i1.w));
     } else if (part > 1.5 && part < 2.5) {
         o = treePillow(p, part, i0, i1, k, i2.y, away);
     } else {

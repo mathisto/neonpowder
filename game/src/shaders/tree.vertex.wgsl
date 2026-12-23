@@ -21,6 +21,7 @@ uniform worldSize: f32;
 uniform heightRes: f32;
 uniform treeWind: vec4f;
 uniform treeBrush: array<vec4f, 4>;
+uniform treeFace: vec4f;
 uniform treeFarEnd: vec2f;
 
 var heightTex: texture_2d<f32>;
@@ -71,8 +72,9 @@ fn main(input: VertexInputs) -> FragmentInputs {
 #else
     let away = distance(uniforms.cameraPos.xz, i0.xy);
     if (part > 0.5 && part < 1.5) {
-        o = treeBough(p.x, p.y, i32(p.z), k, i1.w, load, treeKeep(away), treeShake(i32(p.z), i0, i1.w));
-        load -= 0.9 * treeShed(i0) * smoothstep(0.75, 0.1, o.p.y);
+        let shed = treeShed(i0, i1.w, i32(p.z), k);
+        o = treeBough(p.x, p.y, i32(p.z), k, i1.w, load * (1.0 - shed), treeKeep(away), treeShake(i32(p.z), i0, i1.w));
+        load -= (load + 0.60) * shed;
         // More on the side the wind blows onto.
         let side = treeTurn(vec3f(o.along.x, 0.0, o.along.z), i0.z);
         load -= 0.22 * dot(side.xz, uniforms.treeWind.xy);

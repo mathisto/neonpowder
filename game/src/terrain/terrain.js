@@ -110,7 +110,7 @@ export class Terrain {
                     "detailStrength", "glintIntensity", "glintGrazing",
                     "sssStrength", "sssRadius",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
+                    "impactBowls", "impactCount", "treePiles", "pileCount", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize", "hillRecord", "tunnelBore",
                     "bloodWin", ...SPELL_LIGHT_UNIFORMS,
                 ],
@@ -154,7 +154,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
+                    "impactBowls", "impactCount", "treePiles", "pileCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -179,7 +179,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
+                    "impactBowls", "impactCount", "treePiles", "pileCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -287,7 +287,7 @@ export class Terrain {
         if (deformTex !== this._boundDeform) {
             this.setDeformTexture(deformTex);
         }
-        const bowls = this.deform.bowls;
+        const { bowls, piles } = this.deform;
         const deformCenter = this.deform.center;
         const deformSize = this.deform.size;
 
@@ -339,6 +339,8 @@ export class Terrain {
         m.setVector2("deformCenter", deformCenter);
         m.setArray4("impactBowls", bowls.data);
         m.setFloat("impactCount", bowls.count);
+        m.setArray4("treePiles", piles.data);
+        m.setFloat("pileCount", piles.count);
         m.setFloat("deformSize", deformSize);
         m.setFloat("deformTexel", this.deform.texel);
         m.setFloat("deformDepthScale", S.deformDepth);
@@ -368,6 +370,8 @@ export class Terrain {
             pm.setVector2("deformCenter", deformCenter);
             pm.setArray4("impactBowls", bowls.data);
             pm.setFloat("impactCount", bowls.count);
+            pm.setArray4("treePiles", piles.data);
+            pm.setFloat("pileCount", piles.count);
             pm.setFloat("deformSize", deformSize);
             pm.setFloat("deformDepthScale", S.deformDepth);
             pm.setVector4("tunnelBore", this.tunnelBore);
@@ -392,6 +396,8 @@ export class Terrain {
                 d.setVector2("deformCenter", deformCenter);
                 d.setArray4("impactBowls", bowls.data);
                 d.setFloat("impactCount", bowls.count);
+                d.setArray4("treePiles", piles.data);
+                d.setFloat("pileCount", piles.count);
                 d.setFloat("deformSize", deformSize);
                 d.setFloat("deformDepthScale", S.deformDepth);
                 d.setVector4("tunnelBore", this.tunnelBore);
@@ -405,7 +411,7 @@ export class Terrain {
      * @param {number} x @param {number} z
      */
     heightAt(x, z) {
-        const h = this.heightfield.heightAt(x, z) + this.deform.bowls.height(x, z);
+        const h = this.heightfield.heightAt(x, z) + this.deform.bowls.height(x, z) + this.deform.piles.height(x, z);
         return this.floor ? this.floor.heightAt(x, z, h) : h;
     }
 
@@ -413,7 +419,13 @@ export class Terrain {
     normalAt(x, z, out) {
         if (this.floor?.normalAt(x, z, out)) return out;
         this.heightfield.normalAt(x, z, out);
-        const b = this.deform.bowls;
+        const { bowls: b, piles } = this.deform;
+        if (piles.count) {
+            const e = 0.025;
+            out.x -= out.y * (piles.height(x + e, z) - piles.height(x - e, z)) / (2 * e);
+            out.z -= out.y * (piles.height(x, z + e) - piles.height(x, z - e)) / (2 * e);
+            out.normalize();
+        }
         if (b.count) {
             const e = 0.025;
             out.x -= out.y * (b.height(x + e, z) - b.height(x - e, z)) / (2 * e);

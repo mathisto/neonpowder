@@ -23,6 +23,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 
+import { TreePiles } from "./treePiles.js";
 import { ImpactBowls } from "./contact.js";
 import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
@@ -49,6 +50,7 @@ export class DeformationField {
     constructor(scene) {
         this.scene = scene;
         this.bowls = new ImpactBowls();
+        this.piles = new TreePiles();
         this.res = Math.max(512, S.deformResolution | 0);
         this.size = COVERAGE;
         this.texel = this.size / this.res;
@@ -213,6 +215,7 @@ export class DeformationField {
      */
     update(dt, focus) {
         this.bowls.update(dt);
+        this.piles.update(dt, focus);
         this._prevCenter.copyFrom(this.center);
 
         // Snap to texel boundaries. Without this the toroidal mapping shifts by

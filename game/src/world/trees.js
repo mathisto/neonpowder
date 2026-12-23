@@ -465,9 +465,10 @@ export class Trees {
         this._farEnd = new Vector2();
         /** Tests set their own [near, far] here; see BANDS. */
         this.bands = null;
-        /** Trees a rider went through lately: { x, z, at, k }; the shader gets their ages. */
-        this._brushed = [];
+
         this._brushData = new Float32Array(BRUSHED * 4);
+        this._faces = new Float32Array(BRUSHED);
+        this._faceVector = new Vector4();
         this._splits = new Vector4();
 
         this.meshes = [];
@@ -629,7 +630,7 @@ export class Trees {
             {
                 attributes: ["position", "part", "treeA", "treeB", "treeC"],
                 uniforms: [
-                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFarEnd",
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace", "treeFarEnd",
                     ...uniforms,
                 ],
                 samplers: ["heightTex", ...samplers],
@@ -670,7 +671,7 @@ export class Trees {
             {
                 attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
                 uniforms: [
-                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush",
+                    "viewProjection", "cameraPos", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace",
                     "sunDir", "sunRadiance", "shR",
                     "cascadeMatrices", "cascadeSplits", "cascadeParams",
                     "shadowTexel", "shadowSoftness", "shadowBias",
@@ -712,7 +713,7 @@ export class Trees {
                 "treeDecorPrepass" + lod, this.scene, { vertex: "treeDecorPrepass", fragment: "treePrepass" },
                 {
                     attributes: ["position", "normal", "anchor", "aux", "treeA", "treeB", "treeC"],
-                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "cameraPos"],
+                    uniforms: ["viewProjection", "worldOrigin", "worldSize", "heightRes", "treeWind", "treeBrush", "treeFace", "cameraPos"],
                     samplers: ["heightTex", "treeData"],
                     shaderLanguage: ShaderLanguage.WGSL,
                 }
@@ -1111,10 +1112,8 @@ export class Trees {
     _uniforms(cameraPos) {
         const hf = this.hf;
         const wa = (S.windDirection * Math.PI) / 180;
-        for (let i = 0; i < BRUSHED; i++) {
-            const b = this._brushed[i], age = b ? this._time - b.at : -1;
-            this._brushData.set(age >= 0 && age < 60 ? [b.x, b.z, age, b.k] : [0, 0, 0, 0], i * 4);
-        }
+        this._shedding.write(this._brushData, cameraPos, this._faces);
+        this._faceVector.copyFromFloats(this._faces[0], this._faces[1], this._faces[2], this._faces[3]);
         this._wind.set(Math.sin(wa), Math.cos(wa), 0.0035 * S.windStrength * weather.windScale, this._time);
         for (const m of this.allMats) {
             // By reference: a re-bake later this frame moves it in place.
@@ -1123,6 +1122,7 @@ export class Trees {
             m.setFloat("heightRes", 4096);
             m.setVector4("treeWind", this._wind);
             m.setArray4("treeBrush", this._brushData);
+            m.setVector4("treeFace", this._faceVector);
             m.setVector2("treeFarEnd", this._farEnd);
             m.setVector3("cameraPos", cameraPos);
             m.setVector3("sunDir", this.sky.sunDir);
@@ -1194,9 +1194,10 @@ export class Trees {
             this._dirty = false;
             this._sinceBuild = 0;
         }
-        this._uniforms(cam);
         this._judge(dt, ch, tricks);
         this._branches(dt, ch);
+        this._shedding.update(dt, weather.snowfall);
+        this._uniforms(cam);
     }
 
     // --------------------------------------------------------------- runs
@@ -1315,8 +1316,7 @@ export class Trees {
                 return;
             }
             ch.crash("Hit a tree", nx, nz, rig);
-            this._shed(t, p, ch, 70);
-            this._remember(t, 1);
+            this._shed(t, p, ch, 70, true);
             const side = (Math.sin(ch.facing) * nz - Math.cos(ch.facing) * nx) >= 0 ? 1 : -1;
             ch.facing += side * 0.9;
             p.x = t.x + nx * (reach + 0.5);
@@ -1366,7 +1366,6 @@ export class Trees {
                 const line = Math.min(1, Math.max(0, (edge - miss) / Math.max(0.3, edge - inner)));
                 this._hitBranches(t, p, ch, Math.max(depth, line), sp);
             } else {
-                this._shed(t, p, ch, Math.min(4, sp * (0.08 + 0.12 * depth) * dt * 60));
                 // A long push through the boughs keeps rustling.
                 if (Math.floor(was / 0.28) !== Math.floor((was + dt) / 0.28)) {
                     this.sfx?.brush(0.55 * Math.min(1, sp / 20) * (0.4 + 0.6 * depth), depth);
@@ -1386,20 +1385,11 @@ export class Trees {
         v.x *= k;
         v.z *= k;
         const lvl = Math.min(1, sp / 20) * (0.4 + 0.6 * depth);
-        this._remember(t, 0.35 + 0.65 * depth);
         this.lastBrush = { depth, speed: sp, lost: sp * (1 - k), t: this._time };
         if (this._shed(t, p, ch, 14 + 30 * depth + Math.min(24, sp))) this._puff(t, p, ch, depth);
         this.sfx?.brush(lvl, depth);
         rumble(0.06 + 0.3 * lvl, 0.2 + 0.4 * lvl, 80 + 80 * depth);
         this._rig?.addTrauma?.(0.05 + 0.2 * lvl);
-    }
-
-    /** The boughs of tree t swing back and stand bare for a while (`treeBrush` in the shader). */
-    _remember(t, k) {
-        const old = this._brushed.findIndex((b) => b.x === t.x && b.z === t.z);
-        if (old >= 0) this._brushed.splice(old, 1);
-        this._brushed.unshift({ x: t.x, z: t.z, at: this._time, k });
-        this._brushed.length = Math.min(this._brushed.length, BRUSHED);
     }
 
     /** Snow thrown sideways off the boughs the rider pushed aside. */
@@ -1423,31 +1413,47 @@ export class Trees {
     }
 
     /** A falling load from the contacted bough, followed by fine powder. */
-    _shed(t, p, ch, count) {
+    _shed(t, p, ch, count, trunk = false) {
+        if (t.kind === SNAG) return;
         const sp = this.spray;
-        const available = this._shedding.take(t, this._time, count);
-        if (!available || !sp) return;
         const v = ch.velocity;
         const ground = this._ground(t);
-        const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz) || 1;
-        const rBough = Math.min(d, t.h * t.w * 0.15);
-        const xBough = t.x + dx / d * rBough;
-        const zBough = t.z + dz / d * rBough;
-        const yBough = Math.min((ground ?? p.y) + t.h * 0.72, Math.max(p.y + 2, (ground ?? p.y) + t.h * 0.28));
-        const load = Math.min(1, t.snow);
-        this.clods?.burst(xBough, yBough, zBough, v.x * 0.08, v.z * 0.08, available * Math.min(1, count / 70) * load);
-        let n = count * available;
-        if (n < 1) n = Math.random() < n ? 1 : 0;
+        const dx = p.x - t.x, dz = p.z - t.z;
+        const angle = Math.atan2(dz, dx);
+        const available = this._shedding.take(t, trunk ? 1 : Math.min(0.72, count / 90), angle, trunk);
+        if (!available) return;
+        const r = t.h * t.w * (trunk ? 0.138 : 0.175);
+        const load = available * Math.min(1, 0.2 + 0.8 * t.snow);
+        // Spread heavier releases across adjacent branches without changing
+        // the total mass. A trunk hit takes whatever the initial brush left.
+        const sideShare = 0.25 * Math.min(1, Math.max(0, (count - 36) / 24));
+        const packets = sideShare > 0 ? 3 : 1;
+        const piles = this.terrain.deform.piles;
+        for (let j = 0; j < packets; j++) {
+            const a = angle + (j === 0 ? 0 : j === 1 ? -1.18 : 1.18);
+            const nx = Math.cos(a), nz = Math.sin(a);
+            const x = t.x + nx * r, z = t.z + nz * r;
+            const y = Math.max(this.terrain.heightAt(x, z) + 1.2,
+                Math.min(ground + t.h * 0.8, Math.max(p.y + 1.65, ground + t.h * (0.21 + j * 0.1))));
+            const vx = nx * 0.85 + v.x * 0.025, vz = nz * 0.85 + v.z * 0.025;
+            const mass = load * (j === 0 ? 1 - 2 * sideShare : sideShare);
+            piles.drop(x, y, z, vx, vz, mass, (px, pz) => this.terrain.heightAt(px, pz));
+            this.clods?.burst(x, y, z, vx, vz, Math.sqrt(mass));
+            if (sp) this._dust(sp, x, y, z, vx, vz, Math.ceil(56 * mass));
+        }
+        return available;
+    }
+
+    _dust(sp, xBough, yBough, zBough, vx, vz, n) {
         for (let i = 0; i < n; i++) {
             const a = Math.random() * Math.PI * 2;
             const r = 0.3 + Math.random() * 1.1;
             const high = Math.random() < 0.35;
             sp.emit(
                 xBough + Math.cos(a) * r, high ? yBough : yBough - Math.random() * 1.1, zBough + Math.sin(a) * r,
-                v.x * 0.08 + Math.cos(a) * 0.6, -0.5 - Math.random(), v.z * 0.08 + Math.sin(a) * 0.6,
+                vx + Math.cos(a) * 0.6, -0.5 - Math.random(), vz + Math.sin(a) * 0.6,
                 0.05 + Math.random() * 0.1, 0.9 + Math.random() * 1.1, 0, 2.6
             );
         }
-        return available;
     }
 }
