@@ -12,6 +12,26 @@
 // just the world position wrapped into one window.
 // -----------------------------------------------------------------------------
 
+// A bowl is a gameplay surface, separate from cosmetic tracks. The
+// height and gradient both vanish at its rim. See terrain/contact.js.
+uniform impactBowls: array<vec4f, 8>;
+uniform impactCount: f32;
+
+fn impactProfile(p: vec2f) -> vec3f {
+    for (var i = 0; i < i32(uniforms.impactCount); i++) {
+        let b = uniforms.impactBowls[i];
+        let q = p - b.xy;
+        let rr = b.z * b.z;
+        let t = dot(q, q) / rr;
+        if (t < 1.0) {
+            let k = b.w * (1.0 - t);
+            return vec3f(k * (3.4 * t - 1.0) * (1.0 - t),
+                k * (5.4 - 10.2 * t) * 2.0 * q / rr);
+        }
+    }
+    return vec3f(0.0);
+}
+
 /// World XZ → deformation-buffer UV. The sampler must be in wrap mode.
 fn deformUV(worldXZ: vec2f, size: f32) -> vec2f {
     return fract(worldXZ / size);

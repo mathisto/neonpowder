@@ -15,6 +15,8 @@
  *    speed; riding inside one is faster than breaking fresh powder.
  */
 
+import { cutTrack } from "../terrain/contact.js";
+import { groomSD } from "../terrain/groom.js";
 import { SEED_MIX } from "../core/worldSeed.js";
 
 const LANE = 12; // metres between lane centers
@@ -24,12 +26,6 @@ const STEP = 0.5; // stamp spacing along a track, metres
 const FADE = 18; // metres over which a track fades in and out of its segment
 const MARGIN = 3; // stay this far inside the deformation window
 const BUDGET = 40; // stamps per frame
-
-/** Groove shape: a track already settled a little since it was ridden. */
-const GROOVE_RADIUS = 0.32;
-const GROOVE_DEPTH = 0.32;
-const GROOVE_BERM = 0.42;
-const GROOVE_PACK = 2.6;
 
 /** Half-width of the packed floor, metres: inside it you are "in" the track. */
 const IN_TRACK = 0.42;
@@ -90,7 +86,8 @@ function presence(j, z) {
  * travel there. Where the rider was in the air there are simply no points.
  */
 class RiddenLine {
-    constructor(x, z, yaw) {
+    constructor(x, z, yaw, cut) {
+        this.cut = cut;
         this.x = x;
         this.z = z;
         this.yaw = yaw;
@@ -127,7 +124,7 @@ export class OldTracks {
         this.field = field;
         /** Previous window rect [x0, z0, x1, z1]; empty at the start. */
         this._prev = null;
-        /** Points waiting for stamp budget: flat [x, z, yaw, amount]. */
+        /** Points waiting for stamp budget: flat [x, z, yaw, amount, fromX, fromZ]. */
         this._queue = [];
         /** Per-lane signed offset of the rider last frame, to spot crossings. */
         this._side = new Map();
@@ -142,8 +139,8 @@ export class OldTracks {
     }
 
     /** Carve a ridden line into this mountain, in place of any with the same name. */
-    addLine(name, x, z, yaw) {
-        this.lines.set(name, new RiddenLine(x, z, yaw));
+    addLine(name, x, z, yaw, cut) {
+        this.lines.set(name, new RiddenLine(x, z, yaw, cut));
         this._side.delete(name);
     }
 
@@ -175,7 +172,7 @@ export class OldTracks {
                 if (pr <= 0) continue;
                 const c = curve(p, z);
                 if (!fresh(c.x, z)) continue;
-                this._queue.push(c.x, z, Math.atan2(c.dx, 1), pr);
+                this._queue.push(c.x, z, Math.atan2(c.dx, 1), pr, curve(p, z - STEP).x, z - STEP);
             }
         }
         for (const l of this.lines.values()) {
@@ -184,7 +181,10 @@ export class OldTracks {
                 if (!list) continue;
                 for (const i of list) {
                     const x = l.x[i], z = l.z[i];
-                    if (l.fresh ? x >= x0 && x <= x1 && z >= z0 && z <= z1 : fresh(x, z)) this._queue.push(x, z, l.yaw[i], 1);
+                    if (!i || l.cut?.[i]) continue;
+                    if (l.fresh ? x >= x0 && x <= x1 && z >= z0 && z <= z1 : fresh(x, z)) {
+                        this._queue.push(x, z, l.yaw[i], 1, l.x[i - 1], l.z[i - 1]);
+                    }
                 }
             }
             l.fresh = false;
@@ -194,15 +194,13 @@ export class OldTracks {
         // Spend this frame's budget; drop anything that has left the window.
         const q = this._queue;
         let used = 0, i = 0;
-        for (; i < q.length && used < BUDGET; i += 4) {
+        for (; i < q.length && used < BUDGET; i += 6) {
             const x = q[i], z = q[i + 1];
             if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-            const a = q[i + 3];
-            f.brush(
-                x, z, GROOVE_RADIUS,
-                GROOVE_DEPTH * a, GROOVE_BERM * a, GROOVE_PACK * a, 0,
-                q[i + 2], 2.6, 0.6
-            );
+            const pipe = this.park?.pipeAt(x, z);
+            const scale = pipe ? 1 / Math.max(0.15, Math.cos(pipe.angle)) : 1;
+            cutTrack(f, q[i + 4], q[i + 5], x, z, q[i + 2], 0, 0,
+                !!pipe || groomSD(x, z) < 0, scale, 0.68 * q[i + 3]);
             used++;
         }
         q.splice(0, i);

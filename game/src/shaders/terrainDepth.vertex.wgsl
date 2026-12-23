@@ -28,10 +28,6 @@ uniform windAngle: f32;
 uniform sastrugiAmp: f32;
 
 uniform deformCenter: vec2f;
-// Corduroy: the rider's position. The board packs the snow under it flat, so
-// the sastrugi and the rider's own trench and berms fade out within about two
-// metres. Neither is in the CPU heightfield, and left in they buried the board.
-uniform riderXZ: vec2f;
 uniform deformSize: f32;
 uniform deformDepthScale: f32;
 
@@ -61,9 +57,10 @@ fn main(input: VertexInputs) -> FragmentInputs {
 
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
+        // Fixed microrelief. Most of the wind ridges live in the normal
+        // map so the board can skim them without a moving flattening mask.
         let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
-        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade
-            * smoothstep(0.8, 2.4, distance(worldXZ, uniforms.riderXZ));
+        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade * 0.14;
     }
 
     // Carved snow must cast and receive its own shadow, so the depth pass has to
@@ -74,14 +71,14 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // exactly. If this pass displaced on a ring the beauty pass left flat — or
     // band-limited it differently — the terrain would shadow against a surface
     // that is not the one being drawn, and every berm would acne.
+    h += impactProfile(worldXZ).x;
     if (cv.spacing < 1.0) {
         let dfade = 1.0 - smoothstep(0.5, 1.0, cv.spacing);
         h += deformHeight(
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,
             cv.spacing
-        ) * dfade
-            * smoothstep(0.9, 2.2, distance(worldXZ, uniforms.riderXZ));
+        ) * dfade;
     }
 
     vertexOutputs.vWorld = vec3f(worldXZ.x, h, worldXZ.y);

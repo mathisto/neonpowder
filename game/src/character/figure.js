@@ -380,9 +380,10 @@ export class Figure {
     update(dt, ch) {
         const h = Math.min(dt, 0.1);
         this._t += h;
-        // The drawn snow sits a little above the physics height, so the rider
-        // stands a few centimeters up; deep powder still swallows some of it.
-        this.sink = damp(this.sink, -0.08, 4, h);
+        // Follow the filtered board track without feeding cosmetic snow
+        // depth back into jumps, friction or the rideable terrain.
+        const cut = ch.grounded && !ch.rail ? ch.trackSink || 0 : 0;
+        this.sink = damp(this.sink, -0.08 + cut, 24, h);
 
         this._read(h, ch);
         for (let f = 0; f < 2; f++) {

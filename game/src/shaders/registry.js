@@ -51,10 +51,6 @@ import charFrag from "./char.fragment.wgsl?raw";
 import charDepthVert from "./charDepth.vertex.wgsl?raw";
 import sprayVert from "./spray.vertex.wgsl?raw";
 import sprayFrag from "./spray.fragment.wgsl?raw";
-import wakeVert from "./wake.vertex.wgsl?raw";
-import wakeFrag from "./wake.fragment.wgsl?raw";
-import wakeDepthVert from "./wakeDepth.vertex.wgsl?raw";
-import wakeDepthFrag from "./wakeDepth.fragment.wgsl?raw";
 import waterVert from "./water.vertex.wgsl?raw";
 import waterFrag from "./water.fragment.wgsl?raw";
 import crystalVert from "./crystal.vertex.wgsl?raw";
@@ -66,8 +62,6 @@ import prepassMovingFrag from "./prepassMoving.fragment.wgsl?raw";
 import terrainPrepassVert from "./terrainPrepass.vertex.wgsl?raw";
 import terrainPrepassFrag from "./terrainPrepass.fragment.wgsl?raw";
 import charPrepassVert from "./charPrepass.vertex.wgsl?raw";
-import wakePrepassVert from "./wakePrepass.vertex.wgsl?raw";
-import wakePrepassFrag from "./wakePrepass.fragment.wgsl?raw";
 import crystalPrepassVert from "./crystalPrepass.vertex.wgsl?raw";
 import boardVert from "./board.vertex.wgsl?raw";
 import boardFrag from "./board.fragment.wgsl?raw";
@@ -130,10 +124,6 @@ const SHADERS = {
     charDepthVertexShader: charDepthVert,
     sprayVertexShader: sprayVert,
     sprayPixelShader: sprayFrag,
-    wakeVertexShader: wakeVert,
-    wakePixelShader: wakeFrag,
-    wakeDepthVertexShader: wakeDepthVert,
-    wakeDepthPixelShader: wakeDepthFrag,
 
     waterVertexShader: waterVert,
     waterPixelShader: waterFrag,
@@ -142,14 +132,12 @@ const SHADERS = {
     crystalDepthVertexShader: crystalDepthVert,
 
     // The camera-space depth prepass. One fragment stage shared by everything
-    // that has nothing to discard; the wake carries its own because it does.
+    // that has nothing to discard.
     prepassPixelShader: prepassFrag,
     prepassMovingPixelShader: prepassMovingFrag,
     terrainPrepassVertexShader: terrainPrepassVert,
     terrainPrepassPixelShader: terrainPrepassFrag,
     charPrepassVertexShader: charPrepassVert,
-    wakePrepassVertexShader: wakePrepassVert,
-    wakePrepassPixelShader: wakePrepassFrag,
     crystalPrepassVertexShader: crystalPrepassVert,
 
     boardVertexShader: boardVert,

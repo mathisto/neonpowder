@@ -3,8 +3,6 @@
 #include<snowDeform>
 #include<snowClipmap>
 
-GROOM_WGSL_SOURCE
-
 // position packs the clipmap addressing: (gridI, ringLevel, gridJ).
 attribute position: vec3f;
 
@@ -38,10 +36,6 @@ uniform macroAmp: f32;
 uniform sastrugiAmp: f32;
 
 uniform deformCenter: vec2f;
-// Corduroy: the rider's position. The board packs the snow under it flat, so
-// the sastrugi and the rider's own trench and berms fade out within about two
-// metres. Neither is in the CPU heightfield, and left in they buried the board.
-uniform riderXZ: vec2f;
 uniform deformSize: f32;
 uniform deformDepthScale: f32;
 
@@ -83,11 +77,10 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // normal, which is where it still reads.
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
+        // Fixed microrelief. Most of the wind ridges live in the normal
+        // map so the board can skim them without a moving flattening mask.
         let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
-        // Groomed snow is smooth: the cats have flattened the sastrugi.
-        let groomed = 1.0 - smoothstep(-0.6, 0.4, groomField(worldXZ).x);
-        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp * (1.0 - 0.92 * groomed)).x * fade
-            * smoothstep(0.8, 2.4, distance(worldXZ, uniforms.riderXZ));
+        h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade * 0.14;
     }
 
     // --- deformation -------------------------------------------------------
@@ -110,14 +103,14 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // This gate and the filter argument must be mirrored exactly in
     // terrainDepth.vertex.wgsl, or the terrain will shadow against a surface it
     // is not drawing.
+    h += impactProfile(worldXZ).x;
     if (cv.spacing < 1.0) {
         let dfade = 1.0 - smoothstep(0.5, 1.0, cv.spacing);
         h += deformHeight(
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,
             cv.spacing
-        ) * dfade
-            * smoothstep(0.9, 2.2, distance(worldXZ, uniforms.riderXZ));
+        ) * dfade;
     }
 
     let world = vec3f(worldXZ.x, h, worldXZ.y);

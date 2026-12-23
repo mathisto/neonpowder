@@ -686,7 +686,9 @@ export class Party {
         const vx = b ? b.vx : 0, vz = b ? b.vz : 0;
         // A column straight up, a wall outward, clods, and powder that hangs. It
         // keeps most of the rider's speed, or the pack would be past it at once.
-        for (let i = 0; i < 900; i++) {
+        // Repeated blasts in the same hole have little loose snow left.
+        const fresh = terrain.deform.bowls.add(at.x, at.z);
+        for (let i = 0; i < (fresh ? 900 : 120); i++) {
             const a = Math.random() * Math.PI * 2, k = Math.random(), sort = i % 9;
             const col = sort < 3, clod = sort === 8;
             const out = col ? 0.4 + k * 2.4 : clod ? 3 + k * 9 : 3 + k * 10, up = col ? 5 + k * 15 : clod ? 6 + Math.random() * 9 : 1 + Math.random() * 6;
@@ -696,8 +698,6 @@ export class Party {
                 clod ? 0.04 + Math.random() * 0.08 : 0.16 + Math.random() * 0.36, 1.1 + Math.random() * (col ? 2.2 : 1.5), clod ? 1 : 0,
                 clod ? 0.5 : col ? 0.9 : 1.6);
         }
-        // The crater.
-        terrain.deform.brush(at.x, at.z, 1.7, 0.55, 0.6, 1, 0, 0, 1, 0.8);
         const near = this._near(at, 70);
         this.sound.play("boom", 0.25 + 0.75 * near);
         rig.addTrauma(me ? 1 : 0.6 * near);

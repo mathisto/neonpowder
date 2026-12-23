@@ -218,7 +218,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // ---------------------------------------------------------------- slopes
     let aux = textureSampleLevel(auxTex, auxTexSampler, input.vHeightUV, 0.0);
-    var grad = aux.xy;
+    let impact = impactProfile(world.xz);
+    var grad = aux.xy + impact.yz;
     let rockMask = aux.z;
     let exposure = aux.w;
 
@@ -307,7 +308,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var corduroy = 0.0;
     var passTint = 1.0;
     if (groomed > 0.001) {
-        let keep = groomed * (1.0 - whaleBody)
+        let keep = groomed * (1.0 - whaleBody) * (1.0 - smoothstep(0.0, 0.02, abs(impact.x)))
             * (1.0 - smoothstep(0.05, 0.4, compression))
             * (1.0 - smoothstep(0.004, 0.035, deformDepth));
         let across = select(vec2f(1.0, 0.0), parkDeck.zw, onDeck);
@@ -598,7 +599,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //     source balance instead of letting a shaded trench turn brown.
     let deepCut = smoothstep(0.018, 0.16, deformDepth);
     let caveTint = mix(vec3f(1.0), vec3f(0.55, 0.72, 1.0), (1.0 - ao) * mix(0.10, 0.95, deepCut));
-    color *= ao * caveTint;
+    // The thin packed strip reflects less diffuse sky than untouched
+    // crystals. Keep a cool line even when the sun washes out the relief.
+    let furrow = compression * smoothstep(0.003, 0.022, deformDepth);
+    color *= ao * caveTint * mix(vec3f(1.0), vec3f(0.68, 0.79, 0.90), furrow);
 
     // ------------------------------------------------------- aerial perspective
     color = applyAerial(

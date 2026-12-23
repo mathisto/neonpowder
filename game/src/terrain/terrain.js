@@ -110,7 +110,7 @@ export class Terrain {
                     "detailStrength", "glintIntensity", "glintGrazing",
                     "sssStrength", "sssRadius",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
-                    "riderXZ", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
+                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize", "hillRecord", "tunnelBore",
                     "bloodWin", ...SPELL_LIGHT_UNIFORMS,
                 ],
@@ -154,7 +154,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
+                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -179,7 +179,7 @@ export class Terrain {
                     "baseSpacing", "gridHalfN",
                     "worldOrigin", "worldSize", "heightRes",
                     "windAngle", "sastrugiAmp",
-                    "riderXZ", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
+                    "impactBowls", "impactCount", "deformCenter", "deformSize", "deformDepthScale", "tunnelBore",
                 ],
                 samplers: ["heightTex", "auxTex", "deformTex"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -287,8 +287,7 @@ export class Terrain {
         if (deformTex !== this._boundDeform) {
             this.setDeformTexture(deformTex);
         }
-        this._rider = this._rider || new Vector2();
-        this._rider.set(focus.x, focus.z);
+        const bowls = this.deform.bowls;
         const deformCenter = this.deform.center;
         const deformSize = this.deform.size;
 
@@ -338,7 +337,8 @@ export class Terrain {
         m.setFloat("ambientIntensity", S.ambientIntensity);
 
         m.setVector2("deformCenter", deformCenter);
-        m.setVector2("riderXZ", this._rider);
+        m.setArray4("impactBowls", bowls.data);
+        m.setFloat("impactCount", bowls.count);
         m.setFloat("deformSize", deformSize);
         m.setFloat("deformTexel", this.deform.texel);
         m.setFloat("deformDepthScale", S.deformDepth);
@@ -366,8 +366,8 @@ export class Terrain {
             pm.setFloat("windAngle", windAngle);
             pm.setFloat("sastrugiAmp", S.sastrugiStrength);
             pm.setVector2("deformCenter", deformCenter);
-            pm.setVector2("riderXZ", this._rider);
-        m.setVector2("riderXZ", this._rider);
+            pm.setArray4("impactBowls", bowls.data);
+            pm.setFloat("impactCount", bowls.count);
             pm.setFloat("deformSize", deformSize);
             pm.setFloat("deformDepthScale", S.deformDepth);
             pm.setVector4("tunnelBore", this.tunnelBore);
@@ -390,7 +390,8 @@ export class Terrain {
                 d.setFloat("windAngle", windAngle);
                 d.setFloat("sastrugiAmp", S.sastrugiStrength);
                 d.setVector2("deformCenter", deformCenter);
-                d.setVector2("riderXZ", this._rider);
+                d.setArray4("impactBowls", bowls.data);
+                d.setFloat("impactCount", bowls.count);
                 d.setFloat("deformSize", deformSize);
                 d.setFloat("deformDepthScale", S.deformDepth);
                 d.setVector4("tunnelBore", this.tunnelBore);
@@ -404,14 +405,22 @@ export class Terrain {
      * @param {number} x @param {number} z
      */
     heightAt(x, z) {
-        const h = this.heightfield.heightAt(x, z);
+        const h = this.heightfield.heightAt(x, z) + this.deform.bowls.height(x, z);
         return this.floor ? this.floor.heightAt(x, z, h) : h;
     }
 
     /** @param {number} x @param {number} z @param {Vector3} out */
     normalAt(x, z, out) {
         if (this.floor?.normalAt(x, z, out)) return out;
-        return this.heightfield.normalAt(x, z, out);
+        this.heightfield.normalAt(x, z, out);
+        const b = this.deform.bowls;
+        if (b.count) {
+            const e = 0.025;
+            out.x -= out.y * (b.height(x + e, z) - b.height(x - e, z)) / (2 * e);
+            out.z -= out.y * (b.height(x, z + e) - b.height(x, z - e)) / (2 * e);
+            out.normalize();
+        }
+        return out;
     }
 
     dispose() {

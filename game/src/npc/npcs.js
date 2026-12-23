@@ -1,3 +1,5 @@
+import { groomSD } from "../terrain/groom.js";
+import { cutTrack } from "../terrain/contact.js";
 /**
  * Other riders: computer-driven snowboarders and skiers sharing the mountain.
  *
@@ -388,18 +390,27 @@ export class NpcSystem {
      */
     _carve(r) {
         const ch = r.ch, f = this.terrain.deform;
-        if (!f || !ch.grounded || ch.rail || ch.speed < 1.5 || this._carves >= CARVE_BUDGET) return;
-        const p = ch.position, half = f.size * 0.5;
+        const p = ch.position;
+        const ax = r.cutX, az = r.cutZ;
+        r.cutX = p.x;
+        r.cutZ = p.z;
+        if (!f || !ch.grounded || ch.rail || ch.onWater || ch.speed < 1.5) {
+            r.cutX = undefined;
+            return;
+        }
+        if (ax === undefined || this._carves >= CARVE_BUDGET) return;
+        const half = f.size * 0.5;
         if (Math.abs(p.x - f.center.x) > half || Math.abs(p.z - f.center.y) > half) return;
-        const k = Math.min(1, ch.speed / 8);
-        const yaw = ch.facing;
-        this._carves += r.gear === "ski" ? 2 : 1;
-        if (r.gear === "ski") {
-            const rx = Math.cos(yaw) * SKI_GAP, rz = -Math.sin(yaw) * SKI_GAP;
-            f.brush(p.x - rx, p.z - rz, 0.12, 0.2 * k, 0.07 * k, 3 * k, 0, yaw, 3.2, 0.5);
-            f.brush(p.x + rx, p.z + rz, 0.12, 0.2 * k, 0.07 * k, 3 * k, 0, yaw, 3.2, 0.5);
-        } else {
-            f.brush(p.x, p.z, 0.28, 0.32 * k, 0.22 * k, 3.2 * k, 0, yaw, 2.6, 0.55);
+        const pipe = ch.park?.pipeAt(p.x, p.z);
+        const scale = pipe ? 1 / Math.max(0.15, Math.cos(pipe.angle)) : 1;
+        const packed = !!pipe || groomSD(p.x, p.z) < 0 || ch.surface === "track";
+        const ski = r.gear === "ski";
+        this._carves += ski ? 2 : 1;
+        const rx = Math.cos(ch.facing) * SKI_GAP / scale, rz = -Math.sin(ch.facing) * SKI_GAP;
+        for (let side = ski ? -1 : 0; side <= 1; side += 2) {
+            const x = side * rx, z = side * rz;
+            cutTrack(f, ax + x, az + z, p.x + x, p.z + z, ch.facing, ch.carve,
+                Math.min(1, ch.landImpact / 13), packed, scale, 0.88, ski);
         }
     }
 

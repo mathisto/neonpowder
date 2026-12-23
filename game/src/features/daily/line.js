@@ -16,7 +16,7 @@ import { Color3 } from "@babylonjs/core/Maths/math";
 
 import { whenReady } from "../../core/gpuUtil.js";
 import { Playback } from "./playback.js";
-import { F_GROUND, F_BAIL } from "./codec.js";
+import { F_GROUND, F_BAIL, F_RAIL } from "./codec.js";
 
 import lineVert from "./line.vertex.wgsl?raw";
 import lineFrag from "./line.fragment.wgsl?raw";
@@ -43,7 +43,7 @@ export function traceLine(run) {
     let lx = NaN, lz = NaN, gap = true;
     for (let t = 0; t <= p.length; t += 1 / 60) {
         const s = p.at(t, flat);
-        const on = run.flags[p.i] & run.flags[p.i + 1] & F_GROUND && !((run.flags[p.i] | run.flags[p.i + 1]) & F_BAIL);
+        const on = run.flags[p.i] & run.flags[p.i + 1] & F_GROUND && !((run.flags[p.i] | run.flags[p.i + 1]) & (F_BAIL | F_RAIL));
         if (!on) { gap = true; continue; }
         if (!gap && Math.hypot(s.x - lx, s.z - lz) < STEP) continue;
         x.push(s.x); z.push(s.z); yaw.push(Math.atan2(s.vx, s.vz)); cut.push(gap ? 1 : 0);
@@ -105,7 +105,7 @@ export class CarvedLine {
             return;
         }
         const p = (this.pts = traceLine(run));
-        this.game.tracks.addLine(this.name, p.x, p.z, p.yaw);
+        this.game.tracks.addLine(this.name, p.x, p.z, p.yaw, p.cut);
         /** Ground heights at the ribbon's two edges, filled as they come near. */
         this._yl = new Float32Array(Math.ceil(p.x.length / RIB)).fill(NaN);
         this._yr = new Float32Array(this._yl.length).fill(NaN);

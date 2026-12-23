@@ -226,6 +226,7 @@ export class Playback {
 
         this._ridden = clip.start;
         this._place(clip.start);
+        g.contact.resetStroke();
         g.contact._prevX = at.x;
         g.contact._prevZ = at.z;
         this._loading = 0;
@@ -389,9 +390,10 @@ export class Playback {
         }
         const update = Object.getPrototypeOf(g.contact).update;
         const keep = this.at.clone();
-        const imp = ch.landImpact;
+        const imp = ch.landImpact, hit = ch.bailHit;
         const n = Math.max(1, Math.min(8, Math.round((t - this._ridden) * 60)));
         const from = this._ridden;
+        if (t < from || t - from > 0.15) g.contact.resetStroke();
         for (let k = 1; k <= n; k++) {
             const s = from + ((t - from) * k) / n;
             ch.position.set(c.at(F.x, s), c.at(F.y, s), c.at(F.z, s));
@@ -399,7 +401,9 @@ export class Playback {
             ch.speed = c.at(F.speed, s);
             ch.carve = c.at(F.carve, s);
             ch.grounded = c.f[c.index(s) * NF + F.grounded] > 0.5;
+            ch.rail = c.f[c.index(s) * NF + F.rail] > 0.5 ? RAIL : null;
             ch.landImpact = k === n ? imp : 0;
+            ch.bailHit = k === n ? hit : 0;
             update.call(g.contact, 1 / 60);
         }
         ch.position.copyFrom(keep);

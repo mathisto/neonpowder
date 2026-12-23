@@ -1,5 +1,5 @@
 /**
- * The terrain state buffer — persistent, additive snow deformation.
+ * The terrain state buffer — rolling snow deformation.
  *
  * Two RGBA16F targets ping-ponged by one full-screen pass per frame
  * (`deformSim.fragment.wgsl`). The pass scrolls, relaxes and splats in a single
@@ -10,9 +10,8 @@
  *   snapped to texel boundaries so the field does not swim under the surface.
  *   Addressing is toroidal, so following the player costs nothing.
  *
- * Everything that touches the snow writes here through `brush()` — feet, the
- * surf wake, every spell. That shared write path is what makes the effects part
- * of the snow rather than decals floating above it.
+ * Tracks use swept contact through stroke(). Footprints, grooming and
+ * spells use brush(). Both share the same staging array and stored surface.
  *
  * Allocation: none per frame. The brush staging array is sized once at
  * construction and written in place.
@@ -24,6 +23,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 
+import { ImpactBowls } from "./contact.js";
 import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
 
@@ -48,6 +48,7 @@ export class DeformationField {
     /** @param {import("@babylonjs/core/scene").Scene} scene */
     constructor(scene) {
         this.scene = scene;
+        this.bowls = new ImpactBowls();
         this.res = Math.max(512, S.deformResolution | 0);
         this.size = COVERAGE;
         this.texel = this.size / this.res;
@@ -179,6 +180,30 @@ export class DeformationField {
         this._brushDirty = true;
     }
 
+    /** Negative elongation tags a swept track. Three vec4 rows, like a brush. */
+    stroke(x0, z0, x, z, radius, depth, ridge, pack, side, scale, body) {
+        if (this._brushCount >= MAX_BRUSHES) return;
+        const reach = this.size * 0.5 + radius * 2 + 5;
+        if (Math.abs(x - this.center.x) > reach || Math.abs(z - this.center.y) > reach) return;
+        const d = this._brushData, stride = MAX_BRUSHES * 4;
+        let i = this._brushCount++ * 4;
+        d[i] = x0;
+        d[i + 1] = z0;
+        d[i + 2] = radius;
+        d[i + 3] = -1;
+        i += stride;
+        d[i] = x;
+        d[i + 1] = z;
+        d[i + 2] = depth;
+        d[i + 3] = ridge;
+        i += stride;
+        d[i] = pack;
+        d[i + 1] = side;
+        d[i + 2] = scale;
+        d[i + 3] = body ? 0.32 : 0.09;
+        this._brushDirty = true;
+    }
+
     /**
      * Advance the simulation one frame and return the texture holding the
      * result.
@@ -187,6 +212,7 @@ export class DeformationField {
      * @param {{x:number, z:number}} focus world position the window follows
      */
     update(dt, focus) {
+        this.bowls.update(dt);
         this._prevCenter.copyFrom(this.center);
 
         // Snap to texel boundaries. Without this the toroidal mapping shifts by

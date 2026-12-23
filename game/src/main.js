@@ -199,6 +199,7 @@ async function boot() {
     character.tracks = tracks;
     const park = terrain.heightfield.park;
     character.park = park;
+    tracks.park = park;
     snowGrain(terrain.detailTex);
     const rails = new RailMeshes(scene, sky, shadows, park);
     rails.registerPrepass(depthPass);
@@ -209,10 +210,7 @@ async function boot() {
     const sfx = new Sfx();
     const music = new Music(sfx);
 
-    // The breaking wave, its bow crest and the plume it sheds.
-    const wake = new SurfWake(scene, sky, shadows, character, spray, terrain);
-    onChange("showWake", (v) => wake.setEnabled(v));
-    wake.registerPrepass(depthPass);
+    const wake = new SurfWake(character, spray, terrain);
 
     // The snowboard under the rider's feet.
     const board = new Board(scene, sky, shadows, character);
@@ -242,7 +240,7 @@ async function boot() {
     hud.runs = runs;
     sfx.runs = runs;
     night.addConsumers(
-        terrain.material, wake.material, spray.material,
+        terrain.material, spray.material,
         figure.bodyMat, figure.clothMat, board.material, rails.material, ...slalom.materials,
         lifts.material, lifts.chairMaterial, ...lifts.hardware.materials, ...trees.lightMaterials
     );
@@ -271,6 +269,7 @@ async function boot() {
         ch.pipeRide.active = false;
         ch.pipeRide.air = null;
         ch.pipeRide.drift = ch.pipeRide.tilt = ch.pipeRide.angle = 0;
+        contact.resetStroke();
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;
         ch.grounded = true;
@@ -382,7 +381,6 @@ async function boot() {
     spray.update(0, rig.camera.position);
     await spray.warmUp();
     await clods.warmUp();
-    await wake.warmUp();
     board.update(rig.camera.position);
     await board.warmUp();
     await rails.warmUp();
@@ -513,6 +511,7 @@ async function boot() {
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
+        character.trackSink = contact._offset;
         figure.update(dt);
         // Board base sits under the ankles, which the figure sinks into the snow.
         // The board's base sits 6 cm under the foot plant (the boot soles).
@@ -556,9 +555,7 @@ async function boot() {
         figure.sync(rig.camera.position);
         npcs.sync(rig.camera.position);
         weapons.update(figure.figure.world, character.weapon | 0, npcs.crowd, combat, figure.grip[1]);
-        // Before the spray: the wake decides where its own lip is, and the
-        // grains it sheds have to be in the pool before the pool is uploaded.
-        wake.update(dt, rig.camera.position);
+        wake.update(dt);
         spray.update(dt, rig.camera.position);
         clods.update(dt, character, rig.camera.position);
         const tVfx = performance.now();
@@ -582,7 +579,6 @@ async function boot() {
             (terrain.mesh.metadata ? terrain.mesh.metadata.triangles : 0) +
             (S.showCharacter ? figure.triangles : 0) +
             npcs.riders.length * npcs.crowd.trianglesPerRider + npcs.crowd.gear.triangles +
-            (wake.mesh.isVisible ? wake.mesh.metadata.triangles : 0) +
             spray.liveCount * 2 + trees.triangles;
 
         sample(dtMs);

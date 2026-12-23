@@ -39,8 +39,11 @@ var prevTexSampler: sampler;
 ///   row 1: (cos yaw, sin yaw, depression amount, berm amount)
 ///   row 2: (compression, ice, edge roughness, seed)
 ///
+/// For strokes a.w is negative. Row 0 holds start, radius and tag.
+/// Row 1 holds end, depth and shoulder height. Row 2 holds compression,
+/// lateral bias, surface X stretch and breakup.
 /// A texture rather than a uniform array: it sidesteps uniform-array packing
-/// entirely, costs one 3 KB upload per frame, and scales past the point where a
+/// entirely, costs one 4.5 KiB upload per frame, and scales past the point where a
 /// uniform block would stop fitting.
 var brushTex: texture_2d<f32>;
 var brushTexSampler: sampler;
@@ -90,17 +93,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let wasInside = all(abs(world - uniforms.prevCenter) <= vec2f(size * 0.5));
 
     if (wasInside) {
-        let t = 1.0 / uniforms.res;
         let c = textureSampleLevel(prevTex, prevTexSampler, uv, 0.0);
-        let xl = textureSampleLevel(prevTex, prevTexSampler, uv - vec2f(t, 0.0), 0.0);
-        let xr = textureSampleLevel(prevTex, prevTexSampler, uv + vec2f(t, 0.0), 0.0);
-        let zd = textureSampleLevel(prevTex, prevTexSampler, uv - vec2f(0.0, t), 0.0);
-        let zu = textureSampleLevel(prevTex, prevTexSampler, uv + vec2f(0.0, t), 0.0);
-
         dep = c.r;
         berm = c.g;
         comp = c.b;
         ice = c.a;
+    }
+    if (wasInside && dt > 0.0) {
+        let t = 1.0 / uniforms.res;
+        let xl = textureSampleLevel(prevTex, prevTexSampler, uv - vec2f(t, 0.0), 0.0);
+        let xr = textureSampleLevel(prevTex, prevTexSampler, uv + vec2f(t, 0.0), 0.0);
+        let zd = textureSampleLevel(prevTex, prevTexSampler, uv - vec2f(0.0, t), 0.0);
+        let zu = textureSampleLevel(prevTex, prevTexSampler, uv + vec2f(0.0, t), 0.0);
 
         // --- diffusion -----------------------------------------------------
         // Explicit five-point Laplacian, so the coefficient has to stay under
@@ -187,10 +191,38 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let radius = a.z;
         if (radius <= 0.0) { continue; }
 
-        // Wrap the offset too, so a brush written near the seam still reaches
-        // the texels on the far side of it.
-        var p = world - a.xy;
-        p -= size * round(p / size);
+        // texelWorld already selected the world branch. Wrapping the
+        // difference again would stamp a second mark 80 m away.
+        let p = world - a.xy;
+        if (a.w < 0.0) {
+            let delta = b.xy - a.xy;
+            if (any(abs(p) > abs(delta) + vec2f(2.1 * radius))) { continue; }
+            let metric = vec2f(c.z, 1.0);
+            let v = delta * metric;
+            let t = dot(p * metric, v) / max(dot(v, v), 1e-9);
+            let q = p * metric - clamp(t, 0.0, 1.0) * v;
+            let d = length(q) / radius;
+            if (d >= 2.1) { continue; }
+            let grain = noise2(world * 9.0);
+            let u = d / (1.0 + c.w * grain);
+            let core = 1.0 - smoothstep(0.48, 1.0, u);
+            // Cut the loose pile first. Max composition means joins,
+            // motionless edges and repeated traversals never dig a shaft.
+            if (core > 0.0) {
+                berm = min(berm, (1.0 - core) * uniforms.maxBerm);
+                dep = max(dep, b.z * core * (1.0 - ice));
+                comp = max(comp, c.x * core);
+            }
+            // Only throw sideways. Rounded endcaps would leave a ridge
+            // across the track at every frame boundary.
+            if (t >= 0.0 && t <= 1.0 && u > 0.85) {
+                let side = sign(q.x * v.y - q.y * v.x);
+                let ridge = 1.0 - smoothstep(0.0, 0.55, abs(u - 1.40));
+                let amount = b.w * ridge * (1.0 + 0.84 * c.y * side);
+                berm = max(berm, amount * (1.0 + 0.3 * grain) * (1.0 - ice));
+            }
+            continue;
+        }
 
         // Cheap reject before the trig. The berm ring lives out to ~1.35, and
         // the edge wobble can push it a little past that.

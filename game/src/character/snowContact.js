@@ -1,24 +1,5 @@
-/**
- * Where the character meets the snow.
- *
- * Translates locomotion state into brushes on the terrain state buffer. This is
- * the only thing standing between the physics in `controller.js` and the marks
- * left on the field, and it is deliberately separate from both: the controller
- * should not know a deformation buffer exists, and the buffer should not know
- * what a foot is.
- *
- * Three writers:
- *
- *   footfall   one splat per plant, frame-accurate with the gait event. A boot
- *              is longer than it is wide and oriented with the body, so the
- *              brush is elongated and yawed rather than round.
- *   body drag  a shallow continuous scuff under a walking character, so the
- *              trail is a trail and not a row of disconnected prints.
- *   surf wake  a deep continuous groove with berms thrown to the outside of the
- *              turn. This is the centrepiece's mark on the world.
- *
- * Zero allocation: brushes are pushed straight into the field's staging array.
- */
+import { cutTrack } from "../terrain/contact.js";
+import { groomSD, whaleUnder } from "../terrain/groom.js";
 
 /**
  * Boot geometry, metres. `WIDTH` is the short-axis radius, so the print is
@@ -28,10 +9,6 @@
  */
 const BOOT_WIDTH = 0.10;
 const BOOT_ELONG = 1.7;
-
-/** Surf groove geometry, metres. */
-const SURF_WIDTH = 0.30;
-const SURF_ELONG = 2.6;
 
 export class SnowContact {
     /**
@@ -57,37 +34,31 @@ export class SnowContact {
          */
         this.figure = figure || null;
 
-        /** Distance travelled since the last continuous splat, metres. */
-        this._sinceSplat = 0;
+        this.resetStroke();
         this._prevX = character.position.x;
         this._prevZ = character.position.z;
+    }
+
+    resetStroke() {
+        this._cutting = false;
+        this._impact = 0;
+        this._offset = 0;
     }
 
     /** @param {number} dt seconds */
     update(dt) {
         const ch = this.character;
         const f = this.field;
-
-        const dx = ch.position.x - this._prevX;
-        const dz = ch.position.z - this._prevZ;
-        const moved = Math.hypot(dx, dz);
-        this._prevX = ch.position.x;
-        this._prevZ = ch.position.z;
-
-        // Only a board on the snow cuts it.
-        if (ch.surf > 0.02 && ch.grounded !== false) this._surf(dt, moved);
-        if (ch.surf < 0.98) this._walk(dt, moved);
-
-        // Touchdown: a landing pit, deeper and wider for a harder landing.
-        if (ch.landImpact > 2) {
-            const imp = Math.min(1.5, ch.landImpact / 10);
-            f.brush(
-                ch.position.x, ch.position.z,
-                0.45 + 0.25 * imp,
-                1.1 * imp, 0.55 * imp, 3.0 * imp, 0,
-                ch.facing, 2.2, 0.6
-            );
-        }
+        if (dt <= 0) return;
+        const x = ch.position.x, z = ch.position.z;
+        const moved = Math.hypot(x - this._prevX, z - this._prevZ);
+        const active = ch.grounded && !ch.rail && !ch.onWater && !ch.captor;
+        if (active && ch.surf > 0.02) this._surf(dt, moved);
+        else this.resetStroke();
+        this._prevX = x;
+        this._prevZ = z;
+        if (!active) return;
+        if (ch.surf < 0.98 && moved < 2) this._walk(dt, moved);
 
         // Footfalls fire regardless of mode; the gait suppresses them while
         // surfing because the feet are on the board.
@@ -120,7 +91,7 @@ export class SnowContact {
                 0.10 + 0.08 * impact,
                 0.9,                    // compression: trodden snow is dense
                 0,                      // no ice
-                ch.facing,
+                Math.PI / 2 - ch.facing,
                 BOOT_ELONG,
                 1.0                     // full rim roughness — boots tear edges
             );
@@ -205,92 +176,42 @@ export class SnowContact {
             0.22 * k * w,
             0.8 * k * w,
             0,
-            ch.facing,
+            Math.PI / 2 - ch.facing,
             1.5,
             0.85
         );
     }
 
-    /**
-     * The surf wake.
-     *
-     * Three brushes: the groove the board cuts, and one berm on each side
-     * weighted by the carve, so the outside of a turn throws a much heavier wall
-     * of snow than the inside. That asymmetry is what makes a carve read as a
-     * carve rather than as a straight furrow.
-     */
+    /** Pressure peaks on touchdown, then falls over the next few meters. */
     _surf(dt, moved) {
-        const ch = this.character;
-        const f = this.field;
-        const s = ch.surf;
-
-        // Below a walking pace there is no wake to speak of; splatting anyway
-        // would just dig a pit wherever the player coasted to a stop.
-        const speedK = Math.min(1, ch.speed / 6);
-        if (speedK < 0.05) return;
-
-        const k = Math.min(moved, 0.6) * s * speedK;
-        if (k <= 0) return;
-
-        // Past the point where the trench stops deepening, extra speed still
-        // means extra snow moved — it goes into width and into the walls, which
-        // is what makes a fast run's scar read as bigger rather than just longer.
-        const fast = Math.min(1, Math.max(0, ch.speed - 6) / 12);
-
-        const yaw = ch.facing;
-        const rx = Math.cos(yaw);
-        const rz = -Math.sin(yaw);
-
-        // --- the groove ------------------------------------------------------
-        // The board rides the inside edge in a turn, so the trench offsets
-        // slightly toward the lean.
-        const lean = ch.carve;
-        const gx = ch.position.x + rx * lean * 0.12;
-        const gz = ch.position.z + rz * lean * 0.12;
-
-        f.brush(
-            gx, gz,
-            SURF_WIDTH * (1 + 0.35 * fast),
-            // Corduroy: a planing board leaves a trench of tens of centimeters,
-            // not a meter-high wall (docs/research/10-snow-spray.md). Was 1.20.
-            0.45 * k,
-            0.30 * k,
-            4.0 * k,    // the board packs the trench floor hard
-            0,
-            yaw,
-            SURF_ELONG,
-            0.55        // the board's edge is cleaner than a boot's
-        );
-
-        // --- thrown mass -----------------------------------------------------
-        // The outside of the turn takes most of it, and the outside of a *right*
-        // turn is the left-hand side — the board resists the turn and throws snow
-        // away from its centre, the same way a carving snowboard's spray arcs out
-        // of the turn rather than into it. `carve` is positive turning right, so
-        // the weights run against it.
-        //
-        // The wake mesh in `src/vfx/surfWake.js` resolves its sides from the same
-        // sign, so the airborne wave and the mark it leaves agree.
-        const outside = Math.min(1, Math.abs(lean));
-        const sideL = 0.5 + lean * 0.5; // weight on the left berm
-        const sideR = 0.5 - lean * 0.5;
-
-        const off = SURF_WIDTH * (1.5 + 0.5 * fast);
-        // Low, soft berms spread wide: displaced powder slumps, it does not
-        // stand up in a wall. Was 0.75 with a 0.95 radius.
-        const throwK = 0.3 * k * (0.55 + 0.9 * outside) * (1 + 0.5 * fast);
-
-        f.brush(
-            ch.position.x - rx * off, ch.position.z - rz * off,
-            SURF_WIDTH * 1.4,
-            0, throwK * sideL * 2.0, 0, 0,
-            yaw, SURF_ELONG * 0.8, 1.0
-        );
-        f.brush(
-            ch.position.x + rx * off, ch.position.z + rz * off,
-            SURF_WIDTH * 1.4,
-            0, throwK * sideR * 2.0, 0, 0,
-            yaw, SURF_ELONG * 0.8, 1.0
-        );
+        const ch = this.character, { x, z } = ch.position;
+        const pipe = ch.park?.pipeAt(x, z);
+        const scale = pipe ? 1 / Math.max(0.15, Math.cos(pipe.angle)) : 1;
+        const packed = !!pipe || ch.surface === "track" || (groomSD(x, z) < 0 && !whaleUnder(x, z));
+        const body = ch.bail > 0;
+        const landing = ch.landImpact > 2 || ch.bailHit > 0;
+        if (landing) this._impact = Math.min(1, ch.landImpact / 13 + ch.bailHit);
+        const jump = moved > Math.min(5, 0.45 + (ch.speed + 5) * dt * 1.6);
+        if (!this._cutting || jump || landing) {
+            this._cutting = true;
+            this._offset = 0;
+            if (!landing) {
+                this._impact = 0;
+                return;
+            }
+        }
+        if (moved < 0.0001 && !landing) {
+            this._impact *= Math.exp(-dt / 0.085);
+            return;
+        }
+        // On touchdown, start at the tail, never at the previous airborne point.
+        const ax = landing ? x - 0.68 * Math.sin(ch.facing) / scale : this._prevX;
+        const az = landing ? z - 0.68 * Math.cos(ch.facing) : this._prevZ;
+        const depth = cutTrack(this.field, ax, az, x, z, ch.facing, ch.carve,
+            this._impact, packed, scale, ch.surf, false, body);
+        this._impact *= Math.exp(-dt / 0.085);
+        // The filtered groove is shallower than its center sample, especially
+        // under a loaded edge. Keep this estimate visual and off the controller.
+        this._offset = Math.min(0.07, depth * (0.82 - 0.42 * Math.abs(ch.carve)));
     }
 }
