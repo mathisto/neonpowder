@@ -138,11 +138,10 @@ export function create(game) {
         game.rails?.clearSigns(solids.sites);
     }
 
-    /**
-     * Search the hill ahead while there is nothing else to do. One search may
-     * take some milliseconds, and frames go on: it stops when the time is up.
-     */
-    function scout(deadline) {
+    // A busy browser can withhold idle time for an entire descent. Track
+    // actual idle progress, not just how often the callback was scheduled.
+    let lastIdle = -Infinity;
+    function advanceSurvey(stop, deadline) {
         const p = character.position;
         if (!work && !(Math.abs(p.z - workAt) < 150)) {
             workAt = p.z;
@@ -156,15 +155,19 @@ export function create(game) {
         }
         // The browser can grant a long idle period even with the next
         // render imminent. Check our own clock between candidate searches.
-        const stop = performance.now() + 1.5;
-        while (work && deadline.timeRemaining() > 3 && performance.now() < stop) {
+        while (work && performance.now() < stop && (!deadline || deadline.timeRemaining() > 3)) {
+            if (deadline) lastIdle = performance.now();
             if (work.next().done) work = null;
         }
+    }
+    function scout(deadline) {
+        advanceSurvey(performance.now() + 1.5, deadline);
         soon();
     }
-    /** A browser with no idle callback: one search at a time. */
-    const once = () => { let n = 4; return { timeRemaining: () => n-- }; };
-    const soon = () => setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(scout) : scout(once())), 30);
+    // Without requestIdleCallback the bounded draw fallback handles this.
+    const soon = () => {
+        if (window.requestIdleCallback) setTimeout(() => window.requestIdleCallback(scout), 30);
+    };
 
     night.extraLights.push((lights) => {
         if (night.amount < 0.01) return;
@@ -226,6 +229,13 @@ export function create(game) {
 
         draw(dt) {
             time += dt;
+            // Keep distant placement moving if idle slices dry up. Otherwise
+            // crossing the mandatory radius can force an entire race search
+            // into gather(). Skip the terrain publication and lighting frames.
+            if (dt > 0 && hf.refreshAge >= 2 && (work || !(Math.abs(character.position.z - workAt) < 150))) {
+                const now = performance.now();
+                if (now - lastIdle > 38) advanceSurvey(now + Math.min(0.85, dt * 48));
+            }
             gather(character.position);
             const c = rig.camera.position, v = rig.camera.getViewMatrix().m;
             const l = Math.hypot(v[2], v[10]), fx = l > 0.5 ? v[2] / l : 0, fz = l > 0.5 ? v[10] / l : 0;

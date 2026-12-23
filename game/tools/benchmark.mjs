@@ -2,6 +2,8 @@
 // Set EFFECTS=1 to start Web Audio with the score off and await effect decode.
 // Run ONE probe at a time, alternating baseline/candidate in A-B-B-A order:
 //   node tools/probe.mjs tools/benchmark.mjs --full --size 1920x1080 --url "?seed=7" --timeout 600
+// BUSY=1 caps reported idle time at 0.5 ms to stress deferred searches.
+// Diagnostic only. Use with DETAIL=1 for individual lodge draw times.
 // OUT=/absolute/file.json optionally saves the report. SECONDS defaults to 8.
 // Default forced trajectory isolates rendering/streaming; MODE=ride measures
 // ordinary riding separately. MODE=carve steers along piste zero on the
@@ -12,7 +14,7 @@
 import { writeFileSync } from "node:fs";
 
 export default async ({ run, log, shot }) => {
-    const report = await run(async ({ seconds, night, x, z, mode, npcs, effects, detail }) => {
+    const report = await run(async ({ seconds, night, x, z, mode, npcs, effects, detail, busy }) => {
         const g = SNOWFLOW;
         if (effects) {
             g.music.update = () => {};
@@ -43,6 +45,19 @@ export default async ({ run, log, shot }) => {
         });
         const hf = g.terrain.heightfield;
         let timings = {};
+        if (busy) {
+            const request = window.requestIdleCallback;
+            if (!request || !g.features.by.lodges) throw Error("BUSY needs Infinite and idle callbacks");
+            window.requestIdleCallback = (cb,options)=>request.call(window,dl=>cb({
+                didTimeout:dl.didTimeout,timeRemaining:()=>Math.min(.5,dl.timeRemaining()),
+            }),options);
+            restore.push(()=>{window.requestIdleCallback=request;});
+            wrap(g.features.by.lodges,"draw",function(original,args){
+                const start=performance.now();
+                try{return original.apply(this,args);}
+                finally{timings.lodgeDraw=performance.now()-start;}
+            });
+        }
         if (detail) {
             for (const name of ["lifts","night","guns","slalom","rails","park","trees","npcs","terrain","figure","features"]) {
                 const key = name === "features" ? "run" : "update";
@@ -181,7 +196,7 @@ export default async ({ run, log, shot }) => {
             };
             return {
                 ...(pilot ? {steering:{bails:pilot.bails,launches:pilot.launches,includesWarmup:true}} : {}),
-                format: 2, conditions: { mode, npcs, effects, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
+                format: 2, conditions: { mode, npcs, effects, busy, night, seconds, seed: location.search, width: engine.getRenderWidth(), height: engine.getRenderHeight(),
                     quality: g.menu.opts.quality, start: at, end: { x: g.character.position.x, z: g.character.position.z } },
                 limitations: ["CPU total is measured work, not sum of overlapping markers or synthetic ride timestep.",
                     mode !== "ride" && !pilot ? "Forced trajectory exercises renderer/streaming, not ordinary controller/collision throughput." : "Real riding includes controller/collision throughput and may diverge.",
@@ -206,7 +221,7 @@ export default async ({ run, log, shot }) => {
             };
         } finally { if (perf.events) perf.events.enabled = false; Math.random = random; for (const undo of restore.reverse()) undo(); }
     }, { seconds: Number(process.env.SECONDS || 8), night: process.env.NIGHT !== "0", x: Number(process.env.X || 38), z: Number(process.env.Z || 160),
-        detail: process.env.DETAIL === "1", effects: process.env.EFFECTS === "1", mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
+        busy:process.env.BUSY === "1", detail: process.env.DETAIL === "1", effects: process.env.EFFECTS === "1", mode: process.env.MODE || "forced", npcs: Number(process.env.NPCS || 0) });
     if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2) + "\n");
     if (process.env.SHOT) await shot(process.env.SHOT);
     const { samples, ...summary } = report;
