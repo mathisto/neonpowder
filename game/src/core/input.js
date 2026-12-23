@@ -1,3 +1,6 @@
+import { initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength } from './bindings.js';
+export { setInputContext, getInputContext } from './bindings.js';
+
 /**
  * Raw input state. Everything lands in one mutable struct that systems poll —
  * no events fired into game code, no per-frame allocation.
@@ -19,22 +22,19 @@
  * The left stick does double duty on purpose, as in SSX: on the snow it
  * carves, in the air it rotates. The right stick stays on the camera.
  */
-
+const SCHEME_KEY = "corduroy.padScheme.v1";
 export const input = {
     // Movement axes, already clamped to a unit disc. +Z is forward / W.
     moveX: 0,
     moveZ: 0,
     moving: false,
-
     // Accumulated look delta since last `endFrame()`, in radians.
     lookX: 0,
     lookY: 0,
-
     // Zoom, consumed by the camera rig.
     zoomDelta: 0,
     /** One frame: T or D-pad right toggles night riding. */
     nightPressed: false,
-
     /**
      * Lean on the snow for a manual, -1..1: + onto the front end (stick up,
      * Q), - onto the back (stick down, E). Kept apart from W/S, which tuck.
@@ -48,19 +48,15 @@ export const input = {
     powerCarve: 0,
     /** One frame: start (or restart) a timed run. R or D-pad left. */
     runPressed: false,
-
     /** Analog tuck and brake, 0..1 (triggers, or W / S). */
     tuck: 0,
     brake: 0,
-
     /** Jump button state and its edges this frame. */
     jumpHeld: false,
     jumpPressed: false,
     jumpReleased: false,
-
     /** Grab held this frame: 0 none, else a GRAB id (see GRABS). */
     grab: 0,
-
     /**
      * One frame each, a face button pressed: on the snow they fight (see
      * combat/combat.js). X or J swings, B or K shoves, Y or L throws a
@@ -69,7 +65,6 @@ export const input = {
     attackPressed: false,
     shovePressed: false,
     throwPressed: false,
-
     /**
      * Right mouse held: mouse steering, as in World of Warcraft. Sideways
      * mouse motion carves (and spins in the air) instead of turning the view,
@@ -78,7 +73,6 @@ export const input = {
     holdView: false,
     /** The mouse steering stick, -1..1; springs back to center. */
     mouseSteer: 0,
-
     /**
      * Pad scheme: "classic" (SSX: the left stick spins and flips) or
      * "advanced" (bumpers spin, triggers lean into flips). Menu switches.
@@ -100,7 +94,6 @@ export const input = {
      * main.js only acts on it on the snow there.
      */
     resetViewPressed: false,
-
     /**
      * Boost (features/boost): Shift held, and one frame when L3 is clicked.
      * The signature trick's buttons, held and the frame they go down: Shift,
@@ -110,16 +103,15 @@ export const input = {
     boostClick: false,
     signatureHeld: false,
     signaturePressed: false,
-
     /** A gamepad was read this frame (for on-screen hints). */
     pad: false,
-
+    padConnected: false,
+    lastDevice: "keyboard",
     surf: false, // unused: the rider is always on the board
     sprint: false,
     // Spells are gone; these stay so nothing that reads them breaks.
     spellPressed: 0,
     spellHeld2: false,
-
     locked: false,
     /** One frame: open or close the pause menu (Start/Menu/+, Escape, P). */
     menuPressed: false,
@@ -130,27 +122,60 @@ export const input = {
 };
 
 /** Switch the pad scheme and remember it. */
+
 export function setScheme(s) {
-    if (s === input.scheme) return;
+    if (!["classic", "advanced"].includes(s) || s === input.scheme) return;
     input.scheme = s;
+    setBindingScheme(s);
     input.schemeChanged = true;
-    try { localStorage.setItem(SCHEME_KEY, s); } catch { /* storage blocked */ }
+    flushInput();
+    notifyBindings();
+    try {
+        localStorage.setItem(SCHEME_KEY, s);
+    } catch {
+        /* storage blocked */
+    }
 }
 
 /**
  * Zero every gameplay control for this frame, for while the pause menu is
  * open. Edges are dropped too, so a press that closes the menu does not jump.
  */
+
 export function suppressInput() {
-    input.moveX = 0; input.moveZ = 0; input.moving = false;
-    input.lookX = 0; input.lookY = 0; input.zoomDelta = 0;
-    input.nightPressed = false; input.runPressed = false;
-    input.lean = 0; input.powerCarve = 0; input.tuck = 0; input.brake = 0;
-    input.jumpHeld = false; input.jumpPressed = false; input.jumpReleased = false;
-    input.grab = 0; input.spinAxis = 0; input.flipAxis = 0; input.recenter = false; input.resetViewPressed = false;
+    flushHeld();
+    clearGameplayState();
+}
+
+function clearGameplayState() {
+    input.moveX = 0;
+    input.moveZ = 0;
+    input.moving = false;
+    input.lookX = 0;
+    input.lookY = 0;
+    input.zoomDelta = 0;
+    input.nightPressed = false;
+    input.runPressed = false;
+    input.lean = 0;
+    input.powerCarve = 0;
+    input.tuck = 0;
+    input.brake = 0;
+    input.jumpHeld = false;
+    input.jumpPressed = false;
+    input.jumpReleased = false;
+    input.grab = 0;
+    input.spinAxis = 0;
+    input.flipAxis = 0;
+    input.recenter = false;
+    input.resetViewPressed = false;
     input.mouseSteer = 0;
-    input.attackPressed = false; input.shovePressed = false; input.throwPressed = false;
-    input.boostHeld = false; input.boostClick = false; input.signatureHeld = false; input.signaturePressed = false;
+    input.attackPressed = false;
+    input.shovePressed = false;
+    input.throwPressed = false;
+    input.boostHeld = false;
+    input.boostClick = false;
+    input.signatureHeld = false;
+    input.signaturePressed = false;
 }
 
 /** Grab ids, in the order the HUD and the trick namer use them. */
@@ -163,9 +188,24 @@ export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail", "Stalefish"
  * before the second button lands is too short to be named (see trickName).
  */
 const CHORD = [0, 1, 2, 6, 3, 7, 8, 9];
+let padGate = false;
+let pollContext = "ground";
+const down = id => actionHeld(id, pollContext);
 
-const keys = Object.create(null);
-let mouseJump = false;
+export function flushInput() {
+    flushHeld();
+}
+onFlush(() => {
+    padGate = true;
+    clearGameplayState();
+    input.holdView = false;
+    input.mouseSteer = 0;
+    prevPadA = prevPadR3 = prevPadRight = prevPadMenu = prevPadLeft = prevPadL3 = prevSig = false;
+    prevFace = 0;
+    trigLean = 0;
+    input.jumpHeld = input.jumpPressed = input.jumpReleased = false;
+});
+
 /** Per pad index: axes as first seen, and whether the pad has shown life. */
 const padSeen = new Map();
 let prevPadA = false;
@@ -175,57 +215,74 @@ let prevPadMenu = false;
 let prevPadLeft = false;
 let prevPadL3 = false;
 let prevSig = false;
+
 /** Face buttons (X/J, B/K, Y/L as bits 1, 2, 4) held last poll, for press edges. */
 let prevFace = 0;
+
 /** Advanced trigger lean, with hysteresis: +1 nose, -1 tail, 0 none. */
 let trigLean = 0;
+
 /** A trigger pulled past this is a manual; let back under LEAN_OFF to end it. */
 const LEAN_ON = 0.92;
 const LEAN_OFF = 0.8;
+
 /** Advanced: tuck and brake reach full at this much trigger, below the manual zone. */
 const TRIG_FULL = 0.75;
 let lastPoll = 0;
-
 const LOOK_SCALE = 0.0022;
+
 /** Mouse steering: stick travel per pixel, and how fast it springs back (1/s). */
 const MOUSE_STEER = 0.006;
 const STEER_RETURN = 2.2;
+
 /** Right-stick look speed, rad/s at full deflection. */
 const STICK_LOOK = 3.0;
+
 /** Radial deadzone for both sticks. */
 const DEADZONE = 0.16;
-
 let onToggleOverlay = null;
 
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{ onToggleOverlay?: () => void }} [hooks]
  */
+
 export function initInput(canvas, hooks) {
     onToggleOverlay = hooks?.onToggleOverlay ?? null;
-
+    initBindings();
+    onAction('overlay', () => onToggleOverlay?.());
+    onAction('pause', () => {
+        input.menuPressed = true;
+    });
+    onAction('night', () => {
+        input.nightPressed = true;
+    });
+    onAction('run', () => {
+        input.runPressed = true;
+    });
+    onAction('resetView', () => {
+        input.resetViewPressed = true;
+    });
+    onAction('jump', () => {
+        input.jumpPressed = true;
+    });
+    onAction('holdView', () => {
+        input.recenter = true;
+    });
     // Any button on the canvas captures the mouse; that first press only
     // captures, it does not jump or steer.
     canvas.addEventListener("mousedown", (e) => {
         if (!input.locked && (e.button === 0 || e.button === 2)) canvas.requestPointerLock();
     });
-
     document.addEventListener("pointerlockchange", () => {
         const was = input.locked;
         input.locked = document.pointerLockElement === canvas;
         if (was && !input.locked) input.lockLost = true;
-        if (!input.locked) {
-            // Drop held state so the rider doesn't hold a grab while unfocused.
-            for (const k in keys) keys[k] = false;
-            input.holdView = false;
-            input.mouseSteer = 0;
-            if (mouseJump) input.jumpReleased = true;
-            mouseJump = false;
-        }
+        if (!input.locked) flushInput();
     });
-
     document.addEventListener("mousemove", (e) => {
-        if (!input.locked) return;
+        if (!input.locked || ["capture", "menu"].includes(getInputContext())) return;
+        if (e.movementX || e.movementY) noteDevice("keyboard");
         if (input.holdView) {
             // Steering: sideways motion pushes a virtual stick; the view
             // only pitches.
@@ -235,78 +292,30 @@ export function initInput(canvas, hooks) {
         }
         input.lookY += e.movementY * LOOK_SCALE;
     });
-
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-    document.addEventListener("mousedown", (e) => {
-        if (!input.locked) return;
-        // Left click is a second Space: hold to charge, release to jump.
-        if (e.button === 0 && !mouseJump) {
-            mouseJump = true;
-            input.jumpPressed = true;
-        }
-        if (e.button === 2) {
-            input.holdView = true;
-            input.recenter = true;
-        }
-    });
-
-    document.addEventListener("mouseup", (e) => {
-        if (e.button === 0 && mouseJump) {
-            mouseJump = false;
-            input.jumpReleased = true;
-        }
-        if (e.button === 2) {
-            input.holdView = false;
-            input.mouseSteer = 0;
-        }
-    });
-
     document.addEventListener(
         "wheel",
         (e) => {
             // Zoom whenever the wheel is over the game, captured or not; the
             // panels (settings overlay) keep their own scrolling.
-            if (!input.locked && !(e.target instanceof HTMLCanvasElement)) return;
+            if (["capture", "menu"].includes(getInputContext()) || (!input.locked && !(e.target instanceof HTMLCanvasElement))) return;
+            const direction = e.deltaY < 0 ? -1 : 1;
+            const inward = wheelBindingMatches("zoomIn", direction), outward = wheelBindingMatches("zoomOut", direction);
+            if (!inward && !outward) return;
+            noteDevice("keyboard");
             e.preventDefault();
-            input.zoomDelta += e.deltaY * 0.0016;
+            input.zoomDelta += Math.abs(e.deltaY) * 0.0016 * (outward ? 1 : -1);
         },
         { passive: false }
     );
-
-    window.addEventListener("keydown", (e) => {
-        // Overlay toggle works whether or not the pointer is locked.
-        if (e.code === "F1" || e.code === "Backquote") {
-            e.preventDefault();
-            onToggleOverlay?.();
-            return;
-        }
-        if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
-        if (e.repeat) return;
-        // Typing in a menu field is not riding.
-        if (e.target instanceof HTMLInputElement && e.target.type === "text") return;
-        if (e.code === "Escape" || e.code === "KeyP") input.menuPressed = true;
-        keys[e.code] = true;
-        if (e.code === "Space") input.jumpPressed = true;
-        if (e.code === "KeyT" && !e.repeat) input.nightPressed = true;
-        if (e.code === "KeyR" && !e.repeat) input.runPressed = true;
-        if (e.code === "KeyC") input.resetViewPressed = true;
+    window.addEventListener("keyup", () => {
+        if (!actionHeld("jump") && input.jumpHeld) input.jumpReleased = true;
     });
-
-    window.addEventListener("keyup", (e) => {
-        keys[e.code] = false;
-        if (e.code === "Space") input.jumpReleased = true;
-    });
-
-    window.addEventListener("blur", () => {
-        for (const k in keys) keys[k] = false;
-        input.holdView = false;
-        input.mouseSteer = 0;
-        mouseJump = false;
-    });
+    window.addEventListener("blur", flushInput);
 }
 
 /** Radial deadzone, rescaled so motion starts from zero at the edge. */
+
 function stick(x, y) {
     const m = Math.hypot(x, y);
     if (m < DEADZONE) return [0, 0];
@@ -315,22 +324,23 @@ function stick(x, y) {
 }
 
 /** Resolve keys and the gamepad into this frame's state. Call once per frame. */
+
 export function pollInput() {
     const now = performance.now();
     const dt = lastPoll ? Math.min(0.1, (now - lastPoll) / 1000) : 0;
     lastPoll = now;
-
-    let x = 0;
-    let z = 0;
-    if (keys.KeyW || keys.ArrowUp) z += 1;
-    if (keys.KeyS || keys.ArrowDown) z -= 1;
-    if (keys.KeyD || keys.ArrowRight) x += 1;
-    if (keys.KeyA || keys.ArrowLeft) x -= 1;
-
-    let tuck = keys.KeyW || keys.ArrowUp ? 1 : 0;
-    let brake = keys.KeyS || keys.ArrowDown ? 1 : 0;
-    let jumpHeld = !!keys.Space || mouseJump;
-
+    pollContext = getInputContext();
+    const air = pollContext === 'air';
+    let riding = !['menu', 'capture'].includes(pollContext);
+    let x = (down(air ? 'spinRight' : 'turnRight') ? 1 : 0) - (down(air ? 'spinLeft' : 'turnLeft') ? 1 : 0);
+    let z = (down(air ? 'flipForward' : 'tuck') ? 1 : 0) - (down(air ? 'flipBack' : 'brake') ? 1 : 0);
+    let tuck = down('tuck') ? 1 : 0;
+    let brake = down('brake') ? 1 : 0;
+    let jumpHeld = down('jump');
+    input.holdView = down('holdView');
+    if (input.jumpHeld && !jumpHeld)input.jumpReleased = true;
+    if (down('zoomIn') && !rawDown('Wheel-1') && !rawDown('Wheel1'))input.zoomDelta -= dt * 1.4;
+    if (down('zoomOut') && !rawDown('Wheel-1') && !rawDown('Wheel1'))input.zoomDelta += dt * 1.4;
     // Mouse steering springs back toward center, so a flick is a short carve
     // and a steady drag holds one.
     if (input.holdView) {
@@ -338,31 +348,62 @@ export function pollInput() {
         x += input.mouseSteer;
         input.recenter = true;
     }
-
-    let face = (keys.KeyJ ? 1 : 0) | (keys.KeyK ? 2 : 0) | (keys.KeyL ? 4 : 0);
-    let grab = 0;
-    if (keys.KeyI) grab = 4;
-    else if (keys.KeyU) grab = 5;
-
+    let face = (down('attack') ? 1 : 0) | (down('shove') ? 2 : 0) | (down('throw') ? 4 : 0);
+    let grab = 0, keyboardGrab = 0;
+    const grabActions = ['grabIndy', 'grabMelon', 'grabMethod', 'grabNose', 'grabTail', 'grabStalefish', 'grabMute', 'grabJapan', 'grabRocket'];
+    let grabStrength = 0;
+    for (const i of [3, 4, 0, 1, 2, 5, 6, 7, 8]) {
+        const strength = actionStrength(grabActions[i], pollContext);
+        if (strength && strength >= grabStrength) {
+            keyboardGrab = i + 1;
+            grabStrength = strength;
+        }
+    }
     // Every connected pad is read and merged. Windows can list a silent
     // device (a dongle, a second driver for the same pad) ahead of the real
     // one, and reading only the first left the real pad ignored. A pad counts
     // once it has shown life: a button press, or an axis moved well away from
     // where it sat when first seen, so a device with a stuck axis cannot steer.
-    input.pad = false;
+    const wasConnected = input.padConnected;
     let pl3 = false, pSig = false;
     let pa = false, pr3 = false, pRight = false, pMenu = false, pLeft = false, lookMag = 0;
     const adv = input.scheme === "advanced";
     let spinAxis = 0, flipAxis = 0, powerCarve = 0;
     if (!adv) trigLean = 0;
     let lx = 0, ly = 0, rx = 0, ry = 0, mag = 0;
+    let livePad = false;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const connected = pads.filter(p => p?.connected);
+    input.padConnected = connected.length > 0;
+    if (wasConnected && !input.padConnected) {
+        flushInput();
+        cancelCapture();
+        riding = false;
+    }
+    for (const [index, seen] of padSeen) {
+        if (connected.some(p => p.index === index)) continue;
+        if (seen.live) {
+            flushInput();
+            cancelCapture();
+            riding = false;
+        }
+        padSeen.delete(index);
+    }
+    if (padGate && connected.every(p => p.buttons.every(b => !b.pressed && b.value < 0.16) && (!padSeen.get(p.index)?.live || p.axes.every(v => Math.abs(v) < 0.2))))padGate = false;
     for (const pad of pads) {
         if (!pad || !pad.connected) continue;
         let seen = padSeen.get(pad.index);
         if (!seen || seen.id !== pad.id) {
-            seen = { id: pad.id, axes: pad.axes.slice(), live: false };
+            seen = { id: pad.id, axes: pad.axes.slice(), live: false, intentAxes: pad.axes.slice(), buttons: [] };
             padSeen.set(pad.index, seen);
+        }
+        const deliberateButton = pad.buttons.some((b, i) => b.pressed && !seen.buttons[i]);
+        const deliberateAxis = pad.axes.some((v, i) => Math.abs(v) > 0.25 && Math.abs(v - (seen.intentAxes[i] ?? 0)) > 0.2);
+        seen.buttons = pad.buttons.map(b => b.pressed);
+        if (deliberateAxis)seen.intentAxes = pad.axes.slice();
+        if (deliberateButton || deliberateAxis) {
+            noteDevice('gamepad');
+            input.padId = pad.id;
         }
         if (!seen.live) {
             const pressed = pad.buttons.some((bt) => bt.pressed);
@@ -370,20 +411,27 @@ export function pollInput() {
             if (!pressed && !moved) continue;
             seen.live = true;
         }
-        input.pad = true;
+        if (padGate || !riding) continue;
+        livePad = true;
         const b = (i) => !!pad.buttons[i]?.pressed;
         if (pad.buttons.some((bt) => bt.pressed) || Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE) {
             input.padId = pad.id;
         }
-
         // Sticks: the pad pushed furthest wins, rather than summing two.
         const [sx, sy] = stick(pad.axes[0] || 0, pad.axes[1] || 0);
         const m = Math.hypot(sx, sy);
-        if (m > mag) { mag = m; lx = sx; ly = sy; }
+        if (m > mag) {
+            mag = m;
+            lx = sx;
+            ly = sy;
+        }
         const [qx, qy] = stick(pad.axes[2] || 0, pad.axes[3] || 0);
         const q = Math.hypot(qx, qy);
-        if (q > lookMag) { lookMag = q; rx = qx; ry = qy; }
-
+        if (q > lookMag) {
+            lookMag = q;
+            rx = qx;
+            ry = qy;
+        }
         const rt = pad.buttons[7]?.value || 0, lt = pad.buttons[6]?.value || 0;
         if (adv) {
             // Advanced: the triggers lean. Most of the pull tucks (RT) or
@@ -406,7 +454,6 @@ export function pollInput() {
         pl3 = pl3 || b(10);
         pSig = pSig || (adv ? b(10) && b(11) : b(4) && b(5));
         pRight = pRight || b(15);
-
         pMenu = pMenu || b(9);
         pLeft = pLeft || b(14);
         if (adv) {
@@ -422,16 +469,15 @@ export function pollInput() {
             if (adv ? b(10) : b(5)) grab = 4;
             else if (adv ? b(11) : b(4)) grab = 5;
         }
-
         // D-pad up/down zooms the camera in and out.
         if (b(12)) input.zoomDelta -= dt * 1.4;
         if (b(13)) input.zoomDelta += dt * 1.4;
     }
     x += lx;
-    z -= ly; // stick up is negative Y
+    z -= ly;
+    // stick up is negative Y
     input.lookX += rx * STICK_LOOK * dt;
     input.lookY += ry * STICK_LOOK * 0.6 * dt;
-
     if (pa && !prevPadA) input.jumpPressed = true;
     if (!pa && prevPadA) input.jumpReleased = true;
     prevPadA = pa;
@@ -445,18 +491,18 @@ export function pollInput() {
     prevPadR3 = pr3;
     if (pLeft && !prevPadLeft) input.runPressed = true;
     prevPadLeft = pLeft;
-    input.boostHeld = !!(keys.ShiftLeft || keys.ShiftRight);
+    input.boostHeld = down('boost');
     input.boostClick = pl3 && !prevPadL3;
     prevPadL3 = pl3;
-    input.signatureHeld = input.boostHeld || pSig;
+    input.signatureHeld = down('signature') || pSig;
     input.signaturePressed = input.signatureHeld && !prevSig;
     prevSig = input.signatureHeld;
     // A trigger lean latches until its trigger is let go; with no live pad
     // (unplugged mid-squeeze) nothing would ever let it go.
-    if (!input.pad) trigLean = 0;
+    if (!livePad) trigLean = 0;
     // Lean for manuals: Q and E; on a pad, the stick's Y on the snow in
     // Classic, or a full trigger squeeze in Advanced.
-    let lean = (keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0);
+    let lean = (down('manualNose') ? 1 : 0) - (down('manualTail') ? 1 : 0);
     if (adv) {
         if (trigLean) lean = trigLean;
     } else if (Math.abs(ly) > Math.abs(lean)) {
@@ -472,7 +518,6 @@ export function pollInput() {
     prevPadMenu = pMenu;
     input.spinAxis = Math.max(-1, Math.min(1, spinAxis));
     input.flipAxis = Math.max(-1, Math.min(1, flipAxis));
-
     // Clamp to a unit disc so diagonals aren't faster.
     const len = Math.sqrt(x * x + z * z);
     if (len > 1) {
@@ -486,16 +531,21 @@ export function pollInput() {
     input.brake = brake;
     input.jumpHeld = jumpHeld;
     // A face-button grab (or chord) wins over the nose and tail grabs.
-    input.grab = face ? CHORD[face] : grab;
+    input.grab = keyboardGrab || (face ? CHORD[face] : grab);
     const pressed = face & ~prevFace;
     prevFace = face;
     input.attackPressed = !!(pressed & 1);
     input.shovePressed = !!(pressed & 2);
     input.throwPressed = !!(pressed & 4);
+    input.lastDevice = getLastDevice();
+    input.pad = input.padConnected && input.lastDevice === 'gamepad';
+    if (!riding)suppressInput();
 }
 
 /** Clear per-frame accumulators. Called at the very end of the frame. */
+
 export function endFrame() {
+    clearTransientBindings();
     input.resetViewPressed = false;
     input.lookX = 0;
     input.lookY = 0;
@@ -513,13 +563,14 @@ export function endFrame() {
 }
 
 export function isDown(code) {
-    return !!keys[code];
+    return rawDown(code);
 }
 
 /**
  * Rumble the first connected pad, if it can. Strong is the low-frequency
  * motor, weak the high one, both 0..1.
  */
+
 export function rumble(strong, weak, ms) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -529,12 +580,11 @@ export function rumble(strong, weak, ms) {
             duration: ms,
             strongMagnitude: Math.min(1, strong),
             weakMagnitude: Math.min(1, weak),
-        }).catch(() => {});
+        }).catch(() => {
+        });
         return;
     }
 }
-
-const SCHEME_KEY = "corduroy.padScheme.v1";
 
 function loadScheme() {
     try {

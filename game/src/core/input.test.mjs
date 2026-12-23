@@ -1,0 +1,216 @@
+import { execFileSync } from 'node:child_process';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const handlers = new Map();
+const listen = (type, fn) => {
+    if (!handlers.has(type)) handlers.set(type, []);
+    handlers.get(type).push(fn);
+};
+let menu = false;
+globalThis.HTMLCanvasElement = class {
+};
+globalThis.window = { addEventListener: listen };
+globalThis.document = { addEventListener: listen, querySelector: () => menu ? {} : null, pointerLockElement: null };
+let pads = [];
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads }, configurable: true });
+const i = await import('./input.js');
+const b = await import('./bindings.js');
+i.initInput({ addEventListener() {
+} });
+
+function fire(type, code, extra = {}) {
+    const e = { code, repeat: false, preventDefault() {
+    }, stopImmediatePropagation() {
+    }, ...extra };
+    for (const fn of handlers.get(type) ?? []) fn(e);
+}
+
+function poll() {
+    i.pollInput();
+    return i.input;
+}
+
+function releaseAll() {
+    fire('blur');
+    pads = [];
+    menu = false;
+    b.setInputContext('ground');
+    i.endFrame();
+}
+
+test('keyboard remaps affect actual movement and action edges independently in air', () => {
+    releaseAll();
+    fire('keydown', 'KeyA');
+    assert.equal(poll().moveX, -1);
+    fire('keyup', 'KeyA');
+    b.setBinding('turnLeft', 0, 'KeyZ');
+    fire('keydown', 'KeyA');
+    assert.equal(poll().moveX, 0);
+    fire('keyup', 'KeyA');
+    fire('keydown', 'KeyZ');
+    assert.equal(poll().moveX, -1);
+    fire('keyup', 'KeyZ');
+    b.setInputContext('air');
+    fire('keydown', 'KeyA');
+    assert.equal(poll().moveX, -1);
+    fire('keyup', 'KeyA');
+    fire('keydown', 'KeyJ');
+    fire('keydown', 'KeyK');
+    assert.equal(poll().grab, 6);
+    fire('keyup', 'KeyJ');
+    fire('keyup', 'KeyK');
+    b.resetBindings();
+    releaseAll();
+});
+
+test('capture and menu flush held keys without jumping on resume', () => {
+    releaseAll();
+    fire('keydown', 'Space');
+    assert.equal(poll().jumpHeld, true);
+    b.startCapture('jump', 0);
+    assert.equal(i.input.jumpHeld, false);
+    fire('keyup', 'Space');
+    fire('keydown', 'KeyM');
+    fire('keyup', 'KeyM');
+    assert.equal(poll().jumpHeld, false);
+    fire('keydown', 'Space');
+    poll();
+    menu = true;
+    poll();
+    menu = false;
+    assert.equal(poll().jumpHeld, false);
+    fire('keyup', 'Space');
+    fire('keydown', 'Space');
+    assert.equal(poll().jumpPressed, true);
+    fire('keyup', 'Space');
+    releaseAll();
+});
+
+test('pad connection is separate from deliberate device choice and menu release gate', () => {
+    releaseAll();
+    const pad = { index: 0, id: 'test pad', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    pads = [pad];
+    poll();
+    assert.equal(i.input.padConnected, true);
+    assert.equal(i.input.lastDevice, 'keyboard');
+    pad.buttons[0] = { pressed: true, value: 1 };
+    assert.equal(poll().lastDevice, 'gamepad');
+    assert.equal(i.input.jumpHeld, true);
+    fire('keydown', 'KeyW');
+    assert.equal(poll().lastDevice, 'keyboard');
+    assert.equal(poll().lastDevice, 'keyboard');
+    fire('keyup', 'KeyW');
+    i.suppressInput();
+    assert.equal(poll().jumpHeld, false);
+    pad.buttons[0] = { pressed: false, value: 0 };
+    poll();
+    pad.buttons[0] = { pressed: true, value: 1 };
+    assert.equal(poll().jumpPressed, true);
+    pads = [];
+    assert.equal(poll().jumpHeld, false);
+    assert.equal(i.input.jumpReleased, false);
+    releaseAll();
+});
+
+test('Advanced and Classic preserve trigger and manual controls', () => {
+    releaseAll();
+    const pad = { index: 1, id: 'triggers', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    pads = [pad];
+    poll();
+    pad.buttons[7] = { pressed: true, value: .95 };
+    poll();
+    assert.equal(i.input.tuck, 1);
+    assert.equal(i.input.lean, 1);
+    pad.buttons[7] = { pressed: true, value: .85 };
+    poll();
+    assert.equal(i.input.lean, 1);
+    pad.buttons[7] = { pressed: true, value: .7 };
+    poll();
+    assert.equal(i.input.lean, 0);
+    pad.buttons[7] = { pressed: false, value: 0 };
+    i.setScheme('classic');
+    assert.equal(b.bindingLabel('signature', { device: 'gamepad' }), 'LB + RB');
+    poll();
+    pad.axes[1] = -.7;
+    poll();
+    assert.ok(i.input.lean > 0);
+    pad.buttons[7] = { pressed: true, value: .5 };
+    poll();
+    assert.equal(i.input.tuck, .5);
+    releaseAll();
+    i.setScheme('advanced');
+});
+
+test('modifier, mouse and wheel remaps dispatch and global menu actions remain available', () => {
+    releaseAll();
+    b.setBinding('mute', 0, { type: 'key', codes: ['ControlLeft', 'KeyJ'] });
+    let muted = 0;
+    const stop = b.onAction('mute', () => muted++);
+    fire('keydown', 'ControlLeft', { ctrlKey: true });
+    fire('keydown', 'KeyJ', { ctrlKey: true });
+    poll();
+    assert.equal(muted, 1);
+    assert.equal(i.input.attackPressed, false);
+    fire('keyup', 'KeyJ');
+    fire('keyup', 'ControlLeft');
+    stop();
+    document.pointerLockElement = {};
+    b.setBinding('turnLeft', 0, { type: 'mouse', button: 1 });
+    fire('mousedown', undefined, { button: 1 });
+    assert.equal(poll().moveX, -1);
+    fire('mouseup', undefined, { button: 1 });
+    assert.equal(poll().moveX, 0);
+    b.setBinding('turnLeft', 0, { type: 'wheel', direction: 1 }, { resolve: 'replace' });
+    fire('wheel', undefined, { deltaY: 120 });
+    assert.equal(poll().moveX, -1);
+    i.endFrame();
+    assert.equal(poll().moveX, 0);
+    document.pointerLockElement = null;
+    b.setBinding('pause', 0, 'KeyG');
+    menu = true;
+    fire('keydown', 'KeyG');
+    assert.equal(i.input.menuPressed, true);
+    fire('keyup', 'KeyG');
+    b.resetBindings();
+    releaseAll();
+});
+
+test('more specific customized grab chord wins over a remaining single-key grab', () => {
+    releaseAll();
+    b.setInputContext('air');
+    assert.equal(b.setBinding('grabIndy', 0, { type: 'key', codes: ['KeyJ', 'KeyK'] }, { resolve: 'replace' }).ok, true);
+    fire('keydown', 'KeyJ');
+    fire('keydown', 'KeyK');
+    assert.equal(poll().grab, 1);
+    fire('keyup', 'KeyJ');
+    fire('keyup', 'KeyK');
+    b.resetBindings();
+    releaseAll();
+});
+
+test('slow deliberate stick movement changes device and live-pad removal clears manual with a dongle present', () => {
+    releaseAll();
+    const pad = { index: 2, id: 'slow', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    const inert = { ...pad, index: 3, id: 'inert', axes: [0, 0, 0, 0] };
+    pads = [pad, inert];
+    poll();
+    fire('keydown', 'KeyW');
+    fire('keyup', 'KeyW');
+    for (let v = .05; v < .5; v += .05) {
+        pad.axes[0] = v;
+        poll();
+    }
+    assert.equal(i.input.lastDevice, 'gamepad');
+    pad.axes[0] = 0;
+    pad.buttons[7] = { pressed: true, value: .95 };
+    poll();
+    assert.equal(i.input.lean, 1);
+    pads = [inert];
+    assert.equal(poll().lean, 0);
+    releaseAll();
+});
+
+test('stored Classic restores both input behavior and binding labels on a fresh module graph', () => {
+    const script = `globalThis.localStorage={getItem:key=>key==='corduroy.padScheme.v1'?'classic':null};const i=await import(${JSON.stringify(new URL('./input.js',import.meta.url).href)});const b=await import(${JSON.stringify(new URL('./bindings.js',import.meta.url).href)});console.log(i.input.scheme+'|'+b.bindingLabel('signature',{device:'gamepad'}));`;
+    assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }).trim(), 'classic|LB + RB');
+});

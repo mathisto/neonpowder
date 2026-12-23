@@ -1,3 +1,4 @@
+import { onAction, bindingLabel, onChange } from '../../core/bindings.js';
 /**
  * Instant clips: a big landing, a bail or a catch can be watched again from
  * film angles, and kept as a video.
@@ -91,11 +92,7 @@ class Clips {
 
         addOption({ page: "Game", kind: "check", key: "replays", label: "Replays", def: true, apply: (v) => this._enable(v) });
 
-        window.addEventListener("keydown", (e) => {
-            if (e.code !== "KeyV" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-            if (e.target instanceof HTMLInputElement && e.target.type === "text") return;
-            this._want = true;
-        });
+        onAction('replay',()=>{this._want=true;});
     }
 
     async _warmUp() {
@@ -128,11 +125,12 @@ class Clips {
         this.nameEl = el("div", "clip-name", this.titleEl);
         this.pointsEl = el("div", "clip-points", this.titleEl);
         this.statsEl = el("div", "clip-stats", this.titleEl);
-        this.skipEl = el("div", "clip-skip", document.body, "V or Esc: skip");
+        this.skipEl = el("div", "clip-skip", document.body, `${bindingLabel("replay",{device:"keyboard"})} or ${bindingLabel("pause",{device:"keyboard"})}: skip`);
         this.blackEl = el("div", "clip-black", document.body);
 
         this.promptEl = el("div", "clip-prompt", g.hud.region("bottom").parentElement);
-        el("span", "clip-key", this.promptEl, "V");
+        this.replayKeyEl = el("span", "clip-key", this.promptEl, bindingLabel("replay",{device:"keyboard"}));
+        onChange(()=>{this.replayKeyEl.textContent=bindingLabel("replay",{device:"keyboard"});this.skipEl.textContent=input.pad?`${bindingLabel("shove",{device:"gamepad"})}: skip`:`${bindingLabel("replay",{device:"keyboard"})} or ${bindingLabel("pause",{device:"keyboard"})}: skip`;});
         el("span", "", this.promptEl, "Watch the replay");
 
         // The end of the film: keep it, see it again, or ride on.
@@ -381,7 +379,7 @@ class Clips {
         this._titled = false;
         this.blackEl.classList.remove("on");
         document.body.classList.add("clip-rolling");
-        this.skipEl.textContent = input.pad ? "B: skip" : "V or Esc: skip";
+        this.skipEl.textContent = input.pad ? `${bindingLabel("shove",{device:"gamepad"})}: skip` : `${bindingLabel("replay",{device:"keyboard"})} or ${bindingLabel("pause",{device:"keyboard"})}: skip`;
         this._ready ??= false;
         if (this._ready) this.video.start();
         this._go("film");

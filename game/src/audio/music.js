@@ -1,3 +1,4 @@
+import { onAction } from '../core/bindings.js';
 /**
  * Music: a shuffled playlist of CC0 tracks (audio/tracks.js, credits in
  * public/music/CREDITS.md), played through the sound engine's AudioContext so
@@ -61,9 +62,7 @@ export class Music {
         this.label = document.createElement("div");
         this.label.className = "hud-track";
         document.body.appendChild(this.label);
-        window.addEventListener("keydown", (e) => {
-            if (e.code === "KeyN" && !e.repeat && this.mix && this.enabled) this.next();
-        });
+        onAction('nextTrack',()=>{if(this.mix&&this.enabled)this.next();});
     }
 
     _init() {

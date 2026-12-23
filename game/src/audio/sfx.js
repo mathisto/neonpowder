@@ -1,3 +1,4 @@
+import { onAction, getInputContext } from '../core/bindings.js';
 /**
  * Sound, synthesized live with the Web Audio API. No samples.
  *
@@ -37,11 +38,9 @@ export class Sfx {
         this.muted = false;
         this._wasRail = false;
         this._gust = 0;
-        const start = () => this._start();
+        const start = () => {if(getInputContext()!=='capture')this._start();};
         for (const ev of ["keydown", "pointerdown", "touchend"]) window.addEventListener(ev, start, { passive: true });
-        window.addEventListener("keydown", (e) => {
-            if (e.code === "KeyM" && !e.repeat) this.setMuted(!this.muted);
-        });
+        onAction('mute',()=>this.setMuted(!this.muted));
     }
 
     setMuted(m) {
