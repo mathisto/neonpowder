@@ -97,6 +97,10 @@ export default async ({ page, run, shot }) => {
     await page.waitForFunction(() => SNOWFLOW.features.by.clips.stage === "film", null, { timeout: 60000 });
     await run(() => SNOWFLOW.runs.start("score"));
     await page.waitForFunction(() => !SNOWFLOW.features.by.clips.stage, null, { timeout: 60000 });
+    // Releasing the replay schedules placement, which holds the world until
+    // the heightfield catches up. Check cleanup on the first live simulation
+    // tick, after the idle hooks have observed the change of captor.
+    await page.waitForFunction(() => SNOWFLOW.runs.elapsed > 0, null, { timeout: 10000 });
     const live = await look();
     check("a run started during a replay", !live.results && live.board && live.body && live.distance < 20 && live.phase === "off", live);
     if (bad.length) throw new Error(bad.join("\n"));

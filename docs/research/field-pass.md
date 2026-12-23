@@ -33,3 +33,22 @@ The [earlier audit](effects-audit.md) identified repeated electronic sweeps and 
 The bank adds 1,225,206 encoded bytes. Five continuous field loops cover the board, wind and nearby lifts. Six other loops start in context and stop after a fade. Up to eight new one-shots can overlap. These counts exclude existing voices. Spin and neighboring riders share decoded buffers. Selected effects, warning signals, optional arcade cues and missing-file fallbacks still use synthesis.
 
 The field probe measured 16,417,920 decoded bytes at 48 kHz. Its 16 MiB gate scales with sample rate. This measures sample storage, excluding audio graph and decoder overhead. Browser probes are muted. Auditioning excerpts and checking decode and routing cannot establish the final balance on the player's speakers.
+
+## Desktop checks
+
+Hidden Chromium, 1920 × 1080 Ultra, night, seed 7. Each run sampled 480 frames of the same forced path ending at x 33.79, z 580. Baseline was the previous playtest at 712aeb9. Results follow execution order within each group. Timings are milliseconds.
+
+| Workload | CPU p95 | CPU maximum | GPU rolling median | Median draws | New pipelines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Solo baseline | 12.8 | 29.1 | 3.62 | 227 | 0 |
+| Solo candidate | 9.6 | 24.3 | 3.68 | 227 | 0 |
+| Solo candidate | 13.3 | 27.8 | 3.70 | 227 | 0 |
+| Solo baseline | 12.6 | 26.1 | 3.72 | 227 | 0 |
+| Eight riders and effects, baseline | 13.7 | 27.7 | 3.67 | 243 | 0 |
+| Eight riders and effects, first 12 clips | 12.8 | 24.6 | 3.75 | 240 | 0 |
+| Eight riders and effects, full 22 clips | 9.9 | 20.6 | 3.64 | 243 | 0 |
+| Eight riders and effects, baseline | 9.2 | 21.2 | 3.63 | 243 | 0 |
+
+The solo series measures world changes with no audio gesture. The crowded probes used EFFECTS=1 and NPCS=8 with the score disabled. They bracket two stages of sound work. Crowd variation, host load and asynchronous readbacks limit the comparison. The numbers support retaining the changes at a 16.7 ms p95 work budget. They do not establish a speedup or locked 60 fps. The worst CPU frames exceeded budget. GPU time and CPU work overlap.
+
+The Mill Creek probe finished both lines without a bail in 133.17 and 134.77 seconds. The replay rerun exported a 1080p clip with zero dropped frames. These are automated paths. The rider's judgment of crust pressure, intelligibility and sound balance remains open.
