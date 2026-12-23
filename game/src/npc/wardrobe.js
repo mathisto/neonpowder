@@ -97,9 +97,9 @@ export class Streams {
  * @param {number} code
  * @param {number} lod 0 near, 1 far
  */
-export function assemble(model, code, lod, out = new Streams()) {
+export function assemble(model, code, lod, out = new Streams(), names = piecesOf(code)) {
     const slim = (code >> 4) & 1, build = ((code >> 6) & 3) - 1;
-    for (const name of piecesOf(code)) {
+    for (const name of names) {
         const p = model.parts[name + lod];
         if (!p) continue;
         const base = out.count, n = p.position.length / 3;
@@ -155,6 +155,54 @@ export function pack(s, view, at, slot) {
         view.setUint8(o + 34, Math.round(Math.min(1, arm) * 255));
         view.setUint8(o + 35, 0);
     }
+}
+
+// Bake the small set of distinct garment shapes once at load time. Combining
+// a new rider then costs byte copies and index offsets, even on the first
+// encounter. A slot is only read by the GPU after updateDirectly copies it.
+export function prepareWardrobe(model, capacity) {
+    const cache = new Map();
+    const layouts = Array.from({length:512}, (_,code) => [0,1].map(lod=>{
+        let length = 0;
+        const parts = [];
+        for (const name of piecesOf(code)) {
+            const mesh = model.parts[name+lod];
+            if (!mesh) continue;
+            const cloth = ["pants","jacket","vest","puffer"].includes(name);
+            const shape = code & (name === "pants" ? 208 : cloth ? 192 : 0);
+            const key = name+lod+":"+shape;
+            if (!cache.has(key)) {
+                const s = assemble(model,code,lod,undefined,[name]);
+                const bytes = new Uint8Array(s.count*STRIDE);
+                pack(s,new DataView(bytes.buffer),0,0);
+                cache.set(key,{bytes,idx:mesh.index,count:s.count});
+            }
+            parts.push(cache.get(key));
+            length += mesh.index.length;
+        }
+        return {parts,length};
+    }));
+    return {
+        bytes:new Uint8Array(capacity*STRIDE),
+        packedBytes:[...cache.values()].reduce((n,p)=>n+p.bytes.length,0),
+        write(code,slot,base,lists) {
+            let count=0;
+            for (let lod=0;lod<2;lod++) {
+                const {parts,length}=layouts[code & 511][lod];
+                if (lists[lod]?.length!==length) lists[lod]=new Uint32Array(length);
+                const list=lists[lod];
+                let at=0;
+                for (const part of parts) {
+                    this.bytes.set(part.bytes,count*STRIDE);
+                    for(let i=0;i<part.idx.length;i++) list[at++]=base+count+part.idx[i];
+                    count+=part.count;
+                }
+            }
+            for (let i=SLOT_BYTE;i<count*STRIDE;i+=STRIDE) this.bytes[i]=slot;
+            this.count=count;
+            return this;
+        },
+    };
 }
 
 /** Streams of the packed format, for a material's attribute list. */

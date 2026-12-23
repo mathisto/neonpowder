@@ -55,7 +55,7 @@ import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 import { Figure, riderStyle, BONE_COUNT, B_ROOT, B_CHEST, B_HAND_L, B_HAND_R } from "../character/figure.js";
 import { SLOT, SURFACE } from "../character/palette.js";
 import { bindSheet, registerWorn } from "../character/worn.js";
-import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, SLOT_BYTE, STRIDE } from "./wardrobe.js";
+import { assemble, pack, bindPacked, fullOutfit, lookCode, piecesOf, PATTERNS, CROWD_STREAMS, prepareWardrobe, STRIDE } from "./wardrobe.js";
 import { markCode } from "./sponsored.js";
 import { STANCE_YAW } from "../character/controller.js";
 import { boardAxes } from "../character/stance.js";
@@ -116,29 +116,6 @@ function addRigid(out, part, mat, bone) {
     for (let i = 0; i < p.length; i += 3) out.vert(p[i], p[i + 1], p[i + 2], n[i], n[i + 1], n[i + 2], mat, bone);
     for (let i = 0; i < index.length; i++) out.idx.push(base + index[i]);
     return out;
-}
-
-/** Looks repeat, so the last few made are kept, packed: as loose numbers one is several MB. */
-const KEPT = 24;
-const _looks = new Map();
-
-/** A look at both levels, ready for the GPU: [{ bytes, idx, count }]. `slot` goes in every vertex. */
-function packedLook(model, code, slot) {
-    let look = _looks.get(code);
-    if (!look) {
-        look = [0, 1].map((lod) => {
-            const s = assemble(model, code, lod), bytes = new Uint8Array(s.count * STRIDE);
-            pack(s, new DataView(bytes.buffer), 0, slot);
-            return { bytes, idx: Uint32Array.from(s.idx), count: s.count };
-        });
-        if (_looks.size >= KEPT) _looks.delete(_looks.keys().next().value);
-    } else {
-        for (const { bytes } of look) for (let o = SLOT_BYTE; o < bytes.length; o += STRIDE) bytes[o] = slot;
-        _looks.delete(code);
-    }
-    // Last in is last out.
-    _looks.set(code, look);
-    return look;
 }
 
 /** One rider as a mesh of its own, reading row 0 of a crowd texture (the ghost). */
@@ -483,6 +460,7 @@ export class Crowd {
         this.triangles = 0;
         this._shown = 0;
         this._room = roomFor(wardrobe);
+        this._wardrobe = prepareWardrobe(wardrobe, this._room.vertices);
         const bytes = new Uint8Array(this._room.vertices * STRIDE * SLOTS);
         this.mesh = crowdMesh("npcCrowd", scene, bytes, this._room.vertices * SLOTS);
         this._buffer = this.mesh.metadata.buffer;
@@ -615,15 +593,9 @@ export class Crowd {
     /** Both levels of a look, written into a slot's room. */
     _fill(slot, code) {
         countEvent("crowd wardrobe packs");
-        const base = slot * this._room.vertices, look = packedLook(this.model, code, slot);
-        let at = 0;
-        for (let lod = 0; lod < 2; lod++) {
-            const { bytes, idx, count } = look[lod];
-            this._buffer.updateDirectly(bytes, (base + at) * STRIDE, count, true);
-            const list = (this._lists[slot][lod] = new Uint32Array(idx.length));
-            for (let i = 0; i < list.length; i++) list[i] = base + at + idx[i];
-            at += count;
-        }
+        const base = slot * this._room.vertices;
+        const { bytes, count } = this._wardrobe.write(code, slot, base, this._lists[slot]);
+        this._buffer.updateDirectly(bytes.subarray(0,count*STRIDE), base*STRIDE, count, true);
         this._built[slot] = code;
     }
 
