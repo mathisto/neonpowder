@@ -1,4 +1,4 @@
-import { initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength } from './bindings.js';
+import { initBindings, actionHeld, onAction, onFlush, flushHeld, getInputContext, getLastDevice, noteDevice, notifyBindings, rawDown, mouseBindingMatches, wheelBindingMatches, clearTransientBindings, cancelCapture, setBindingScheme, actionStrength, dispatchAction } from './bindings.js';
 export { setInputContext, getInputContext } from './bindings.js';
 
 /**
@@ -143,7 +143,8 @@ export function setScheme(s) {
  */
 
 export function suppressInput() {
-    flushHeld();
+    if (!wasSuppressed) flushHeld();
+    wasSuppressed = true;
     clearGameplayState();
 }
 
@@ -189,6 +190,7 @@ export const GRABS = ["", "Indy", "Melon", "Method", "Nose", "Tail", "Stalefish"
  */
 const CHORD = [0, 1, 2, 6, 3, 7, 8, 9];
 let padGate = false;
+let wasSuppressed = false;
 let pollContext = "ground";
 const down = id => actionHeld(id, pollContext);
 
@@ -200,7 +202,7 @@ onFlush(() => {
     clearGameplayState();
     input.holdView = false;
     input.mouseSteer = 0;
-    prevPadA = prevPadR3 = prevPadRight = prevPadMenu = prevPadLeft = prevPadL3 = prevSig = false;
+    prevPadA = prevPadR3 = prevPadRight = prevPadMenu = prevPadLeft = prevPadL3 = prevPadBack = prevSig = false;
     prevFace = 0;
     trigLean = 0;
     input.jumpHeld = input.jumpPressed = input.jumpReleased = false;
@@ -214,6 +216,7 @@ let prevPadRight = false;
 let prevPadMenu = false;
 let prevPadLeft = false;
 let prevPadL3 = false;
+let prevPadBack = false;
 let prevSig = false;
 
 /** Face buttons (X/J, B/K, Y/L as bits 1, 2, 4) held last poll, for press edges. */
@@ -331,6 +334,12 @@ export function pollInput() {
     lastPoll = now;
     pollContext = getInputContext();
     const air = pollContext === 'air';
+    if (wasSuppressed && !['menu', 'capture'].includes(pollContext)) {
+        // Closing a dialog with a held button must not charge a jump or
+        // reopen the menu; wait for neutral once more before riding.
+        flushHeld();
+        wasSuppressed = false;
+    }
     let riding = !['menu', 'capture'].includes(pollContext);
     let x = (down(air ? 'spinRight' : 'turnRight') ? 1 : 0) - (down(air ? 'spinLeft' : 'turnLeft') ? 1 : 0);
     let z = (down(air ? 'flipForward' : 'tuck') ? 1 : 0) - (down(air ? 'flipBack' : 'brake') ? 1 : 0);
@@ -365,7 +374,7 @@ export function pollInput() {
     // once it has shown life: a button press, or an axis moved well away from
     // where it sat when first seen, so a device with a stuck axis cannot steer.
     const wasConnected = input.padConnected;
-    let pl3 = false, pSig = false;
+    let pl3 = false, pSig = false, pBack = false;
     let pa = false, pr3 = false, pRight = false, pMenu = false, pLeft = false, lookMag = 0;
     const adv = input.scheme === "advanced";
     let spinAxis = 0, flipAxis = 0, powerCarve = 0;
@@ -411,9 +420,14 @@ export function pollInput() {
             if (!pressed && !moved) continue;
             seen.live = true;
         }
-        if (padGate || !riding) continue;
-        livePad = true;
+        if (padGate || pollContext === 'capture') continue;
         const b = (i) => !!pad.buttons[i]?.pressed;
+        // Start is global: it must close a menu as well as open one. The
+        // release gate still blocks the press that originally opened it.
+        pMenu = pMenu || b(9);
+        if (!riding) continue;
+        livePad = true;
+        pBack = pBack || b(8);
         if (pad.buttons.some((bt) => bt.pressed) || Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE) {
             input.padId = pad.id;
         }
@@ -454,7 +468,6 @@ export function pollInput() {
         pl3 = pl3 || b(10);
         pSig = pSig || (adv ? b(10) && b(11) : b(4) && b(5));
         pRight = pRight || b(15);
-        pMenu = pMenu || b(9);
         pLeft = pLeft || b(14);
         if (adv) {
             // Bumpers spin, triggers lean: forward (RT) is a front flip in the
@@ -516,6 +529,8 @@ export function pollInput() {
         input.menuFromPad = true;
     }
     prevPadMenu = pMenu;
+    if (pBack && !prevPadBack) dispatchAction('nextTrack', { device: 'gamepad' });
+    prevPadBack = pBack;
     input.spinAxis = Math.max(-1, Math.min(1, spinAxis));
     input.flipAxis = Math.max(-1, Math.min(1, flipAxis));
     // Clamp to a unit disc so diagonals aren't faster.

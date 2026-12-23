@@ -36,6 +36,10 @@ function releaseAll() {
     menu = false;
     b.setInputContext('ground');
     i.endFrame();
+    i.pollInput();
+    i.endFrame();
+    i.pollInput();
+    i.endFrame();
 }
 
 test('keyboard remaps affect actual movement and action edges independently in air', () => {
@@ -211,6 +215,88 @@ test('slow deliberate stick movement changes device and live-pad removal clears 
 });
 
 test('stored Classic restores both input behavior and binding labels on a fresh module graph', () => {
-    const script = `globalThis.localStorage={getItem:key=>key==='corduroy.padScheme.v1'?'classic':null};const i=await import(${JSON.stringify(new URL('./input.js',import.meta.url).href)});const b=await import(${JSON.stringify(new URL('./bindings.js',import.meta.url).href)});console.log(i.input.scheme+'|'+b.bindingLabel('signature',{device:'gamepad'}));`;
+    const script = `globalThis.localStorage={getItem:key=>key==='corduroy.padScheme.v1'?'classic':null};const i=await import(${JSON.stringify(new URL('./input.js', import.meta.url).href)});const b=await import(${JSON.stringify(new URL('./bindings.js', import.meta.url).href)});console.log(i.input.scheme+'|'+b.bindingLabel('signature',{device:'gamepad'}));`;
     assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }).trim(), 'classic|LB + RB');
+});
+
+test('Start resumes an actual menu context after release without reopening from a held press', () => {
+    releaseAll();
+    const pad = { index: 4, id: 'menu-pad', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    pads = [pad];
+    poll();
+    pad.buttons[9] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(i.input.menuPressed, true);
+    assert.equal(i.input.menuFromPad, true);
+    i.endFrame();
+    menu = true;
+    poll();
+    assert.equal(i.input.menuPressed, false);
+    i.endFrame();
+    pad.buttons[9] = { pressed: false, value: 0 };
+    poll();
+    i.endFrame();
+    poll();
+    i.endFrame();
+    pad.buttons[9] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(i.input.menuPressed, true);
+    assert.equal(i.input.menuFromPad, true);
+    i.endFrame();
+    menu = false;
+    poll();
+    assert.equal(i.input.menuPressed, false);
+    poll();
+    assert.equal(i.input.menuPressed, false);
+    pad.buttons[9] = { pressed: false, value: 0 };
+    poll();
+    i.endFrame();
+    releaseAll();
+});
+
+test('View uses central nextTrack action behind an inert pad and respects capture/menu release gates', () => {
+    releaseAll();
+    const inert = { index: 5, id: 'inert-first', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    const pad = { ...inert, index: 6, id: 'music-pad', buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    pads = [inert, pad];
+    poll();
+    let tracks = 0;
+    const stop = b.onAction('nextTrack', () => tracks++);
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(tracks, 1);
+    poll();
+    assert.equal(tracks, 1);
+    pad.buttons[8] = { pressed: false, value: 0 };
+    poll();
+    b.startCapture('jump', 0);
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(tracks, 1);
+    b.cancelCapture();
+    poll();
+    assert.equal(tracks, 1);
+    pad.buttons[8] = { pressed: false, value: 0 };
+    poll();
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(tracks, 2);
+    menu = true;
+    poll();
+    pad.buttons[8] = { pressed: false, value: 0 };
+    poll();
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(tracks, 2);
+    menu = false;
+    poll();
+    assert.equal(tracks, 2);
+    pad.buttons[8] = { pressed: false, value: 0 };
+    poll();
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll();
+    assert.equal(tracks, 3);
+    pad.buttons[8] = { pressed: false, value: 0 };
+    stop();
+    releaseAll();
 });

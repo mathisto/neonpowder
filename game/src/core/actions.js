@@ -36,7 +36,7 @@ const rows = [
     ['overlay', 'Technical settings', 'System', ['global'], 'press', [key('F1'), key('Backquote')], '—'],
     ['replay', 'Save replay clip', 'System', ['ground', 'air'], 'press', [key('KeyV')], '—'],
     ['mute', 'Mute sound', 'Audio', ['ground', 'air'], 'press', [key('KeyM')], '—'],
-    ['nextTrack', 'Next music track', 'Audio', ['ground', 'air'], 'press', [key('KeyN')], '—'],
+    ['nextTrack', 'Next music track', 'Audio', ['ground', 'air'], 'press', [key('KeyN')], 'View / Back'],
 ];
 export const ACTIONS = Object.freeze(rows.map(([id, label, group, contexts, semantics, defaultKeys, classic, advanced]) => Object.freeze({
     id, label, group, contexts, semantics,

@@ -297,6 +297,16 @@ export function onAction(id, fn) {
     return () => set.delete(fn);
 }
 
+/** Dispatch a non-keyboard action through the same context guard and subscribers. */
+export function dispatchAction(id, event) {
+    const action = ACTION_BY_ID[id];
+    const context = getInputContext();
+    if (!action || context === 'capture') return false;
+    if (!action.contexts.includes('global') && !action.contexts.includes(context)) return false;
+    emitAction(id, event);
+    return true;
+}
+
 function emitAction(id, event) {
     for (const fn of actionListeners.get(id) ?? [])fn(event);
 }

@@ -184,12 +184,6 @@ export class Music {
         if (!ctx || ctx.state !== "running") return;
         if (!this.mix) this._init();
 
-        // The pad's View (Back) button skips, on the press.
-        const pad = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
-        const back = !!pad?.buttons[8]?.pressed;
-        if (back && !this._back && this.enabled) this.next();
-        this._back = back;
-
         if (this.src && this.track.seconds) {
             this._played += dt;
             if (this._played > this.track.seconds) this.next();
