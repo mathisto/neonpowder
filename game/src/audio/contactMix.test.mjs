@@ -118,6 +118,53 @@ test("a missing board loop reuses a different offset of a surviving take",()=>{
     assert.equal(hits[0][0],"soft");
 });
 
+test("launch carries the last contact through takeoff, releases softly and varies without RNG",()=>{
+    const seq = (pressure,depth)=>{
+        const {step,fake}=recorder();
+        const voices=[];
+        fake.take=0;
+        fake.next={};
+        fake.active=0;
+        fake.buffers={base:"base",slide:"slide",edge:"edge"};
+        fake.ctx.createBufferSource=()=>{
+            const source={playbackRate:{},connect:g=>g,
+                start(t,offset){this.offset=offset;this.startTime=t;},
+                stop(t){this.duration=t-this.startTime;}};
+            voices.push(source);
+            return source;
+        };
+        fake.ctx.createGain=()=>{
+            const points=voices.at(-1).points=[];
+            const set=(v,t)=>points.push([v,t]);
+            return {gain:{setValueAtTime:set,linearRampToValueAtTime:set},connect(){}};
+        };
+        for(let i=0;i<5;i++){
+            step({edgeLoad:pressure,powder:depth,surface:depth?"powder":"groomed"});
+            step({grounded:false,powder:0,edgeLoad:0});
+            const release=FieldAudio.prototype.release.bind(fake,{pop:pressure,speed:18},false);
+            release();
+            release();
+            assert.equal(fake.active,1);
+            voices.at(-1).onended();
+            fake.ctx.currentTime+=1;
+        }
+        assert.equal(fake.active,0);
+        return voices.map(v=>({
+            offset:v.offset, take:v.buffer, duration:v.duration, level:v.points[1][0],
+            first:v.points[0][0], end:v.points.at(-1)[0],
+        }));
+    };
+    const powder=seq(1,1), hard=seq(1,0);
+    assert.deepEqual(powder,seq(1,1));
+    assert.equal(new Set(powder.map(v=>v.offset)).size,4);
+    assert.equal(powder[0].offset,powder[4].offset);
+    assert.ok(powder.every(v=>v.take==="base" && !v.first && !v.end));
+    assert.ok(hard.every(v=>v.take==="edge" && !v.first && !v.end));
+    assert.equal(seq(.3,.23)[0].take,"slide");
+    assert.ok(powder[0].level>seq(.3,1)[0].level);
+    assert.ok(powder[0].duration>hard[0].duration);
+});
+
 test("unchanged targets do not enqueue more work, lift and machinery bypass the snow envelope",()=>{
     const calls=[];
     const param={setTargetAtTime(...args){calls.push(args);}};

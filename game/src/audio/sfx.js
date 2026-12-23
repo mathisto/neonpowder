@@ -217,10 +217,7 @@ export class Sfx {
         // (vfx/chargeSpray.js) show it.
 
         // One-shots from the controller.
-        if (ch.pop >= 0 && !this.field.hit("splat", 0.31 + ch.pop * 0.46, 0.75 + ch.pop * 0.32)) {
-            this._burst(0.22 + 0.25 * ch.pop, 1400, 0.16, "lowpass");
-            this._drop(170, 60, 0.18, 0.35 + 0.3 * ch.pop);
-        }
+        if (ch.pop >= 0) this.field.release(ch, packed);
         // Perfect pop: a bright rising chime; the landing boost gets a whoosh.
         if (this.arcadeCues && ch.perfect) [784, 1175, 1568].forEach((fq, i) => this._tone(fq, 0.16, 0.12, "square", i * 0.04));
         if (ch.boostStart && !this.field.hit("splat", 0.24, 0.66)) this._burst(0.35, 900, 0.5, "bandpass");

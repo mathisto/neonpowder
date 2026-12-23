@@ -1,6 +1,13 @@
 // Same-origin excerpts. See public/sounds/field/CREDITS.txt.
 const beds = ["alpine", "base", "edge", "slide", "lift"];
 const local = ["wake", "rail", "rotor", "diesel", "slab", "gun"];
+// Quiet sections in the licensed loops. Keep at least 300 ms of matching
+// material behind each start, avoiding hard transients and loop seams.
+const takeoffs = {
+    base: [0.6, 3.3, 5.6, 1.5],
+    slide: [0.9, 3.0, 4.3, 1.9],
+    edge: [0.8, 4.4, 5.9, 2.5],
+};
 const hits = ["cheer", "brush", "bubbles", "splash", "soft", "firm", "crust", "fall", "strap", "steel", "splat"];
 const clamp = x => Math.min(1, Math.max(0, x));
 
@@ -17,6 +24,8 @@ export class FieldAudio {
         this.snow.frequency.value = 9000;
         this.snow.connect(this.out);
         this.attack = this.spray = 0;
+        this.take = 0;
+        this.sinceSnow = Infinity;
         this.buffers = {};
         this.voices = {};
         this.next = {};
@@ -75,6 +84,42 @@ export class FieldAudio {
             this.bed(name, level, rate, pan);
         }
         return true;
+    }
+
+    // Let the loaded tail brush out of the contact. A low, broad release
+    // from soft snow lasts longer than a scrape off a groomed takeoff.
+    release(ch, packed) {
+        const t = this.ctx.currentTime;
+        if (this.active >= 8 || this.next.release > t || ch.onWater) return;
+        const recent = this.sinceSnow < 0.125;
+        const hard = recent ? this.wasHard : packed;
+        const depth = recent ? this.wasDepth : clamp(ch.powder || 0);
+        const load = recent ? this.wasLoad : 0;
+        const pressure = 0.7 * clamp(ch.pop) + 0.3 * load;
+        const preferred = hard ? "edge" : depth > 0.55 ? "base" : "slide";
+        const b = this.buffers;
+        const name = b[preferred] ? preferred : (b.slide ? "slide" : b.base ? "base" : "edge");
+        if (!b[name]) return;
+
+        const i = this.take;
+        this.take = (i + 1) % 4;
+        this.next.release = t + 0.09;
+        const speed = clamp(ch.speed / 25);
+        const length = 0.11 + 0.07 * pressure + 0.07 * depth;
+        const rise = 0.018 + depth * 0.011;
+        const level = (0.16 + 0.39 * pressure + 0.16 * speed) * (hard ? 0.83 : 1);
+        const voice = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+        voice.buffer = b[name];
+        voice.playbackRate.value = 0.83 + 0.16 * speed + 0.10 * pressure - 0.12 * depth + (i - 1.5) * 0.018;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(level, t + rise);
+        gain.gain.linearRampToValueAtTime(level * 0.31, t + length * 0.59);
+        gain.gain.linearRampToValueAtTime(0, t + length);
+        voice.connect(gain).connect(this.snow);
+        this.active++;
+        voice.onended = () => this.active--;
+        voice.start(t, takeoffs[name][i]);
+        voice.stop(t + length);
     }
 
     // The rider's landing must not be swallowed by the cooldown of a
@@ -153,6 +198,13 @@ export class FieldAudio {
         const load = move * clamp(ch.edgeLoad ?? ((edge - 0.35) / 0.65));
         const cut = load * (1 - 0.72 * slide);
         const step = Math.max(0.001, dt ?? (now - (this.edgeTime ?? now)));
+        // The controller may already be airborne on the release tick.
+        if (contact) {
+            this.wasDepth = depth;
+            this.wasLoad = load;
+            this.wasHard = hard > 0.54;
+            this.sinceSnow = 0;
+        } else this.sinceSnow += step;
         const strike = clamp((cut - (this.lastCut ?? cut)) / step * 0.13);
         const impact = ch.bailHit ? 0 : clamp((ch.landImpact || 0) / 12);
         this.attack = contact ? Math.max(strike, (this.attack || 0) * Math.exp(-step / 0.09)) : 0;

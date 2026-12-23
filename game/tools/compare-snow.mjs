@@ -11,7 +11,7 @@ const hz = 60;
 
 function frame(i) {
     const t = i / hz;
-    const hard = t < 6 || t >= 14;
+    const hard = t < 6 || t >= 12.5;
     const air = (t >= 10 && t < 11) || (t >= 13 && t < 14);
     const powder = hard ? 0 : t < 8 ? 0.24 : 0.96;
     const skid = t >= 4.5 && t < 5.6 || t >= 15.5 && t < 16.6 ? 5.8 : 0.15;
@@ -70,7 +70,10 @@ export default async ({ run, log }) => {
                 const hard = ch.surface === "groomed";
                 const edge = .35 + .65*Math.min(1,Math.abs(ch.carve)*1.4);
                 field.update(ch,cam,solids,ch.wind,ch.direction,hard,edge,scrub(ch),+!ch.grounded,1/hz);
-                if (ch.pop>=0) field.hit("splat",.31+ch.pop*.46,.75+ch.pop*.32);
+                if (ch.pop>=0) {
+                    if (field.release) field.release(ch,hard);
+                    else field.hit("splat",.31+ch.pop*.46,.75+ch.pop*.32);
+                }
                 if (ch.landImpact>0) {
                     if (field.touchdown) field.touchdown(ch,hard);
                     else {
