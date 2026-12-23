@@ -143,6 +143,22 @@ export default async ({ page, run, log }) => {
                 await g.ride(0.3, { drive: still });
             });
         },
+        async pipenight() {
+            await run(async () => {
+                await fresh(5, { night: true });
+                const f = [...SNOWFLOW.park.featuresIn(-900, 60, 900, 1400)].filter((k) => k.pipe).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+                await put(f.x, f.z + 22, { speed: 8 });
+                await SNOWFLOW.ride(0.6, { drive: tuck });
+            });
+        },
+        async jumpnight() {
+            await run(async () => {
+                await fresh(35, { night: true });
+                const f = [...SNOWFLOW.park.featuresIn(-900, 60, 900, 1400)].filter((k) => k.line && k.n === 1 && !k.rail).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+                await put(f.x - Math.sin(f.yaw) * 28, f.z - Math.cos(f.yaw) * 28, { facing: f.yaw, speed: 8 });
+                await SNOWFLOW.ride(0.6, { drive: tuck });
+            });
+        },
         async pipe() {
             await run(async () => {
                 await fresh(5);

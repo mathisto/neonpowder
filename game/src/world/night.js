@@ -18,7 +18,7 @@
  * anyway. Each lamp also gets an additive glow at its head (for the bloom to
  * spread) and a faint beam cone.
  *
- * Every kicker and rail also gets a spotlight: a shorter tower 14 m before the
+ * A kicker or rail gets a spotlight: a shorter tower 14 m before the
  * feature and off to one side, aimed at the lip, so the features read from
  * far up the hill at night. Spots share the pool with the pylon lamps; the
  * shader tells them apart by the length of their aim (see `spellRadiance`).
@@ -105,13 +105,9 @@ export function spotFor(k) {
     const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
     const side = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
     if (k.pipe) {
-        // A pipe: a tower beside the deck a third of the way down, shining
-        // across and down onto the floor further along.
-        const v = side * (k.W * 0.5 + SPOT_SIDE), u = k.L * 0.3, ua = k.L * 0.6;
-        return {
-            key: "s" + k.ci + "," + k.cj, spot: true, x: k.x + v, z: k.z + u, h: SPOT_H,
-            tx: k.x, tz: k.z + ua, tH: 0.5,
-        };
+        // Preserve the original mast. Its old 36 m throw plus the cross-slope
+        // offset and elevation put the aim beyond the lamp's 42 m cutoff.
+        return pipeLight(k, 1, side, k.W * 0.5 + SPOT_SIDE, k.L * 0.3);
     }
     // A park line has one tower per pair of features, beside the first of the
     // pair: both report the same spot, and the shared key keeps it single.
@@ -123,6 +119,56 @@ export function spotFor(k) {
     const tx = f.x + ua * sy, tz = f.z + ua * cy;
     const key = "s" + k.ci + "," + k.cj + (k.lead ? "," + f.n : "");
     return { key, spot: true, x, z, h: SPOT_H, tx, tz, tH: f.rail ? 0.6 : f.H * 0.7 };
+}
+
+// Aim obliquely across the floor, leaving a strip of shade under the near
+// lip. Alternate banks so that each wall gets light on the next traverse.
+function pipeLight(k, i, side, offset, u) {
+    return {
+        key: "s" + k.ci + "," + k.cj + (i === 1 ? "" : ",deck" + i),
+        x: k.x + side * offset, z: k.z + u, h: 10.5,
+        spot: true, tx: k.x - side * 1.5, tz: k.z + u + 11, tH: 0.5,
+        spread: 1.55, power: i === 1 ? 2.2 : 1.6,
+    };
+}
+
+// New poles stay in the feature's own cell column, clear of the 56 m
+// lift corridors (5.2 m clearance plus up to 1.5 m of cable-line jitter).
+function clearBank(k, x) {
+    return Math.abs(x - (k.ci + 0.5) * CELL_X) <= CELL_X * 0.5 - 1.5 &&
+        Math.abs(x - Math.round(x / PX) * PX) >= 6.8;
+}
+
+/** The extra lamps are generated only at a park window change. */
+export function fillLights(k) {
+    if (k.pipe) {
+        const out = [];
+        const base = hash(k.ci, k.cj, 66) < 0.5 ? -1 : 1;
+        for (const i of [0, 2, 3]) {
+            const offset = k.W * 0.5 + 1.2 + 0.8 * hash(k.ci, k.cj, 840 + i);
+            const preferred = i === 3 ? base : -base;
+            const side = clearBank(k, k.x + preferred * offset) ? preferred : -preferred;
+            const u = k.L * (0.05 + i * 0.25) + (hash(k.ci, k.cj, 850 + i) - 0.5) * 4;
+            out.push(pipeLight(k, i, side, offset, u));
+        }
+        return out;
+    }
+    // The second takeoff can be 62 m past the first. Keep the landing
+    // clear by sitting beside its own approach, never on a runout.
+    if (!k.lead || k.runout || k.n % 2 !== 1) return [];
+    const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+    const aim = k.L + (k.rail ? 0.3 * k.railLen : 0);
+    const side = hash(k.ci, k.cj, 66) < 0.5 ? 1 : -1;
+    const back = k.rail ? 10 : 16;
+    for (const v of [side * 10, -side * 10, side * 8, -side * 8]) {
+        const x = k.x - back * sy + v * cy, z = k.z - back * cy - v * sy;
+        if (!clearBank(k, x)) continue;
+        return [{
+            key: "fill" + k.id, x, z, h: 9.5, spot: true, spread: 1.65, power: k.rail ? 1 : 1.45,
+            tx: k.x + aim * sy, tz: k.z + aim * cy, tH: k.rail ? 0.6 : k.H * 0.7,
+        }];
+    }
+    return [];
 }
 
 export class Night {
@@ -306,7 +352,11 @@ export class Night {
         const sx0 = Math.floor((rider.x - 160) / CELL_X), sz0 = Math.floor((rider.z - 90) / CELL_Z);
         const sx1 = Math.floor((rider.x + 160) / CELL_X), sz1 = Math.floor((rider.z + 260) / CELL_Z), sb = this._spotBounds;
         if (sb[0] !== sx0 || sb[1] !== sz0 || sb[2] !== sx1 || sb[3] !== sz1 || this._spotSource !== this.park.featuresIn || this._spotPark !== this.park) {
-            this._spots = Array.from(this.park.featuresIn(rider.x - 160, rider.z - 90, rider.x + 160, rider.z + 260), (k) => this._spotFor(k));
+            this._spots = [];
+            for (const k of this.park.featuresIn(rider.x - 160, rider.z - 90, rider.x + 160, rider.z + 260)) {
+                this._spots.push(this._spotFor(k));
+                if (k.pipe || k.lead) this._spots.push(...fillLights(k));
+            }
             sb[0] = sx0; sb[1] = sz0; sb[2] = sx1; sb[3] = sz1;
             this._spotSource = this.park.featuresIn;
             this._spotPark = this.park;
@@ -417,9 +467,10 @@ export class Night {
      * @param {import("../character/controller.js").CharacterController} ch
      */
     collide(ch, rig) {
-        if (this.amount < 0.5 || ch.rail) return;
+        if (this.amount < 0.5 || ch.rail || !this.poles?.mesh.isVisible) return;
         const p = ch.position;
         for (const t of this.pylons.values()) {
+            if (!t.kit) continue; // The model may still be loading.
             const dx = p.x - t.x, dz = p.z - t.z;
             const r = t.spot ? 0.1 : 0.13;
             const reach = r + 0.32;
@@ -461,7 +512,9 @@ export class Night {
         const near = this._nearest;
         let count = 0;
         for (const p of this.pylons.values()) {
-            const d = Math.hypot(p.x - cx, p.z - cz);
+            // A deck or approach lamp can be behind the rider while its
+            // beam is still ahead. Rank those lamps by the snow they light.
+            const d = p.spread ? Math.hypot(p.tx - cx, p.tz - cz) : Math.hypot(p.x - cx, p.z - cz);
             if (d >= 140) continue;
             // Stable bounded insertion retains only the pool and one extra
             // lamp for the fade cutoff, without per-frame arrays or sorting.
@@ -483,7 +536,7 @@ export class Night {
             const w = t * t * (3 - 2 * t) * this.amount;
             if (w <= 0.001) continue;
             // The aim rides in the color slot; its length picks the cone.
-            const a = p.spot ? 2 : 1;
+            const a = p.spread ?? (p.spot ? 2 : 1);
             const o = p.spot ? 0.5 : 0.4;
             this.lights.add(p.x + p.dir[0] * o, p.ly + p.dir[1] * o, p.z + p.dir[2] * o, p.spot ? SPOT_REACH : REACH,
                 p.dir[0] * a, p.dir[1] * a, p.dir[2] * a, -I * w * (p.power || 1));
@@ -500,7 +553,7 @@ export class Night {
             this._flakeDebt[slot] -= 1;
             // A point inside the cone: along the aim, then out across it.
             const t = 0.12 + 0.88 * Math.random();
-            const half = p.spot ? SPOT_BEAM : BEAM;
+            const half = p.spread ? 0.68 : p.spot ? SPOT_BEAM : BEAM;
             const r = Math.sqrt(Math.random()) * t * p.len * Math.tan(half) * 0.8;
             const a = Math.random() * Math.PI * 2;
             const [ex, ey, ez] = basis(p.dir);
@@ -525,7 +578,7 @@ export class Night {
                 // One lamp head turned to the feature.
                 const [dx, dy, dz] = p.dir;
                 sprite(F, p.x + dx * 0.45, top + dy * 0.45, p.z + dz * 0.45, 1.5);
-                cone(F, p.x + dx * 0.4, top + dy * 0.4, p.z + dz * 0.4, p.len, SPOT_BEAM, p.dir);
+                cone(F, p.x + dx * 0.4, top + dy * 0.4, p.z + dz * 0.4, p.len, p.spread ? 0.68 : SPOT_BEAM, p.dir);
                 continue;
             }
             // A lamp on each end of a crossbar.
