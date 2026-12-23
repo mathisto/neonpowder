@@ -136,7 +136,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // ------------------------------------------------------------- material
     // Freshly displaced snow: brighter and rougher than the pack it came out of.
-    let albedo = vec3f(0.895, 0.920, 0.965);
+    let albedo = vec3f(0.905, 0.925, 0.950);
     let roughness = 0.80;
     let f0 = vec3f(0.026);
 

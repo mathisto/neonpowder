@@ -386,13 +386,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Snow albedo sits in a narrow, high, slightly blue band. It is never 1.0:
     // pushing albedo to white is what produces the blown-out clipped highlights
     // that read as "untextured white blob" rather than as snow.
-    var albedo = vec3f(0.855, 0.885, 0.945);
+    var albedo = vec3f(0.880, 0.895, 0.925);
     var roughness = 0.62;
 
     // Groomed snow is a shade duller than wind-packed powder, and striped by pass;
     // a whale is fresh machine snow, a touch brighter and finer.
     albedo *= mix(1.0, 0.975, groomed) * passTint;
-    albedo = mix(albedo, vec3f(0.875, 0.9, 0.955), whaleBody * 0.7);
+    albedo = mix(albedo, vec3f(0.895, 0.910, 0.940), whaleBody * 0.7);
     roughness = mix(roughness, 0.56, corduroy);
     var f0 = vec3f(0.028);
     var thickness = 1.0; // 1 = deep drift, 0 = thin crust
@@ -425,30 +425,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // berms shade identically to the trench and the whole trail flattens into
     // one grey smear.
     //
-    // Both numbers here must not make carved snow *less blue*, which is the one
-    // axis this material cannot afford to lose. Drain the cool cast out of a
-    // heavily worked patch and it reads as bare ground even while its luminance
-    // goes up — a warm-grey patch surrounded by blue-white snow is not snow.
-    //
-    //  1. The loose colour was a *whiter* white — B/R 1.078 against snow's 1.105
-    //     — so brightening toward it desaturated. It is now brighter than snow in
-    //     every channel and very slightly bluer, which is also the truer answer:
-    //     freshly broken snow has more surface per unit volume and scatters more,
-    //     and snow's scattering is what its blue comes from.
-    //  2. Roughness at 0.78 cut the ambient sky specular, through both the
-    //     roughness-dependent Fresnel and a blurrier mip. That term is one of the
-    //     bluest things in the frame, and a berm loses it exactly where the eye
-    //     is comparing it against snow that still has it. Loose snow is still
-    //     rougher than packed — it should be — just not by enough to strip the
-    //     sky out of it.
+    // Keep loose snow brighter in every channel and slightly cooler than the
+    // pack it came from. Its color matches the thrown wake; roughness preserves
+    // enough sky reflection that the berm remains snow beside a darker trench.
     if (deformBerm > 0.002) {
         let loose = clamp(deformBerm * 5.0, 0.0, 1.0);
-        albedo = mix(albedo, vec3f(0.895, 0.920, 0.965), loose * 0.55);
+        albedo = mix(albedo, vec3f(0.905, 0.925, 0.950), loose * 0.55);
         roughness = mix(roughness, 0.78, loose * 0.7);
         thickness = mix(thickness, 1.0, loose * 0.6);
         // Broken snow has crystal faces pointing everywhere, which is where the
         // chunky granular read at a trail edge actually comes from.
-        let chunk = noise2(world.xz * 34.0) * 0.5 + 0.5;
+        let chunkFade = 1.0 - smoothstep(0.008, 0.035, footprint);
+        let chunk = 0.5 + noise2(world.xz * 34.0) * 0.5 * chunkFade;
         albedo *= 1.0 - loose * 0.10 * chunk;
     }
 
@@ -599,13 +587,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //     it is a *brown* trench, and it lands there because AgX stops rolling
     //     saturation off half a stop below its shoulder.
     //
-    //  2. Wherever it does darken, it goes blue in proportion. Light reaching
-    //     into a hollow in snow has scattered through snow to get there, and snow
-    //     absorbs red over any appreciable path — which is why a real snow cave
-    //     is blue and not grey. The tint is the same `deepTint` the subsurface
-    //     term uses, and tying it to the darkening rather than to `deformDepth`
-    //     means the two can never drift apart.
-    let caveTint = mix(vec3f(1.0), vec3f(0.55, 0.72, 1.0), (1.0 - ao) * 0.95);
+    //  2. A real trench still filters light through snow and goes blue. Tiny
+    //     grain cavities do not have that path length: multiplying their AO by
+    //     the same cave tint was dyeing even untouched, sunlit snow blue. Keep
+    //     their slight cool shift, then strengthen it only in a cut depression.
+    //     Occlusion still scales the whole radiance, preserving the warm/cool
+    //     source balance instead of letting a shaded trench turn brown.
+    let deepCut = smoothstep(0.018, 0.16, deformDepth);
+    let caveTint = mix(vec3f(1.0), vec3f(0.55, 0.72, 1.0), (1.0 - ao) * mix(0.10, 0.95, deepCut));
     color *= ao * caveTint;
 
     // ------------------------------------------------------- aerial perspective
