@@ -5,7 +5,7 @@
 // any font that does not meet that bar:
 //   - every font file is a .woff2 under fonts/<family>/;
 //   - that folder holds OFL.txt (or LICENSE.txt for an Apache font);
-//   - index.html references every .woff2 it ships.
+//   - index.html or bundled CSS references every .woff2 it ships.
 // Black Crush, the personal-use demo font the game used before, may still sit
 // in game/public/fonts on a dev machine (it is gitignored): it is dropped from
 // the output, and any trace of it left in a file fails the build.
@@ -34,6 +34,7 @@ function* walk(dir) {
 }
 
 const index = readFileSync(join(out, "index.html"), "utf8");
+const css = [...walk(out)].filter(f => f.endsWith(".css")).map(f => readFileSync(f, "utf8")).join("\n");
 const problems = [];
 const families = new Set();
 for (const f of walk(out)) {
@@ -48,7 +49,7 @@ for (const f of walk(out)) {
         if (!existsSync(join(dir, "OFL.txt")) && !existsSync(join(dir, "LICENSE.txt"))) {
             problems.push(`${rel}: no OFL.txt or LICENSE.txt beside it`);
         }
-        if (!index.includes("/" + rel)) problems.push(`${rel}: not referenced from index.html`);
+        if (!index.includes("/" + rel) && !css.includes("/" + rel)) problems.push(`${rel}: not referenced from HTML or CSS`);
         families.add(m[1]);
     }
 }

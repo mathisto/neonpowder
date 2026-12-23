@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Push the public mirror of master to github.com/mathisto/neonpowder (branch main).
 #
-# The mirror is master with the third-party video material (docs/research/video/
+# Set MIRROR_BRANCH to publish an approved branch without merging master.
+# Exclude raw vendor font exports as well as video from history.
+# The default mirror is master with the third-party video material (docs/research/video/
 # and site/) removed from every commit. git-filter-repo is deterministic, so each
 # run rebuilds the same commits and the push is a fast-forward. The checks below
 # refuse to push if that material, an attribution line, or a font file other than
@@ -12,13 +14,14 @@
 #   bash publish/mirror.sh push     also push it
 set -euo pipefail
 cd "$(dirname "$0")/.."
-M=.scratch/public-mirror
-rm -rf "$M"
-git clone -q --no-local --single-branch --branch master . "$M"
+mkdir -p .scratch
+M=$(mktemp -d .scratch/public-mirror.XXXXXXXX)
+echo "mirror directory: $M"
+git clone -q --no-local --single-branch --branch "${MIRROR_BRANCH:-master}" . "$M"
 cd "$M"
-python -c "import sys; from git_filter_repo import main; sys.argv=['git-filter-repo','--force','--quiet','--invert-paths','--path','docs/research/video/','--path','site/']; main()"
+python -c "import sys; from git_filter_repo import main; sys.argv=['git-filter-repo','--force','--quiet','--invert-paths','--path','docs/research/video/','--path','site/','--path','game/public/vendor/deliverator/assets/fonts/']; main()"
 all=$(git log --all --name-only --format= | sort -u)
-bad=$(echo "$all" | grep -E '^(docs/research/video/|site/)|black-crush|\.(ttf|otf|woff|eot)$' || true)
+bad=$(echo "$all" | grep -E '^(docs/research/video/|site/|game/public/vendor/deliverator/assets/fonts/)|black-crush|.*\.(ttf|otf|woff|eot)$' || true)
 for f in $(echo "$all" | grep -E '\.woff2$' || true); do
   d=$(dirname "$f")
   if ! echo "$f" | grep -qE '^game/public/fonts/[a-z0-9-]+/[a-z0-9-]+\.woff2$' \
