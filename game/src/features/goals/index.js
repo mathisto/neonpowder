@@ -13,6 +13,10 @@
  */
 
 import "./goals.css";
+import { MILL } from "../../core/course.js";
+import { registerMode } from "../../game/runs.js";
+import { Season, lessonMode, USED } from "./season.js";
+import { seasonPanel } from "./seasonPage.js";
 import { careerKey, inCareer } from "../../core/career.js";
 import { jacketCut } from "./jacketCut.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -26,7 +30,7 @@ import { AirWatch } from "./air.js";
 import { GAPS, GapBook, gapsIn, paidGaps } from "./gaps.js";
 import { GoalBoard } from "./goals.js";
 import { BY_ID } from "./goalData.js";
-import { GEAR, Wardrobe, called, earned } from "./gear.js";
+import { GEAR, GEAR_BY_ID, Wardrobe, called, earned } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
 import { GoalHud, resultsBlock, rewardRow, unlockBanner, el } from "./hud.js";
@@ -43,6 +47,11 @@ export function create(game) {
     const board = new GoalBoard(game);
     const wardrobe = new Wardrobe();
     const returning = board.open.length > 0 || runs.history.length > 0 || runs.lifetime.runs > 0 || book.count > 0;
+    const season = inCareer ? new Season(undefined, runs.lifetime.runs > 0) : null;
+    if (season && !MILL) {
+        registerMode(lessonMode());
+        if (!season.passed) runs.pick("lesson");
+    }
     const view = new GoalHud(hud.region("right"), board, book);
     const events = [];
     /** This frame's landing and gaps, kept from `score` for the goals. */
@@ -124,13 +133,15 @@ export function create(game) {
             const starter = ["magenta", "glow-magenta", "chevron"].includes(g.id);
             if (starter || (Array.isArray(ids) ? ids.includes(g.id) : returning && earned(g, have))) owned.add(g.id);
         }
+        for (const id of season?.items ?? []) if (GEAR_BY_ID.has(id)) owned.add(id);
         have.awards = owned;
         saveAwards();
     };
     const award = goal => {
         // Interleave boards, clothing and edge colors. One goal, one piece.
         const slot = ["board", "jacket", "board", "jacket", "glow"][(owned.size - 3) % 5];
-        const remaining = GEAR.filter(g => !owned.has(g.id));
+        const remaining = GEAR.filter(g => !owned.has(g.id) && (!season ||
+            (!USED.some(x => x.id === g.id) && (g.brand === undefined || season.teams.has(g.id.split("-")[0])))));
         // Match the first rewards to the riding discipline. A repeated
         // objective always falls through to an unowned piece.
         const maker = { creek: "bigduvet", rail: "wrongfoot", grab: "yowl", gate: "obergrat",
@@ -138,7 +149,10 @@ export function create(game) {
             score: "slicks", switch: "halflight", tower: "clacker", pop: "thirdthermos" }[BY_ID.get(goal.id).fam];
         const g = remaining.find(item => item.id === maker + "-" + slot)
             || remaining.find(item => item.slot === slot) || remaining[0];
-        if (!g) return;
+        return grant(g);
+    };
+    const grant = g => {
+        if (!g || owned.has(g.id)) return;
         owned.add(g.id);
         saveAwards();
         events.push({ kind: "gear", id: g.id, name: g.name });
@@ -239,14 +253,15 @@ export function create(game) {
         }
     };
 
-    const showResults = () => {
+    const showResults = ev => {
         const o = board.finishAttempt();
         const label = o && board.text(o);
-        let item;
+        const clip = season?.settle(ev.run, { passed: runs.stats.lesson?.passed, goal: o?.done ? label : "", owned });
+        let item = grant(clip?.item);
         if (o?.done) {
             events.push({ kind: "goal", id: o.id, text: label });
             inRun.goals.push(label);
-            item = award(o);
+            if (!item && (!season || (season.passed && season.hasBoard(owned)))) item = award(o);
             if (board.complete) {
                 events.push({ kind: "set", sets: board.sets });
                 board.next();
@@ -261,7 +276,18 @@ export function create(game) {
         const progress = o && board.progress(o);
         const unranked = runs.mode.id === "mill" ? (runs.stats.millBanks ? "Both creek banks cleared clean" : "Try both creek lips without a fall") : "No goal selected";
         objective.textContent = !o ? unranked : o.done ? "Goal complete · " + label :
-            "Goal missed · " + label + (progress ? " · " + progress : "");
+            "Goal missed · " + label + (progress ? " (" + progress + ")" : "");
+        if (season) {
+            const lesson = ev.run.mode === "lesson";
+            if (lesson) objective.textContent = runs.stats.lesson?.passed ? "Bunny hill complete" : "Turn both ways and ride 110 m without falling";
+            else if (!season.passed) objective.textContent = "Practice only. Pass the bunny hill lesson to earn money.";
+            else if (!o) objective.textContent = "";
+            const note = clip ? (clip.sponsor ? clip.sponsor + " signed you. " : "") + "Clip earned $" + clip.cash + " and " + clip.fans + " followers."
+                : !lesson && season.passed ? "Land a trick or finish a goal to earn clip money." : "";
+            objective.textContent = [objective.textContent, note].filter(Boolean).join(" · ");
+            if (!MILL) game.results.showCareer?.(lesson && season.passed ? "Continue career" :
+                season.passed && !season.hasBoard(owned) && season.cash >= 80 ? "Buy a board" : "Career");
+        }
         game.results.placeEl.after(objective);
         if (item) {
             receipt = rewardRow({ item, more: 0 });
@@ -273,11 +299,20 @@ export function create(game) {
     };
 
     const self = {
-        events, board, book, wardrobe, wear, have, owned,
+        events, board, book, wardrobe, wear, have, owned, season,
+        careerPanel(menu, panel) { seasonPanel(self, menu, panel); },
+        buy(id) {
+            if (self.running || !season?.buy(id, owned)) return false;
+            grant(GEAR_BY_ID.get(id));
+            wear(id);
+            game.menu?._sync();
+            return true;
+        },
         recentGear: null,
         get running() { return runs.state !== "free"; },
         beginRun() {
-            board.startAttempt();
+            if (season && (!season.passed || runs.mode.id === "lesson")) board.attempt = null;
+            else board.startAttempt();
             inRun.goals.length = 0;
             inRun.gaps.clear();
         },
@@ -313,10 +348,10 @@ export function create(game) {
         camera(dt) {
             if (dt > 0) countGoals(dt);
             for (const ev of runs.events) {
-                if (ev.kind === "runEnd") showResults();
+                if (ev.kind === "runEnd") showResults(ev);
             }
             if (runs.state === "free") board.attempt = null;
-            view.update(dt, runs.state !== "free");
+            view.update(dt, runs.state !== "free", runs.state !== "free" && runs.stats.lesson);
             unlock.update(dt);
         },
     };

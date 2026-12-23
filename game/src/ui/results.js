@@ -86,6 +86,23 @@ export class RunResults {
         });
     }
 
+    showCareer(label) {
+        if (!this.careerBtn) {
+            const b = this.careerBtn = el("button", "", null);
+            b.type = "button";
+            this.againBtn.after(b);
+            b.onclick = () => {
+                this.close();
+                const { menu } = this.runs.game;
+                menu.open();
+                menu.showPage("Career");
+                menu.dialog.querySelector(".career button:enabled")?.focus({ preventScroll: true });
+            };
+        }
+        this.careerBtn.textContent = label;
+        if (this.runs.mode.id === "lesson" && this.runs.stats.lesson?.passed) this.careerBtn.focus();
+    }
+
     show(ev) {
         const r = ev.run, mode = ev.mode;
         const fmt = mode.format || NUM;

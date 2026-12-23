@@ -39,7 +39,7 @@ export class GoalHud {
         this._noticeTime = 0;
     }
 
-    update(dt, inRun) {
+    update(dt, inRun, lesson) {
         const r = this.tracker, o = inRun ? this.board.attempt : null;
         r.row.hidden = !o;
         if (o) {
@@ -70,11 +70,15 @@ export class GoalHud {
             r.step = step;
         }
         const p = this.book.pinned;
-        if ((p?.id || "") !== this._pin) {
+        if (lesson) {
+            const hint = !lesson.left && !lesson.right ? "Turn left and right" :
+                !lesson.left ? "Now turn left" : !lesson.right ? "Now turn right" : "Ride out without falling";
+            if (this._pin !== hint) this.pin.textContent = this._pin = hint;
+        } else if ((p?.id || "") !== this._pin) {
             this._pin = p?.id || "";
             this.pin.textContent = p ? "Gap to try · " + p.hint.replace(/\.$/, "") : "";
         }
-        this.pin.hidden = !!o || !p;
+        this.pin.hidden = !lesson && (!!o || !p);
         const safeNotice = hudAttention.priority === "riding";
         if (safeNotice) this._noticeTime = Math.max(0, this._noticeTime - dt);
         this.notice.hidden = this._noticeTime <= 0 || !safeNotice;

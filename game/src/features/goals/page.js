@@ -159,7 +159,9 @@ export function goalsPage(f) {
     };
     const sync = () => {
         const { board } = f;
-        ui.set.textContent = f.running ? "Your goal is locked until the run ends." :
+        ui.set.textContent = f.season && !f.season.passed ? "Pass the bunny hill lesson in Career to earn goals." :
+            f.running ? "Your goal is locked until the run ends." :
+            f.season ? "Finish one chosen goal in an event for a $55 clip bonus. Free riding is practice." :
             "Choose one goal for your next run. Finish with the goal met to earn gear. Free riding is for practice.";
         ui.rows.forEach((r, i) => {
             const o = board.attempt?.id === board.open[i]?.id ? board.attempt : board.open[i];
@@ -172,7 +174,7 @@ export function goalsPage(f) {
             r.swap.setAttribute("aria-label", `Swap this goal: ${board.text(o)}`);
             const chosen = board.selected === o.id;
             r.pin.textContent = o.done ? "Done" : chosen ? "Selected" : "Choose";
-            r.pin.disabled = !!o.done || f.running;
+            r.pin.disabled = !!o.done || f.running || !!(f.season && !f.season.passed);
             r.pin.setAttribute("aria-pressed", String(chosen));
             r.pin.setAttribute("aria-label", `${chosen ? "Selected" : "Choose"} goal · ${board.text(o)}`);
         });

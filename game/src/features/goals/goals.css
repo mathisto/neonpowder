@@ -132,3 +132,18 @@ dialog.pm.pm-design .gl-gear-page button:enabled:focus {
 .gl-unlock span { color: #f4cd77; }
 .gl-unlock strong { display:block; margin-top:4px; font:800 clamp(21px, 2.6vh, 30px)/1.1 Barlow,sans-serif; }
 .gl-unlock[hidden], .pr [hidden] { display:none; }
+/* A single shop row uses the same art and controls as Gear and Ride Modes. */
+.pm-design .career .gl-note { margin:0 0 6px; color:var(--dv-secondary); font:inherit; }
+.pm-design .career .season-clip { display:grid; gap:2px; overflow-wrap:anywhere; }
+.pm-design .career .season-clip span { color:var(--dv-secondary); font-variant-numeric:tabular-nums; }
+.pm-design .career h2 { margin:10px 0 0; }
+.pm-design .career [role=status]:empty { display:none; }
+dialog.pm.pm-design .career .season-stock {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(72px,32%);
+    align-items:center;
+    font-variant-numeric:tabular-nums;
+}
+.season-stock .gl-prize { grid-column:2; grid-row:1/3; max-width:100%; }
+.season-stock .gl-prize canvas { margin-inline:auto; }
+.pm-design .career .season-stock:disabled { opacity:1; color:var(--dv-secondary); }
