@@ -60,6 +60,9 @@ export default async ({ run, shot, log }) => {
         for (const l of g.lifts.active.values()) if (l.k === 2) L = l;
         T.goal(1, "tower-flip", 1);
         T.goal(0, "clears", 9);
+        // Riding tracks a goal only after an explicit choice; the menu keeps all three.
+        const { setHudSetting } = await import("/src/ui/hudSettings.js");
+        setHudSetting("pinnedGoal", "tower-flip");
         const z = L.sites[2];
         let turned = 0;
         const flipOnce = (input) => {
@@ -70,15 +73,18 @@ export default async ({ run, shot, log }) => {
         const r = await T.fly(L.x, z - 24, 0, 15, 20, { drive: flipOnce });
         const goal = G.goals[1], clears = G.goals[0].v;
         const text = document.querySelector(".gl").innerText;
+        const tracked = [...document.querySelectorAll(".gl-row")].filter((e) => !e.hidden).length;
         await g.ride(0.3);
         const card = document.querySelector(".hud-card-name").textContent;
         // Half a flip into the snow.
         const n = G.book.found["toll-free"].n;
         turned = 0;
         const bail = await T.fly(L.x, z - 24, 0, 15, 20, { drive: (input) => { if (!g.character.grounded && g.character.position.y - g.character.groundY < 7 && g.character.vy < 0) input.moveZ = -1; } });
-        return { r, goal, clears, text, card, bail, same: G.book.found["toll-free"].n === n };
+        setHudSetting("pinnedGoal", "");
+        return { r, goal, clears, text, tracked, card, bail, same: G.book.found["toll-free"].n === n };
     });
     ok(flip.goal.done && flip.clears >= 1, "backflip over a tower finishes the goal: " + JSON.stringify(flip));
+    ok(flip.tracked === 1 && flip.text.includes(flip.goal.text), "only the explicitly pinned goal is readable while riding: " + flip.text);
     ok(flip.card === "Toll Free", "the gap has the card: " + flip.card);
     ok(flip.bail.grade === "bail" && !flip.bail.gaps.length && flip.same && flip.bail.chain === 0, "a bail loses the gap: " + JSON.stringify(flip.bail));
 
@@ -139,8 +145,7 @@ export default async ({ run, shot, log }) => {
         const g = SNOWFLOW, G = g.features.by.goals;
         g.results.close();
         g.menu.open();
-        const page = g.menu.pages.findIndex((p) => p.tab.textContent === "Gear");
-        g.menu._page(page);
+        g.menu.showPage("Gear");
         const tile = (name) => [...document.querySelectorAll(".gl-tile")].find((b) => b.querySelector(".gl-tile-name").textContent === name);
         const shell = () => [...g.figure._matAlbedo.slice(0, 3)];
         const a = shell();
@@ -150,7 +155,7 @@ export default async ({ run, shot, log }) => {
         const c = shell();
         const jacket = g.net.jacket;
         // Down the whole page the way a pad goes.
-        g.menu._page(g.menu.pages.findIndex((p) => p.tab.textContent === "Gaps"));
+        g.menu.showPage("Gaps");
         for (let i = 0; i < 25; i++) g.menu._move(1);
         const f = document.activeElement, box = document.querySelector(".pm[open] .pm-body").getBoundingClientRect(), r = f.getBoundingClientRect();
         const seen = r.top >= box.top - 1 && r.bottom <= box.bottom + 1;

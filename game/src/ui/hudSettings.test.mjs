@@ -26,6 +26,7 @@ test("preference subscribers unsubscribe and unchanged values do not notify", ()
     assert.equal(calls, 1);
     assert.equal(hudSettings.preset, "contextual");
     assert.equal(setHudSetting("notASetting", true), false);
+    assert.equal(setHudSetting("__proto__", {}), false);
 });
 test("danger and immediate control win simultaneous attention requests", () => {
     assert.equal(attentionPriority({ danger: true, control: true, celebration: true }), "danger");

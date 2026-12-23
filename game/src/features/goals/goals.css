@@ -3,7 +3,9 @@
 /* ------------------------------------------------------------------- HUD */
 .hud-card[data-grade="gap"] .hud-card-name { text-shadow: 0 2px 3px rgba(10, 4, 22, 0.75), 0 0 20px rgba(34, 243, 255, 0.55); }
 .gl { display: grid; gap: 7px; transition: opacity 500ms ease; }
-.gl.quiet { opacity: 0.72; }
+.gl [hidden], .gl[hidden] { display: none !important; }
+.gl.quiet { opacity: 1; }
+.gl-completion { font-size: calc(18px * var(--hud-scale, 1)); color: var(--acid); line-height: 1.3; }
 .gl-title { font-size: 16px; font-weight: 800; color: var(--frost); }
 .gl-row { display: grid; grid-template-columns: minmax(0, 1fr); font-size: 16px; font-weight: 700; line-height: 1.25;
     color: #e8e2fb; transform-origin: right center; }

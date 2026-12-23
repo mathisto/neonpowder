@@ -7,6 +7,7 @@
 import { BRANDS, piecePx, sheetUrl } from "../../brands/brands.js";
 import { MARKS } from "../../brands/layout.js";
 import { BY_ID } from "./goalData.js";
+import { hudSettings, hudAttention, setHudSetting } from "../../ui/hudSettings.js";
 
 /** Seconds a goal stays bright after it moved, in free riding. */
 const BRIGHT = 5;
@@ -45,12 +46,15 @@ export class GoalHud {
         this.pin = el("div", "gl-pin", this.root);
         this._pin = "";
         this._quiet = null;
+        this.notice = el("div", "gl-completion", this.root);
+        this._noticeTime = 0;
     }
 
     update(dt, inRun) {
         let bright = inRun;
         for (let i = 0; i < 3; i++) {
             const r = this.rows[i], o = this.board.open[i];
+            r.row.hidden = !o || (hudSettings.preset !== "detailed" && o.id !== hudSettings.pinnedGoal);
             if (!o) continue;
             if (r.goal !== o) {
                 r.goal = o;
@@ -93,11 +97,22 @@ export class GoalHud {
             this._pin = key;
             this.pin.textContent = p ? `Gap to try: ${p.hint.replace(/\.$/, "")}` : "";
         }
+        // A gap is also an explicit tracking choice. One objective owns the space.
+        this.pin.hidden = !!hudSettings.pinnedGoal || !p;
+        this.title.hidden = true;
+        if (hudSettings.pinnedGoal && !this.board.open.some((o) => o.id === hudSettings.pinnedGoal)) setHudSetting("pinnedGoal", "");
+        const safeNotice = hudAttention.priority === "riding";
+        if (safeNotice) this._noticeTime = Math.max(0, this._noticeTime - dt);
+        this.notice.hidden = this._noticeTime <= 0 || !safeNotice;
+        this.root.hidden = hudSettings.preset === "hidden" ||
+            (!this.rows.some((r) => !r.row.hidden) && this.pin.hidden && this.notice.hidden);
     }
 
     done(o) {
         const r = this.rows.find((x) => x.goal === o);
         if (r) this._pulse(r, "done");
+        this.notice.textContent = `Goal complete: ${this.board.text(o)}`;
+        this._noticeTime = 4;
     }
 
     _pulse(r, cls) {

@@ -1,122 +1,128 @@
-/**
- * First-ride tips: one short line above the jump bar the first time each
- * thing matters (the first ride, the first kicker lip, the first air, the
- * first rail, the first landed trick), worded for the controls in use. Each
- * tip shows once, ever; they are remembered in localStorage.
- */
-
+/** Optional coaching: an offered instruction is never proof of learning. */
 import { input } from "../core/input.js";
+import { bindingLabel, onChange as onBindingsChange } from "../core/bindings.js";
 import { CHAIN_WINDOW } from "../character/tricks.js";
+import { hudSettings, hudAttention } from "./hudSettings.js";
+import { demonstratedLessons } from "./coachProgress.js";
 
-const KEY = "neonpowder.tips.v1";
-const SHOW = 6;
-const GAP = 5;
-
-/** text(pad, scheme) for each tip. */
-const TIPS = {
-    jump: (pad) => pad
-        ? "Hold A, then release to jump. A longer hold jumps higher."
-        : "Hold Space or left click, then release to jump. A longer hold jumps higher.",
-    perfect: () => "Release while the bar is in the green window for a perfect pop.",
-    air: (pad, scheme) => !pad
-        ? "In the air: A and D spin, W and S flip, J K L grab."
-        : scheme === "advanced"
-            ? "In the air: RB and LB spin, RT and LT flip, X B Y grab."
-            : "In the air: the left stick spins and flips, X B Y grab.",
-    rail: (pad) => pad
-        ? "Hold A on a rail to charge a pop off the end."
-        : "Hold Space on a rail to charge a pop off the end.",
-    chain: () => `Land the next trick within ${CHAIN_WINDOW} seconds to chain it. A bail loses the chain.`,
-    boost: (pad) => pad
-        ? "Click L3 on the snow to burn boost, and again to stop. Tricks and close calls fill it."
-        : "Hold Shift on the snow to burn boost. Tricks and close calls fill it.",
-    signature: (pad, scheme) => {
-        const key = !pad ? "press Shift" : scheme === "advanced" ? "click L3 and R3" : "press LB and RB";
-        return `Boost is full. In a big jump, ${key} for a signature trick. The direction held picks which.`;
-    },
-    run: (pad) => pad
-        ? "D-pad left starts a timed run."
-        : "R starts a timed run.",
-};
+const KEY = "neonpowder.tips.v2";
+const SHOW = 5, GAP = 8;
+const key = (id) => bindingLabel(id);
+export const LESSONS = Object.freeze({
+    jump: () => `Hold ${key("jump")}, then release to jump.`,
+    perfect: () => "Release in the green window on a kicker lip.",
+    air: () => `In the air, ${key("spinLeft")} / ${key("spinRight")} spin. Try a small turn.`,
+    rail: () => `On a rail, hold ${key("jump")} and release to pop off.`,
+    chain: () => `Land another trick within ${CHAIN_WINDOW} seconds to keep the chain.`,
+    boost: () => input.lastDevice === "gamepad"
+        ? `${key("boost")} starts boost; press again to stop.`
+        : `Hold ${key("boost")} on snow to use boost.`,
+    signature: () => `With full boost, use ${key("signature")} in a big jump for a signature trick.`,
+    run: () => `${key("run")} starts a timed run.`,
+});
 
 export class Coach {
     constructor() {
-        let seen = {};
+        this.progress = {};
         try {
-            seen = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
-        } catch { /* a fresh start */ }
-        this.seen = seen;
+            const stored = JSON.parse(localStorage.getItem(KEY) || "{}");
+            if (stored && typeof stored === "object" && !Array.isArray(stored)) this.progress = stored;
+        } catch { /* Fresh optional lessons. */ }
+        this.seen = Object.fromEntries(Object.entries(this.progress).filter(([, p]) => p?.demonstrated).map(([id]) => [id, 1]));
+        this.offered = new Set();
         this.el = document.createElement("div");
         this.el.className = "hud-tip";
         this.el.setAttribute("role", "status");
+        this.el.setAttribute("aria-atomic", "true");
         (document.querySelector(".hud") || document.body).appendChild(this.el);
         this.current = "";
+        this.selected = "";
         this._t = 0;
-        this._gap = 2;
+        this._gap = 3;
         this._riding = 0;
+        this._rail = false;
+        this._pendingNote = null;
+        this._unbindings = onBindingsChange(() => {
+            if (LESSONS[this.current]) this.el.textContent = LESSONS[this.current]();
+        });
     }
-
-    /** Forget every tip, so they show again. */
+    dispose() { this._unbindings(); this.el.remove(); }
+    _save() {
+        try { localStorage.setItem(KEY, JSON.stringify(this.progress)); } catch { /* Session-only progress. */ }
+    }
     reset() {
+        this.progress = {};
         this.seen = {};
-        localStorage.removeItem(KEY);
+        this.offered.clear();
+        this.selected = "";
+        this._hide();
+        try { localStorage.removeItem(KEY); } catch { /* Blocked storage. */ }
     }
-
+    /** Controls may select/revisit a lesson. It waits for safe riding to begin. */
+    practice(id) {
+        if (!LESSONS[id]) return false;
+        this.selected = id;
+        this.offered.delete(id);
+        this._hide();
+        this._gap = 0;
+        return true;
+    }
+    revisit(id) { return this.practice(id); }
+    get lessons() {
+        return Object.keys(LESSONS).map((id) => ({ id, text: LESSONS[id](), offered: !!this.progress[id]?.offered,
+            demonstrated: !!this.progress[id]?.demonstrated, selected: this.selected === id }));
+    }
+    _safe() { return hudSettings.teaching && hudSettings.preset !== "hidden" && hudAttention.safe; }
     _show(id) {
-        if (this.seen[id] || this.current || this._gap > 0) return;
+        if (!LESSONS[id] || !this._safe() || this.current || this._gap > 0 ||
+            (this.selected ? this.selected !== id : this.seen[id] || this.offered.has(id))) return;
         this.current = id;
-        this.seen[id] = 1;
-        try {
-            localStorage.setItem(KEY, JSON.stringify(this.seen));
-        } catch { /* storage full or blocked */ }
-        this.el.textContent = TIPS[id](input.pad, input.scheme);
+        this.offered.add(id);
+        this.progress[id] = { ...this.progress[id], offered: true };
+        this._save();
+        this.el.textContent = LESSONS[id]();
         this.el.classList.add("on");
         this._t = SHOW;
     }
-
-    /** A one-off notice in the tip line (not a tip: it is not remembered). */
-    say(text, seconds = SHOW) {
-        this.current = "note";
-        this.el.textContent = text;
-        this.el.classList.add("on");
-        this._t = seconds;
-    }
-
+    /** Noncritical notices wait for a clear riding moment. Latest notice wins. */
+    say(text, seconds = SHOW) { this._pendingNote = { text, seconds }; }
     _hide() {
         this.current = "";
         this.el.classList.remove("on");
         this._gap = GAP;
     }
-
-    /**
-     * @param {number} dt
-     * @param {import("../character/controller.js").CharacterController} ch
-     * @param {Array<{kind: string}>} events this frame's trick events
-     * @param {string} runState the run system's state
-     */
     update(dt, ch, events, runState) {
         if (dt <= 0) return;
         this._gap -= dt;
-        const air = !ch.grounded && !ch.rail;
         if (ch.grounded && ch.speed > 3) this._riding += dt;
-
-        // A tip whose lesson has happened goes early.
+        this._boostEl ||= document.querySelector('.hud .boost');
+        const boosting = this._boostEl?.dataset.state === "burning";
+        for (const id of demonstratedLessons(ch, events, runState, this._rail, boosting)) {
+            if (this.seen[id]) continue;
+            this.seen[id] = 1;
+            this.progress[id] = { ...this.progress[id], demonstrated: true };
+            this._save();
+            if (this.selected === id) this.selected = "";
+            if (this.current === id) this._hide();
+        }
+        this._rail = !!ch.rail;
         if (this.current) {
             this._t -= dt;
-            const done =
-                (this.current === "jump" && air) ||
-                (this.current === "air" && ch.grounded && this._t < SHOW - 1.5) ||
-                (this.current === "rail" && !ch.rail) ||
-                (this.current === "run" && runState !== "free");
-            if (this._t <= 0 || done) this._hide();
+            if (!this._safe() || this._t <= 0) this._hide();
             return;
         }
-
-        if (ch.rail) this._show("rail");
-        else if (ch.lipZone) this._show("perfect");
-        else if (air && ch.airTime > 0.35) this._show("air");
-        else if (events.some((e) => e.kind === "land") && this.seen.air) this._show("chain");
-        else if (this._riding > 2) this._show("jump");
-        if (!this.current && this._riding > 45 && this.seen.chain && runState === "free") this._show("run");
+        if (!this._safe() || this._gap > 0) return;
+        if (this._pendingNote) {
+            const note = this._pendingNote;
+            this._pendingNote = null;
+            this.current = "note";
+            this.el.textContent = note.text;
+            this._t = note.seconds;
+            this.el.classList.add("on");
+        } else if (this.selected) this._show(this.selected);
+        else if (this._riding > 2 && !this.seen.jump && !this.offered.has("jump")) this._show("jump");
+        else if (this.seen.jump && !this.seen.air && !this.offered.has("air")) this._show("air");
+        else if (this.seen.air && !this.seen.chain && !this.offered.has("chain")) this._show("chain");
+        else if (this._riding > 45 && this.seen.chain && runState === "free") this._show("run");
     }
 }

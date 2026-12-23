@@ -1,35 +1,19 @@
 /**
- * The riding HUD: score and style rank top left, all-time records top right,
- * one slot at the top center that counts airtime while the rider is up and
- * names the trick when they land, and under it the open chain. The jump charge
- * is a bar low in the middle. Nothing sits over the middle of the screen.
+ * The contextual riding HUD keeps terrain and the rider clear. Records and
+ * full history have on-demand views; immediate control and danger outrank
+ * teaching and celebrations. Product-specific trick artwork stays expressive.
  */
 
 import { input, GRABS } from "../core/input.js";
 import { S } from "../core/settings.js";
 import { RECORD_FIELDS, RANKS, CHAIN_WINDOW } from "../character/tricks.js";
 import { countOf } from "../character/overs.js";
+import "./hud.css";
+import { hudSettings, onHudSettings, hudAttention, attentionPriority } from "./hudSettings.js";
+import { bindingLabel } from "../core/bindings.js";
 
 const CARD_TIME = 2.6;
 const NEW_TIME = 3.5;
-
-const KEYS_HINT =
-    "A/D or hold right click and move the mouse to carve &nbsp;·&nbsp; W tuck &nbsp;·&nbsp; S brake" +
-    " &nbsp;·&nbsp; hold Space or left click, release to jump &nbsp;·&nbsp; Q / E nose or tail manual" +
-    " &nbsp;·&nbsp; J swing, K shove, L snowball" +
-    " &nbsp;·&nbsp; Shift boost, or a signature trick in the air when full" +
-    "<br>In the air: A/D spin, W/S flip, J K L I U grab &nbsp;·&nbsp; R starts a timed run" +
-    " &nbsp;·&nbsp; Wheel zooms &nbsp;·&nbsp; T night &nbsp;·&nbsp; M mute, N next track &nbsp;·&nbsp; Esc or P pauses";
-const PAD_HINT_ADV =
-    "Left stick carves, up or down for a manual &nbsp;·&nbsp; RT lean forward (tuck) &nbsp;·&nbsp; LT lean back (brake)" +
-    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball &nbsp;·&nbsp; L3 boost" +
-    "<br>In the air: RB / LB spin, RT / LT flip, X B Y L3 R3 grab, L3 + R3 signature trick &nbsp;·&nbsp; D-pad left starts a run" +
-    " &nbsp;·&nbsp; D-pad up/down zooms, right for night &nbsp;·&nbsp; Menu pauses";
-const PAD_HINT =
-    "Left stick carves, up or down on the snow for a manual &nbsp;·&nbsp; RT tuck &nbsp;·&nbsp; LT brake" +
-    " &nbsp;·&nbsp; hold A, release to jump &nbsp;·&nbsp; X swing, B shove, Y snowball &nbsp;·&nbsp; L3 boost" +
-    "<br>In the air: left stick spins and flips, X B Y RB LB grab, LB + RB signature trick &nbsp;·&nbsp; D-pad left starts a run" +
-    " &nbsp;·&nbsp; D-pad zooms and switches night &nbsp;·&nbsp; Menu pauses";
 
 /** First letter up: "a skier" opens a line as "A skier". */
 function cap(s) {
@@ -59,15 +43,21 @@ export class Hud {
         this.ch = ch;
         this.tricks = tricks;
 
-        const root = el("div", "hud", document.body);
-        root.setAttribute("aria-live", "polite");
+        const root = this.root = el("div", "hud", document.body);
+        this.announcer = el("div", "hud-announcer", root);
+        this.announcer.setAttribute("role", "status");
+        this.announcer.setAttribute("aria-live", "polite");
+        this.announcer.setAttribute("aria-atomic", "true");
+        this._pendingCard = null;
+        this._announceWait = 0;
+        this._announcement = "";
 
         this.hurt = el("div", "hud-hurt", root);
 
         // The left column: the score block, what features add, then the log.
         const left = el("div", "hud-left", root);
         // Score and the style rank.
-        const score = el("div", "hud-score", left);
+        const score = this.scoreEl = el("div", "hud-score", left);
         this.scoreValue = el("div", "hud-score-value", score);
         this.rankEl = el("div", "hud-rank", score);
         this.rankName = el("span", "hud-rank-name", this.rankEl);
@@ -95,7 +85,8 @@ export class Hud {
         this.log = el("ol", "hud-log", left);
         this.log.setAttribute("aria-label", "Trick log");
         // The log gives way when the column is short: a line shows whole or not at all.
-        new ResizeObserver(() => this._fitLog()).observe(this.log);
+        this._logObserver = new ResizeObserver(() => this._fitLog());
+        this._logObserver.observe(this.log);
 
         // The center slot: airtime live, the trick card on landing.
         // One column, so nothing in it can overlap: the live readout and the
@@ -147,7 +138,8 @@ export class Hud {
 
         // Records.
         const right = el("div", "hud-right", root);
-        const rec = el("div", "hud-records", right);
+        // Detached reference data, never part of the riding composition.
+        const rec = el("div", "hud-records");
         this._regions.right = el("div", "hud-ext hud-ext-right", right);
         el("div", "hud-records-title", rec).textContent = "Records";
         this.recRows = {};
@@ -158,7 +150,6 @@ export class Hud {
             this.recRows[f.k] = { row, v, fmt: f.fmt, fresh: 0 };
         }
 
-        this.hint = document.getElementById("hint");
         // Says when the browser starts or stops seeing a controller. Browsers
         // only reveal a pad after a button press while the page has focus.
         this.padNote = el("div", "hud-pad", root);
@@ -170,6 +161,45 @@ export class Hud {
         this._chainKey = "";
         this._hurt = 0;
         this._refreshRecords();
+        this._unsettings = onHudSettings(() => this._preferences());
+        this._preferences();
+    }
+
+    dispose() {
+        this._unsettings();
+        this._logObserver.disconnect();
+        this.root.remove();
+    }
+
+    _preferences() {
+        this.root.dataset.preset = hudSettings.preset;
+        this.root.dataset.danger = String(hudSettings.danger);
+        this.root.style.setProperty("--hud-scale", String(hudSettings.textScale));
+        this.speedEl.hidden = !hudSettings.speed && hudSettings.preset !== "detailed";
+        this.log.hidden = !hudSettings.history && hudSettings.preset !== "detailed";
+    }
+
+    /** Brief semantic events only; never announce ticking meters or speed. */
+    announce(text) {
+        if (!text || (hudSettings.preset === "hidden" && !hudSettings.danger)) return;
+        this._announcement = text;
+    }
+
+    /** Features may ask before presenting noncritical information. */
+    canAttend(kind = "coach") {
+        return hudSettings.preset !== "hidden" && (kind === "coach" ? hudAttention.safe : hudAttention.priority === "riding");
+    }
+
+    _attention() {
+        const ch = this.ch;
+        const danger = this._hurt > 0 || ch.bail > 0 || !!ch.captor ||
+            !!(this.hound && ["chase", "rising"].includes(this.hound.state)) ||
+            !!this.combat?.view?.foe || !!(this._avLine ||= this._regions.top.querySelector(".av-line"))?.classList.contains("on");
+        hudAttention.priority = attentionPriority({ danger, control: !!ch.rail || !!ch.pressDir || ch.charge01 > 0.04,
+            airborne: !ch.grounded, celebration: this._card > 0 || !!this.tricks.chain });
+        hudAttention.safe = hudAttention.priority === "riding" && !ch.lipZone;
+        this.root.dataset.attention = hudAttention.priority;
+        return danger;
     }
 
     /**
@@ -195,10 +225,18 @@ export class Hud {
     update(dt) {
         const ch = this.ch;
         const t = this.tricks;
+        this._attention();
+        const eventActive = !!this.runs && this.runs.state !== "free";
+        this.scoreValue.hidden = !eventActive && hudSettings.preset !== "detailed";
+        // The container remains for the optional speed readout and event clock.
+        this._announceWait = Math.max(0, this._announceWait - dt);
 
-        if (t.score !== this._lastScore) {
-            this._lastScore = t.score;
-            this.scoreValue.textContent = t.score.toLocaleString("en-US");
+        const scoreText = eventActive
+            ? (this.runs.mode.format || ((v) => Math.round(v).toLocaleString("en-US")))(this.runs.value)
+            : t.score.toLocaleString("en-US");
+        if (scoreText !== this._lastScore) {
+            this._lastScore = scoreText;
+            this.scoreValue.textContent = scoreText;
         }
         if (t.rank !== this._lastRank) {
             const up = t.rank > this._lastRank && this._lastRank >= 0;
@@ -373,6 +411,7 @@ export class Hud {
                 : "Controller disconnected";
             this.padNote.classList.add("on");
             this._padNote = 4;
+            this.announce(this.padNote.textContent);
         }
         if (this._padNote > 0) {
             this._padNote -= dt;
@@ -385,11 +424,17 @@ export class Hud {
             this.padNote.classList.add("on");
             this._padNote = 4;
         }
-        const scheme = input.pad ? input.scheme : "keys";
-        if (this.hint && (this._pad !== input.pad || this._scheme !== scheme)) {
-            this._pad = input.pad;
-            this._scheme = scheme;
-            this.hint.innerHTML = !input.pad ? KEYS_HINT : input.scheme === "advanced" ? PAD_HINT_ADV : PAD_HINT;
+        this._pad = input.pad;
+        this._attention();
+        if (this._pendingCard && hudAttention.priority === "riding") {
+            const card = this._pendingCard;
+            this._pendingCard = null;
+            this._card_(...card);
+        }
+        if (this._announcement && this._announceWait <= 0) {
+            this.announcer.textContent = this._announcement;
+            this._announcement = "";
+            this._announceWait = 2;
         }
     }
 
@@ -403,6 +448,8 @@ export class Hud {
         this.houndEl.classList.toggle("on", on);
         this.houndEl.classList.toggle("near", on && m < 20);
         this.houndEl.textContent = on ? `Drifthound ${m} m behind` : "";
+        if (on && (m < 20) !== this._houndNear) this.announce(m < 20 ? "Drifthound close behind" : "Drifthound pursuing");
+        this._houndNear = on && m < 20;
     }
 
     /** One line in the trick log. */
@@ -477,7 +524,8 @@ export class Hud {
             const m = ev.seconds / 60;
             const len = !ev.seconds ? "" : Number.isInteger(m) ? `, ${m} min` : `, ${ev.seconds} s`;
             this._logLine(`${ev.mode.name}${len}`, "", "rank");
-            this.padNote.textContent = `${ev.mode.name} started. R or D-pad left restarts`;
+            this.padNote.textContent = `${ev.mode.name} started. ${bindingLabel("run")} restarts`;
+            this.announce(`${ev.mode.name} started`);
             this.padNote.classList.add("on");
             this._padNote = 3;
         } else if (ev.kind === "runEnd") {
@@ -547,6 +595,11 @@ export class Hud {
     }
 
     _card_(grade, name, points, stats, records) {
+        // Keep only the latest deferred celebration; its full history is retained.
+        if (grade !== "bail" && (hudAttention.priority === "danger" || hudAttention.priority === "control")) {
+            this._pendingCard = [grade, name, points, stats, records];
+            return;
+        }
         this.cardName.textContent = name;
         this.cardPoints.textContent = points;
         this.cardEl.dataset.grade = grade;
@@ -554,11 +607,14 @@ export class Hud {
         const recs = (records || [])
             .map((k) => this.recRows[k] && RECORD_LABEL[k])
             .filter(Boolean);
-        this.cardRecords.textContent = recs.length ? "New record: " + recs.join(", ") : "";
+        this.cardRecords.textContent = recs.length
+            ? hudSettings.preset === "detailed" ? "New record: " + recs.join(", ") : "New record"
+            : "";
         this.cardEl.classList.remove("on");
         void this.cardEl.offsetWidth; // restart the entrance
         this.cardEl.classList.add("on");
         this._card = CARD_TIME;
+        this.announce(name + (recs.length ? ". New record" : ""));
     }
 
     _refreshRecords() {
@@ -569,6 +625,28 @@ export class Hud {
             r.v.textContent = v ? r.fmt(v) : "–";
         }
     }
+}
+
+/** Fresh on-demand view: callers may append it to Progress or run results. */
+export function recordsView(tricks) {
+    const box = el("section", "hud-records-view");
+    el("h2", "", box).textContent = "Records";
+    const list = el("dl", "pr-stats", box);
+    for (const field of RECORD_FIELDS) {
+        el("dt", "", list).textContent = field.label;
+        el("dd", "", list).textContent = tricks.records[field.k] ? field.fmt(tricks.records[field.k]) : "No record yet";
+    }
+    return box;
+}
+
+/** On-demand history uses the same retained entries without riding visibility. */
+export function historyView(hud) {
+    const box = el("section", "hud-history-view");
+    el("h2", "", box).textContent = "Recent tricks";
+    const list = el("ol", "", box);
+    for (const row of hud.log.children) el("li", "", list).textContent = row.textContent;
+    if (!list.children.length) el("p", "", box).textContent = "Land a trick to start your history.";
+    return box;
 }
 
 /** "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e ...)" -> "Xbox Wireless Controller". */

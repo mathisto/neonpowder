@@ -26,7 +26,7 @@ try {
     for (const key of Object.keys(HUD_DEFAULTS)) if (saved && key in saved) hudSettings[key] = validHudValue(key, saved[key]);
 } catch { /* Private browsing or malformed storage: use readable defaults. */ }
 export function setHudSetting(key, value) {
-    if (!(key in HUD_DEFAULTS)) return false;
+    if (!Object.hasOwn(HUD_DEFAULTS, key)) return false;
     const next = validHudValue(key, value);
     if (hudSettings[key] === next) return false;
     hudSettings[key] = next;
