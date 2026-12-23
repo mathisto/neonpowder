@@ -43,6 +43,12 @@ The scripted harness yields on a timer. Step times include that yield and asynch
 - Discovering newly exposed sites also incurred work even when the version check was postponed. Separate existing slalom and light placement refreshes by one and two terrain ticks respectively. Collision still uses the published grid. This can briefly leave existing scenery on its previous placement. No resolution, detail level, effect count, shader or draw distance cuts.
 - A [worker](https://web.dev/articles/off-main-thread) would need the correct world seed, course and feature data and would still leave GPU staging to solve. [Transferring buffers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects) also gives up ownership. The smaller reads addressed the measured bottleneck without a second world simulation.
 
+## Follow-up on landing coverage
+
+The first streaming implementation failed the 200 m ground preview during a tucked 270 m flight in the accelerated test. It rendered only every sixth step, leaving the GPU fewer opportunities to return data. Keep 64 rows per update with at least 300 m of coverage, increase to 512 below that, and finish the remaining rows below 260 m. This trades a potential catch-up cost under heavy load for landing safety. The unchanged flight check then passed twice at both rates. The 30 Hz jump traveled 186 m and the tucked 60 Hz jump traveled 270 m. The mixed-size read test verifies atomic publication and exact grid and relief hashes.
+
+A 60 s trace after that correction, before the full gameplay pass, covered 1,800 m. All 12 terrain publications fit within 15.2 ms. Across 7,185 callbacks, CPU p95 was 7.2 ms and max was 14.9 ms. Six intervals exceeded the target, one above 25 ms. The longest took 36.3 ms with 4.5 ms inside the game timer. None of the six overlapped a main-thread V8 collection longer than 2 ms. Chromium tracing included blink.user_timing, v8 and disabled-by-default-v8.gc and used a performance mark to align callback samples. This does not establish the cause of the remaining delays.
+
 ## Reproduce
 
 From game/ in PowerShell, use an absolute output path per capture. Run one benchmark at a time. For fixed runs use MODE=forced and SECONDS=17. Use the candidate benchmark script in both worktrees.
