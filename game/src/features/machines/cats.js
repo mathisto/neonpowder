@@ -203,8 +203,24 @@ export class Cats {
             // Behind the tiller: tracks ironed out, so the corduroy shows again.
             const back = c.body.out(0, 0, -4.6, _p);
             const near = Math.hypot(back.x - cam.x, back.z - cam.z);
-            if (near > TILL_NEAR) continue;
+            if (near > TILL_NEAR) { c.cut = null; continue; }
             terrain.deform.brush(back.x, back.z, 2.3, -0.6 * dt, -0.6 * dt, -LAST_RUN * dt, 0, c.yaw, 0, 0.5);
+            // A low windrow at each blade tip. Sweep the real outside arc
+            // through the turnaround, decimated by distance rather than time.
+            if (near < 46) {
+                const edge = c.cut ??= [{}, {}];
+                for (let i = 0; i < 2; i++) {
+                    const tip = c.body.out(i ? 2.37 : -2.37, 0, -4.65, _p);
+                    const prev = edge[i];
+                    const d2 = (prev.x - tip.x) ** 2 + (prev.z - tip.z) ** 2;
+                    if (d2 < .35 ** 2) continue;
+                    if (d2 < 1.5 ** 2) {
+                        terrain.deform.stroke(prev.x, prev.z, tip.x, tip.z, .16, .022, .021, .54, i ? 1 : -1, 1, false);
+                    }
+                    prev.x = tip.x;
+                    prev.z = tip.z;
+                }
+            } else c.cut = null;
             c.till += TILL_RATE * dt;
             while (c.till >= 1) {
                 c.till -= 1;

@@ -34,6 +34,7 @@
  * hit at 4 m/s or more crashes, slower contact pushes out.
  */
 
+import { barLift, watchers } from "./resort.js";
 import { MILL } from "../core/course.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -615,6 +616,8 @@ export class Lifts {
         const load = (name) => ["a", "b"].map((cast) => people.on(hw, name + cast, [14, 50, CHAIR_FAR], CHAIR_CAP));
         this._quads.loads = [load("q0"), load("q1")];
         this._doubles.loads = [load("d0"), load("d1")];
+        this._visitors = ["jamPockets", MILL ? "jamShout" : "jamFolded"].map(name =>
+            people.on(hw, name, [13, 85], 16));
         this._operator = people.on(hw, "hut", [9, 45], 16, still);
 
         const depthMat = (c) => noCull(new ShaderMaterial(
@@ -735,6 +738,14 @@ export class Lifts {
         this.hardware.begin(camera);
         this._chairs(dt, camera.position, ch, rig);
         this._towers();
+        if (MILL) {
+            for (let i = 0; i < watchers.length; i++) {
+                const { x, z, side } = watchers[i];
+                // Follow the rider across the bend without turning all the way around.
+                const turn = Math.max(-.9, Math.min(.9, (p.z - z) / 20));
+                this._visitor(x, z, -side * (Math.PI / 2 - turn), i);
+            }
+        }
         this.hardware.end();
         this.people.syncMotion(this.time);
 
@@ -750,6 +761,14 @@ export class Lifts {
             m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
             m.setFloat("aerialStrength", S.aerialStrength);
         }
+    }
+
+    _visitor(x, z, yaw, id) {
+        const d = this.hardware.distance(x, z);
+        if (d >= 85 || !this.hf.covers(x, z, 2)) return;
+        const cast = this._visitors[id & 1];
+        cast.stand(d, x, this.terrain.heightAt(x, z) - .04, z, 1, 1, 1, Math.cos(yaw), -Math.sin(yaw));
+        cast.mark(Math.floor(hash(id, 0, 99) * OUTFITS), id * 1.7);
     }
 
     /** The over ramps other systems place near the rider. */
@@ -1039,7 +1058,7 @@ export class Lifts {
                 const seats = L.quad ? this._quads : this._doubles;
                 seats.chair.add(b, d);
                 seats.chair.mark(0, nameTag(L.brand, L.quad ? QUAD : DOUBLE));
-                seats.bar.addTurned(b, 0, BAR.y, BAR.z, loaded ? 0 : BAR.up, 1, d);
+                seats.bar.addTurned(b, 0, BAR.y, BAR.z, loaded ? BAR.up * barLift(u, zb - zt) : BAR.up, 1, d);
                 if (loaded) {
                     const h = hash(L.k * 977 + L.j, c, 96) * OUTFITS, load = seats.loads[alt ? 1 : 0][h % 1 < 0.5 ? 0 : 1];
                     load.add(b, d);
@@ -1081,6 +1100,15 @@ export class Lifts {
                 this._hut.stand(d, hx, gy, hz, hs);
                 this._hutGlass.stand(d, hx, gy, hz, hs);
                 this._operator.stand(d, hx, gy, hz, hs);
+                if (d < 96) {
+                    // A pair beside the hut turn from each other to the arriving chairs.
+                    const id = (s.L.k * 977 + s.L.j) * 4 + s.end + 1;
+                    const turn = Math.sin((run + s.L.phase) * 2 * Math.PI / CHAIR_GAP);
+                    for (let i = 0; i < 2; i++) {
+                        this._visitor(hx - hs * (.7 + i), hz + s.end * (2.5 + i * .6),
+                            -hs * (Math.PI / 2 + s.end * (turn * .33 + .3 + i * .55)), id + i);
+                    }
+                }
                 this._operator.mark(Math.floor(hash(s.L.k * 977 + s.L.j, s.end, 97) * OUTFITS), x);
                 continue;
             }

@@ -24,6 +24,11 @@ export function line(z) {
     }
     return 0;
 }
+// Keep the working yard clear of trees, including the wheel and service door.
+export const WORKSHOP = { x: line(1890) + 25, z: 1890 };
+export function yardDistance(x,z) {
+    return Math.max(Math.abs(x-WORKSHOP.x)-14, Math.abs(z-WORKSHOP.z+7)-21);
+}
 export function offset(f,z) {
     return f.x * ease((z-f.from)/170) * ease((f.to-z)/170);
 }

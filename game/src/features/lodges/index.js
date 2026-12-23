@@ -12,6 +12,7 @@
  * of its door.
  */
 
+import { footpath } from "../../world/resort.js";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -228,6 +229,11 @@ export function create(game) {
             for (const s of sites) {
                 if (s.y === undefined || s.away) continue;
                 const dx = s.x - c.x, dz = s.z - c.z, d = Math.hypot(dx, dz, s.y - c.y);
+                if (s.kind === "lodge" && dt > 0) {
+                    const p = character.position;
+                    const near = (s.x - p.x) ** 2 + (s.z - p.z) ** 2 < 21 ** 2;
+                    footpath(terrain.deform, s, s.x - s.n * LODGE.DECK_Z, s.z + s.c * LODGE.DECK_Z, s.yaw, near);
+                }
                 // Behind the camera, and too far for its shadow to matter.
                 if (d > 45 && dx * fx + dz * fz < -14) continue;
                 const k = s.size || 1;

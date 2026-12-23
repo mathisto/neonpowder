@@ -1,3 +1,4 @@
+import { pairUp } from "../world/resort.js";
 import { groomSD } from "../terrain/groom.js";
 import { cutTrack } from "../terrain/contact.js";
 /**
@@ -326,7 +327,17 @@ export class NpcSystem {
         }
         // At most two new riders a frame, so a refill never hitches.
         for (let n = 0; n < 2 && this.riders.length < this.count; n++) {
-            if (!this._spawn(this._started ? "recycle" : "init")) break;
+            const lead = this._spawn(this._started ? "recycle" : "init");
+            if (!lead) break;
+            if (n || lead.kind !== "cruiser" || this.riders.length >= this.count) continue;
+            const q = lead.ch.position, side = lead.seed & 1 ? 1 : -1;
+            const x = q.x - side * 4, z = q.z - 8;
+            if ((x - p.x) ** 2 + (z - p.z) ** 2 < 18 ** 2 || !this._clear(x, z)) continue;
+            const tail = this.spawnAt("cruiser", null, x, z, lead.ch.facing, lead.ch.speed);
+            if (tail) {
+                pairUp(lead, tail, side);
+                break;
+            }
         }
         if (this.riders.length >= this.count) this._started = true;
     }

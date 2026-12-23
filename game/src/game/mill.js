@@ -1,4 +1,5 @@
-import { FINISH, FORKS, branch, clearway, line, bank } from "../core/course.js";
+import { footpath } from "../world/resort.js";
+import { WORKSHOP, FINISH, FORKS, branch, clearway, line, bank } from "../core/course.js";
 import { registerMode } from "./runs.js";
 import { Build, WHITE, registerSolid, structureMaterial, worldMesh } from "../features/landmarks/kit.js";
 import { seg } from "../world/lifts.js";
@@ -68,7 +69,7 @@ function markCourse(game) {
         }
     }
     // Timber mill on the island between the inside cut and the long bend.
-    const z = 1890, x = line(z)+25, y = height(x,z);
+    const { x, z } = WORKSHOP, y = height(x,z);
     obstacles.push({x,z,hx:7.35,hz:10.35,top:y+7,what:"Mill wall"});
     // Pitched roof over a board-and-batten shed. Build keeps a second
     // attribute stream, so pad it after adding oriented beams directly.
@@ -105,6 +106,26 @@ function markCourse(game) {
         b.box(x+i,y+3.5,z-10,.98,1.35,.14,iron);
         for (const k of [-1,1]) b.box(x+i+k*.4,y+3.5,z-10.17,.36,1.18,.05,[0.63,0.29,0.065]);
     }
+    // A work entrance on the approach side, with split rounds and a shovel.
+    const wx = x - 1.5, wz = z - 10.3, sill = height(wx, wz);
+    b.box(wx, sill+.97, wz, .73, 1.15, .12, trim);
+    for (let i = -2; i <= 2; i++) b.box(wx+i*.25,sill+1,wz-.14,.117,1,.03,pine);
+    b.box(wx+.44,sill+1,wz-.21,.1,.04,.04,iron);
+    b.box(wx,sill+2.14,wz-.08,.93,.08,.26,snow);
+    b.bar([wx-1,sill,wz-.7],[wx-1.12,sill+1.46,wz-.16],.033,iron);
+    b.box(wx-1,sill+.18,wz-.67,.17,.2,.034,orange);
+    for (let row = 0; row < 4; row++) {
+        for (let i = 0; i < 10-row; i++) {
+            const a = wx+2.45+(i+row*.5)*.34, h = sill+.1+row*.29;
+            b.bar([a,h,wz+.1],[a,h,wz-.66-.06*Math.sin(i*7+row)],.163,pine,8);
+        }
+    }
+    const site = {};
+    function draw(dt) {
+        if (!dt) return;
+        const p = game.character.position;
+        footpath(game.terrain.deform, site, wx, wz-.2, 0, (wx-p.x)**2+(wz-p.z)**2 < 29**2);
+    }
     b.box(x-4,y+8,z+4,.64,4,.64,iron);
     b.box(x-4,y+12,z+4,.75,.15,.75,snow);
     b.apply(mesh);
@@ -121,7 +142,7 @@ function markCourse(game) {
             if (ch.velocity.x*nx + ch.velocity.z*nz < -2) ch.crash(o.what,nx,nz,rig);
         }
     }
-    return { material, collide, warmUp: () => whenReady(material, "mill", [mesh,false]) };
+    return { material, collide, draw, warmUp: () => whenReady(material, "mill", [mesh,false]) };
 }
 
 export function createCourse(game) {
@@ -129,7 +150,7 @@ export function createCourse(game) {
     // The shared snow material still needs a valid texture with Hunt absent.
     // bloodWin.z remains zero, so the sampler is never read.
     game.terrain.material.setTexture("bloodTex", game.terrain.detailTex);
-    const { material, collide, warmUp } = markCourse(game);
+    const { material, collide, draw, warmUp } = markCourse(game);
     const hint = document.createElement("strong");
     hint.className = "mill-direction";
     game.hud.region("top").append(hint);
@@ -172,7 +193,7 @@ export function createCourse(game) {
         }
     }
     const course = { label: FINISH + " m", collide, free: ride };
-    game.features.list.push({name:"mill",errors:0,f:{materials:[material],warmUp}});
+    game.features.list.push({name:"mill",errors:0,f:{materials:[material],draw,warmUp}});
     registerMode({
         id:"mill", name:"Mill Creek", board:() => "mill-creek-v1", lowWins:true,
         blurb:"Ride from the summit to the base.", seconds:null,

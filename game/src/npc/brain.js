@@ -19,6 +19,7 @@
  * not riding, each other and (loosely) the player.
  */
 
+import { rideTogether } from "../world/resort.js";
 import { angleDelta } from "../character/controller.js";
 
 export function rand(a, b) {
@@ -188,6 +189,8 @@ export class Brain {
             if (!I.jumpHeld && wasHeld) I.jumpReleased = true;
         }
 
+        this.pace = this.targetSpeed;
+        if (this.partner && !chase) want = rideTogether(this, want);
         want += this._avoid();
         if (want > 1.45) want = 1.45;
         if (want < -1.45) want = -1.45;
@@ -200,7 +203,7 @@ export class Brain {
         I.moveX = Math.max(-K.steerMax, Math.min(K.steerMax, steer));
 
         // ---------------------------------------------------------- speed
-        const tgt = chase ? chase.speed : this.target ? Math.max(this.targetSpeed, 14) : this.targetSpeed;
+        const tgt = chase ? chase.speed : this.target ? Math.max(this.targetSpeed, 14) : this.pace;
         const ds = tgt - ch.speed;
         if (ds > 0.5) I.tuck = Math.min(1, ds * 0.25);
         else if (ds < -0.5 && ch.speed > 1.5) I.brake = Math.min(1, -ds * 0.22);
