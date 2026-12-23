@@ -214,6 +214,15 @@ export class ParkMesh {
         this.triangles = tris;
     }
 
+    /** Reserve streaming buffers behind the loading screen, before warmUp(). */
+    reserve() {
+        if (this._space) return;
+        this._at ||= new Map();
+        this._respace(new Set());
+        // One degenerate triangle keeps the same draw layout during warmup.
+        this.mesh.subMeshes[0].indexCount = 3;
+    }
+
     /** One kit into its place. */
     _send(k, p) {
         for (const [kind, from, size, bytes] of [["position", k.pos, 3, 4], ["normal", k.nrm, 3, 4], ["uv", k.uv, 2, 4], ["mat", k.mat, 4, 1], ["tint", k.tint, 4, 1]]) {

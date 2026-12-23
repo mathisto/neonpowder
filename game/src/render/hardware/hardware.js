@@ -30,6 +30,8 @@ import { bindMatrixArray, whenReady } from "../../core/gpuUtil.js";
 import { loadMaps, loadModel } from "../../core/model.js";
 import { KINDS, loadBrands } from "../../brands/brands.js";
 import { fillMips } from "../../character/gearMaterial.js";
+import { countEvent } from "../../core/perf.js";
+import { DirtyInstances } from "./dirtyInstances.js";
 import vert from "./hardware.vertex.wgsl?raw";
 import frag from "./hardware.fragment.wgsl?raw";
 
@@ -367,7 +369,8 @@ export class InstanceSet {
             const tag = tagged ? new Float32Array(2 * cap) : null;
             if (tag) mesh.thinInstanceSetBuffer("tag", tag, 2, false);
             mesh.thinInstanceCount = 1;
-            return { part, far, mesh, buf, tag, n: 0 };
+            return { part, far, mesh, buf, tag, n: 0,
+                matrices: new DirtyInstances(buf, 16), tags: tag ? new DirtyInstances(tag, 2) : null };
         });
         this._last = null;
     }
@@ -435,14 +438,24 @@ export class InstanceSet {
     }
 
     flush() {
-        for (const { mesh, n, tag } of this.levels) {
+        for (const { mesh, n, buf, tag, matrices, tags } of this.levels) {
             mesh.isVisible = n > 0;
             if (!n) continue;
             mesh.thinInstanceCount = n;
-            mesh.thinInstanceBufferUpdated("matrix");
-            if (tag) mesh.thinInstanceBufferUpdated("tag");
+            uploadDirty(mesh, "matrix", buf, matrices, n);
+            if (tag) uploadDirty(mesh, "tag", tag, tags, n);
         }
     }
+}
+
+function uploadDirty(mesh, kind, data, dirty, n) {
+    if (!dirty.scan(data, n)) { countEvent("hardware unchanged buffers"); return; }
+    // Babylon's numeric overload takes a count/offset in instances, for both
+    // matrices and custom attributes. Keep the original CPU storage intact.
+    mesh.thinInstancePartialBufferUpdate(kind, dirty.count, dirty.first);
+    dirty.acknowledge(data);
+    countEvent("hardware uploads");
+    countEvent("hardware upload bytes", dirty.count * dirty.stride * 4);
 }
 
 const _slot = { buf: null, o: 0 };

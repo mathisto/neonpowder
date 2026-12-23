@@ -20,6 +20,18 @@ let count = 0;
 /** Per-system timings, in ms, written by systems each frame via `mark()`. */
 export const systemMs = Object.create(null);
 
+/** Opt-in cumulative operation counts, independent of synthetic ride timesteps. */
+export const events = { enabled: false, counts: Object.create(null) };
+
+export function countEvent(name, amount = 1) {
+    if (events.enabled) events.counts[name] = (events.counts[name] || 0) + amount;
+}
+
+/** Keep the object stable so a benchmark can retain its reference. */
+export function resetEvents() {
+    for (const name in events.counts) delete events.counts[name];
+}
+
 /** Rolling stats, mutated in place — never reassigned, so consumers can hold a ref. */
 export const stats = {
     last: 0,

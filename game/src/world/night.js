@@ -33,7 +33,9 @@ import { Color3, Vector3 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../core/settings.js";
 import { SpellLights, MAX_SPELL_LIGHTS } from "../spells/spellLights.js";
-import { hash } from "../terrain/park.js";
+import { hash, CELL_X, CELL_Z } from "../terrain/park.js";
+import { PlacementWindow } from "./placementWindow.js";
+import { countEvent } from "../core/perf.js";
 import { coursesIn } from "./slalom.js";
 import { reservedAt } from "./reserve.js";
 import { Kit, ParkMesh, parkware } from "../render/parkware/parkware.js";
@@ -150,6 +152,12 @@ export class Night {
         this.pylons = new Map();
         /** Light towers from elsewhere (features/landmarks): { key, x, z, h }. */
         this.extra = [];
+        this._pylonWindow = new PlacementWindow();
+        this._spotBounds = [NaN, NaN, NaN, NaN];
+        this._spots = [];
+        this._keep = new Set();
+        this._towerKits = [];
+        this._nearest = Array.from({ length: MAX_SPELL_LIGHTS + 1 }, () => ({ d: 0, p: null }));
         this._dirty = true;
         /** A set of lamps (as in `spotFor`) to stand instead of the mountain's, or null: a lit stage. */
         this.only = null;
@@ -279,22 +287,32 @@ export class Night {
         }
         const ci0 = Math.floor((rider.x - 160) / PX), ci1 = Math.floor((rider.x + 160) / PX);
         const cj0 = Math.floor((rider.z - 90) / PZ), cj1 = Math.floor((rider.z + 260) / PZ);
-        const keep = new Set();
+        const keep = this._keep;
+        keep.clear();
         const hf = this.terrain.heightfield;
-        for (let cj = cj0; cj <= cj1; cj++) {
-            for (let ci = ci0; ci <= ci1; ci++) {
-                const p = pylonAt(ci, cj, this.park);
-                if (!p || !hf.covers(p.x, p.z)) continue;
-                keep.add(p.key);
-                if (!this.pylons.has(p.key)) {
-                    this._ground(p);
-                    this.pylons.set(p.key, p);
-                    this._dirty = true;
-                }
+        if (this._pylonWindow.update(ci0, cj0, ci1, cj1, this.park, (ci, cj) => pylonAt(ci, cj, this.park))) countEvent("night pylon cell transitions");
+        for (const p of this._pylonWindow.cells.values()) {
+            if (!p || !hf.covers(p.x, p.z)) continue;
+            keep.add(p.key);
+            if (!this.pylons.has(p.key)) {
+                this._ground(p);
+                this.pylons.set(p.key, p);
+                this._dirty = true;
             }
         }
-        for (const k of this.park.featuresIn(rider.x - 160, rider.z - 90, rider.x + 160, rider.z + 260)) {
-            const p = this._spotFor(k);
+        // featuresIn enumerates complete park cells, including one cell of
+        // padding. Cache that exact rectangle, not a rounded rider position:
+        // crossing either edge must still reveal precisely the same features.
+        const sx0 = Math.floor((rider.x - 160) / CELL_X), sz0 = Math.floor((rider.z - 90) / CELL_Z);
+        const sx1 = Math.floor((rider.x + 160) / CELL_X), sz1 = Math.floor((rider.z + 260) / CELL_Z), sb = this._spotBounds;
+        if (sb[0] !== sx0 || sb[1] !== sz0 || sb[2] !== sx1 || sb[3] !== sz1 || this._spotSource !== this.park.featuresIn || this._spotPark !== this.park) {
+            this._spots = Array.from(this.park.featuresIn(rider.x - 160, rider.z - 90, rider.x + 160, rider.z + 260), (k) => this._spotFor(k));
+            sb[0] = sx0; sb[1] = sz0; sb[2] = sx1; sb[3] = sz1;
+            this._spotSource = this.park.featuresIn;
+            this._spotPark = this.park;
+            countEvent("night spot cell transitions");
+        }
+        for (const p of this._spots) {
             if (!hf.covers(p.x, p.z) || !hf.covers(p.tx, p.tz)) continue;
             keep.add(p.key);
             if (!this.pylons.has(p.key)) {
@@ -327,7 +345,7 @@ export class Night {
         // Towers get their detail as they come near.
         for (const p of this.pylons.values()) {
             const d = Math.hypot(p.x - rider.x, p.z - rider.z), out = (edge, i) => d > edge + ((p.far ?? 0) > i ? 0 : 8), far = out(FAR_TOWER, 1) ? 2 : out(NEAR_TOWER, 0) ? 1 : 0;
-            if (far !== p.far) { p.far = far; p.kit = null; this._towers = true; }
+            if (far !== p.far) { p.far = far; p.kit = null; this._towers = true; countEvent("night tower LOD transitions"); }
         }
         if (this._dirty) {
             this._dirty = false;
@@ -337,7 +355,11 @@ export class Night {
 
     /** Draw the towers, once there are shadows and a depth pass to put them in. */
     attach(game) {
-        this.poles = new ParkMesh("pylons", { scene: this.scene, sky: this.sky, ...game }, { cascades: 2 });
+        this.poles = new ParkMesh("pylons", { scene: this.scene, sky: this.sky, ...game }, {
+            // About 8.3 MB, allocated before warmup rather than at LOD changes.
+            // The growth counter exposes a route exceeding this reserve.
+            cascades: 2, room: { v: 160000, i: 480000 },
+        });
         this.poles.mesh.isVisible = false;
         this.consumers.push(this.poles.material);
         this.glowMats.push(this.poles.material);
@@ -345,19 +367,30 @@ export class Night {
     }
 
     async warmUp() {
+        this.poles.reserve();
         await this.poles.warmUp();
     }
 
     _raise() {
         if (!this.poles || !parkware()) return;
         this._towers = false;
-        // Nothing new stands, and nothing has moved.
-        const set = [...this.pylons.keys()].join();
-        if (set === this._set && [...this.pylons.values()].every((p) => p.kit)) return;
-        this._set = set;
-        const all = (this._all ||= new Kit(20000)).clear(), y = (x, z) => this.terrain.heightAt(x, z);
-        for (const p of this.pylons.values()) all.add(p.kit ||= towerKit(new Kit(p.far ? 1200 : 5000), p, y, p.far).trim());
-        this.poles.fill(all);
+        const kits = this._towerKits;
+        kits.length = 0;
+        for (const p of this.pylons.values()) {
+            if (!p.kit) {
+                const levels = (p.kits ||= []);
+                if (!levels[p.far]) {
+                    levels[p.far] = towerKit(new Kit(p.far ? 1200 : 5000), p, (x, z) => this.terrain.heightAt(x, z), p.far).trim();
+                    countEvent("night tower kits built");
+                }
+                p.kit = levels[p.far];
+            }
+            kits.push(p.kit);
+        }
+        const space = this.poles._space;
+        this.poles.swap(kits);
+        if (space !== this.poles._space) countEvent("night tower buffer growth");
+        countEvent("night tower patch batches");
     }
 
     /** Ground height, lamp height and aim for a pylon or a spot. */
@@ -365,7 +398,7 @@ export class Night {
         const was = p.g;
         p.g = this.terrain.heightAt(p.x, p.z);
         p.ly = p.g + p.h;
-        if (!(Math.abs(p.g - was) < 0.01)) p.kit = null;
+        if (!(Math.abs(p.g - was) < 0.01)) { p.kit = null; p.kits = null; }
         if (p.spot) {
             const ty = this.terrain.heightAt(p.tx, p.tz) + p.tH;
             const dx = p.tx - p.x, dy = ty - p.ly, dz = p.tz - p.z;
@@ -425,18 +458,27 @@ export class Night {
         const v = camera.getViewMatrix().m;
         const fl = Math.hypot(v[2], v[10]) || 1;
         const cx = rider.x + (v[2] / fl) * 22, cz = rider.z + (v[10] / fl) * 22;
-        const near = [];
+        const near = this._nearest;
+        let count = 0;
         for (const p of this.pylons.values()) {
             const d = Math.hypot(p.x - cx, p.z - cz);
-            if (d < 140) near.push([d, p]);
+            if (d >= 140) continue;
+            // Stable bounded insertion retains only the pool and one extra
+            // lamp for the fade cutoff, without per-frame arrays or sorting.
+            let i = Math.min(count, near.length - 1);
+            if (count >= near.length && d >= near[i].d) continue;
+            while (i > 0 && d < near[i - 1].d) {
+                near[i].d = near[i - 1].d; near[i].p = near[i - 1].p; i--;
+            }
+            near[i].d = d; near[i].p = p;
+            count = Math.min(count + 1, near.length);
         }
-        near.sort((a, b) => a[0] - b[0]);
-        const n = Math.min(MAX_SPELL_LIGHTS - this.lights.count, near.length);
+        const n = Math.min(MAX_SPELL_LIGHTS - this.lights.count, count);
         // Fade toward the first lamp left out, so a swap is never a pop.
-        const cut = near.length > n ? near[n][0] : 140;
+        const cut = count > n ? near[n].d : 140;
         const I = this._daySun * 95;
         for (let i = 0; i < n; i++) {
-            const [d, p] = near[i];
+            const { d, p } = near[i];
             const t = Math.min(1, Math.max(0, (cut - d) / Math.max(8, cut * 0.25)));
             const w = t * t * (3 - 2 * t) * this.amount;
             if (w <= 0.001) continue;
