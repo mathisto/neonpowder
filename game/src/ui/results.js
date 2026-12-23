@@ -1,10 +1,11 @@
+import { actionPad, wireActions } from "./dialogActions.js";
 import { BASIN } from "../core/course.js";
 /**
  * The end of a timed run: a full screen of what the run was worth, where it
  * places against earlier runs of the same length, and the two things a rider
  * wants next (ride again, or ride free). The world stands still while it is up.
  *
- * Pad: A presses the focused button, left and right move between them, B rides
+ * Pad: A presses the focused button, either axis moves between them, B rides
  * free. Keyboard: Enter or Space presses, Escape rides free.
  */
 
@@ -37,6 +38,7 @@ export class RunResults {
         this._armed = 0;
 
         const d = el("dialog", "pm pr", document.body);
+        wireActions(d);
         d.setAttribute("aria-labelledby", "pr-title");
         this.dialog = d;
         const head = el("div", "pm-head", d);
@@ -61,7 +63,6 @@ export class RunResults {
         this.againBtn.type = "button";
         this.freeBtn = el("button", "", actions, "Free ride");
         this.freeBtn.type = "button";
-        el("div", "pm-hint", d, "Pad: A rides again, B rides free.");
 
         this.againBtn.addEventListener("click", () => {
             this._wantRun = true;
@@ -80,7 +81,6 @@ export class RunResults {
         // "2-minute run" for the plain timed run, the mode's name for the rest.
         const kind = mode.id === "score" ? `${LENGTH(r.seconds)} run` : mode.name;
         this.titleEl.textContent = ev.title;
-        if (BASIN) this.scoreEl.style.fontFamily = "inherit";
         this.scoreEl.textContent = fmt(worth(r));
         this.placeEl.textContent = ev.record
             ? `New best ${kind}`
@@ -153,16 +153,7 @@ export class RunResults {
     }
 
     _pad() {
-        const now = {};
-        for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
-            if (!p || !p.connected) continue;
-            const b = (i) => !!p.buttons[i]?.pressed;
-            const lx = p.axes[0] || 0;
-            now.left = now.left || b(14) || lx < -0.6;
-            now.right = now.right || b(15) || lx > 0.6;
-            now.a = now.a || b(0);
-            now.b = now.b || b(1);
-        }
+        const now = actionPad();
         if (this._armed <= 0) {
             const step = (now.right && !this._prev.right ? 1 : 0) - (now.left && !this._prev.left ? 1 : 0);
             if (step) {

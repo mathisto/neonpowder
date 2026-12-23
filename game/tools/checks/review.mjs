@@ -7,7 +7,7 @@ export default async ({ page, run, shot }) => {
         await page.evaluate((n) => {
             const g = SNOWFLOW;
             g.menu.open();
-            g.menu.showPage("Modes");
+            g.menu.showPage("Events");
             if (n === "Start a timed run") n = "Timed run";
             const list = [...g.menu.dialog.querySelectorAll(".pm-modes .pm-mode")];
             list.find((b) => (b.querySelector(".pm-mode-name") || b).textContent === n).click();

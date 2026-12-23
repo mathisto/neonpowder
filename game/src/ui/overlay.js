@@ -1,7 +1,7 @@
 /**
  * Settings + performance overlay. Hidden by default, toggled with F1 / backtick.
  *
- * This is the only UI in the demo. It is built once from `SCHEMA`; the readouts
+ * The overlay is built once from `SCHEMA`; the readouts
  * refresh on a 4 Hz timer rather than per frame, because formatting numbers into
  * strings 90 times a second is steady garbage for no benefit. The frame graph
  * redraws at 20 Hz — fast enough to watch a hitch appear, cheap enough to
@@ -14,12 +14,10 @@ import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.j
 const CSS = `
 #ov {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 80;
-  width: 336px; display: none;
-  font: 400 11px/1.5 ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  color: #cddaea;
-  background: rgba(8, 12, 19, 0.86);
-  backdrop-filter: blur(18px) saturate(1.2);
-  border-left: 1px solid rgba(143, 196, 232, 0.14);
+  width: min(410px,100vw); display: none;
+  font: 400 16px/1.45 var(--dv-font);
+  color: var(--dv-text);
+  background: var(--dv-surface);
   overflow-y: auto; overscroll-behavior: contain;
   padding: 14px 16px 40px;
 }
@@ -28,58 +26,41 @@ const CSS = `
 #ov::-webkit-scrollbar-thumb { background: rgba(143,196,232,0.16); border-radius: 4px; }
 
 #ov h2 {
-  font-size: 10px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase;
-  color: #6f8296; margin: 20px 0 8px; padding-bottom: 6px;
-  border-bottom: 1px solid rgba(143, 196, 232, 0.10);
+  font: 800 22px/1.2 Barlow,sans-serif;
+  margin: 22px 0 8px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--dv-rule);
 }
-#ov h2:first-child { margin-top: 0; }
-
-#ov .hdr {
-  display: flex; align-items: baseline; justify-content: space-between;
-  margin-bottom: 12px;
+#ov .hdr { display:flex; align-items:center; justify-content:space-between; margin:8px 0 20px; }
+#ov .hdr b { font:400 42px/1.1 var(--display); color:var(--neon); transform:rotate(-4deg); text-transform:uppercase; }
+#ov .hdr button, #ov .presets button {
+  border:none; color:var(--dv-text); background:transparent; min-height:44px;
+  font:800 18px/1.15 Barlow,sans-serif; padding:6px 10px; cursor:pointer;
 }
-#ov .hdr b { font-size: 11px; font-weight: 600; letter-spacing: 0.3em; color: #e6eff8; }
-#ov .hdr i { font-style: normal; font-size: 9px; letter-spacing: 0.14em; color: #55677a; }
-
+#ov button:hover { background:var(--dv-hover); }
+#ov button.on, #ov button:focus-visible { background:var(--dv-selection); color:var(--dv-action-ink); }
+#ov :focus-visible { outline:2px solid var(--dv-focus); outline-offset:2px; }
+#ov .nums, #ov .pose { font:400 12px/1.6 ui-monospace,monospace; }
 #ov canvas { width: 100%; height: 66px; display: block;
   background: rgba(0,0,0,0.32); border: 1px solid rgba(143,196,232,0.10); border-radius: 3px; }
 
 #ov .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 8px; }
 #ov .num { display: flex; justify-content: space-between; }
-#ov .num span:first-child { color: #6f8296; }
+#ov .num span:first-child { color: var(--dv-secondary); }
 #ov .num span:last-child { font-variant-numeric: tabular-nums; color: #dbe6f2; }
 #ov .num.warn span:last-child { color: #e8b04f; }
 #ov .num.bad  span:last-child { color: #e8734f; }
 
-#ov .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
-#ov .row > label { flex: 0 0 108px; color: #8fa3b8; cursor: default; }
-#ov .row > .val { flex: 0 0 46px; text-align: right; font-variant-numeric: tabular-nums; color: #dbe6f2; }
-
-#ov input[type=range] { flex: 1; -webkit-appearance: none; appearance: none;
-  height: 2px; background: rgba(143,196,232,0.18); border-radius: 2px; outline: none; }
-#ov input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none;
-  width: 10px; height: 10px; border-radius: 50%; background: #8fc4e8; cursor: grab;
-  box-shadow: 0 0 8px rgba(143,196,232,0.5); }
-#ov input[type=range]::-webkit-slider-thumb:active { cursor: grabbing; background: #eaf4ff; }
-
-#ov .tog { flex: 1; display: flex; align-items: center; justify-content: flex-end; }
-#ov .sw { width: 26px; height: 14px; border-radius: 7px; background: rgba(143,196,232,0.16);
-  position: relative; cursor: pointer; transition: background 140ms ease; }
-#ov .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
-  border-radius: 50%; background: #7d8ea3; transition: transform 140ms cubic-bezier(0.4,0,0.2,1), background 140ms ease; }
-#ov .sw.on { background: rgba(143,196,232,0.34); }
-#ov .sw.on::after { transform: translateX(12px); background: #eaf4ff; }
-
-#ov select { flex: 1; background: rgba(0,0,0,0.35); color: #dbe6f2;
-  border: 1px solid rgba(143,196,232,0.16); border-radius: 3px; padding: 2px 5px;
-  font: inherit; outline: none; cursor: pointer; }
-
-#ov .presets { display: flex; gap: 6px; margin-top: 4px; }
-#ov .presets button { flex: 1; background: rgba(143,196,232,0.07); color: #8fa3b8;
-  border: 1px solid rgba(143,196,232,0.14); border-radius: 3px; padding: 5px 0;
-  font: inherit; letter-spacing: 0.08em; cursor: pointer; transition: all 140ms ease; }
-#ov .presets button:hover { background: rgba(143,196,232,0.14); color: #dbe6f2; }
-#ov .presets button.on { background: rgba(143,196,232,0.22); color: #eaf4ff; border-color: rgba(143,196,232,0.4); }
+#ov .row { display:flex; align-items:center; gap:8px; min-height:44px; border-bottom:1px solid var(--dv-rule); }
+#ov .row label { flex:0 0 40%; overflow-wrap:anywhere; }
+#ov .row .val { flex:0 0 50px; text-align:right; font-variant-numeric:tabular-nums; }
+#ov input { accent-color:var(--dv-action); cursor:pointer; }
+#ov input[type=range] { min-width:0; flex:1; height:40px; }
+#ov input[type=checkbox] { width:24px; height:24px; margin-left:auto; }
+#ov select { min-width:0; flex:1; min-height:40px; background:var(--dv-raised); color:var(--dv-text);
+  border:1px solid var(--dv-control-edge); padding:2px 5px; font:inherit; cursor:pointer; }
+#ov .presets { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+#ov .presets button { flex:1; }
+@media(max-width:380px) { #ov .nums { grid-template-columns:1fr; } }
 
 #ov .budget { margin-top: 4px; }
 #ov .budget .num span:last-child { color: #9fb4c8; }
@@ -90,7 +71,7 @@ const CSS = `
 #ov .cam .num span:last-child { color: #a9d3ef; letter-spacing: 0.02em; white-space: pre; }
 #ov .pose { margin-top: 7px; padding: 6px 7px; border-radius: 3px;
   background: rgba(0,0,0,0.34); border: 1px solid rgba(143,196,232,0.10);
-  color: #7f93a8; font-size: 10px; line-height: 1.45; word-break: break-all;
+  color: var(--dv-secondary); font-size: 12px; line-height: 1.45; word-break: break-all;
   user-select: text; cursor: text; }
 `;
 
@@ -116,7 +97,8 @@ export class Overlay {
         // --------------------------------------------------------- header
         const hdr = document.createElement("div");
         hdr.className = "hdr";
-        hdr.innerHTML = "<b>Neon Powder settings</b><i>F1 to close</i>";
+        hdr.innerHTML = '<b>Settings</b><button type="button">Close (F1)</button>';
+        hdr.querySelector("button").onclick = () => this.toggle();
         el.appendChild(hdr);
 
         // ----------------------------------------------------- frame graph
@@ -254,10 +236,12 @@ export class Overlay {
             row.className = "row";
             const lab = document.createElement("label");
             lab.textContent = it.l;
+            lab.htmlFor = "ov-" + it.k;
             row.appendChild(lab);
 
             if (it.t === "f") {
                 const r = document.createElement("input");
+                r.id = lab.htmlFor;
                 r.type = "range";
                 r.min = String(it.min);
                 r.max = String(it.max);
@@ -281,23 +265,16 @@ export class Overlay {
                     },
                 });
             } else if (it.t === "b") {
-                const wrap = document.createElement("div");
-                wrap.className = "tog";
-                const sw = document.createElement("div");
-                sw.className = "sw" + (S[it.k] ? " on" : "");
-                sw.onclick = () => {
-                    const n = !S[it.k];
-                    set(it.k, n);
-                    sw.classList.toggle("on", n);
-                };
-                wrap.appendChild(sw);
-                row.appendChild(wrap);
-                this.widgets.push({
-                    k: it.k,
-                    sync: () => sw.classList.toggle("on", !!S[it.k]),
-                });
+                const sw = document.createElement("input");
+                sw.type = "checkbox";
+                sw.id = lab.htmlFor;
+                sw.checked = !!S[it.k];
+                sw.onchange = () => set(it.k, sw.checked);
+                row.appendChild(sw);
+                this.widgets.push({ k: it.k, sync: () => { sw.checked = !!S[it.k]; } });
             } else if (it.t === "e") {
                 const sel = document.createElement("select");
+                sel.id = lab.htmlFor;
                 for (let o = 0; o < it.opts.length; o++) {
                     const op = document.createElement("option");
                     op.value = it.opts[o];

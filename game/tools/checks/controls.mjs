@@ -22,7 +22,7 @@ export default async ({ run, page, shot, log }) => {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const binding = (id, slot = 0) => run(async ({ id, slot }) => (await import("/src/core/bindings.js")).getBindings(id)[slot], { id, slot });
     const capture = async (name, key) => { await button(name).click(); await page.keyboard.press(key); };
-    assert.deepEqual(await run(() => SNOWFLOW.menu.pages.map((p) => p.tab.textContent)), ["Ride", "Progress", "Controls", "Settings", "Multiplayer"]);
+    assert.deepEqual(await run(() => SNOWFLOW.menu.pages.map((p) => p.tab.textContent)), ["Ride Modes", "Progress", "Controls", "Settings", "Multiplayer"]);
     await capture("Change primary for Turn left", "KeyH");
     assert.equal((await binding("turnLeft")).codes[0], "KeyH");
     assert.equal(await run(() => document.activeElement?.dataset.focus), "turnLeft-change-0");

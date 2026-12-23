@@ -13,6 +13,7 @@ import { loadMenuDesign } from "./deliveratorBridge.js";
 import { createControlsView } from "./controls/controlsView.js";
 import { createHudSettingsView } from "./controls/hudSettingsView.js";
 import { button } from "./controls/dom.js";
+import "./menu.css";
 import { getCapture, noteDevice } from "../core/bindings.js";
 
 const STORE = "neonpowder.options.v1";
@@ -250,12 +251,12 @@ export class PauseMenu {
         this.subpages = new Map();
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
-        const ride = BASIN ? [] : [["Modes", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const ride = BASIN ? [] : [["Events", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps", "Gear"].includes(name));
         if (!BASIN && this.recordsView) progress.push(["Records", this.recordsView]);
         if (!BASIN && this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
-        const pages = [["Ride", this._group("Ride", ride)]];
+        const pages = [["Ride Modes", this._group("Ride Modes", ride)]];
         if (progress.length) pages.push(["Progress", this._group("Progress", progress)]);
         pages.push(["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]);
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
@@ -309,7 +310,7 @@ export class PauseMenu {
         const root = el("section", { className: "pm-group" });
         const nav = el("nav");
         this.groups.set(name, { root, nav });
-        if (name === "Ride") {
+        if (name === "Ride Modes") {
             this.runBtn = button("", () => this.startRun(BASIN ? "basin" : this.runs.state === "free" ? "score" : this.runs.mode.id));
             nav.append(this.runBtn, button(BASIN ? "Infinite mountain" : "Arapahoe Basin", () => this._switchCourse()));
         }
@@ -331,7 +332,7 @@ export class PauseMenu {
             }
             root.dataset.subpage = value;
         };
-        if (name === "Ride") {
+        if (name === "Ride Modes") {
             this.quitBtn = button("Leave the run", () => this.confirmRun("Leave the run", () => {
                 this.runs.quit();
                 this.close();
@@ -401,8 +402,8 @@ export class PauseMenu {
         if (this.confirm.open || this.controlsView.capturing) return;
         const n = this.pages.length;
         i = ((i % n) + n) % n;
-        // On the solo course Ride has only direct actions, even when reached by bumper.
-        if (BASIN && this.pages[i].tab.textContent === "Ride") return this._section("Ride");
+        // On the solo course Ride Modes has only direct actions, even when reached by bumper.
+        if (BASIN && this.pages[i].tab.textContent === "Ride Modes") return this._section("Ride Modes");
         if (!this.detail) {
             const current = this.groups.get(this.section)?.nav || this.root;
             current.dataset.scroll = String(this.lists.scrollTop);

@@ -1,3 +1,4 @@
+import { actionPad, wireActions } from "../../ui/dialogActions.js";
 import { onAction, bindingLabel, onChange } from '../../core/bindings.js';
 /**
  * Instant clips: a big landing, a bail or a catch can be watched again from
@@ -139,6 +140,7 @@ class Clips {
 
         // The end of the film: keep it, see it again, or ride on.
         const d = (this.panel = el("dialog", "pm clip-panel", document.body));
+        wireActions(d);
         d.setAttribute("aria-labelledby", "clip-panel-title");
         this.headEl = el("h1", "", el("div", "pm-head", d));
         this.headEl.id = "clip-panel-title";
@@ -528,15 +530,8 @@ class Clips {
     }
 
     _pads() {
-        const now = {}, all = [...this.panel.querySelectorAll("button")].filter((b) => !b.disabled && !b.hidden);
-        for (const p of navigator.getGamepads?.() || []) {
-            if (!p || !p.connected) continue;
-            const b = (i) => !!p.buttons[i]?.pressed, x = p.axes[0] || 0;
-            now.left ||= b(14) || x < -0.6;
-            now.right ||= b(15) || x > 0.6;
-            now.a ||= b(0);
-            now.b ||= b(1);
-        }
+        const now = actionPad();
+        const all = [...this.panel.querySelectorAll("button")].filter((b) => !b.disabled && !b.hidden);
         const was = this._pad;
         this._pad = now;
         if (this._armed > 0) return;

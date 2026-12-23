@@ -1,3 +1,4 @@
+import { actionPad, wireActions } from "../../ui/dialogActions.js";
 /**
  * Small DOM pieces for the daily run and challenges: the card on the results
  * screen, and the dialog a link opens with. Text from a link only ever goes in
@@ -85,6 +86,7 @@ export function shareCard(host, { text, legend, link, name }) {
 export class Briefing {
     constructor() {
         const d = (this.dialog = el("dialog", "pm pr daily-brief", document.body));
+        wireActions(d);
         d.setAttribute("aria-labelledby", "daily-brief-title");
         this.title = el("h1", "", el("div", "pm-head", d));
         this.title.id = "daily-brief-title";
@@ -132,15 +134,7 @@ export class Briefing {
 
     /** Once a frame while open. */
     pad() {
-        const now = { a: false, b: false, left: false, right: false };
-        for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
-            if (!p || !p.connected) continue;
-            const b = (i) => !!p.buttons[i]?.pressed, x = p.axes[0] || 0;
-            now.a ||= b(0);
-            now.b ||= b(1);
-            now.left ||= b(14) || x < -0.6;
-            now.right ||= b(15) || x > 0.6;
-        }
+        const now = actionPad();
         const was = this._prev, all = this.buttons;
         this._prev = now;
         const step = (now.right && !was.right ? 1 : 0) - (now.left && !was.left ? 1 : 0);

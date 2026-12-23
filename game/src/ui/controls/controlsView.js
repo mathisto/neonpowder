@@ -4,6 +4,7 @@ import * as bindings from "../../core/bindings.js";
 import { element, button, selectField } from "./dom.js";
 import { deviceDiagram } from "./deviceDiagram.js";
 import { createPracticeView } from "./practiceView.js";
+import { wireActions } from "../dialogActions.js";
 import "./controls.css";
 
 const CONTEXTS = [["ground", "On snow"], ["air", "In air"], ["combat", "Combat"], ["camera", "Camera"], ["menus", "Menus & audio"], ["replay", "Replay"]];
@@ -62,6 +63,7 @@ export function createControlsView({ coach } = {}) {
     const captureActions = element("div", "", "ctl-footer");
     capture.append(captureTitle, captureMessage, captureActions);
     root.append(capture);
+    wireActions(capture);
     capture.addEventListener("cancel", () => { bindings.cancelCapture(); pending = null; });
     capture.addEventListener("close", () => { captureStarted = false; bindings.cancelCapture(); pending = null; sourceButton = null; capture.returnValue = ""; });
 

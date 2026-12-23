@@ -97,5 +97,30 @@ export default async ({ page, run, shot, log }) => {
     await press("ArrowDown");
     await press("Enter");
     assert.deepEqual(await run(() => [SNOWFLOW.menu.isOpen, SNOWFLOW.runs.state]), [false, "free"]);
+    await run(async () => {
+        const g = SNOWFLOW;
+        g.runs.start("score");
+        await g.ride(2);
+        g.runs.finish("Run complete");
+        await g.ride(.1); // Deliver the finish event.
+        g.results.update(.7); // Release the held-input guard before navigating.
+    });
+    await focus("Ride again");
+    await press("ArrowDown");
+    await focus("Free ride");
+    await run(() => {
+        const saved = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
+        const pad = { connected: true, buttons: [], axes: [0, -1] };
+        Object.defineProperty(navigator, "getGamepads", { value: () => [pad], configurable: true });
+        try {
+            SNOWFLOW.results._pad();
+        } finally {
+            if (saved) Object.defineProperty(navigator, "getGamepads", saved);
+            else delete navigator.getGamepads;
+        }
+    });
+    await focus("Ride again");
+    await press("Escape");
+    assert.equal(await run(() => document.querySelectorAll("dialog[open]").length), 0);
     log("pause passed");
 };

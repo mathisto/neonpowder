@@ -1,0 +1,134 @@
+/* Keep the same mountain framing as the compact pause list. */
+dialog.pm:not(.pm-compact), dialog.ctl-capture {
+    --gutter: clamp(16px, 3vh, 32px);
+    box-sizing: border-box;
+    margin: auto auto auto clamp(12px, 5vw, 104px);
+    width: min(520px, 90vw);
+    max-height: 92dvh;
+    border: 0;
+    border-radius: 0;
+    background: var(--dv-surface);
+    color: var(--dv-text);
+    font: 400 18px/1.45 var(--dv-font);
+    overscroll-behavior: contain;
+}
+dialog.pm[open]::backdrop, dialog.ctl-capture[open]::backdrop {
+    background: rgb(8 8 18 / 12%);
+    overscroll-behavior: contain;
+}
+body:has(dialog.pm:modal) :is(.hud, .hud-track, .ride-pause) { visibility: hidden; }
+body:has(.ctl-capture:modal) .pm-design:modal { opacity: 0; }
+
+dialog.pm.pm-design:not(.pm-compact) {
+    width: min(760px, 90vw);
+    font-size: 16px;
+}
+dialog.pm.pm-design:has(> .pm-body:not([hidden]) > :is(.ctl-page, .pm-group:has(.ctl-hud-settings:not([hidden]))):not([hidden])) {
+    width: min(1100px, 90vw);
+}
+dialog.pm:not(.pm-compact) .pm-head {
+    flex: none;
+    padding: var(--gutter) var(--gutter) 12px;
+}
+dialog.pm:not(.pm-compact) .pm-head h1, dialog.ctl-capture h1 {
+    margin: 0;
+    font: 400 clamp(36px, 5.6vh, 60px)/1.08 var(--display);
+    text-transform: uppercase;
+    color: var(--neon);
+    transform: rotate(-4deg);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+dialog.pm:not(.pm-compact) .pm-body {
+    min-height: 0;
+    padding: 12px var(--gutter) var(--gutter);
+    scroll-padding: 10px;
+}
+dialog.pm-design .pm-tabs {
+    padding: 6px 4px;
+    margin: 6px calc(var(--gutter) - 4px) 0;
+}
+dialog.pm-design .pm-hint {
+    padding: 14px 0;
+    margin: 0 var(--gutter);
+    color: var(--dv-text);
+    border-color: var(--dv-rule);
+}
+dialog.pm-design .pm-row > label { color: var(--dv-text); }
+dialog.pm-design .pm-out { color: var(--dv-secondary); }
+dialog.pm-design :is(.pm-head,.pm-tabs,.pm-buttons) button {
+    border-radius: 0;
+    font: 800 20px/1.2 Barlow, sans-serif;
+    min-height: 44px;
+}
+dialog.pm.pm-design .pm-head button {
+    border: none;
+    background: transparent;
+    color: var(--dv-text);
+}
+dialog.pm.pm-design:not(.pm-compact) button, dialog.ctl-capture button.dv-button { transition: none; }
+dialog.ctl-capture .ctl-footer { margin: 0; }
+dialog.pm-design .pm-mode-name { color: inherit; }
+dialog.pm-design .pm-mode:focus .pm-mode-blurb { color: inherit; }
+
+dialog.ctl-capture { padding: var(--gutter); }
+dialog.ctl-capture[open], dialog.ctl-capture .ctl-footer,
+dialog.pm .pm-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+dialog.ctl-capture p { margin: 18px 0; }
+dialog.pm .pm-actions {
+    border-top: 1px solid var(--dv-rule);
+    padding: 14px 0 0;
+    margin-top: 18px;
+}
+dialog.pm .pr-actions {
+    flex: none;
+    margin: 0 var(--gutter) var(--gutter);
+}
+dialog.pm .pr-score {
+    font: 800 clamp(32px, 5vh, 54px)/1.1 Barlow, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+dialog.pm .pr-stats, dialog.pm .pr-list { border-color: var(--dv-rule); }
+dialog.pm .pr-stats dt { color: var(--dv-secondary); }
+dialog.pm .pr-list li.pr-this, dialog.pm .pr-this .pr-list-when,
+dialog.pm .pr-place.pr-record { color: var(--dv-selection); }
+
+dialog.pm .pm-actions button, dialog.ctl-capture button.dv-button,
+dialog.pm.pm-design button.pm-mode {
+    min-height: clamp(44px, 5.9vh, 68px);
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    border-radius: var(--dv-control-radius);
+    color: var(--dv-text);
+    justify-content: start;
+    text-align: left;
+    white-space: normal;
+    font: 800 clamp(21px, 2.8vh, 32px)/1.12 Barlow, sans-serif;
+}
+dialog.pm.pm-design .pm-head button:hover:enabled, dialog.pm .pm-actions button:hover:enabled, dialog.ctl-capture button.dv-button:hover:enabled {
+    background: var(--dv-hover);
+}
+dialog.pm:not(.pm-compact) :is(.pm-actions,.pm-head,.pm-tabs,.pm-buttons,.pm-modes) button:enabled:focus,
+dialog.ctl-capture button.dv-button:enabled:focus {
+    background: var(--dv-selection);
+    color: var(--dv-action-ink);
+    outline: 2px solid var(--dv-text);
+    outline-offset: 2px;
+}
+@media (max-width: 760px) {
+    dialog.pm:not(.pm-compact), dialog.ctl-capture { margin: auto; --gutter: 16px; }
+    dialog.pm-design:not(.pm-compact) .pm-head { flex-wrap: wrap; }
+    dialog.pm-design:not(.pm-compact) .pm-head h1 { order: -1; width: 100%; }
+    dialog.pm-design .pm-tabs { flex-wrap: nowrap; overflow-x: auto; }
+}
+@media (max-height: 560px) {
+    dialog.pm:not(.pm-compact) { max-height: 96dvh; overflow: auto; }
+    dialog.pm:not(.pm-compact) .pm-body { flex: none; overflow: visible; }
+    dialog.pm-design:not(.pm-compact) .pm-head h1 { font-size: 28px; width: auto; order: 0; }
+}
