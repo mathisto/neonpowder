@@ -337,7 +337,9 @@
     .hud-pad { position: absolute; right: 28px; bottom: 26px; font-size: 16px; font-weight: 700;
         color: #e8e2fb; opacity: 0; transition: opacity 400ms ease; }
     .hud-pad.on { opacity: 1; }
-    .hud-hurt { position: absolute; inset: 0; opacity: 0;
+    /* Composite the crash tint as a single layer. Repainting the radial
+       gradient at fractional opacity can stall the first recovery. */
+    .hud-hurt { position: absolute; inset: 0; opacity: 0; will-change: opacity;
         background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 10, 12, 0.55) 100%); }
 
     /* Fights: the player's stamina and weapon, and the rider opposite (bottom left). */
