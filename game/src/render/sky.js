@@ -19,6 +19,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { whenReady } from "../core/gpuUtil.js";
 
@@ -70,11 +71,15 @@ export class Sky {
          * aurora's light, recomposed every frame in `render`.
          */
         this.shSky = new Float32Array(36);
+        this._clearRadiance = new Color3();
+        this._cloudRadiance = new Color3();
+        this._climateKey = -1;
+        this._skyVersion = 0;
 
         this._dirty = true;
 
         // ------------------------------------------------------------- LUTs
-        this.lut = new ProceduralTexture(
+        this.clearLut = new ProceduralTexture(
             "skyLUT",
             { width: LUT_W, height: LUT_H },
             "skyBake",
@@ -88,9 +93,21 @@ export class Sky {
                 skipSceneRegistration: true,
             }
         );
+        this.clearLut.wrapU = Constants.TEXTURE_WRAP_ADDRESSMODE;
+        this.clearLut.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+        this.clearLut.refreshRate = 0; // manual
+
+        this.lut = new ProceduralTexture("weatherSky", { width: LUT_W, height: LUT_H }, "skyWeather", scene, {
+            generateMipMaps: true, type: Constants.TEXTURETYPE_HALF_FLOAT,
+            format: Constants.TEXTUREFORMAT_RGBA, samplingMode: Constants.TEXTURE_TRILINEAR_SAMPLINGMODE,
+            shaderLanguage: ShaderLanguage.WGSL, skipSceneRegistration: true,
+        });
         this.lut.wrapU = Constants.TEXTURE_WRAP_ADDRESSMODE;
         this.lut.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
-        this.lut.refreshRate = 0; // manual
+        this.lut.refreshRate = 0;
+        this.lut.setTexture("clearSky", this.clearLut);
+        this.lut.setFloat("storm", 0);
+        this.lut.setColor3("cloudRadiance", this._cloudRadiance);
 
         this.shLut = new ProceduralTexture(
             "skySH",
@@ -131,6 +148,7 @@ export class Sky {
                     "time",
                     "windDir",
                     "cloudAmount",
+                    "stormAmount",
                     "sunRadiance",
                     "shR",
                     "ambientIntensity",
@@ -217,6 +235,8 @@ export class Sky {
         const moon = this.night?.enabled ? MOON : WHITE;
 
         this.sunRadiance.set(r * moon[0] * this.sunScale, g * moon[1] * this.sunScale, b * moon[2] * this.sunScale);
+        this._clearRadiance.copyFrom(this.sunRadiance);
+        this.sunRadiance.scaleToRef(weather.sunScale, this.sunRadiance);
 
         const m = Math.max(r, Math.max(g, b)) || 1;
         this.sunColor.set(r / m, g / m, b / m);
@@ -229,8 +249,9 @@ export class Sky {
      */
     update() {
         this.syncFromSettings();
+        this._resolveWeather();
         if (!this._dirty) return false;
-        if (!this.lut.isReady() || !this.shLut.isReady()) return false;
+        if (!this.clearLut.isReady() || !this.shLut.isReady()) return false;
         this._dirty = false;
         // Live re-solve when the sun slider moves. The SH readback is async, so
         // this settles over the next few frames rather than instantly — which
@@ -252,6 +273,7 @@ export class Sky {
     async solve() {
         this.syncFromSettings();
         await whenReady(this.lut, "skyLUT");
+        await whenReady(this.clearLut, "clear sky LUT");
         await whenReady(this.shLut, "skySH");
         this._dirty = false;
 
@@ -265,6 +287,7 @@ export class Sky {
         // projection so the SH the shader uses matches the LUT it samples.
         this.bake();
         await this.projectSH();
+        this._resolveWeather();
     }
 
     /** Radiance leaving the snow, from everything currently landing on it. */
@@ -276,9 +299,9 @@ export class Sky {
         const up = this._irradianceUp();
         const ndl = (this.sunDir.y + SLOPE_GRADE * this.sunDir.z) / Math.hypot(1, SLOPE_GRADE);
         const c = Math.max(0, (ndl + SNOW_WRAP) / (1 + SNOW_WRAP) ** 2);
-        const er = this.sunRadiance.r * c + up[0];
-        const eg = this.sunRadiance.g * c + up[1];
-        const eb = this.sunRadiance.b * c + up[2];
+        const er = this._clearRadiance.r * c + up[0];
+        const eg = this._clearRadiance.g * c + up[1];
+        const eb = this._clearRadiance.b * c + up[2];
 
         // Lambertian re-emission: L = albedo * E / PI.
         const k = 1 / Math.PI;
@@ -305,7 +328,7 @@ export class Sky {
     }
 
     bake() {
-        for (const t of [this.lut, this.shLut]) {
+        for (const t of [this.clearLut, this.shLut]) {
             t.setVector3("sunDir", this.sunDir);
             t.setFloat("sunIntensity", this.sunScale);
             // Color3, so setColor3 — setVector3 would read .x/.y/.z off it,
@@ -372,6 +395,21 @@ export class Sky {
             }
         }
         this.sh.set(sh);
+        this._skyVersion++;
+    }
+
+    /** Resolve weather without an atmosphere integration or CPU readback. */
+    _resolveWeather() {
+        const key = Math.round(weather.storm * 1024) + this._skyVersion * 2048;
+        if (key === this._climateKey || !this.lut.isReady()) return;
+        this._climateKey = key;
+        // The clear sky's mean radiance, desaturated by cloud multiple scatter.
+        const sh = this.shSky;
+        const l = Math.max(0.001, (sh[0] * 0.2126 + sh[1] * 0.7152 + sh[2] * 0.0722) / 3.5449);
+        this._cloudRadiance.set(l * 0.88, l * 0.90, l * 0.94);
+        this.lut.setFloat("storm", weather.storm);
+        this.lut.setColor3("cloudRadiance", this._cloudRadiance);
+        this.lut.render();
     }
 
     /** @param {import("../core/camera.js").CameraRig} rig */
@@ -384,10 +422,11 @@ export class Sky {
         m.setFloat("skyScale", rig.camera.maxZ * 0.5);
         m.setVector3("sunDir", this.sunDir);
         m.setColor3("sunColor", this.sunColor);
-        m.setFloat("sunIntensity", this.sunScale);
+        m.setFloat("sunIntensity", this.sunScale * weather.sunScale);
         m.setFloat("time", time);
         m.setVector2("windDir", _wind);
         m.setFloat("cloudAmount", 0.55);
+        m.setFloat("stormAmount", weather.storm);
 
         // The far range. Lit by the same radiance and the same SH the snow is —
         // see `shadeRidge` in the fragment shader.
@@ -402,7 +441,7 @@ export class Sky {
         const cp = rig.camera.position;
         _farOrigin.set(cp.x * FAR_PARALLAX, cp.z * FAR_PARALLAX);
         m.setVector2("farOrigin", _farOrigin);
-        m.setFloat("farHaze", S.farHaze);
+        m.setFloat("farHaze", S.farHaze * (1 + weather.storm * 2));
 
         // Night sky. The aurora's clock runs on its own so the speed slider
         // scales the motion from here on rather than rescaling all of time.
@@ -430,6 +469,15 @@ export class Sky {
     _composeSH() {
         const sh = this.sh;
         sh.set(this.shSky);
+        const storm = weather.storm;
+        if (storm > 0) {
+            // Isotropic overcast endpoint has only c00; higher directional bands
+            // fade out, so clouds soften the lighting without another SH solve.
+            for (let i = 0; i < 36; i++) sh[i] *= 1 - storm;
+            sh[0] += this._cloudRadiance.r * 3.5449 * storm;
+            sh[1] += this._cloudRadiance.g * 3.5449 * storm;
+            sh[2] += this._cloudRadiance.b * 3.5449 * storm;
+        }
         const n = this.night ? this.night.amount : 0;
         if (n * this.swell > 0) this._swellSH(sh, n * this.swell);
         if (n > 0) {
@@ -442,7 +490,7 @@ export class Sky {
                 sh[4 + b] -= MOON_BOUNCE[b] * n * 1.535;
             }
         }
-        const k = n * S.auroraStrength * AURORA_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * 0.37));
+        const k = n * (1 - storm) * S.auroraStrength * AURORA_FILL * (0.8 + 0.2 * Math.sin(this._auroraTime * 0.37));
         if (k <= 0) return;
         const neon = S.auroraNeon;
         // The body's green, shading toward cyan with the neon setting.
@@ -478,6 +526,7 @@ export class Sky {
 
     dispose() {
         this.lut.dispose();
+        this.clearLut.dispose();
         this.shLut.dispose();
         this.mesh.dispose();
         this.material.dispose();

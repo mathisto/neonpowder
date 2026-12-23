@@ -15,6 +15,7 @@ import { Vector3, Color3, Color4 } from "@babylonjs/core/Maths/math";
 
 import { registerShaders } from "./shaders/registry.js";
 import { S, onChange } from "./core/settings.js";
+import { sampleWeather, weather } from "./core/weather.js";
 import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
@@ -326,7 +327,7 @@ async function boot() {
     const game = {
         engine, scene, rig, character, figure, placeRider, contact, spray, wake, board, tracks, tricks, sfx, music, hud, night, slalom, lifts, trees, runs,
         overlay, terrain, sky, shadows, post, depthPass, youtube, coach, net, npcs, combat, weapons, hound, guns, overs, park, rails,
-        S, input,
+        S, input, weather,
         /** Slow motion: a feature may lower it for a moment, and puts it back. */
         timeScale: 1,
     };
@@ -497,6 +498,7 @@ async function boot() {
         // before anything reads `scene.getTransformMatrix()` — which the depth
         // prepass and the beauty pass both do.
         post.update(dt, character.streak01, rig.distance);
+        sampleWeather(weather, character.position.x, character.position.z, S.snowfall);
         sky.update();
         sky.render(rig, time);
         shadows.update(rig.camera, sky.sunDir);

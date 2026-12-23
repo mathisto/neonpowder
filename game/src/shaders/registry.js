@@ -35,6 +35,7 @@ import heightBakeFrag from "./heightBake.fragment.wgsl?raw";
 import auxBakeFrag from "./auxBake.fragment.wgsl?raw";
 import detailBakeFrag from "./detailBake.fragment.wgsl?raw";
 import skyBakeFrag from "./skyBake.fragment.wgsl?raw";
+import skyWeatherFrag from "./skyWeather.fragment.wgsl?raw";
 import deformSimFrag from "./deformSim.fragment.wgsl?raw";
 
 import snowVert from "./snow.vertex.wgsl?raw";
@@ -111,6 +112,7 @@ const SHADERS = {
     auxBakePixelShader: auxBakeFrag,
     detailBakePixelShader: detailBakeFrag,
     skyBakePixelShader: skyBakeFrag,
+    skyWeatherPixelShader: skyWeatherFrag,
     deformSimPixelShader: deformSimFrag,
 
     snowVertexShader: snowVert,

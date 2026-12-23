@@ -24,7 +24,7 @@ const DEFAULTS = {
     master: 1, music: 1, builtIn: true,
     runSeconds: 120, trickLog: 12, riders: 18, fights: "rowdy", snow: 1, hound: "timed",
     quality: "ultra", resolutionScale: 1,
-    bloom: true, dof: true, ssr: true, grain: true, showMountains: true,
+    bloom: true, dof: false, ssr: true, grain: true, showMountains: true,
 };
 
 function load() {

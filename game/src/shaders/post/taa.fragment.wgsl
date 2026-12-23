@@ -13,11 +13,10 @@
 //
 // The reprojection is depth-based rather than motion-vector based, which is a
 // deliberate trade. Almost everything on screen is static world geometry, so the
-// camera's own motion accounts for essentially all the parallax; the character,
-// the wake and the spray are small, fast and high-contrast, which is exactly the
-// case the neighbourhood clip rejects history for anyway. A motion-vector buffer
-// would be a second full-screen target and a velocity output in five vertex
-// programs, to improve the one part of the frame that already refuses history.
+// camera's own motion accounts for the static world. History alpha stores signed
+// linear depth (negative for moving geometry), so newly revealed snow can reject
+// a departed rider before neighbourhood clipping leaves a colored trail. This
+// adds no target or copy pass; object velocity remains a separate integration.
 // -----------------------------------------------------------------------------
 
 #include<snowPostCommon>
@@ -100,7 +99,7 @@ fn historyCatmullRom(uv: vec2f, texSize: vec2f) -> vec3f {
 /// a bare `return` inside one does not compile. Every early-out in this chain
 /// therefore lives in a function that returns a value — which reads better
 /// anyway.
-fn resolve(uv: vec2f) -> vec3f {
+fn resolve(uv: vec2f, pre: vec4f) -> vec3f {
     let cur = textureSampleLevel(textureSampler, textureSamplerSampler, uv, 0.0).rgb;
 
     if (uniforms.enabled < 0.5 || uniforms.historyValid < 0.5) { return cur; }
@@ -111,7 +110,6 @@ fn resolve(uv: vec2f) -> vec3f {
     // offset before reconstructing is worth the one subtraction: at 0.5 px it is
     // the difference between history that lands on the same surface and history
     // that lands on the far side of a berm crest.
-    let pre = textureSampleLevel(depthTex, depthTexSampler, uv, 0.0);
     let z = pre.r;
     // Something that moves on its own (see prepassMoving): keep less history.
     let moving = pre.b;
@@ -127,6 +125,16 @@ fn resolve(uv: vec2f) -> vec3f {
 
     // Off the edge of last frame is a disocclusion by definition.
     if (any(prevUV < vec2f(0.0)) || any(prevUV > vec2f(1.0))) { return cur; }
+
+    // Nearest depth: interpolation across a silhouette invents a surface.
+    // Half-float history has ~0.05% relative precision; allow that plus a small
+    // slope-dependent pixel footprint, rather than accepting another object.
+    let res = vec2i(textureDimensions(historyTex));
+    let at = clamp(vec2i(prevUV * vec2f(res)), vec2i(0), res - vec2i(1));
+    let oldDepth = textureLoad(historyTex, at, 0).a;
+    let tolerance = max(0.10, prevClip.w * 0.012);
+    if (abs(abs(oldDepth) - prevClip.w) > tolerance) { return cur; }
+    if (oldDepth < 0.0 && moving < 0.5) { return cur; }
 
     // ---- neighbourhood statistics -----------------------------------------
     // Variance clipping rather than a min/max box. A box built from nine taps of
@@ -181,5 +189,7 @@ fn resolve(uv: vec2f) -> vec3f {
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
-    fragmentOutputs.color = vec4f(resolve(input.vUV), 1.0);
+    let pre = textureSampleLevel(depthTex, depthTexSampler, input.vUV, 0.0);
+    let depth = min(pre.r, POST_FAR);
+    fragmentOutputs.color = vec4f(resolve(input.vUV, pre), select(depth, -depth, pre.b > 0.5));
 }

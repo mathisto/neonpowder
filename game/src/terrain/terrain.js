@@ -22,6 +22,7 @@ import {
     OUTER_EXTENT,
 } from "./clipmapMesh.js";
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { SLOPE_GRADE } from "../core/world.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -330,9 +331,9 @@ export class Terrain {
         m.setFloat("sssStrength", S.sssStrength);
         m.setFloat("sssRadius", S.sssRadius);
 
-        m.setFloat("fogDensity", S.fogDensity);
+        m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
         m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-        m.setFloat("fogStart", S.fogStart);
+        m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
         m.setFloat("aerialStrength", S.aerialStrength);
         m.setFloat("ambientIntensity", S.ambientIntensity);
 

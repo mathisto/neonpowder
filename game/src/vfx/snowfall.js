@@ -28,6 +28,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -176,7 +177,7 @@ export class Snowfall {
         this._speed += (speed - this._speed) * Math.min(1, dt * 2);
 
         const nightAmt = this.night ? this.night.amount : 0;
-        const amount = S.snowfall * (1 + (S.snowfallNight - 1) * nightAmt);
+        const amount = weather.snowfall * (1 + (S.snowfallNight - 1) * nightAmt);
         // Thinner at speed, slightly: the flakes already read denser when the
         // rider is plowing through them, and fewer keeps the screen calm.
         const thin = 1 - 0.3 * smooth01((this._speed - 10) / 25);
@@ -202,7 +203,7 @@ export class Snowfall {
         }
 
         const wa = (S.windDirection * Math.PI) / 180;
-        const w = 1.3 * S.windStrength * S.snowWind;
+        const w = 1.3 * S.windStrength * S.snowWind * weather.windScale;
         this._wind.set(Math.sin(wa) * w, 0.9 * S.snowWind, Math.cos(wa) * w);
 
         const engine = this.scene.getEngine();

@@ -14,6 +14,7 @@ uniform sunIntensity: f32;
 uniform time: f32;
 uniform windDir: vec2f;
 uniform cloudAmount: f32;
+uniform stormAmount: f32;
 uniform cameraPosition: vec3f;
 /// Direct solar irradiance at the ground, on the same scale the LUT stores
 /// radiance in — so the range is lit by the identical number the snow is.
@@ -354,7 +355,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
         let sunLit = pow(max(0.0, mu * 0.5 + 0.5), 3.0);
         let cloudCol = mix(vec3f(0.52, 0.60, 0.74), uniforms.sunColor * 1.35, sunLit * 0.75);
-        col = mix(col, cloudCol * (0.55 + uniforms.sunIntensity * 0.06), cloud * 0.62);
+        col = mix(col, cloudCol * (0.55 + uniforms.sunIntensity * 0.06), cloud * 0.62 * (1.0 - uniforms.stormAmount));
+        // A low, opaque ceiling in snowfall, including overhead. Broad density
+        // variation rides over the climate LUT; the horizon still matches its
+        // aerial-perspective endpoint, so no hard fog/sky seam can appear.
+        let ceiling = smoothstep(0.0, 0.16, dir.y) * uniforms.stormAmount;
+        col *= 1.0 - ceiling * (0.12 + 0.16 * smoothstep(-0.3, 0.4, n));
+        cloud = mix(cloud, 1.0, uniforms.stormAmount);
     }
 
     // -------------------------------------------------------------- night
@@ -381,7 +388,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             stars *= 1.0 - cloud;
             col += stars * (0.045 * uniforms.aurora.z * nt);
         }
-        col += aur * (1.0 - cloud * 0.5);
+        col += aur * (1.0 - cloud * 0.5) * (1.0 - uniforms.stormAmount);
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);

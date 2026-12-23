@@ -311,14 +311,14 @@ export class PostChain {
             e.setVector2("invRes", this._invRes);
             const lens = this.lens;
             e.setFloat("enabled", S.dof || lens ? 1 : 0);
-            e.setFloat("farStart", lens ? lens.start : 130);
-            e.setFloat("farFull", lens ? lens.full : 620);
+            e.setFloat("farStart", lens ? lens.start : 220);
+            e.setFloat("farFull", lens ? lens.full : 1000);
             e.setFloat("focusDist", this.focusDist);
             // Scaled to the frame height, so the look does not change with
             // resolution or with the resolution-scale slider. 0.0024 is 3.5 px
             // at 1440p; against the pass's own 1.5 px early-out only pixels past
             // roughly three hundred metres run a gather at all.
-            e.setFloat("maxCoc", this.engine.getRenderHeight() * (lens ? lens.coc : 0.0024));
+            e.setFloat("maxCoc", this.engine.getRenderHeight() * (lens ? lens.coc : 0.0010));
             e.setTexture("sceneTex", this.history[this._k]);
             e.setTexture("depthTex", depthTex);
         };

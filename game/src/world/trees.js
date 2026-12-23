@@ -58,6 +58,7 @@ import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Vector2, Vector4 } from "@babylonjs/core/Maths/math.vector";
 
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { rumble } from "../core/input.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { loadMaps } from "../core/model.js";
@@ -1135,9 +1136,9 @@ export class Trees {
             m.setFloat("shadowTexel", sh.texelSize);
             m.setFloat("shadowSoftness", 1.2);
             m.setFloat("shadowBias", 0.03);
-            m.setFloat("fogDensity", S.fogDensity);
+            m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
             m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-            m.setFloat("fogStart", S.fogStart);
+            m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
             m.setFloat("aerialStrength", S.aerialStrength);
             m.setFloat("ambientIntensity", S.ambientIntensity);
             m.setFloat("decorGlow", decorGlow);
@@ -1148,9 +1149,9 @@ export class Trees {
             bindMatrixArray(m, "cascadeMatrices", sh.matrixData);
             m.setVector4("cascadeSplits", this._splits);
             m.setArray4("cascadeParams", sh.paramData);
-            m.setFloat("fogDensity", S.fogDensity);
+            m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
             m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-            m.setFloat("fogStart", S.fogStart);
+            m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
             m.setFloat("aerialStrength", S.aerialStrength);
             m.setFloat("ambientIntensity", S.ambientIntensity);
             m.setFloat("glintIntensity", S.glintIntensity);

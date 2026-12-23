@@ -120,7 +120,7 @@ export const S = {
     // ------------------------------------------------------------------ post
     taa: true,
     ssr: true,
-    dof: true,
+    dof: false,
     bloom: true,
     grain: true,
     sharpen: true,
@@ -280,7 +280,7 @@ export const SCHEMA = [
 /** Quality presets. Only the keys that differ from `ultra` need listing. */
 export const PRESETS = {
     ultra: {},
-    high: { deformResolution: 2048, resolutionScale: 1.0, ssr: true, dof: true },
+    high: { deformResolution: 2048, resolutionScale: 1.0, ssr: true, dof: false },
     balanced: {
         deformResolution: 1024, resolutionScale: 0.85,
         ssr: false, dof: false,

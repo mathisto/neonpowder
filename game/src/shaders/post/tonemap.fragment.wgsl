@@ -126,7 +126,7 @@ fn linearToSrgb(c: vec3f) -> vec3f {
 
 // ------------------------------------------------------------ speed blur
 //
-// A radial smear, six taps drawn toward the focus and confined to the
+// A restrained radial smear, three taps toward the focus and confined to the
 // periphery, because that is where speed is actually read: the centre of the
 // frame is what the player is looking at. It is the only thing in the chain
 // that makes the *scene* look fast rather than decorating it. It costs nothing
@@ -143,18 +143,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Radial smear, on the scene radiance before exposure.
     let dFocus = input.vUV - vec2f(0.5, 0.5);
     let radius = length(dFocus) * 2.0;
-    let streak = uniforms.speedStreak * smoothstep(0.34, 1.05, radius);
+    let streak = uniforms.speedStreak * smoothstep(0.55, 1.15, radius);
     if (streak > 0.002) {
         var acc = c;
-        for (var i = 1; i <= 6; i++) {
-            let t = f32(i) / 6.0 * streak * 0.026;
+        for (var i = 1; i <= 3; i++) {
+            let t = f32(i) / 3.0 * streak * 0.012;
             // textureSampleLevel, not textureSample: this loop sits under a
             // non-uniform branch, where implicit derivatives are undefined.
             acc += textureSampleLevel(
                 textureSampler, textureSamplerSampler, input.vUV - dFocus * t, 0.0
             ).rgb;
         }
-        c = mix(c, acc / 7.0, 0.88);
+        c = mix(c, acc / 4.0, 0.32);
     }
 
     // Light shafts, in scene radiance so the tone curve rolls them off with

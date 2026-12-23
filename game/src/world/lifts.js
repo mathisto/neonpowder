@@ -45,6 +45,7 @@ import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesDeclaration";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/instancesVertex";
 
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { rumble } from "../core/input.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -742,9 +743,9 @@ export class Lifts {
             m.setColor3("sunRadiance", sky.sunRadiance);
             m.setArray4("shR", sky.sh);
             m.setFloat("ambientIntensity", S.ambientIntensity);
-            m.setFloat("fogDensity", S.fogDensity);
+            m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
             m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-            m.setFloat("fogStart", S.fogStart);
+            m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
             m.setFloat("aerialStrength", S.aerialStrength);
         }
     }

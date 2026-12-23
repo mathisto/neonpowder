@@ -21,6 +21,7 @@ import { buildBody, POSE_STREAMS } from "./build.js";
 import { PALETTE, SURFACE } from "./palette.js";
 import { bindSheet, registerWorn } from "./worn.js";
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -275,9 +276,9 @@ export class Character {
         // you the character is standing on the ground rather than in it.
         m.setFloat("shadowBias", 0.012);
 
-        m.setFloat("fogDensity", S.fogDensity);
+        m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
         m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-        m.setFloat("fogStart", S.fogStart);
+        m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
         m.setFloat("aerialStrength", S.aerialStrength);
         m.setFloat("ambientIntensity", S.ambientIntensity);
 

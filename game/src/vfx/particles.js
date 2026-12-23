@@ -28,6 +28,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math";
 
 import { S } from "../core/settings.js";
+import { weather } from "../core/weather.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -302,9 +303,9 @@ export class SprayField {
         m.setFloat("shadowSoftness", 1.6);
         m.setFloat("shadowBias", 0.05);
 
-        m.setFloat("fogDensity", S.fogDensity);
+        m.setFloat("fogDensity", S.fogDensity * weather.fogScale);
         m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
-        m.setFloat("fogStart", S.fogStart);
+        m.setFloat("fogStart", S.fogStart * weather.fogStartScale);
         m.setFloat("aerialStrength", S.aerialStrength);
         m.setFloat("ambientIntensity", S.ambientIntensity);
     }
