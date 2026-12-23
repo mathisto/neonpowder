@@ -122,7 +122,12 @@ export class CameraRig {
      * @param {number} speed01 normalised speed for FOV widening
      */
     /** Back to the default view: behind the rider, default height and distance. */
-    resetView() {
+    resetView(heading) {
+        // R3 should reset the persistent chase target as well as the orbit.
+        if (Number.isFinite(heading)) {
+            this.chaseYaw = this.yaw = heading;
+            input.lookX = input.lookY = 0;
+        }
         this.lookYaw = 0;
         this._lookIdle = 99;
         this.pitch = BASE_PITCH;

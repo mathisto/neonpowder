@@ -12,8 +12,7 @@ import { onAction, getInputContext } from '../core/bindings.js';
  *   spin     a whoosh that follows the rotation rate in the air.
  *
  * One-shots fire from the controller's one-frame flags and the trick system's
- * events: jump pop, landings, berm thumps, the bail (a body slam and, on a
- * hard one, a break that sounds like the part that hit) and short chimes for
+ * events: jump pop, landings, berm thumps, a padded hit into snow and short chimes for
  * chains and ranks.
  *
  * Browsers start audio only after a user gesture, so the context is created on
@@ -26,10 +25,6 @@ const MASTER = 0.8;
 /** Carve voices for other riders, and how far away they can be heard (m). */
 const OTHER_VOICES = 3;
 const OTHER_RANGE = 30;
-/** A slam this hard breaks a bone (the injury table's "bad" line). */
-const BREAK_HIT = 0.7;
-const BREAK_SITES = ["wrist", "shoulder", "knee", "chest", "back", "hip", "tailbone", "head"];
-
 export class Sfx {
     constructor() {
         /** Master volume from the pause menu, 0..1. */
@@ -60,6 +55,10 @@ export class Sfx {
             return;
         }
         const ctx = (this.ctx = new AudioContext());
+        fetch("/sounds/snow-impact.wav")
+            .then((r) => r.arrayBuffer()).then((data) => ctx.decodeAudioData(data))
+            .then((buffer) => { this.impact = buffer; })
+            .catch(() => { /* Keep the existing snow contact sounds offline. */ });
         // Everything through a gentle compressor, so a bail does not clip.
         const comp = ctx.createDynamicsCompressor();
         comp.threshold.value = -14;
@@ -250,9 +249,7 @@ export class Sfx {
             this._burst(0.12 + 0.3 * i, 2400, 0.12, "bandpass");
         }
         if (ch.bailHit > 0) {
-            // The site the injury table uses: a crash's own, else the slam's.
-            const cr = ch.crashReport;
-            this._bail(ch.bailHit, cr && cr.hit === ch.bailHit ? cr.site : ch.bailSite);
+            this._bail(ch.bailHit);
         }
         // Each bounce of a tumbling body: a crunch and a body thump.
         if (ch.thud > 0.1) {
@@ -322,7 +319,7 @@ export class Sfx {
                 this._thump(0.3 * ch.thud * att, 80, 0.2);
             }
             if (ch.bailHit > 0) {
-                this._crunch((0.25 + 0.3 * ch.bailHit) * att, 0, 0.2, 1200);
+                if (!this._snowHit(ch.bailHit, att * 0.55)) this._crunch((0.25 + 0.3 * ch.bailHit) * att, 0, 0.2, 1200);
                 this._thump(0.35 * att, 90, 0.25, 0.05);
             } else if (ch.landImpact > 6) {
                 this._thump(Math.min(0.4, ch.landImpact * 0.03) * att, 100, 0.18);
@@ -445,58 +442,21 @@ export class Sfx {
         o.stop(t + dur + 0.05);
     }
 
-    /**
-     * The slam: a heavy body hit into packed snow, and a body that scrapes
-     * across the crust. Over BREAK_HIT (where the injury table turns "bad") a
-     * bone goes too, and the break sounds like the part that hit: a wrist
-     * snaps clean and high, ribs crackle under a hollow thump, a shoulder or a
-     * knee pops out of its socket, a spine or a pelvis grinds low. Every break
-     * is drawn fresh (pitches, counts and gaps), so no two sound alike.
-     * @param {number} hit 0.35..1
-     * @param {string} [site] the injury table's site; unknown picks one
-     */
-    _bail(hit, site) {
-        this._crunch(0.55 + 0.45 * hit, 0, 0.22 + 0.18 * hit, 1400);
-        this._crunch(0.35 + 0.35 * hit, 0.06, 0.12, 3200);
+    /** Recorded cloth and snow take the first contact. Subsequent hits come from actual thuds. */
+    _snowHit(hit, distanceGain = 1) {
+        if (!this.impact) return false;
+        const ctx = this.ctx, source = ctx.createBufferSource(), gain = ctx.createGain();
+        source.buffer = this.impact;
+        source.playbackRate.value = 1.1 - 0.23 * Math.min(1, hit);
+        gain.gain.value = (0.48 + 0.84 * hit) * distanceGain;
+        source.connect(gain).connect(this.master);
+        source.start();
+        return true;
+    }
+
+    _bail(hit) {
+        if (!this._snowHit(hit)) this._crunch(0.55 + 0.45 * hit, 0, 0.22 + 0.18 * hit, 1400);
         this._scrape(0.22 + 0.3 * hit, 0.12, 0.45 + 0.6 * hit);
-        this._drop(120, 38, 0.45, 0.6);
-        this._burst(0.5, 700, 0.35, "lowpass");
-        this._burst(0.32, 2600, 0.25, "bandpass", 0.02);
-        // A second, smaller tumble hit.
-        this._thump(0.45 * hit, 85, 0.3, 0.32);
-        this._burst(0.3 * hit, 900, 0.3, "lowpass", 0.32);
-        if (hit < BREAK_HIT) {
-            // Bruised, not broken: a knock and a grunt of snow, no crack.
-            this._thump(0.3 + 0.3 * hit, 140 + Math.random() * 60, 0.12, 0.03);
-            if (site === "head") this._ring(0.08, 0.05);
-            return;
-        }
-        const k = (hit - BREAK_HIT) / (1 - BREAK_HIT); // 0 a clean break .. 1 a bad one
-        const at = 0.035 + Math.random() * 0.03;
-        const BREAKS = {
-            // Thin long bones: one bright snap, then splinters.
-            wrist: () => { this._snap(0.7, at, 4200, 1.7); this._splinter(0.35, at + 0.02, 5 + 4 * k, 5200); },
-            // A collarbone or a joint out: a mid snap and the hollow pop.
-            shoulder: () => {
-                if (Math.random() < 0.5) this._socketPop(0.6, at);
-                else { this._snap(0.65, at, 2600, 2.1); this._splinter(0.3, at + 0.025, 4 + 3 * k, 3800); }
-            },
-            knee: () => { this._socketPop(0.55, at); this._splinter(0.25, at + 0.05, 3 + 3 * k, 3000); },
-            // Ribs: several small cracks over a hollow chest.
-            chest: () => {
-                this._drop(150, 70, 0.22, 0.5, at - 0.01);
-                const n = 2 + Math.round(Math.random() + 2 * k);
-                let w = at;
-                for (let i = 0; i < n; i++) { this._snap(0.4 + 0.2 * Math.random(), w, 2200 + Math.random() * 1400, 2.4); w += 0.05 + Math.random() * 0.08; }
-            },
-            // Heavy, short bones: a low grinding crunch.
-            back: () => { this._grind(0.55, at, 0.18 + 0.12 * k, 1500); this._snap(0.45, at + 0.04, 1700, 2.6); },
-            hip: () => { this._grind(0.5, at, 0.16 + 0.1 * k, 1300); this._snap(0.4, at + 0.05, 1500, 2.8); },
-            tailbone: () => { this._grind(0.45, at, 0.12 + 0.08 * k, 1200); this._snap(0.4, at + 0.02, 1900, 2.5); },
-            // A skull does not crack audibly: a dull knock and a ring.
-            head: () => { this._thump(0.7, 180, 0.09, at); this._ring(0.12 + 0.06 * k, at + 0.03); this._splinter(0.15, at + 0.01, 2, 2400); },
-        };
-        (BREAKS[site] || BREAKS[BREAK_SITES[(Math.random() * BREAK_SITES.length) | 0]])();
     }
 
     /**

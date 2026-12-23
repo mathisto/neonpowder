@@ -56,6 +56,7 @@ registerMode({
     id: "score", name: "Timed run", order: 0,
     blurb: "Score as much as you can before the clock runs out.",
     seconds: () => S.runSeconds, hound: true,
+    start: (runs) => runs.game?.placeRider?.(0, 0),
 });
 
 export class Runs {

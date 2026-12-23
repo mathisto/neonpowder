@@ -1,5 +1,5 @@
 /**
- * What stands on the big jump: neon rails and running lights down the in-run,
+ * What stands on the big jump: course wands and arches down the in-run,
  * pointed arches to ride through, two towers with the name strung between
  * them, a lit edge on the lip, and distance boards down the landing. The
  * boards count meters down the hill from the lip, as the card does.
@@ -89,31 +89,21 @@ export function buildJump(s, y, best) {
     const Y = (u) => y(at(u));
     const k = jumpKicker(s);
 
-    // ---- rails: a tube along each side of the in-run, lights running to the lip
-    for (const m of [-1, 1]) {
-        for (let u = 2; u < 154; u += 4) {
-            const u1 = Math.min(156, u + 4);
-            const v0 = m * (laneHalf(1, u) + 0.9), v1 = m * (laneHalf(1, u1) + 0.9);
-            b.at(u / 46, 1).neon([s.x + v0, Y(u) + 0.55, at(u)], [s.x + v1, Y(u1) + 0.55, at(u1)], 0.075, MAGENTA);
-            if ((u - 2) % 8 === 0) b.at(0, 0).bar([s.x + v0, Y(u) - 0.4, at(u)], [s.x + v0, Y(u) + 0.6, at(u)], 0.045);
-        }
-        // Chevrons between the rails and the arches, pointing down the hill.
-        for (let u = 14; u < 150; u += 8) {
-            const v = m * (laneHalf(1, u) + 2.2), g = Y(u) + 0.35;
-            if (HOOPS.some((h) => Math.abs(h - u) < 3)) continue;
-            b.at(u / 46, 1);
-            b.neon([s.x + v, g, at(u + 1.8)], [s.x + v - 0.8, g + 0.1, at(u)], 0.06, CYAN, 5);
-            b.neon([s.x + v, g, at(u + 1.8)], [s.x + v + 0.8, g + 0.1, at(u)], 0.06, CYAN, 5);
-        }
+    // The opening narrows at the takeoff. Paired markers converge with it.
+    for (let u = 6; u < 154; u += 8) {
+        if (HOOPS.some((h) => Math.abs(h - u) < 3)) continue;
+        for (const m of [-1, 1]) b.wand(s.x + m * (laneHalf(1, u) + 0.9), Y(u), at(u), m);
     }
 
     // ---- arches: four of them, each taller than the last
     HOOPS.forEach((u, i) => {
         const w = hoopHalf(u), g = Y(u), h = 7 + i * 1.4, peak = h + 4 + i * 0.8;
-        for (const [r, c, d] of [[0.13, MAGENTA, 0], [0.07, CYAN, 0.5]]) {
-            const p = [[-w - d, g - 0.5], [-w - d, g + h], [0, g + peak + d], [w + d, g + h], [w + d, g - 0.5]];
-            b.at(u / 46, 1);
-            for (let j = 0; j < 4; j++) b.neon([s.x + p[j][0], p[j][1], at(u)], [s.x + p[j + 1][0], p[j + 1][1], at(u)], r, c, 7);
+        // Padded uprights and a short marker at each shoulder.
+        for (const m of [-1, 1]) {
+            const x = s.x + m * (w + 0.25);
+            b.box(x, g + 1.05, at(u) + 0.25, 0.29, 1.28, 0.29, [0.03, 0.23, 0.32]);
+            b.box(x, g + h, at(u) + 0.25, 0.21, 0.48, 0.21, STEEL);
+            b.box(x, g + h, at(u), 0.15, 0.34, 0.045, DARK, CYAN);
         }
         b.at(0, 0);
         for (const m of [-1, 1]) {
@@ -137,12 +127,11 @@ export function buildJump(s, y, best) {
                 b.bar(corner(t0, j % 2 ? p : q), corner(t1, j % 2 ? q : p), 0.06, STEEL, 4);
                 b.bar(corner(t1, p), corner(t1, q), 0.06, STEEL, 4);
             }
-            // The corner the rider sees from the in-run, lights climbing it.
-            for (const i of [m < 0 ? 1 : 0]) b.at(156 / 46 + t0 * 0.9, 1).neon(corner(t0, i), corner(t1, i), 0.1, MAGENTA, 6);
+            if (j % 3 === 2) b.box(cx, corner(t1, 0)[1], cz - half(t1), half(t1), 0.075, 0.06, DARK, CYAN);
         }
         const top = tg + TOWER.H;
         b.at(0, 0).box(cx, top + 0.3, cz, 0.8, 0.3, 0.8, STEEL);
-        b.neon([cx, top + 0.6, cz], [cx, top + 4.2, cz], 0.16, CYAN, 8);
+        b.box(cx, top + 0.74, cz, 0.36, 0.14, 0.36, STEEL);
         b.box(cx, top + 0.9, cz, 0.95, 0.12, 0.95, DARK, CYAN);
     }
 
@@ -151,7 +140,7 @@ export function buildJump(s, y, best) {
     b.at(0, 0);
     for (const dy of [-TRUSS, TRUSS]) {
         for (const dz of [-0.4, 0.8]) b.bar([s.x - TOWER.V, sy + dy, sz + dz], [s.x + TOWER.V, sy + dy, sz + dz], 0.09);
-        b.neon([s.x - TOWER.V + 1.2, sy + dy, sz - 0.55], [s.x + TOWER.V - 1.2, sy + dy, sz - 0.55], 0.06, CYAN);
+        b.bar([s.x - TOWER.V, sy + dy, sz - 0.55], [s.x + TOWER.V, sy + dy, sz - 0.55], 0.065);
     }
     for (let i = -6; i <= 6; i++) {
         b.bar([s.x + i * 2.2, sy - 3.4, sz + 0.8], [s.x + (i + (i % 2 ? 1 : -1) * 0.5) * 2.2, sy + 3.4, sz + 0.8], 0.05, STEEL, 4);

@@ -611,33 +611,34 @@ fn kickDeck(u: f32, v: f32, L: f32, W: f32, yaw: f32) {
 fn kickPaint(u: f32, v: f32, L: f32, H: f32, W: f32, rail: bool, pw: f32, lead: f32) -> vec4f {
     if (u < -lead || u > L + 4.0 || abs(v) > W) { return vec4f(0.0); }
 
-    // Neon Powder dye: size still reads small to large, in the HUD's neon.
-    var col = vec3f(0.95, 0.08, 0.62);                      // large: magenta
-    if (H < 1.6) { col = vec3f(0.45, 0.92, 0.08); }          // small: acid lime
-    else if (H < 2.1) { col = vec3f(0.42, 0.14, 0.98); }     // medium: electric violet
-    if (rail) { col = vec3f(0.02, 0.80, 0.96); }
+    // Neon Powder dye: size still reads small to large, in muted race colors.
+    var col = vec3f(0.46, 0.085, 0.17);                      // large: cranberry
+    if (H < 1.6) { col = vec3f(0.055, 0.33, 0.22); }          // small: pine
+    else if (H < 2.1) { col = vec3f(0.045, 0.20, 0.49); }     // medium: blue
+    if (rail) { col = vec3f(0.055, 0.30, 0.42); }
 
     // Anti-aliased band: 1 inside [a, b], fading over the pixel footprint.
     let aa = max(pw, 0.02);
     let edge = W * 0.5 - 0.55;
     var a = 0.0;
     // Across the lip.
-    let lip = (1.0 - smoothstep(0.0, aa, abs(u - (L - 0.25)) - 0.2)) * (1.0 - smoothstep(0.0, aa, abs(v) - edge));
+    let lip = (1.0 - smoothstep(0.0, aa, abs(u - (L - 0.22)) - 0.115)) * (1.0 - smoothstep(0.0, aa, abs(v) - edge));
     a = max(a, lip);
     // Down both sides of the ramp.
     if (u > 0.0 && u < L) {
-        a = max(a, 1.0 - smoothstep(0.0, aa, abs(abs(v) - edge) - 0.13));
+        a = max(a, 1.0 - smoothstep(0.0, aa, abs(abs(v) - edge) - 0.072));
     }
     // Lead-in: dashes on the approach, bolder near the ramp. Rails get one
     // center line; kickers get two, in line with the ramp's edges.
     if (u < -1.0) {
-        let dash = step(fract(u / 3.2), 0.62);
+        let tick = abs(fract((u + 2.0) / 6.0) - 0.5) * 6.0;
+        let dash = 1.0 - smoothstep(0.46, 0.46 + aa, tick);
         let fade = 1.0 - smoothstep(6.0, 46.0, -u) * 0.65;
         var lane = abs(abs(v) - edge);
         if (rail) { lane = abs(v); }
-        a = max(a, dash * fade * (1.0 - smoothstep(0.0, aa, lane - 0.11)));
+        a = max(a, dash * fade * (1.0 - smoothstep(0.0, aa, lane - 0.085)));
     }
-    return vec4f(col, a);
+    return vec4f(col, a * 0.84);
 }
 
 fn parkLinePaint(ci: i32, hj: i32, half: f32, p: vec2f, pw: f32) -> vec4f {
@@ -694,8 +695,8 @@ fn parkPaintCell(ci: i32, cj: i32, p: vec2f, pw: f32) -> vec4f {
     return kickPaint(u, v, L, H, W, rail, pw, 48.0);
 }
 
-// A pipe's dye: a magenta coping line along each lip, on the deck edge, so
-// the lip reads from inside and from above; a violet line where each wall
+// A pipe's dye: a cranberry coping line along each lip, on the deck edge, so
+// the lip reads from inside and from above; a blue line where each wall
 // meets the flat bottom; and dashed lead-ins down to the top of a run.
 fn pipePaint(p: vec2f, pw: f32) -> vec4f {
     let ci = i32(floor(p.x / ${CELL_X}.0));
@@ -707,8 +708,8 @@ fn pipePaint(p: vec2f, pw: f32) -> vec4f {
         let k = smoothstep(0.15, 0.5, e);
         let coping = (1.0 - smoothstep(0.0, aa, abs(a - ${(PIPE_LIP + 0.3).toFixed(4)}) - 0.18)) * k;
         let foot = (1.0 - smoothstep(0.0, aa, abs(a - ${PIPE_FLAT.toFixed(4)}) - 0.09)) * k * 0.85;
-        if (coping >= foot) { return vec4f(0.95, 0.08, 0.62, coping); }
-        return vec4f(0.42, 0.14, 0.98, foot);
+        if (coping >= foot) { return vec4f(0.46, 0.085, 0.17, coping); }
+        return vec4f(0.045, 0.20, 0.49, foot);
     }
     // The cell below starts a run: dashes in line with both lips.
     if (parkIsPipe(ci, cj + 1)) {
@@ -718,7 +719,7 @@ fn pipePaint(p: vec2f, pw: f32) -> vec4f {
             let dash = step(fract(back / 3.2), 0.62);
             let fade = 1.0 - smoothstep(6.0, 46.0, back) * 0.65;
             let line = 1.0 - smoothstep(0.0, aa, abs(a - ${(PIPE_LIP + 0.32).toFixed(4)}) - 0.12);
-            return vec4f(0.95, 0.08, 0.62, dash * fade * line);
+            return vec4f(0.46, 0.085, 0.17, dash * fade * line);
         }
     }
     return vec4f(0.0);

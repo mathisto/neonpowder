@@ -21,7 +21,7 @@ import { warmScenePipelines } from "./core/prewarm.js";
 import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
-import { initInput, pollInput, endFrame, input, suppressInput } from "./core/input.js";
+import { initInput, pollInput, endFrame, input, suppressInput, flushInput } from "./core/input.js";
 import { setInputContext } from "./core/bindings.js";
 import { RiderWakes } from "./npc/wakes.js";
 import { ChargeSpray, thudPuff } from "./vfx/chargeSpray.js";
@@ -266,6 +266,11 @@ async function boot() {
     let moving = null;
     const placeRider = (x, z, { facing = 0, speed = 8 } = {}) => new Promise((done) => {
         const ch = character;
+        if (moving) moving.done();
+        flushInput();
+        ch.pipeRide.active = false;
+        ch.pipeRide.air = null;
+        ch.pipeRide.drift = ch.pipeRide.tilt = ch.pipeRide.angle = 0;
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;
         ch.grounded = true;
@@ -273,6 +278,11 @@ async function boot() {
         ch.switch = false;
         ch.position.x = x;
         ch.position.z = z;
+        ch.prevVelocity.copyFrom(ch.velocity);
+        ch.speed = speed;
+        ch.hopChain = 0;
+        ch._boost = 0;
+        ch._groundVy = 0;
         moving = { x, z, done, n: 0 };
     });
     const settle = () => {
@@ -287,6 +297,7 @@ async function boot() {
         rig.pivotVel.set(0, 0, 0);
         rig.yaw = rig.chaseYaw = ch.facing;
         rig.resetView();
+        post.resetHistory();
         if (Math.abs(dy) > 0) night._place?.(ch.position);
         done();
     };
@@ -512,7 +523,7 @@ async function boot() {
 
         _vel.copyFrom(character.velocity);
         // R3 or C: the default view. In Advanced, R3 is the Tail grab in the air.
-        if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) rig.resetView();
+        if (input.resetViewPressed && (input.scheme !== "advanced" || character.grounded || character.rail)) rig.resetView(rig.followHeading ?? character.facing);
         rig.update(dt, character.position, _vel, character.lean, character.speed01);
         features.run("camera", dt);
 

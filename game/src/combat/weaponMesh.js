@@ -11,7 +11,7 @@
  * wind-up and sweeps through the target like a bat.
  *
  * Weapons lying in the snow (pickups.js) are drawn flat on it, one end
- * propped up, with a glint over each: a small magenta diamond that turns,
+ * propped up, with a tool marker over each that
  * bobs and flares every couple of seconds, drawn larger with distance so it
  * reads from far up the hill, and lit as a beacon at night.
  */
@@ -25,39 +25,43 @@ import { S } from "../core/settings.js";
 import { whenReady } from "../core/gpuUtil.js";
 import { gripPoint } from "../npc/crowd.js";
 import { B_HAND_R } from "../character/figure.js";
-import { geo, apply } from "../world/lifts.js";
+import { geo, apply, tube } from "../world/lifts.js";
 import { loadModel, loadMaps } from "../core/model.js";
 import { gearMaterial, lightGear } from "../character/gearMaterial.js";
 
 /** Instances per kind. */
 const CAP = 48;
-/** Weapons in the snow are drawn this far from the camera, their glints further, m. */
+/** Weapons in the snow are drawn this far from the camera, their markers closer, m. */
 const GROUND_FAR = 110;
-const GLINT_FAR = 170;
+const GLINT_FAR = 85;
 const SNOW = [0.92, 0.94, 0.98];
 
-/** The glint: an octahedron, flat-shaded, magenta, the beacon mask (2). */
-function glintGeo() {
-    const g = geo(), R = 0.1, H = 0.16;
-    const C = [1.0, 0.2, 0.72];
-    const ring = [[R, 0, 0], [0, 0, R], [-R, 0, 0], [0, 0, -R]];
-    for (const tip of [[0, H, 0], [0, -H, 0]]) {
-        for (let i = 0; i < 4; i++) {
-            const a = ring[i], b = ring[(i + 1) % 4];
-            const tri = tip[1] > 0 ? [tip, b, a] : [tip, a, b];
-            const ux = tri[1][0] - tri[0][0], uy = tri[1][1] - tri[0][1], uz = tri[1][2] - tri[0][2];
-            const vx = tri[2][0] - tri[0][0], vy = tri[2][1] - tri[0][1], vz = tri[2][2] - tri[0][2];
-            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            const l = Math.hypot(nx, ny, nz) || 1;
-            nx /= l; ny /= l; nz /= l;
-            const base = g.pos.length / 3;
-            for (const v of tri) {
-                g.pos.push(v[0], v[1], v[2]);
-                g.nrm.push(nx, ny, nz);
-                g.col.push(C[0], C[1], C[2], 2);
-            }
-            g.idx.push(base, base + 1, base + 2);
+/** Camera-facing equipment silhouettes on dark enamel. One mesh per tool,
+ * all using the existing lift material. Raised strokes stay visible on snow. */
+function markerGeo(id) {
+    const g = geo(), ink = [0.022, 0.029, 0.055], enamel = [0.86, 0.92, 0.98];
+    tube(g, 0, 0, -0.012, 0, 0, 0.012, 0.305, 0.305, 20, ink, 0, true);
+    const line = (a, b, r = 0.018) => {
+        tube(g, a[0], a[1], -0.034, b[0], b[1], -0.034, r, r, 6, enamel, 1, true);
+    };
+    const path = (pts, r) => {
+        for (let i = 1; i < pts.length; i++) line(pts[i - 1], pts[i], r);
+    };
+    if (id === 1) {
+        line([-0.14, -0.19], [0.14, 0.19]);
+        line([0.071, 0.096], [0.14, 0.19], 0.033);
+        line([-0.167, -0.089], [-0.043, -0.185]);
+        path([[0.14, 0.19], [0.20, 0.12], [0.15, 0.06], [0.084, 0.105]], 0.012);
+    } else if (id === 2) {
+        for (const m of [-1, 1]) {
+            path([[0.063, -0.022], [0.16, 0.075], [0.167, 0.137], [0.137, 0.167],
+                [0.075, 0.16], [-0.022, 0.063], [-0.025, 0.019]].map(([x, y]) => [x * m, y * m]), 0.021);
         }
+        line([-0.077, -0.077], [0.077, 0.077], 0.022);
+    } else {
+        path([[-0.072, 0.19], [0.072, 0.19], [0.044, 0.108], [-0.044, 0.108], [-0.072, 0.19]]);
+        line([0, 0.105], [0, -0.16], 0.023);
+        path([[-0.112, -0.055], [0.112, -0.055], [0.094, -0.164], [0, -0.214], [-0.094, -0.164], [-0.112, -0.055]]);
     }
     return g;
 }
@@ -115,7 +119,7 @@ export class WeaponMeshes {
         pre.backFaceCulling = false;
         /** Kind (weapon id, 4 the snowball) -> { mesh, buf, n }. */
         this.kinds = {};
-        for (const [id, make] of [[1, null], [2, null], [3, null], [4, snowballGeo], [5, glintGeo]]) {
+        for (const [id, make] of [[1, null], [2, null], [3, null], [4, snowballGeo], [5, () => markerGeo(1)], [6, () => markerGeo(2)], [7, () => markerGeo(3)]]) {
             const m = new Mesh("weapon" + id, scene);
             m.renderingGroupId = 1;
             m.alwaysSelectAsActiveMesh = true;
@@ -129,7 +133,7 @@ export class WeaponMeshes {
             m.thinInstanceSetBuffer("matrix", buf, 16, false);
             m.thinInstanceCount = 1;
             m.isVisible = false;
-            shadows.registerCaster(m, depthMat, 2);
+            if (id < 5) shadows.registerCaster(m, depthMat, 2);
             depth.registerCaster(m, pre);
             this.kinds[id] = { mesh: m, buf, n: 0 };
         }
@@ -189,7 +193,7 @@ export class WeaponMeshes {
 
     /** Weapons lying in the snow, and their glints. */
     _ground(pk, cam) {
-        const t = pk.time, gl = this.kinds[5];
+        const t = pk.time;
         for (const s of pk.near) {
             if (!(s.y === s.y)) continue;
             const dx = s.x - cam.x, dz = s.z - cam.z, d = Math.hypot(dx, s.y - cam.y, dz);
@@ -211,12 +215,13 @@ export class WeaponMeshes {
                 b[q + 12] = s.x - yx * half; b[q + 13] = s.y + 0.13 - yy * half; b[q + 14] = s.z - yz * half;
                 b[q + 15] = 1;
             }
-            if (gl.n >= CAP) continue;
-            // Turning, bobbing, and a flare every 2.2 s, out of step spot to spot.
+            const gl = this.kinds[4 + s.w];
+            if (!gl || gl.n >= CAP) continue;
+            // Preserve the silhouette as the camera orbits. Limit angular size
+            // and avoid covering the next obstacle on a crowded run.
             const ph = (s.x * 0.37 + s.z * 0.21) % 6.28;
-            const flare = Math.pow(Math.max(0, Math.sin(t * 2.85 + ph)), 12);
-            const sc = (1 + 0.6 * flare) * (1 + Math.max(0, d - 10) / 25);
-            const a = t * 1.8 + ph, ca = Math.cos(a) * sc, sa = Math.sin(a) * sc;
+            const sc = Math.min(3.1, 0.82 + Math.max(0, d - 8) * 0.035);
+            const a = Math.atan2(dx, dz), ca = Math.cos(a) * sc, sa = Math.sin(a) * sc;
             const b = gl.buf, q = gl.n++ * 16;
             b[q] = ca; b[q + 1] = 0; b[q + 2] = -sa; b[q + 3] = 0;
             b[q + 4] = 0; b[q + 5] = sc; b[q + 6] = 0; b[q + 7] = 0;

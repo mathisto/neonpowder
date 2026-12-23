@@ -446,7 +446,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let marks = landmarkPaint(world.xz, pw, uniforms.hillRecord);
         if (marks.a > paint.a) { paint = marks; }
         if (paint.a > 0.001) {
-            let grain = 0.82 + 0.18 * (noise2(world.xz * 9.0) * 0.5 + 0.5);
+            // Wind-scoured pigment gathers in the grooves. Resolve grains near
+            // the board and retain the mean coverage beyond a pixel footprint.
+            let grain = 0.81 + 0.16 * noise2(world.xz * 1.7)
+                + 0.14 * noise2(world.xz * 9.0) * (1.0 - smoothstep(0.04, 0.15, pw));
             let k = paint.a * grain * (1.0 - clamp(deformDepth * 4.0 + deformBerm * 6.0, 0.0, 0.85));
             // Dye soaks into the snow: deep color, still lit like snow.
             albedo = mix(albedo, paint.rgb * 0.92 + 0.04, k * 0.88);

@@ -142,7 +142,6 @@ class Landmarks {
         this._clock = (this._clock + dt * 0.9) % 1024;
         this.material.setFloat("clock", this._clock);
         this.material.setFloat("dayGlow", night._daySun * 0.065 * (1 - night.amount));
-        this.jumpView.draw(night._daySun, 1 - night.amount);
         this.pondView.draw(dt);
         this.tunnelView.draw(this._clock, night._daySun, night.amount);
         const ch = this.game.character;

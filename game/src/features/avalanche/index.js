@@ -153,17 +153,16 @@ class Avalanche {
         this.kind = "run";
         this.phase = "calm";
         this.t = 0;
-        const spot = this._startSpot();
+        const spot = this._startLine ??= this._startSpot();
         this.game.placeRider(spot.x, spot.z, { facing: spot.facing, speed: 17 });
     }
 
-    /** A clear stretch of the nearest run, a little down the hill from here. */
+    /** Pick once per mountain. A retry returns to the same chute. */
     _startSpot() {
-        const p = this.game.character.position;
-        const k = Math.round(p.x / 300);
+        const k = 0;
         let best = null, most = -1;
         for (let i = 0; i < 14; i++) {
-            const z = p.z + 10 + i * 10;
+            const z = 10 + i * 10;
             const x = pisteCenter(k, z);
             const room = Math.min(14, this._room(x, z + 8, 14)) - i * 0.3;
             if (room > most) {

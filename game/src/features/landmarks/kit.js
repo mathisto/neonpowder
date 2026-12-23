@@ -60,6 +60,15 @@ export class Build {
         this._pad();
     }
 
+    /** A flexible piste wand with a fabric sleeve and two retroreflective bands. */
+    wand(x, y, z, side, tall = 1) {
+        const pole = [0.065, 0.09, 0.125], dye = [0.025, 0.23, 0.38];
+        this.at(0, 0).bar([x, y - 0.32, z], [x, y + 1.12 * tall, z], 0.035, pole);
+        this.box(x + side * 0.13, y + 0.82 * tall, z, 0.16, 0.30 * tall, 0.025, dye);
+        for (const h of [0.61, 1.02]) this.box(x + side * 0.13, y + h * tall, z, 0.163, 0.031, 0.028, DARK, WHITE);
+        this.box(x, y + 0.16, z, 0.055, 0.18, 0.055, pole);
+    }
+
     /** Neon letters or digits facing uphill, `h` tall, centered on (x, y) at depth z. */
     text(text, x, y, z, h, glow, r = h * 0.055) {
         const w = h * 0.52, step = w * 1.45;

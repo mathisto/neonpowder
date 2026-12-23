@@ -11,7 +11,7 @@ import { whenReady } from "../../core/gpuUtil.js";
 import { S } from "../../core/settings.js";
 import { laneHalf, POND, pondR, pondWGSL } from "../../world/reserve.js";
 import { hash } from "../../terrain/park.js";
-import { Build, CYAN, DARK, litMaterial, MAGENTA, registerSolid, worldMesh } from "./kit.js";
+import { Build, CYAN, DARK, litMaterial, WHITE, STEEL, registerSolid, worldMesh } from "./kit.js";
 import vert from "./pond.vertex.wgsl?raw";
 import frag from "./pond.fragment.wgsl?raw";
 import foamVert from "./foam.vertex.wgsl?raw";
@@ -99,10 +99,6 @@ export class PondView {
     /** Lanterns around the water, and the speed it takes to cross, above the run-in. */
     _shore(slot, p) {
         const b = new Build(), s = p.site, y = (z) => p.line.y(z), level = p.y + 0.14;
-        const post = (x, z, g, i) => {
-            b.at(0, 0).bar([x, g - 0.5, z], [x, g + 0.75, z], 0.05);
-            b.at(i / 9, 1).neon([x, g + 0.75, z], [x, g + 1.25, z], 0.075, i % 2 ? CYAN : MAGENTA, 7);
-        };
         const n = 40;
         for (let i = 0; i < n; i++) {
             const a = (i / n) * Math.PI * 2;
@@ -112,22 +108,28 @@ export class PondView {
             for (let k = 0; k < 5; k++) r *= 1.17 / pondR(Math.cos(a) * POND.A * r, Math.sin(a) * POND.B * r, p.seed);
             const u = Math.cos(a) * POND.A * r, v = Math.sin(a) * POND.B * r;
             if (POND.U + u > POND.LEVEL1 - 1 || POND.U + u < POND.LEVEL0 + 1) continue;
-            post(p.x + v, p.z + u, level, i);
+            b.wand(p.x + v, level, p.z + u, Math.sign(v), 0.8);
         }
         // The board over the run-in: the speed that carries a rider across.
         const u = 84, z = s.z0 + u, g = y(z), w = laneHalf(2, u) + 2.4;
         b.at(0, 0);
-        for (const m of [-1, 1]) b.bar([p.x + m * w, g - 1, z + 0.3], [p.x + m * w, g + 9.6, z + 0.3], 0.16);
-        for (const dy of [6.2, 9.4]) b.bar([p.x - w, g + dy, z + 0.3], [p.x + w, g + dy, z + 0.3], 0.1);
-        b.box(p.x, g + 7.8, z + 0.25, 6.6, 1.45, 0.06, DARK);
-        b.text("75 KM/H", p.x, g + 7.8, z, 1.8, CYAN, 0.1);
-        b.neon([p.x - w, g + 9.75, z], [p.x + w, g + 9.75, z], 0.09, MAGENTA, 7);
+        // Cable-supported speed board. A single continuous tension member
+        // carries the sign, leaving the crossing open above the snow.
+        const ink = [0.018, 0.062, 0.095], pad = [0.035, 0.25, 0.36];
+        b.bar([p.x - w, g + 9.3, z], [p.x + w, g + 9.3, z], 0.056);
+        b.box(p.x, g + 7.78, z, 4.85, 1.09, 0.095, ink);
+        b.text("75 KM/H", p.x, g + 7.78, z - 0.19, 1.32, WHITE, 0.066);
         for (const m of [-1, 1]) {
-            b.neon([p.x + m * w, g + 0.3, z], [p.x + m * w, g + 9.75, z], 0.09, MAGENTA, 7);
-            for (let q = 92; q < 130; q += 6) {
-                const e = m * (laneHalf(2, q) + 0.8);
-                b.at(q / 30, 1).neon([p.x + e, y(s.z0 + q) + 0.35, s.z0 + q], [p.x + m * (laneHalf(2, q + 4) + 0.8), y(s.z0 + q + 4) + 0.35, s.z0 + q + 4], 0.07, CYAN, 6);
-                b.at(0, 0);
+            const x = p.x + m * w;
+            b.bar([x, g - 1, z], [x, g + 9.5, z], 0.115, STEEL, 8);
+            b.box(x, g + 1.05, z, 0.25, 1.2, 0.25, pad);
+            b.box(x, g + 1.88, z, 0.26, 0.075, 0.26, DARK, CYAN);
+            b.box(x, g + 9.54, z, 0.18, 0.08, 0.18, DARK, WHITE);
+            b.bar([p.x + m * 4.35, g + 8.87, z], [p.x + m * 4.35, g + 9.3, z], 0.045);
+            b.box(p.x + m * 4.45, g + 7.78, z - 0.11, 0.25, 1.09, 0.02, pad);
+            for (let q = 92; q < 132; q += 7) {
+                const xq = p.x + m * (laneHalf(2, q) + 0.8);
+                b.wand(xq, y(s.z0 + q), s.z0 + q, m);
             }
         }
         b.apply(slot.posts);

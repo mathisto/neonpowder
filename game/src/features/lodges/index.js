@@ -24,6 +24,7 @@ import { InstanceSet } from "../../render/hardware/hardware.js";
 import { depthMaterial, lodgeMaterial, pushShadows, smokeMaterial } from "./material.js";
 import { LODGE, RUN_PITCH, sitesIn, survey } from "./place.js";
 import { rentalCell, signSheet } from "./signs.js";
+import { boardContact, coping, withCoping } from "./boardRail.js";
 import { Solids } from "./solid.js";
 
 /**
@@ -52,6 +53,9 @@ export function create(game) {
     const hf = terrain.heightfield, world = { park, trees };
     const material = lodgeMaterial(game), smoke = smokeMaterial(game);
     const solids = new Solids(game);
+    (character.railSources ??= []).push({
+        railContact: (px, py, pz, p, v, vy, grounded) => boardContact(solids.sites, px, py, pz, p, v, vy, grounded),
+    });
     const shade = [], prepass = depthMaterial(scene, null);
     const meshes = [];
     let chimney = [2.35, 8.45, 1.1], time = 0;
@@ -117,6 +121,7 @@ export function create(game) {
                 s.y = ground(s);
                 if (s.y === undefined) continue;
                 solids.place(s);
+                if (s.kind === "board") s.coping = coping(s, terrain);
                 s.c = Math.cos(s.yaw);
                 s.n = -Math.sin(s.yaw);
                 s.tag = s.kind === "board" ? [s.brand + (s.ad === "b" ? 16 : 0), -1]
@@ -188,7 +193,9 @@ export function create(game) {
         async warmUp() {
             const [model, { ads }, signs] = await Promise.all([loadModel("lodge"), loadBrands(scene), signSheet(scene)]);
             chimney = model.meta.chimney;
-            for (const { m, part } of meshes) fill(m, model.parts[part]);
+            const parts = { ...model.parts };
+            for (const key of ["far", "shade"]) parts[key] = withCoping(parts[key]);
+            for (const { m, part } of meshes) fill(m, parts[part]);
             material.setTexture("adTex", ads);
             material.setTexture("signTex", signs);
             pushShadows(material, shadows);

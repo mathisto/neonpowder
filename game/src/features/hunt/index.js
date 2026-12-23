@@ -66,7 +66,7 @@ export function create(game) {
         value: (r) => Math.round(r.elapsed * 10) / 10,
         format: clock,
         rows: (r) => [["Hunts", String(wave)], ["Score", Math.round(r.tricks.score).toLocaleString("en-US")]],
-        start: () => { wave = 0; wait = FIRST; },
+        start: () => { wave = 0; wait = FIRST; game.placeRider(0, 0); },
     });
 
     hound.onCatch = () => {

@@ -138,6 +138,7 @@ export class Party {
             return;
         }
         if (old) this._close(old.phase !== PHASE.over);
+        if (!this.inRoom) this.g.placeRider(0, 0);
         this._open(kind);
     }
 
