@@ -7,8 +7,3 @@ export function scrub(ch) {
     const lateral = ch.edgeSlip ?? Math.abs(x * Math.cos(ch.facing) - z * Math.sin(ch.facing));
     return Math.min(1, Math.max(0, (lateral - 0.3) / 6));
 }
-
-export function edgeGain(speed, edge, packed, slide) {
-    const moving = Math.min(1, speed / 18);
-    return moving * (edge * (packed ? .46 : .42) + slide * (packed ? .32 : .22));
-}

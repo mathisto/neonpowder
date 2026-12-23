@@ -30,10 +30,23 @@ export class FieldAudio {
             const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
             if (beds.includes(name)) this.startLoop(name, buffer);
             this.buffers[name] = buffer;
-        }));
+        })).then(results => {
+            this.restoreBoard();
+            return results;
+        });
     }
 
-    startLoop(name, buffer) {
+    // Share a surviving slide recording with a missing board channel.
+    // Leave the failed decode visible in ready and buffers for diagnostics.
+    // Different offsets prevent correlated copies of the same waveform.
+    restoreBoard() {
+        const b = this.buffers;
+        if (!b.base && (b.slide || b.edge)) this.startLoop("base", b.slide || b.edge, 0.22);
+        if (!b.edge && (b.slide || b.base)) this.startLoop("edge", b.slide || b.base, 0.46);
+        if (!b.slide && (b.base || b.edge)) this.startLoop("slide", b.base || b.edge, 0.73);
+    }
+
+    startLoop(name, buffer, phase = 0) {
         const ctx = this.ctx;
         const source = ctx.createBufferSource(), gain = ctx.createGain();
         gain.gain.value = 0;
@@ -42,7 +55,7 @@ export class FieldAudio {
         const pan = ctx.createStereoPanner();
         const board = name === "base" || name === "edge" || name === "slide";
         source.connect(gain).connect(pan).connect(board ? this.snow : this.out);
-        source.start();
+        source.start(0, phase * buffer.duration);
         this.voices[name] = { source, gain, pan };
     }
 
@@ -71,7 +84,9 @@ export class FieldAudio {
         const firm = packed || ch.pipeRide?.active || ch.crust > 0.54;
         const cushion = firm ? 0 : clamp(ch.powder ?? ((ch.trackSink || 0) / 0.07));
         const level = (0.04 + 0.88 * normal) * (1 - 0.16 * cushion);
-        return this.hit(firm ? "firm" : "soft", level,
+        const name = firm ? "firm" : "soft";
+        const alternate = firm ? "soft" : "firm";
+        return this.hit(this.buffers[name] ? name : alternate, level,
             1.14 - 0.24 * normal - 0.09 * cushion, 0.09, "landing");
     }
 

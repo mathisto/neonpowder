@@ -8,7 +8,7 @@ import { scrub } from "./edgeMix.js";
 function recorder(hz=60) {
     const taps = {}, tones=[], hits=[];
     const fake = {
-        boost:0, ctx:{currentTime:0}, scan:0,
+        boost:0, ctx:{currentTime:0}, scan:0, buffers:{soft:true,firm:true},
         bed(name,level,rate,pan=0) { taps[name]={level,rate,pan}; },
         hit(...args) { hits.push(args); return true; },
         snow:{frequency:{setTargetAtTime(cutoff) {tones.push(cutoff);}}},
@@ -95,6 +95,27 @@ test("touchdown selects a recording and pitch by normal impact and cushioning",(
     assert.ok(hits[0][1]<hits[1][1] && hits[0][2]>hits[1][2]);
     assert.ok(hits[1][1]<hits[2][1] && hits[1][2]<hits[2][2]);
     assert.ok(hits.every(a=>a[4]==="landing"));
+});
+
+test("a missing board loop reuses a different offset of a surviving take",()=>{
+    const names=["base","edge","slide"];
+    for(let mask=0;mask<=7;mask++) {
+        const buffers={};
+        names.forEach((name,i)=>{if(mask & 1<<i) buffers[name]={name};});
+        const made=[];
+        FieldAudio.prototype.restoreBoard.call({buffers,startLoop:(name,buf,t)=>made.push({name,buf,t})});
+        assert.equal(made.length,mask ? 3-Object.keys(buffers).length : 0);
+        assert.equal(new Set(made.map(r=>r.t)).size,made.length);
+        for(const r of made) {
+            assert.equal(buffers[r.name],undefined);
+            assert.equal(buffers[r.buf.name],r.buf);
+            assert.ok(r.t>0 && r.t<1);
+        }
+    }
+    const {fake,hits}=recorder();
+    delete fake.buffers.firm;
+    FieldAudio.prototype.touchdown.call(fake,{landImpact:7},true);
+    assert.equal(hits[0][0],"soft");
 });
 
 test("unchanged targets do not enqueue more work, lift and machinery bypass the snow envelope",()=>{

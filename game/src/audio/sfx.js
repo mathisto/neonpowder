@@ -2,12 +2,7 @@ import { onAction, getInputContext } from '../core/bindings.js';
 /**
  * Field recordings, foley, and fallback Web Audio layers.
  *
- * FieldAudio drives the primary mix. Legacy fallback layers follow the rider:
- *   wind     band-passed noise whose pitch and level climb with speed, louder
- *            and brighter in the air, gusting slowly, panned by how fast the
- *            rider is turning so it swings across the ears through a carve.
- *   carve    the hiss of the edge: noise, amplitude-modulated by slow noise so
- *            it crunches. Powder sounds low and soft; a packed track is bright.
+ * FieldAudio drives the board and wind from decoded samples. Other layers:
  *   grind    a resonant metal scrape on rails.
  *   spin     a whoosh that follows the rotation rate in the air.
  *
@@ -22,7 +17,7 @@ import { onAction, getInputContext } from '../core/bindings.js';
 import { FieldAudio } from "./field.js";
 import { S } from "../core/settings.js";
 import { weather } from "../core/weather.js";
-import { scrub, edgeGain } from "./edgeMix.js";
+import { scrub } from "./edgeMix.js";
 import { input } from "../core/input.js";
 
 const MASTER = 0.8;
@@ -36,7 +31,6 @@ export class Sfx {
         this.ctx = null;
         this.muted = false;
         this._wasRail = false;
-        this._gust = 0;
         const start = () => {if(getInputContext()!=='capture')this._start();};
         for (const ev of ["keydown", "pointerdown", "touchend"]) window.addEventListener(ev, start, { passive: true });
         onAction('mute',()=>this.setMuted(!this.muted));
@@ -90,39 +84,6 @@ export class Sfx {
         this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
         const d = this.noise.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-
-        // ---- wind
-        this.windPan = ctx.createStereoPanner();
-        this.windPan.connect(this.master);
-        this.windGain = gain(ctx, 0, this.windPan);
-        this.windBp = filter(ctx, "bandpass", 400, 0.6, this.windGain);
-        this._loop(this.windBp);
-        // A higher whistle on top, for speed.
-        this.whistleGain = gain(ctx, 0, this.windPan);
-        this.whistleBp = filter(ctx, "bandpass", 1800, 3.5, this.whistleGain);
-        this._loop(this.whistleBp);
-
-        // ---- carve: noise through a band-pass, gain wobbled by slow noise.
-        this.carveGain = gain(ctx, 0, this.master);
-        this.carveAm = gain(ctx, 0.6, this.carveGain);
-        this.carveBp = filter(ctx, "bandpass", 1800, 0.9, this.carveAm);
-        this._loop(this.carveBp);
-        const am = filter(ctx, "lowpass", 26, 0.7, null);
-        const amDepth = gain(ctx, 1.6, this.carveAm.gain);
-        am.connect(amDepth);
-        this._loop(am);
-
-        // ---- corduroy: noise chopped at the rate the ridges pass under the
-        // edge (4.5 cm apart, so about 440 Hz at 20 m/s): the zipper buzz of a
-        // fresh groomed run.
-        this.cordGain = gain(ctx, 0, this.master);
-        this.cordAm = gain(ctx, 0.5, this.cordGain);
-        this._loop(filter(ctx, "bandpass", 2200, 1.1, this.cordAm));
-        this.cordOsc = ctx.createOscillator();
-        this.cordOsc.type = "triangle";
-        this.cordOsc.frequency.value = 300;
-        this.cordOsc.connect(gain(ctx, 0.5, this.cordAm.gain));
-        this.cordOsc.start();
 
         // ---- grind: resonant noise plus two detuned saws.
         this.grindGain = gain(ctx, 0, this.master);
@@ -224,37 +185,16 @@ export class Sfx {
         if (this.paused) return;
         const recorded = this.field.buffers;
         const t = ctx.currentTime;
-        const k = 0.06; // smoothing time constant, s
         const sp = Math.min(1, ch.speed / 32);
         const air = ch.grounded || ch.rail ? 0 : 1;
 
-        // Wind: gusts are a slow random walk.
-        this._gust += (Math.random() - 0.5) * dt * 3 - this._gust * dt * 0.8;
-        const gust = 1 + Math.max(-0.4, Math.min(0.6, this._gust));
-        this.windGain.gain.setTargetAtTime(recorded.alpine ? 0 : (0.07 + sp * sp * 0.8 + air * 0.18) * gust, t, 0.15);
-        this.windBp.frequency.setTargetAtTime(260 + sp * 900 + air * 300, t, 0.2);
-        this.whistleGain.gain.setTargetAtTime(recorded.alpine ? 0 : Math.max(0, sp - 0.45) * 0.12 * gust, t, 0.2);
-        this.whistleBp.frequency.setTargetAtTime(1400 + sp * 1400, t, 0.3);
-        const turn = Math.max(-1, Math.min(1, ch.carve * 1.5));
-        this.windPan.pan.setTargetAtTime(turn * 0.16, t, 0.12);
-
-        // Carve: only with the board on the snow.
-        const onSnow = ch.grounded && !ch.rail ? 1 : 0;
+        // Recorded board and airflow. No parallel procedural voices.
         const edge = 0.35 + 0.65 * Math.min(1, Math.abs(ch.carve) * 1.4);
         const surface = ch.surface || "powder";
-        const groomed = surface === "groomed" ? 1 : 0;
-        const packed = surface === "track" || groomed ? 1 : 0;
-        const whale = surface === "whale" ? 1 : 0;
+        const packed = surface === "track" || surface === "groomed";
         const slide = scrub(ch);
         this.field.update(ch, cam, solids, 5 * S.windStrength * weather.windScale,
             S.windDirection * Math.PI / 180, packed, edge, slide, air, dt);
-        this.carveGain.gain.setTargetAtTime(recorded.base && recorded.edge ? 0 : onSnow * edgeGain(ch.speed, edge, packed, slide), t, k);
-        // A whale is wet machine snow: a low, heavy hush.
-        this.carveBp.frequency.setTargetAtTime(whale ? 520 : packed ? 3200 : 900 + 900 * edge, t, 0.08);
-        this.cordGain.gain.setTargetAtTime(recorded.edge ? 0 : onSnow * groomed * Math.min(1, ch.speed / 14) * 0.075, t, 0.08);
-        this.cordOsc.frequency.setTargetAtTime(Math.min(900, Math.max(40, ch.speed / 0.045)), t, 0.05);
-        this.carveBp.Q.setTargetAtTime(packed ? 1.4 : 0.7, t, 0.1);
-
         // Grind.
         const rail = ch.rail ? 1 : 0;
         this.field.nearby("rail", rail * (0.4 + sp * 0.64), 0.94 + sp * 0.48);
