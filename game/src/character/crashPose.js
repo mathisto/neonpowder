@@ -76,6 +76,7 @@ export class CrashPose {
         this.offset = new Float64Array(9);
         this.velocity = new Float64Array(9);
         this.local = new Float64Array(3);
+        this.wrist = new Float64Array(6);
         this.active = false;
     }
 
@@ -93,7 +94,10 @@ export class CrashPose {
         this.jolt = dt > 0 ? clamp(fig._jolt || 0, -7, 7) : 0;
         this.kickX = this.first ? clamp(oldX - ch.velocity.x, -9, 9) : 0;
         this.kickZ = this.first ? clamp(oldZ - ch.velocity.z, -9, 9) : 0;
-        const u = clamp(ch.bail / 0.38, 0, 1);
+        // Load the joints over the first few frames, then give the rider
+        // enough time to draw the arms back in before control returns.
+        this.elapsed = (this.first ? 0 : this.elapsed) + dt;
+        const u = Math.min(1, this.elapsed / 0.09, ch.bail / 0.55);
         this.weight = u * u * (3 - 2 * u);
     }
 
@@ -132,9 +136,22 @@ export class CrashPose {
             out[i] = m ? p[k] * m[a] + p[k + 1] * m[a + 1] + p[k + 2] * m[a + 2] : p[k + i];
         }
         const project = (axis) => out[0] * basis[axis] + out[1] * basis[axis + 1] + out[2] * basis[axis + 2];
-        const right = hip ? clamp(project(0), -0.24, 0.24) : side * clamp(side * project(0), 0.025, 0.53);
-        const up = hip ? clamp(project(3), 0.285, 0.75) : clamp(project(3), -0.52, 0.43);
-        const front = hip ? clamp(project(6), -0.31, 0.22) : clamp(project(6), -0.32, 0.52);
+        let right = hip ? clamp(project(0), -0.24, 0.24) : side * clamp(side * project(0), 0.025, 0.53);
+        let up = hip ? clamp(project(3), 0.285, 0.75) : clamp(project(3), -0.52, 0.43);
+        let front = hip ? clamp(project(6), -0.31, 0.22) : clamp(project(6), -0.32, 0.52);
+        if (!hip) {
+            // The world-space hand may hit a joint stop as the board rolls.
+            // Limit the correction in shoulder space before solving the elbow.
+            const q = k - 3, last = this.wrist;
+            if (!this.first) {
+                const dx = right - last[q], dy = up - last[q + 1], dz = front - last[q + 2];
+                const factor = Math.min(1, 2.15 * dt / Math.max(1e-6, Math.hypot(dx, dy, dz)));
+                right = last[q] + factor * dx;
+                up = last[q + 1] + factor * dy;
+                front = last[q + 2] + factor * dz;
+            }
+            last[q] = right; last[q + 1] = up; last[q + 2] = front;
+        }
         const reach = hip ? 1 : Math.min(1, 0.529 / Math.hypot(right, up, front));
         for (let i = 0; i < 3; i++) out[i] = reach * (basis[i] * right + basis[i + 3] * up + basis[i + 6] * front);
         for (let i = 0; i < 3; i++) {
@@ -181,7 +198,7 @@ export class CrashPose {
                 hi = Math.min(hi, sign > 0 ? 2.55 - bend : bend - 0.1);
             }
             for (let i = 0; h > 0 && i < n; i++) {
-                v = clamp((v + (torque - freq * freq * x) * h) / (1 + 0.97 * freq * h), -9, 9);
+                v = clamp((v + (torque - freq * freq * x) * h) / (1 + 0.97 * freq * h), -5.5, 5.5);
                 x += v * h;
                 if (x < lo || x > hi) {
                     x = clamp(x, lo, hi);

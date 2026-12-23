@@ -530,7 +530,9 @@ async function boot() {
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
-        character.trackSink = contact._offset;
+        // When replay hands back a frozen frame its captured pose already
+        // includes the previous contact sample. Advance only on a live tick.
+        if (dt > 0) character.trackSink = contact._offset;
         figure.update(dt);
         // Board base sits under the ankles, which the figure sinks into the snow.
         // The board's base sits 6 cm under the foot plant (the boot soles).
