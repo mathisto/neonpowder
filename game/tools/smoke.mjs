@@ -23,7 +23,7 @@ export default async ({ run, shot, log }) => {
         const g = SNOWFLOW;
         g.results.close();
         g.menu.open();
-        const pages = g.menu.pages.map((p) => p.tab.textContent);
+        const pages = g.menu.pages.map((p) => p.name);
         g.menu._page(0);
         await g.ride(0.1);
         return pages;
