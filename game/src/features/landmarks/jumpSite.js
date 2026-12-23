@@ -1,7 +1,7 @@
 /**
  * What stands on the big jump: course wands and arches down the in-run,
  * pointed arches to ride through, two towers with the name strung between
- * them, a lit edge on the lip, and distance boards down the landing. The
+ * them, and distance boards down the landing. The
  * boards count meters down the hill from the lip, as the card does.
  */
 
@@ -87,7 +87,6 @@ export function buildJump(s, y, best) {
     const b = new Build();
     const at = (u) => s.z0 + u;
     const Y = (u) => y(at(u));
-    const k = jumpKicker(s);
 
     // The opening narrows at the takeoff. Paired markers converge with it.
     for (let u = 6; u < 154; u += 8) {
@@ -146,10 +145,6 @@ export function buildJump(s, y, best) {
         b.bar([s.x + i * 2.2, sy - 3.4, sz + 0.8], [s.x + (i + (i % 2 ? 1 : -1) * 0.5) * 2.2, sy + 3.4, sz + 0.8], 0.05, STEEL, 4);
     }
     b.text(JUMP_NAME.toUpperCase(), s.x, sy, sz - 0.6, 4.1, MAGENTA, 0.17);
-
-    // ---- the lip: a lit edge under the takeoff and up both sides of the kicker
-    const lipY = Y(JUMP.LIP) + k.H - 0.12, hw = k.W / 2;
-    b.neon([s.x - hw, lipY, at(JUMP.LIP) + 0.12], [s.x + hw, lipY, at(JUMP.LIP) + 0.12], 0.1, CYAN, 8);
 
     // ---- distance boards down both sides of the landing
     for (const d of BOARDS) {

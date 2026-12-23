@@ -442,7 +442,7 @@ export class Sfx {
         o.stop(t + dur + 0.05);
     }
 
-    /** Recorded cloth and snow take the first contact. Subsequent hits come from actual thuds. */
+    /** Cloth and snow take the first contact. Subsequent hits come from actual thuds. */
     _snowHit(hit, distanceGain = 1) {
         if (!this.impact) return false;
         const ctx = this.ctx, source = ctx.createBufferSource(), gain = ctx.createGain();

@@ -265,7 +265,11 @@ async function boot() {
     const placeRider = (x, z, { facing = 0, speed = 8 } = {}) => new Promise((done) => {
         const ch = character;
         if (moving) moving.done();
+        // Hunt releases its captive in pre(), after Results queues Ride again
+        // but before Runs consumes it. A respawn must preserve that request.
+        const restart = input.runPressed;
         flushInput();
+        input.runPressed = restart;
         contact.resetStroke();
         ch.launchFrom("place", Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
         ch.facing = facing;

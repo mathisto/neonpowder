@@ -188,6 +188,9 @@ const STILL = { vx: 0, vy: 0, vz: 0 };
 export const STANCE_YAW = Math.PI * 0.46;
 
 export class CharacterController {
+    // Local device flushes are independent of the rider pose saved by replays.
+    #cancelId;
+
     /**
      * @param {{ heightAt(x:number,z:number):number, normalAt(x:number,z:number,out:Vector3):Vector3 }} terrain
      */
@@ -368,8 +371,8 @@ export class CharacterController {
      * @param {import("../core/camera.js").CameraRig} rig
      */
     update(dt, rig) {
-        if (!this.input && this._cancelId !== padInput.cancelId) {
-            this._cancelId = padInput.cancelId;
+        if (!this.input && this.#cancelId !== padInput.cancelId) {
+            this.#cancelId = padInput.cancelId;
             this.cancelCharge();
         }
         // Paused (the overlay's freeze): nothing moves, and nothing divides by 0.

@@ -28,18 +28,18 @@ export const PROUD = 0.006;
 /** From the side of the deck in to where its edge is cut, and out to the banner's foot, m. */
 const EDGE = 0.42, FOOT = 0.04, BUILT_FOOT = -0.14;
 /** The dyed side line's width inside the edge, and how far in the skin goes, m. */
-const DYE = 0.26, INNER = 1.0;
+const DYE = 0.15, INNER = 1.0;
 const UP_LIP = 0.95;
 /** The terrain's height map has a value every so far, at the middle of each step, m. */
 const TEXEL = 0.5;
 
 /** The dye, as terrain/park.js `kickPaint` has it. */
-const LIME = [0.45, 0.92, 0.08], VIOLET = [0.42, 0.14, 0.98], MAGENTA = [0.95, 0.08, 0.62], CYAN = [0.02, 0.80, 0.96];
+const PINE = [0.055, 0.33, 0.22], BLUE = [0.045, 0.20, 0.49], CRANBERRY = [0.46, 0.085, 0.17], TEAL = [0.055, 0.30, 0.42];
 const WHITE = [1, 1, 1];
 const soak = (c) => c.map((v) => Math.min(1, (v * 0.92 + 0.04) * 1.12));
 
 export function dyeOf(k) {
-    return k.rail ? CYAN : k.H < 1.6 ? LIME : k.H < 2.1 ? VIOLET : MAGENTA;
+    return k.rail ? TEAL : k.H < 1.6 ? PINE : k.H < 2.1 ? BLUE : CRANBERRY;
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -199,7 +199,7 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
             o[6] = m[0]; o[7] = row ? r0 + (r1 - r0) * clamp(m[1], 0, 1) : m[1];
         });
     };
-    const dye = soak(led ? (led === "pink" ? MAGENTA : CYAN) : dyeOf(k));
+    const dye = soak(led ? (led === "pink" ? CRANBERRY : TEAL) : dyeOf(k));
     const snow = (tint = WHITE, lit = 0) => kit.look({ tint, rough: 0.9, kind: SNOW, lit });
 
     // ------------------------------------------------------------ the deck
@@ -207,7 +207,7 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
     // step with those the terrain shader combs into the middle (`parkDeck`).
     const edge = hw - EDGE, line = edge - DYE, inner = led ? 0 : Math.max(0, hw - INNER);
     const foot = led ? 0 : L * 0.3;
-    const us = led ? breaks(0, L, 0.5, [L - 0.45, L - 0.05]) : breaks(foot, L, 0.5, [L - UP_LIP, L - 0.6, L - 0.45, L - 0.05]);
+    const us = led ? breaks(0, L, 0.5, [L - 0.335, L - 0.105]) : breaks(foot, L, 0.5, [L - UP_LIP, L - 0.6, L - 0.335, L - 0.105]);
     const sink = (u, v) => {
         // Its inner edges dive under the terrain's snow.
         if (led) return 0;
@@ -222,8 +222,8 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
         for (let j = 0; j + 1 < vs.length; j++) {
             const v0 = vs[j], v1 = vs[j + 1], vm = Math.abs(v0 + v1) / 2;
             if (!led && um < L - UP_LIP && vm < inner) continue;
-            const dyed = vm > line || (um > L - 0.45 && um < L - 0.05);
-            snow(dyed ? dye : WHITE, dyed && led ? 0.5 : 0);
+            const dyed = vm > line || (um > L - 0.335 && um < L - 0.105);
+            snow(dyed ? dye : WHITE, dyed && led ? 0.11 : 0);
             const s = Math.floor((v0 + v1) / 2 / 0.63) * 0.63;
             patch(u0, u1, 1, v0, v1, vm > line ? roll : 1, "cord", (u, v) => [u / 4, (v - s) / 0.63], sink);
         }
@@ -265,7 +265,7 @@ export function rampKit(k, base, { led = null, far = false, brand = HOUSE } = {}
     /** How far down the cloth from its head a place is, m. */
     const down = (u, v) => Math.hypot(prof(Math.min(u, L)) * (wide(edge) - wide(v)), Math.abs(v) - edge);
     const low = hw - (led ? BUILT_FOOT : FOOT);
-    const paint = led ? [0.17, 0.060, 0.42] : dye.map((v) => v * 0.92);
+    const paint = led ? [0.038, 0.081, 0.12] : dye.map((v) => v * 0.92);
     const tall = H > 0.9, nu = Math.max(4, Math.ceil((L - foot) / (far ? 1.2 : 0.6)));
     /** Snow banked along the banner's foot on side `s`; how far out the cloth is bare to, by u. */
     const bank = (s) => {
