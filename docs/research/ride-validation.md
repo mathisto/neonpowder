@@ -39,6 +39,18 @@ In a separate pair of instrumented 45 second nights, evaluating the same static 
 
 A new 90 second pair on 1cd9623 in confirm had one miss per ride. Day recorded 10,798 intervals with p95 10.0, p99 11.1 and worst 16.8 ms at 2894 m. This interval included 3.3 ms of lift work and 2.3 ms of snow gun work at a terrain publication. Night recorded 10,797 intervals with p95 10.1, p99 11.4 and worst 17.0 ms at 1763 m including 6.2 ms in feature simulation. Each crossed 17 terrain publications. The day miss is the first over-budget publication in this series. Snow guns now check both heights on every publication and reuse their ballistic solution only for exactly equal inputs. The live streaming test changes one endpoint at a time, compares to a cold solve and removes and restores coverage.
 
+### When the browser has little idle time
+
+The 2157da4 gun checks passed. The day run in guns finished 10,793 intervals at p95 9.9, p99 11.1 and worst 15.8 ms with zero misses. Night recorded 10,785 intervals at 10.3/11.6/82.9 ms with six misses. All 34 publication frames were under budget. The worst night interval included 73 ms in feature drawing at 1416 m, well away from publication.
+
+A controlled diagnostic capped reported idle time at 0.5 ms. At 1415 m the original survey fell behind and forced 123.8 ms of placement into one lodge draw. Under that condition the browser cannot meet the survey's three-millisecond reserve. The fallback in 5ded010 starts after 38 ms without idle progress, takes up to 0.85 ms of work between yield points, and leaves the terrain publication and first follow-up frame alone. One candidate can still take longer. The original and revised 50 second rides in busy recorded 8 and 2 misses. Worst lodge draw fell from 123.8 to 2.4 ms. A separate 62.1 ms gap with 5.7 ms measured game work remained. The first test used a scratch wrapper. For a repeat use BUSY=1 with DETAIL=1 and MODE=loop.
+
+### Nighttime collision and recovery
+
+With X=0, Z=0, MODE=carve, NPCS=8 and SECONDS=45, a pilot steers through six-metre arcs around piste zero using the normal input channel. The reference and candidate each hit an obstacle at night near 721 m and both rode the day path without a bail. The baseline oldturns day/night recordings had 3/2 misses with p95 9.9/10.0, p99 11.3/11.1 and worst 30.6/66.7 ms. The first turns pair had 1/1 misses with p95 9.8/10.0, p99 10.8/11.2 and worst 17.2/66.5 ms. Rider paths can diverge after crossings and contact. These measurements include recovery after the collision.
+
+The 36 second Chromium diagnostic in turns/crowd.json.trace.json recorded a 71.64 ms raster task overlapping a 67.3 ms interval during recovery. Hiding the red crash vignette cleared the task, with a worst interval of 14.8 ms. The selected fix bf3b67a keeps the full gradient and timing and lets the compositor own its opacity. That trace in turns/layer.json.trace.json had no long Dawn task and a worst interval of 15.7 ms. All three trials actually crashed. The browser can allocate an extra full-screen layer for this hint. Separate 90 second forced runs do not reliably exercise a player crash.
+
 ### Deep drift
 
 On seed 7, the largest sampled half-metre lateral grade in the drift function was 0.470 near x 40.25, z 2614. The one-metre sampled full surface there had absolute grade 0.357. In tools/drift-crossing.mjs the live rider came within 5.3 cm, 2.4 cm and 0.9 cm of the sample at 30, 60 and 144 Hz respectively. Every sample stayed grounded without a bail. The snapshots and drift.json in fair document that short traverse. This checks the sampled patch only.
@@ -58,6 +70,42 @@ The baseline missed at 309 m in both lighting conditions. A separate 30 second m
 | Fade in place | No long Dawn task or over-budget interval |
 
 The short traces are trace-base, noair, layer, warm, overlay, shadow, static and fade JSON files. The preview and loading-text trials use the Earth glide model, putting the timer at about 307 m. The other diagnostic comparisons use the baseline code with a CSS override. The selected change retains the 200 ms opacity transition and removes the six-pixel vertical slide. This identifies a rendering trigger on this machine. Chromium did not expose the exact driver operation.
+
+## Combined repeat
+
+The second full Mill pair in confirm kept the race rules and timer fix. Infinite results in recovery and carve use 5ded010. The final two changes after that Mill capture affect the crash tint and the Infinite lodge survey. The timed Mill feature set excludes lodges and neither timed ride crashed. All tests use the same resolution and quality.
+
+| Run | Intervals | p95 | p99 | Worst | Over budget | Terrain updates | Max CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mill day | 21,701 | 9.3 | 10.5 | 15.6 | 0 | 19 | 8.9 |
+| Mill night | 21,702 | 9.5 | 10.4 | 15.7 | 0 | 19 | 9.2 |
+| Infinite fixed day, 90 s | 10,797 | 9.8 | 10.7 | 19.3 | 1 | 17 | 10.1 |
+| Infinite fixed night, 90 s | 10,797 | 10.0 | 11.1 | 17.2 | 1 | 17 | 11.9 |
+| Infinite steering day, 45 s | 5,397 | 9.8 | 10.8 | 20.0 | 4 | 7 | 12.5 |
+| Infinite steering night, 45 s | 5,398 | 9.9 | 11.0 | 17.4 | 1 | 6 | 10.0 |
+
+At 2020 m the 19.3 ms interval included 6.2 ms of game CPU. At 2402 m the 17.2 ms interval included 9.4 ms of game CPU with 3.4 ms of rail work. The steering pair reached 1231 m by day and 1090 m at night. It included one night crash. The crash recovery hitch did not recur. One daytime steering miss coincided with a terrain update at 17.6 ms. The 50 second controlled BUSY repeat had 5,996 intervals, 10.0/11.1/15.4 ms p95/p99/max and no misses. Peak lodge draw was 1.9 ms. These are measured results from short runs. No physical display guarantee follows from them.
+
+## Last verification on 5ded010
+
+For the last Infinite rides, leave DETAIL=0. This removes the extra per-system timing wrappers. Engine CPU, real callback intervals, publication counters, field audio, eight NPCs, terrain quality and resolution remain enabled. The 90 second fixed route starts at the benchmark default. The 45 second carve route uses X=0 Z=0. Day and night run sequentially, each in a fresh hidden browser. A run with and a run without timing wrappers do not establish causality.
+
+| Local capture | Frames | p95 ms | p99 ms | Worst ms | Misses | Max CPU ms | Terrain updates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| summit, Mill day | 21,701 | 9.3 | 10.5 | 16.0 | 0 | 8.7 | 19 |
+| summit, Mill night | 21,698 | 9.3 | 10.4 | 16.5 | 0 | 9.9 | 19 |
+| lean, day | 10,798 | 9.8 | 10.8 | 15.3 | 0 | 9.9 | 17 |
+| lean, night | 10,798 | 10.0 | 11.0 | 16.3 | 0 | 11.6 | 17 |
+| lean-turns, day | 5,398 | 9.9 | 10.8 | 16.0 | 0 | 12.6 | 7 |
+| lean-turns, night | 5,397 | 10.0 | 11.0 | 15.9 | 0 | 10.8 | 6 |
+
+Across all six rides the final-results.json report records 75,790 intervals and 85 terrain updates. Mill took 180.87 and 180.85 seconds on the course clock with nine launches and zero bails in each run. The night Infinite pilot crashed once and resumed riding. Both fixed paths reached 3 km. The day and night steering tests reached 1230 and 1091 m. These data establish a clean pair for each workload. They do not erase the instrumented misses above or prove an uninterrupted display lock.
+
+### Test record
+
+The main checkout's .scratch/recovery-qa/summary retains each failure and the outcome of the repeat. All 470 game tests and three tool tests passed. ESLint, the production build and smoke passed. Vite still warns about chunks over 500 kB. All 31 non-music checks passed either initially or on repeat. Avalanche and field probes initially failed at import with Chromium ERR_NETWORK_CHANGED on loopback. The expert Drifthound pair scored zero successful escapes on the first run and one on repeat with the same test. An earlier build recorded two. Treat difficulty as variable. Avoid tuning the hound solely on two trials. A previous controls load failure also recovered, and the final controls check passed on its first attempt.
+
+Music rendering and musical cue checks were excluded. The non-musical Aurora rules were run separately from the soundtrack check with the score disabled. Day and fair-mode exclusion, gravity held through landing and restoration of scoring all passed. Perceptual balance, stick response, accessibility with actual devices and player preference remain open.
 
 ## Reproduce
 

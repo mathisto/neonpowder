@@ -16,6 +16,10 @@ Use the same browser profile as last night to check bindings, graphics and saves
 - Turn out into soft snow, scrub the tail and circle across the line. Look at the downhill ridge, the narrower settled cut and the second spray. Try the same thing near a tree after dislodging snow. Use Pause → Photo mode to inspect the surface from grazing height. Resume and check that the rider and camera return.
 - In a halfpipe, brake nearly to a stop and try to leave down the fall line. Try carrying speed over the lip. Note any repeated uphill wobble or a board disappearing under a boot.
 
+## Night recovery
+
+On Infinite, a crash under lights exercises the full-screen edge tint. Check whether the camera and snow keep moving as red fades. There is a short intentional slow-motion beat at impact. The performance regression was a later stop during recovery. A location near 721 m on seed 7 triggered the automatic test. Your line can miss that obstacle.
+
 ## Compare the views
 
 Look in the root checkout under .scratch/overnight/before and .scratch/overnight/after. The numbered PNGs use matched camera targets and distance in metres. Compare mill272 for the first roller, mill1180 for the exposed shoulder, mill1770 for the mill approach and mill2920-night for the gantry. The inf series uses seed 7. Pose files preserve exact camera headings and rider positions. These are stationary views from the terrain revision before the final gravity and air counter changes. Use the live rides to judge motion.
