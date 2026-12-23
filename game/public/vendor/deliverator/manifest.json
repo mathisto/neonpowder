@@ -2,12 +2,12 @@
   "schema": 1,
   "library": "mathisto/the-deliverator",
   "version": "0.2.0-preview.3",
-  "revision": "e7d7c25720e5825388a631e38a38ba48f9be44af",
-  "source_dirty": true,
-  "snapshot_sha256": "c22cf81743247fda8514f146542dbd2281705ee6f0f81b8e6c6f76def046818f",
+  "revision": "479771ffb5d67a8ea8b05eeffe8561e64cc3058d",
+  "source_dirty": false,
+  "snapshot_sha256": "10b37912e5716e87bc60fbf186d5bc2b0967f8497772aeee826e3ed733a3a7cb",
   "files": {
     "palette/signal.css": "50060a64ca3bb5c365b9c65fc7b5bf8a54b365a4d4cb59f5bf3e4ec7538c1733",
-    "ui/tokens.css": "9755ab048093c5df684e05cdebee935bfee913e0de4bc2f341f2ba8766e32a00",
+    "ui/tokens.css": "d529430d85847d3ef64ebc15470297b20e319759d8a27591d2285aa305a24fa5",
     "ui/controls.css": "a69703dd275ef414b1e7a93a2b7952686759fa655ca28a8e1c7e20fe3546315e",
     "ui/links.css": "90c6eb9a44bede46c604f244b062998df48e49ce6393355065f8b0552dabeff5",
     "ui/motion.css": "5b8b4f360e22a0cb79f7edb16a43c5b6d21095a2f90c8e75ccd171922127864e",
@@ -20,7 +20,12 @@
     "assets/fonts/LICENSE-IOSEVKA.md": "4ba53c7c1cb39279aae5f8d7d22054c485c71169920e5a36ed098b115e2e3c5d",
     "assets/fonts/NOTICE-WORKSHOP.md": "5c8ebce94c2fdb93e09c88bb3d99f4bb5ecc69f144dfbbc3206a2de921fb175e",
     "assets/fonts/workshop-source.json": "e210cb194c86c62f80e2cde46adb5a98f8fbf2e192997f53d4336a1946edc1f2",
-    "assets/fonts/iosevka-source.json": "75d84e76e66d4670093283d4a4c7f7663257570dfc2f20db75887e148611dbe2"
+    "assets/fonts/iosevka-source.json": "75d84e76e66d4670093283d4a4c7f7663257570dfc2f20db75887e148611dbe2",
+    "assets/fonts/dm-sans-400.ttf": "b0ae3e89a7d3ef2b1838bb4b1ceb0b17cc3435af061eee809d76aa623ff116e9",
+    "assets/fonts/dm-sans-500.ttf": "376427b5322148d8de1e03f263bcca4935a2d60ba71d9f94f4947ab664c711ae",
+    "assets/fonts/jetbrains-mono-400.ttf": "44ce4a84f20d60f24539bd0cef11f79c29e38609e0f8adf18551c9794a5d9dc3",
+    "assets/fonts/LICENSE-dmsans.txt": "2af94f4fb533be8fa23282eb33e08ca311ddf47c2f32777e2040b282deeec65c",
+    "assets/fonts/LICENSE-jetbrainsmono.txt": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d"
   },
   "runtime": "native-composition-subset"
 }

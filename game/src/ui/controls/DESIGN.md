@@ -13,7 +13,7 @@ The existing pause dialog owns navigation and native modal focus containment.
 At narrow widths the action list precedes the selected detail.
 
 Deliverator Signal ink, frost, muted text, action blue and focus yellow use
-semantic tokens. Workshop Text Sans reads the controls. Neon Powder keeps its
+semantic tokens. DM Sans labels the controls. JetBrains Mono aligns technical values. Neon Powder keeps its
 Sedgwick pause title and all game artwork/type. The device drawings are original
 physical geometry, with bindings taken only from core/actions and core/bindings.
 Generic positional controller labels are the default; a manual label-family
@@ -23,8 +23,7 @@ device IDs. Bright/dark HUD previews are explicitly illustrative.
 The native vendor subset is an exact snapshot of used canonical assets, with
 licenses and a hash manifest. `source_dirty` records its actual local state;
 the snapshot hash, rather than the revision alone, identifies these bytes.
-The bridge distributes only the two used Workshop regular faces and Aile's
-common/Unicode fallback, not unused components or font families. Font faces
+The bridge uses Studio fonts and Aile fallback. Archived Workshop faces remain in the snapshot for legacy comparisons. Font faces
 load on demand. The native font declaration adapter lives in menuFonts.css.
 The bridge preserves pre-existing product palette variables on the body so
 the library's root palette cannot recolor the riding HUD.

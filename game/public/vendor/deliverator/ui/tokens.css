@@ -5,12 +5,12 @@
   --dv-control-edge: var(--muted); --dv-focus: var(--accent); --dv-action: var(--blue);
   --dv-selection: var(--accent); --dv-identity: var(--accent);
   --dv-action-ink: var(--bg); --dv-danger: var(--red); --dv-success: var(--green); --dv-warning: var(--yellow);
-  --dv-font: 'Deliverator Workshop Text Sans', 'Iosevka Aile', sans-serif;
-  --dv-heading-font: 'Deliverator Workshop Text Sans', 'Iosevka Etoile', serif; --dv-heading-weight: 400; --dv-heading-tracking: -.015em;
-  --dv-reading-font: 'Deliverator Workshop Text Sans', 'Iosevka Aile', sans-serif; --dv-reading-size: 18px;
-  --dv-code: 'Deliverator Workshop Mono Sans', 'Iosevka', ui-monospace, monospace;
-  --dv-breadcrumb-font: 'Deliverator Workshop Mono Sans', 'Iosevka', ui-monospace, monospace;
-  --dv-control-font-size:16px; --dv-control-font-weight:400;
+  --dv-font: 'DM Sans', 'Iosevka Aile', Arial, sans-serif;
+  --dv-heading-font: var(--dv-font); --dv-heading-weight: 500; --dv-heading-tracking: -.03em;
+  --dv-reading-font: 'DM Sans', 'Iosevka Aile', Arial, sans-serif; --dv-reading-size: 18px;
+  --dv-code: 'JetBrains Mono', 'Iosevka', ui-monospace, monospace;
+  --dv-breadcrumb-font: 'JetBrains Mono', 'Iosevka', ui-monospace, monospace;
+  --dv-control-font-size:16px; --dv-control-font-weight:500;
   --dv-control-radius: 8px; --dv-panel-radius: 12px;
   --dv-target: 44px; --dv-gap: 8px; --dv-section-gap: 32px;
   --dv-space-1:4px; --dv-space-2:8px; --dv-space-3:12px; --dv-space-4:16px;
@@ -22,7 +22,7 @@
 }
 
 /* Compact changes spacing, never the minimum interaction target. Inherits locally. */
-[data-dv-density=compact] { --dv-gap:4px; --dv-panel-padding:16px; --dv-control-padding:7px 10px; --dv-section-gap:24px; }
+[data-dv-density=compact] { --dv-option-height:var(--dv-target); --dv-option-inset:var(--dv-space-1); --dv-gap:4px; --dv-panel-padding:16px; --dv-control-padding:7px 10px; --dv-section-gap:24px; }
 
 /* Syntax belongs to the selected palette, including embedded code studies. */
 :root{--dv-syntax-text:var(--fg);--dv-syntax-comment:var(--muted);--dv-syntax-number:var(--orange);--dv-syntax-call:var(--cyan);--dv-syntax-symbol:var(--yellow);--dv-syntax-keyword:var(--magenta);--dv-code-surface:var(--bg-alt)}

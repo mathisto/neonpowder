@@ -41,6 +41,9 @@ export default async ({ page, run, shot, log }) => {
     await press("ArrowUp");
     await press("Enter");
     assert.equal(await run(() => document.activeElement.labels[0].textContent), "Device");
+    await page.evaluate(() => document.fonts.ready);
+    assert.match(await page.locator(".ctl-action .ctl-binding-summary").first().evaluate(el => getComputedStyle(el).fontFamily), /DM Sans/);
+    await photo("studio-controls");
     await page.locator('[data-action="turnRight"]').click();
     assert.equal(await run(() => document.activeElement.dataset.focus), "turnRight-change-0");
     await press("Escape");
