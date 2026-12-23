@@ -36,7 +36,7 @@ import "./clips.css";
 import { addOption } from "../../ui/options.js";
 import { input } from "../../core/input.js";
 import { Film } from "./director.js";
-import { judge, QUIET, TELL } from "./moments.js";
+import { judge, beats, TELL } from "./moments.js";
 import { LEAD_IN, Playback } from "./playback.js";
 import { CLIP_MAX, Recorder } from "./recorder.js";
 import { VideoMaker } from "./video.js";
@@ -180,7 +180,10 @@ class Clips {
     }
 
     _syncButton() {
-        if (this.bestBtn) this.bestBtn.hidden = !(this.enabled && this.best);
+        if (!this.bestBtn) return;
+        this.bestBtn.hidden = !(this.enabled && this.best);
+        this.bestBtn.textContent = this.best?.info.kind === "kill" ? "Watch the Drifthound catch"
+            : this.best?.info.kind === "bail" ? "Watch the crash" : "Watch the best moment";
     }
 
     // ---------------------------------------------------------------- moments
@@ -193,7 +196,7 @@ class Clips {
     /** A moment just happened: keep it if it beats the one still running out. */
     _propose(m) {
         const p = this._pending;
-        if (m.weight <= QUIET || (p && p.weight >= m.weight)) return;
+        if (!beats(m, p)) return;
         const at = this.recorder.time;
         this._pending = { ...m, at, from: at - m.air, due: at + (TAIL[m.kind] ?? 2) };
     }
@@ -210,7 +213,14 @@ class Clips {
     _commit() {
         const m = this._pending;
         this._pending = null;
-        if (!m || (m.weight < TELL && this.best && this.best.info.weight >= m.weight)) return;
+        if (!m) return;
+        // A catch can end the run while a trick is still copying. File
+        // that tape before choosing which of the two tapes can be reused.
+        if (this._new) {
+            this.recorder.flush();
+            this._filed();
+        }
+        if (m.weight < TELL && !beats(m, this.best?.info)) return;
         const start = Math.min(m.from - 2.4, m.at - 4) - LEAD_IN;
         this._new = this._cut(m, this.recorder.time - start);
     }
@@ -228,7 +238,7 @@ class Clips {
         this._new = null;
         this.last = c;
         if (c.info.weight >= TELL) this._promptT = PROMPT;
-        if (!this.best || c.info.weight > this.best.info.weight) this.best = c;
+        if (beats(c.info, this.best?.info)) this.best = c;
     }
 
     // ----------------------------------------------------------------- phases
@@ -261,6 +271,7 @@ class Clips {
     }
 
     _newRun() {
+        this._new = null;
         this._pending = null;
         this.best = null;
         this._promptT = 0;

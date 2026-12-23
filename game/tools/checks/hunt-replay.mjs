@@ -1,7 +1,7 @@
 /**
  * The kill in a replay: `npm run probe -- tools/checks/hunt-replay.mjs`
  *
- * A catch in a timed run is the best moment of it. Played again, the rider is
+ * A catch remains watchable when a timed run has no saved trick. Played again, the rider is
  * whole until the catch and in pieces after it, the blood is thrown again, and
  * when it is over every piece, the stain, the board and the camera are back as
  * they were behind the results. Needs the clips feature; passes without it.
@@ -38,7 +38,7 @@ export default async ({ run }) => {
             h.heading = a; h.speed = c.speed; h.state = "chase"; h._sink = 0; h.stagger = 0; h.lungeCd = 9; h.lunge = 0.4; h._stateT = 5;
             await g.ride(16, { drive: tuck, each: () => g.results.isOpen });
             await g.ride(0.3);
-            must(v.best?.info.title === "Eaten by the Drifthound", `${say}: the catch is not the best moment`);
+            must(v.best?.info.title === "Eaten by the Drifthound" && v.bestBtn.textContent === "Watch the Drifthound catch", `${say}: no Drifthound fallback`);
             const before = scene();
             v.bestBtn.click();
             for (let n = 0; v.stage !== "film" && n < 700; n++) await g.ride(1 / 60, { render: true });

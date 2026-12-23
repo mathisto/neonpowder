@@ -123,8 +123,9 @@ export default async ({ run, log }) => {
         await g.ride(1 / 60);
         await g.ride(1 / 60);
         if (c.best) fail("a new run kept the old best");
-        c.mark("Marked", 3, { kind: "gap", points: "+1" });
+        c.mark("Marked", 1.1, { kind: "gap", points: "+1" });
         await g.ride(1, { drive: (i) => { i.tuck = 1; } });
+        c.mark("Eaten by the Drifthound", 2.5, { kind: "kill" });
         g.runs.finish("Check");
         await g.ride(0.2);
         if (c.best?.info.title !== "Marked") fail("the marked moment is not the best of the run");

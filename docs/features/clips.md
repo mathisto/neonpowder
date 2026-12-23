@@ -12,7 +12,8 @@ same frame.
 - When the film ends there are four buttons: Save video, Share (where the browser can share files), Watch again, and
   Back to riding. V also saves.
 - The results screen has "Watch the best moment", which a pad can reach. The best moment is kept per run, and per
-  session while riding free.
+  session while riding free. The best saved landing, rail or gap takes priority over a crash or catch.
+  With no qualifying trick, the fallback button names the crash or the Drifthound catch.
 - The Game page of the pause menu has a "Replays" check. Off, nothing is recorded and nothing is offered.
 
 The file stays on the player's machine. It is named after the trick, such as `neon-powder-cab-180-2026-12-22.mp4`.
@@ -20,14 +21,14 @@ The file stays on the player's machine. It is named after the trick, such as `ne
 ## What counts as a moment
 
 `moments.js` gives each event a weight. At 1 or more the prompt shows. Above 0.3 the clip is kept as the best so far if
-nothing better has happened.
+nothing better has happened. Weight breaks ties within the two groups. An exact tie keeps the earlier moment.
 
 | Moment | Weight |
 |---|---|
 | Landing | 0.65 × points against the best trick (at least 1,500) + 0.45 × air against the longest air (at least 1.7 s), + 0.25 for a new record; × 0.8 if sketchy |
 | A trick with the tone `gap` | 1.05, plus up to 0.6 for its points |
 | Bail | 0.3 + 0.6 × how hard, plus up to 0.4 for the height of the fall |
-| Caught by the beast | 2 |
+| Caught by the beast | 2 at impact, 2.5 for the full scene |
 
 The clip is cut 1 to 3 seconds after the moment, depending on its kind, so the ride out is in it.
 

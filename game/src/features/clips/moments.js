@@ -7,6 +7,19 @@
 export const TELL = 1;
 export const QUIET = 0.3;
 
+// Weight controls the live replay prompt, including big crashes. The
+// results screen answers a different question: what did I pull off?
+// Preserve that order from same-frame events through the final tape.
+function earned(m) {
+    return m.kind === "land" || m.kind === "rail" || m.kind === "gap";
+}
+export function beats(m, previous) {
+    if (!(m.weight > QUIET)) return false;
+    if (!previous) return true;
+    if (earned(m) !== earned(previous)) return earned(m);
+    return m.weight > previous.weight;
+}
+
 const NUM = (n) => Math.round(n).toLocaleString("en-US");
 /** What a good trick and a good air are worth before the player has records. */
 const TRICK_FLOOR = 1500, HANG_FLOOR = 1.7;
@@ -22,7 +35,7 @@ const PROUD = ["trick", "hangTime", "height", "distance"];
  */
 export function judge(events, ch, records, hunted) {
     let best = null;
-    const keep = (m) => { if (!best || m.weight > best.weight) best = m; };
+    const keep = (m) => { if (beats(m, best)) best = m; };
     const rep = ch.report;
     const air = rep && rep.kind !== "rail" ? rep.airTime || 0 : 0;
     for (const ev of events) {
