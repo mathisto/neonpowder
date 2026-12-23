@@ -84,6 +84,13 @@ export default async ({ page, run, shot, log }) => {
     await photo("confirm");
     await press("Escape");
     await focus("Restart timed run");
+    await press("ArrowDown");
+    await focus("Arapahoe Basin");
+    await press("Enter");
+    await focus("Cancel");
+    assert.match(await run(() => SNOWFLOW.menu.confirm.textContent), /current run will end/);
+    await press("Escape");
+    await focus("Arapahoe Basin");
     assert.equal(await run(() => SNOWFLOW.runs.state), "run");
     await page.getByRole("button", { name: "Leave the run", exact: true }).click();
     await focus("Cancel");

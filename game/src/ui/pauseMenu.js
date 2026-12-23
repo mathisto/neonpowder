@@ -4,6 +4,7 @@
  */
 
 import { S, set, applyPreset } from "../core/settings.js";
+import { BASIN } from "../core/course.js";
 import { input, setScheme } from "../core/input.js";
 import { OUTFITS } from "../net/protocol.js";
 import { extraOptions, extraPages } from "./options.js";
@@ -100,10 +101,11 @@ export class PauseMenu {
         set("runSeconds", o.runSeconds);
         set("trickLog", o.trickLog);
         set("snowfall", SNOW_BASE * o.snow);
-        this.npcs?.setCount(o.riders);
-        this.combat?.setMode(o.fights);
+        // The solo course shares settings with free riding. Leave stored preferences intact.
+        this.npcs?.setCount(BASIN ? 0 : o.riders);
+        this.combat?.setMode(BASIN ? "off" : o.fights);
         if (o.hound === "on") o.hound = "timed"; // saved before it came with the clock
-        this.hound?.setMode(o.hound);
+        this.hound?.setMode(BASIN ? "off" : o.hound);
         if (o.quality !== "ultra") applyPreset(o.quality);
         set("resolutionScale", o.resolutionScale);
         for (const k of ["bloom", "dof", "ssr", "grain", "showMountains"]) set(k, o[k]);
@@ -188,17 +190,17 @@ export class PauseMenu {
 
         // ---- controls and game
         const game = el("section", {}, [
-            this._select("Timed run", "runSeconds", [
+            ...(!BASIN ? [this._select("Timed run", "runSeconds", [
                 [60, "1 minute"], [120, "2 minutes"], [180, "3 minutes"], [300, "5 minutes"],
-            ], (v) => set("runSeconds", v)),
+            ], (v) => set("runSeconds", v))] : []),
             this._range("Trick log lines", "trickLog", 0, 15, 1, (v) => set("trickLog", v), (v) => String(v)),
-            ...(this.npcs ? [this._select("Other riders", "riders", [
+            ...(!BASIN && this.npcs ? [this._select("Other riders", "riders", [
                 [0, "None"], [6, "A few"], [12, "Some"], [18, "Busy"],
             ], (v) => this.npcs.setCount(v))] : []),
-            ...(this.combat ? [this._select("Fights", "fights", [
+            ...(!BASIN && this.combat ? [this._select("Fights", "fights", [
                 ["off", "Off"], ["fightBack", "Only if hit first"], ["rowdy", "Rowdy riders"],
             ], (v) => this.combat.setMode(v))] : []),
-            ...(this.hound ? [this._select("Drifthound", "hound", [
+            ...(!BASIN && this.hound ? [this._select("Drifthound", "hound", [
                 ["timed", "Timed runs"], ["always", "Timed runs and free riding"], ["off", "Off"],
             ], (v) => this.hound.setMode(v))] : []),
             this._check("Night riding", null, (v) => this.night.setEnabled(v), () => this.night.enabled),
@@ -248,14 +250,16 @@ export class PauseMenu {
         this.subpages = new Map();
         this.groups = new Map();
         const registered = extraPages.map((p) => [p.name, p.build(this)]);
-        const ride = [["Modes", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
+        const ride = BASIN ? [] : [["Modes", this._buildModes()], ...registered.filter(([name]) => ["Mountain", "Races"].includes(name))];
         const progress = registered.filter(([name]) => ["Goals", "Gaps", "Gear"].includes(name));
-        if (this.recordsView) progress.push(["Records", this.recordsView]);
-        if (this.historyView) progress.push(["History", () => this._history()]);
+        if (!BASIN && this.recordsView) progress.push(["Records", this.recordsView]);
+        if (!BASIN && this.historyView) progress.push(["History", () => this._history()]);
         const settings = [["Riding HUD", this.hudSettingsView.element], ["Game", game], ["Music", music], ["Graphics", gfx]];
-        const pages = [["Ride", this._group("Ride", ride)], ["Progress", this._group("Progress", progress)], ["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]];
+        const pages = [["Ride", this._group("Ride", ride)]];
+        if (progress.length) pages.push(["Progress", this._group("Progress", progress)]);
+        pages.push(["Controls", this.controlsView.element], ["Settings", this._group("Settings", settings)]);
         for (const [name, panel] of registered) if (!["Mountain", "Races", "Goals", "Gaps", "Gear"].includes(name)) pages.push([name, panel]);
-        if (this.net) pages.push(["Multiplayer", this._buildNet()]);
+        if (!BASIN && this.net) pages.push(["Multiplayer", this._buildNet()]);
         const tabs = this.tabs = el("div", { className: "pm-tabs" });
         tabs.setAttribute("role", "tablist");
         tabs.setAttribute("aria-label", "Sections");
@@ -287,7 +291,7 @@ export class PauseMenu {
             const group = this.groups.get(name);
             if (group) this.lists.append(group.nav);
         }
-        this.room = el("p", { className: "pm-room", hidden: true });
+        this.room = el("p", { className: "pm-room", hidden: !BASIN, textContent: BASIN ? "Arapahoe Basin · Solo" : "" });
         d.append(head, this.room, this.lists, tabs, this.body, this.hint);
         this.pageIndex = 0;
         this.confirm = el("dialog", { className: "ctl-capture pm-confirm" });
@@ -306,8 +310,8 @@ export class PauseMenu {
         const nav = el("nav");
         this.groups.set(name, { root, nav });
         if (name === "Ride") {
-            this.runBtn = button("", () => this.startRun(this.runs.state === "free" ? "score" : this.runs.mode.id));
-            nav.append(this.runBtn);
+            this.runBtn = button("", () => this.startRun(BASIN ? "basin" : this.runs.state === "free" ? "score" : this.runs.mode.id));
+            nav.append(this.runBtn, button(BASIN ? "Infinite mountain" : "Arapahoe Basin", () => this._switchCourse()));
         }
         const items = entries.map(([label, source]) => {
             const item = { label, source, panel: typeof source === "function" ? source() : source };
@@ -397,6 +401,8 @@ export class PauseMenu {
         if (this.confirm.open || this.controlsView.capturing) return;
         const n = this.pages.length;
         i = ((i % n) + n) % n;
+        // On the solo course Ride has only direct actions, even when reached by bumper.
+        if (BASIN && this.pages[i].tab.textContent === "Ride") return this._section("Ride");
         if (!this.detail) {
             const current = this.groups.get(this.section)?.nav || this.root;
             current.dataset.scroll = String(this.lists.scrollTop);
@@ -425,11 +431,23 @@ export class PauseMenu {
         this._page(index < 0 ? (step > 0 ? 0 : -1) : index + step);
     }
 
+    _switchCourse() {
+        const label = BASIN ? "Ride the infinite mountain" : "Ride Arapahoe Basin";
+        const summary = BASIN ? "Return to free riding, daily runs and multiplayer."
+            : "Ride solo from the summit to the base. Choose your line through the natural jumps.";
+        const loss = this.runs.state === "free" ? "" : " Your current run will end without a result.";
+        const room = ["in", "joining"].includes(this.net?.state) ? " You'll leave the room." : "";
+        this.ask(label, summary + loss + room, () => {
+            // Seeds, challenge hashes and room invitations belong to the old session.
+            location.assign(location.pathname + (BASIN ? "" : "?track=basin"));
+        });
+    }
+
     startRun(id = this.runs.mode.id) {
         const mode = MODES.get(id);
         if (!mode) return;
         const name = id === "score" ? "timed run" : mode.name;
-        this.confirmRun((this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
+        this.confirmRun((this.runs.state !== "free" && this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
             this.runs.pick(id);
             this.close();
             this._wantRun = true;
@@ -444,11 +462,11 @@ export class PauseMenu {
     ask(label, loss, accept) {
         const d = this.confirm;
         const cancel = button("Cancel", () => d.close());
+        cancel.autofocus = true;
         d.replaceChildren(el("h1", { id: "pm-question", textContent: label + "?" }),
             el("p", { id: "pm-loss", textContent: loss }), cancel,
             button(label, () => { d.close(); accept(); }));
         d.showModal();
-        cancel.focus();
     }
 
     _history() {
@@ -487,7 +505,7 @@ export class PauseMenu {
 
     /** Every way to ride, each a button with a line on what it is. */
     _buildModes() {
-        const list = [...MODES.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+        const list = [...MODES.values()].filter((m) => m.id !== "basin").sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
         return el("section", { className: "pm-modes" }, list.map((m) => {
             const b = el("button", { type: "button", className: "pm-mode" }, [
                 el("span", { className: "pm-mode-name", textContent: m.name }),
@@ -668,7 +686,8 @@ export class PauseMenu {
         this.quitBtn.hidden = this.runs.state === "free";
         for (const p of extraPages) p.sync?.();
         this.syncProgress?.();
-        this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
+        if (BASIN) this.runBtn.textContent = this.quitBtn.hidden ? "Start from the summit" : "Restart from the summit";
+        else this.runBtn.textContent = this.quitBtn.hidden ? "Start a timed run" : "Restart " + (this.runs.mode.id === "score" ? "timed run" : this.runs.mode.name);
     }
 
     _syncMusic() {
