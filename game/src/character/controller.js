@@ -47,6 +47,7 @@ const _n = new Vector3();
 const _r = new Vector3();
 const _ms = new Matrix();
 const _mf = new Matrix();
+const _roll = new Matrix();
 const _rail = { x: 0, y: 0, z: 0 };
 
 /**
@@ -657,6 +658,8 @@ export class CharacterController {
             : into > 9 ? "chest" : "shoulder";
         this.crashReport = { what, hit, site };
         this._startTumble(hit);
+        const side = nx * Math.cos(this.facing) - nz * Math.sin(this.facing);
+        if (Math.abs(side) > 0.12) this._fallSide = -Math.sign(side);
         // Bounce back off it with a fraction of the speed.
         const k = Math.max(0, into);
         this.velocity.x = (this.velocity.x + nx * k * 1.35) * 0.35;
@@ -844,6 +847,8 @@ export class CharacterController {
 
     /** A bail's body is thrown up off the snow, to bounce a few times. */
     _startTumble(hit) {
+        this._fallSide = this.switch ? -1 : 1;
+        this._fallAge = 0;
         this._tumbleLift = 0;
         this._tumbleVy = 1.6 + 3.4 * hit;
     }
@@ -1247,13 +1252,27 @@ export class CharacterController {
         // The rigid trick rotation: spin about the board normal, then the
         // spinning rider tipped by the flip about the lateral axis. Babylon
         // matrices compose left to right: spin first, then flip.
-        this.trickActive = this.spin !== 0 || this.flip !== 0;
+        // A strapped board often completes a whole turn before the rider
+        // recovers. Let the hip take the last impact, then roll back onto
+        // the base. The board follows this rotation, not the ride heading.
+        this.crashRoll = 0;
+        if (this.bail > 0 && this._fallSide && this.grounded && !this.captor) {
+            this._fallAge += h;
+            const t = Scalar.Clamp(Math.min((this._fallAge - 0.42) / 0.48, this.bail / 0.56), 0, 1);
+            this.crashRoll = this._fallSide * 1.81 * t * t * (3 - 2 * t);
+        } else if (!this.bail) this._fallSide = 0;
+        this.trickActive = this.spin !== 0 || this.flip !== 0 || this.crashRoll !== 0;
         if (this.trickActive) {
             const n = this.boardNormal;
             _r.set(Math.cos(this.facing), 0, -Math.sin(this.facing));
             Matrix.RotationAxisToRef(n, this.spin, _ms);
             Matrix.RotationAxisToRef(_r, -this.flip, _mf);
             _ms.multiplyToRef(_mf, this.trickMatrix);
+            if (this.crashRoll) {
+                _r.set(Math.sin(this.facing), 0, Math.cos(this.facing));
+                Matrix.RotationAxisToRef(_r, this.crashRoll, _roll);
+                this.trickMatrix.multiplyToRef(_roll, this.trickMatrix);
+            }
             this.trickPivot.set(
                 this.position.x + n.x * PIVOT_H,
                 this.position.y + n.y * PIVOT_H,

@@ -25,6 +25,7 @@
 
 import { setFrameFromDir, invertRigid, mul, xformPoint } from "../core/mat4.js";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
+import { CrashPose } from "./crashPose.js";
 import { plantFoot, boardAxes, SKI_HALF } from "./stance.js";
 
 const _tv = new Vector3();
@@ -277,6 +278,7 @@ export class Figure {
      */
     constructor(terrain) {
         this.terrain = terrain;
+        this.crash = new CrashPose();
 
         /** World matrix per bone. */
         this.world = new Float32Array(BONE_COUNT * 16);
@@ -386,6 +388,8 @@ export class Figure {
         this.sink = damp(this.sink, -0.08 + cut, 24, h);
 
         this._read(h, ch);
+        ch.crashLift = 0;
+        if (this._fresh || !(ch.bail > 0) || ch.captor || ch.pose) this.crash.active = false;
         for (let f = 0; f < 2; f++) {
             const q = plantFoot(ch, f, -this.sink - 0.06, this._feet[f]);
             for (let i = 0; i < 3; i++) this.plant[f * 3 + i] = q[i];
@@ -416,6 +420,9 @@ export class Figure {
                 w[o + 12] = p.x + _tv.x; w[o + 13] = p.y + _tv.y; w[o + 14] = p.z + _tv.z;
             }
         }
+
+        // The same final pose feeds skin, cloth, carried objects and clips.
+        if (ch.bail > 0 && !ch.captor && !ch.pose) this.crash.step(this, ch, h);
 
         // ------------------------------------------------------------- skin
         for (let b = 0; b < BONE_COUNT; b++) {
@@ -694,14 +701,17 @@ export class Figure {
 
     /** Tumbling, limbs go where they are thrown; then sitting up or kneeling, then a push off the snow. */
     _aimBail(ch) {
-        const w = _want, t = this._t * 7.3 + this.style.beat, k = 1 - this._down;
-        const wild = Math.min(1, (Math.abs(this._spinV) + Math.abs(this._flipV)) / 9) * k;
-        w[HH] = 0.58 + 0.1 * Math.sin(t * 0.7) * wild; w[FO] = 0.02 + 0.08 * Math.sin(t * 0.9 + 1) * wild; w[AL] = 0.06 * Math.sin(t * 0.6) * wild; w[LEAN] = 0;
-        w[PP] = 0.2; w[PY] = 0; w[CP] = 0.35 + 0.4 * Math.sin(t * 0.8 + 2) * wild; w[CY] = 0.45 * Math.sin(t * 0.63) * wild; w[CR] = 0.3 * Math.sin(t * 0.71 + 4) * wild;
+        // Brace against the actual turn. CrashPose supplies the secondary
+        // motion after the board and both bindings have been transformed.
+        const w = _want, turn = Math.tanh(this._spinV / 5), fold = Math.tanh(this._flipV / 6);
+        w[HH] = 0.57 - 0.08 * Math.abs(fold); w[FO] = 0.02 - 0.07 * fold; w[AL] = 0.06 * turn; w[LEAN] = 0;
+        w[PP] = 0.2; w[PY] = 0; w[CP] = 0.44 - 0.24 * fold; w[CY] = -0.32 * turn; w[CR] = 0.15 * fold;
         w[KNEE] = 0.35;
         for (const s of SIDES) {
             const o = s < 0 ? HANDS : HANDS + 3;
-            w[o] = 0.36 + 0.1 * Math.sin(t + s) * wild; w[o + 1] = -0.02 + 0.28 * Math.sin(t * 0.86 + 2.4 * s) * wild; w[o + 2] = 0.24 + 0.2 * Math.sin(t * 1.13 + 1.7 * s) * wild;
+            w[o] = 0.31 + 0.07 * s * turn;
+            w[o + 1] = -0.13 + 0.19 * s * fold;
+            w[o + 2] = 0.26 - 0.10 * turn * s;
         }
         const d = this._down;
         if (d < 0.01) return;

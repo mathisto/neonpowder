@@ -93,5 +93,15 @@ export function plantFoot(ch, f, lift, out) {
         out[3 + k] = a[k] * tx + a[6 + k] * tz;
         out[6 + k] = a[3 + k];
     }
+    // During a fall, contacts can move the entire rig vertically after
+    // trick rotation. Return the equivalent offset in the unturned frame.
+    if (ch.crashLift) {
+        const m = ch.trickActive && ch.trickMatrix.m;
+        if (m) {
+            out[0] += ch.crashLift * m[1];
+            out[1] += ch.crashLift * m[5];
+            out[2] += ch.crashLift * m[9];
+        } else out[1] += ch.crashLift;
+    }
     return out;
 }

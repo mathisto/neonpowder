@@ -195,7 +195,7 @@ export class Board {
             _m
         );
         Quaternion.FromRotationMatrixToRef(_m, this.mesh.rotationQuaternion);
-        this.mesh.position.set(bx, by, bz);
+        this.mesh.position.set(bx, by + (r.crashLift || 0), bz);
         lightGear(this.material, cameraPos, this.sky, this.shadows);
     }
 

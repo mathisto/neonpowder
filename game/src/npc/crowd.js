@@ -198,7 +198,8 @@ export function stateFromController(ch, out) {
     out.nx = ch.boardNormal.x; out.ny = ch.boardNormal.y; out.nz = ch.boardNormal.z;
     out.edge = ch.edge; out.lean = ch.lean;
     out.crouch = ch.crouch01; out.air = ch.air01;
-    out.grab = ch.grab; out.spin = ch.spin; out.flip = ch.flip; out.roll = 0;
+    out.grab = ch.grab; out.spin = ch.spin; out.flip = ch.flip; out.roll = ch.crashRoll || 0;
+    out.bounce = ch.bail > 0 ? ch._tumbleLift || 0 : 0;
     out.bail = ch.bail; out.pivot = PIVOT_H;
     out.atk = ch.atk01 || 0; out.atkPhase = ch.atkPhase || 0; out.atkKind = ch.atkKind | 0;
     out.atkDirX = ch.atkDirX || 0; out.atkDirZ = ch.atkDirZ ?? 1; out.atkSide = ch.atkSide | 0; out.weapon = ch.weapon | 0;
@@ -302,6 +303,7 @@ export class Puppet {
         m.air01 = s.air; m.crouch01 = s.crouch; m.grab = s.grab;
         m.grab01 += ((s.grab ? 1 : 0) - m.grab01) * (1 - Math.exp(-(s.grab ? 14 : 8) * h));
         m.bail = s.bail;
+        m._tumbleLift = s.bounce || 0;
         m.atk01 = s.atk || 0; m.atkPhase = s.atkPhase || 0; m.atkKind = s.atkKind | 0;
         m.atkDirX = s.atkDirX || 0; m.atkDirZ = s.atkDirZ ?? 1; m.atkSide = s.atkSide | 0; m.weapon = s.weapon | 0;
         this.weapon = m.weapon;
@@ -403,7 +405,7 @@ export class Puppet {
         b[0] = _x.x; b[1] = _x.y; b[2] = _x.z; b[3] = 0;
         b[4] = _y.x; b[5] = _y.y; b[6] = _y.z; b[7] = 0;
         b[8] = _z.x; b[9] = _z.y; b[10] = _z.z; b[11] = 0;
-        b[12] = bx; b[13] = by; b[14] = bz; b[15] = 1;
+        b[12] = bx; b[13] = by + (m.crashLift || 0); b[14] = bz; b[15] = 1;
     }
 }
 
