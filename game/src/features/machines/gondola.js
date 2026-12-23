@@ -212,7 +212,7 @@ export class Gondolas {
                         xs.push(cx); ys.push(this.lifts._ropeY(G, i, f)); zs.push(za + (zb - za) * f);
                     }
                     for (let s = 0; s < SEGS; s++) {
-                        tube(g, xs[s], ys[s] - CABLE_R, zs[s], xs[s + 1], ys[s + 1] - CABLE_R, zs[s + 1], CABLE_R, CABLE_R, 7, CABLE, 1);
+                        tube(g, xs[s], ys[s] - CABLE_R, zs[s], xs[s + 1], ys[s + 1] - CABLE_R, zs[s + 1], CABLE_R, CABLE_R, 7, CABLE);
                     }
                     const r = new CableRail(xs, ys, zs, G, i, side);
                     r.styleTag = "Gondola Cable";
@@ -231,7 +231,7 @@ export class Gondolas {
         const N = 14;
         for (let i = 0; i < N; i++) {
             const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI;
-            tube(g, x + r * Math.cos(a), y, z + end * r * Math.sin(a), x + r * Math.cos(b), y, z + end * r * Math.sin(b), CABLE_R, CABLE_R, 7, CABLE, 1);
+            tube(g, x + r * Math.cos(a), y, z + end * r * Math.sin(a), x + r * Math.cos(b), y, z + end * r * Math.sin(b), CABLE_R, CABLE_R, 7, CABLE);
         }
     }
 

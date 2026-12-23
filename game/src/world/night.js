@@ -16,7 +16,7 @@
  * What makes a lit run read at night is the snow in the air, so falling snow is
  * emitted only inside the lit cones: outside a beam it would be invisible
  * anyway. Each lamp also gets an additive glow at its head (for the bloom to
- * spread) and a faint beam cone.
+ * spread) and soft scattering in the air near the lamp.
  *
  * A kicker or rail gets a spotlight: a shorter tower 14 m before the
  * feature and off to one side, aimed at the lip, so the features read from
@@ -47,11 +47,11 @@ const PZ = 70;
 const REACH = 30;
 /** Lamp color, linear: a neutral-warm white LED, about 4500 K. */
 const LAMP = [1.0, 0.89, 0.76];
-/** Half-angle of the visible beam cone, radians. Matches `spellCone`. */
+/** Half-angle of the illuminated snowfall, radians. */
 const BEAM = 0.86;
 /** Snowfall: flakes per second per lit lamp, at full intensity. */
 const FLAKES = 150;
-/** Ramp spotlights: reach, visible beam half-angle, set-back, side offset, height. */
+/** Ramp spotlights: reach, illuminated snow half-angle, set-back, side offset, height. */
 const SPOT_REACH = 42;
 const SPOT_BEAM = 0.5;
 const SPOT_BACK = 14;
@@ -311,7 +311,8 @@ export class Night {
         fm.setVector3("cameraPos", camera.position);
         // Scaled against the daylight sun, so the lamps hold up at any exposure.
         fm.setFloat("glowStrength", this._daySun * 2.2 * this.amount);
-        fm.setFloat("beamStrength", this._daySun * 0.014 * this.amount);
+        const density = Math.min(1, S.snowfall * S.snowfallNight);
+        fm.setFloat("beamStrength", this._daySun * (0.0018 + 0.010 * density) * this.amount);
     }
 
     /** The spotlight for one park feature: a tower before it, aimed at its lip. */
@@ -578,12 +579,12 @@ export class Night {
                 // One lamp head turned to the feature.
                 const [dx, dy, dz] = p.dir;
                 sprite(F, p.x + dx * 0.45, top + dy * 0.45, p.z + dz * 0.45, 1.5);
-                cone(F, p.x + dx * 0.4, top + dy * 0.4, p.z + dz * 0.4, p.len, p.spread ? 0.68 : SPOT_BEAM, p.dir);
+                scatter(F, p, p.spread ? 0.68 : SPOT_BEAM);
                 continue;
             }
             // A lamp on each end of a crossbar.
             for (const s of [-1, 1]) sprite(F, p.x + s * 0.85, top - 0.22, p.z, 1.3);
-            cone(F, p.x, top - 0.25, p.z, p.h * 0.95, BEAM);
+            scatter(F, p, BEAM);
         }
         this._raise();
         this._apply(this.fx, F);
@@ -641,12 +642,12 @@ export function box(g, ax, ay, az, bx, by, bz, hw, hh) {
 }
 
 /** A glow sprite: four corners at the lamp, expanded in the vertex shader. */
-function sprite(g, x, y, z, s) {
+function sprite(g, x, y, z, s, scatterWeight = 0) {
     const base = g.pos.length / 3;
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         g.pos.push(x, y, z);
         g.nrm.push(a * s, b * s, s);
-        g.uv.push(1, 0);
+        g.uv.push(scatterWeight, 0);
     }
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
@@ -661,29 +662,17 @@ function basis(d) {
     return [ex, d, ez];
 }
 
-/** A cone from the lamp along `dir` (down by default): apex t = 0, rim t = 1. */
-function cone(g, x, y, z, h, half, dir = [0, -1, 0]) {
-    const N = 24;
-    const r = h * Math.tan(half);
-    const ca = Math.cos(half), sa = Math.sin(half);
-    const [ex, , ez] = basis(dir);
-    const base = g.pos.length / 3;
-    for (let i = 0; i <= N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        const c = Math.cos(a), s = Math.sin(a);
-        // Radial direction, and the outward normal: radial tipped back toward
-        // the lamp by the half-angle.
-        const rx = ex[0] * c + ez[0] * s, ry = ex[1] * c + ez[1] * s, rz = ex[2] * c + ez[2] * s;
-        const nx = rx * ca - dir[0] * sa, ny = ry * ca - dir[1] * sa, nz = rz * ca - dir[2] * sa;
-        g.pos.push(x, y, z);
-        g.nrm.push(nx, ny, nz);
-        g.uv.push(0, 0);
-        g.pos.push(x + dir[0] * h + rx * r, y + dir[1] * h + ry * r, z + dir[2] * h + rz * r);
-        g.nrm.push(nx, ny, nz);
-        g.uv.push(0, 1);
-    }
-    for (let i = 0; i < N; i++) {
-        const k = base + i * 2;
-        g.idx.push(k, k + 1, k + 3, k, k + 3, k + 2);
+// Four overlapping lobes approximate the line integral through lit snowfall.
+// Grow the scattering footprint along the actual aim vector. Stop well before
+// the landing so the snow receives the lamp's own light without a luminous rim.
+// These 16 vertices replace the 50-vertex shell in the same additive mesh.
+function scatter(g, p, half) {
+    const [x, y, z] = p.dir;
+    const range = Math.min(19, p.len);
+    const slope = Math.tan(half);
+    for (let i = 0; i < 4; ++i) {
+        const d = range * (0.055 + 0.077 * i + 0.022 * i * i);
+        const radius = 0.68 + d * slope * 1.06;
+        sprite(g, p.x + x * d, p.ly + y * d, p.z + z * d, radius, 1.5 / (1 + 0.9 * i));
     }
 }

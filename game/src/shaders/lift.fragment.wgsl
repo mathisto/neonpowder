@@ -1,9 +1,8 @@
 // Chairlift steel, chairs and their riders: painted metal lit by the sun, the
 // SH sky and the night light pool, faded into the haze with the same aerial
 // perspective the snow uses, so a lift line half a kilometre off sits in the
-// air instead of on top of it. At night the haul ropes glow as cyan LED lines
-// (the rails' color: cyan marks what can be ridden) and each tower top carries
-// a magenta beacon.
+// air instead of on top of it. Haul ropes use ordinary steel. The chair lights and
+// tower beacons mark the lift line after dark.
 
 #include<snowNoise>
 #include<snowShading>

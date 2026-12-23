@@ -286,7 +286,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // shade has to be seen from 60 m.
     let day = dot(sun, vec3f(0.2126, 0.7152, 0.0722)) * DAY_LED;
     col += albedo * mix(vec3f(0.35), input.vTint.rgb, 0.8) * input.vTint.a
-        * (uniforms.glow * (1.6 + 3.6 * far) + day * (0.3 + 4.5 * far));
+        * (uniforms.glow * (0.7 + 1.5 * far) + day * (0.1 + 1.4 * far));
 
     col = applyAerial(
         col, uniforms.cameraPos, world, -V, L,
@@ -301,11 +301,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // Glass: brightest where it is looked at square, and clips are dark.
         let core = (0.45 + 0.55 * NdV) * select(1.0, clamp(albedo.g * 1.4 + albedo.r * 0.6, 0.0, 1.0), trim);
         if (kind < 1.5) {
-            col += uniforms.glowColor * (uniforms.glow * 1.9 + day) * core * (0.6 + 0.4 * dim);
+            col += mix(uniforms.glowColor, vec3f(0.7), 0.35) * (uniforms.glow * 0.72 + day * 0.22) * core * (0.6 + 0.4 * dim);
         } else if (kind < 2.5) {
             col += uniforms.beaconColor * (uniforms.glow * 6.0 + day * 1.2) * core * (0.5 + 0.5 * dim);
         } else if (kind < 3.5) {
-            col += uniforms.beaconColor * (uniforms.glow * 2.3 + day) * core * (0.6 + 0.4 * dim);
+            col += mix(uniforms.beaconColor, vec3f(0.7), 0.35) * (uniforms.glow * 0.82 + day * 0.22) * core * (0.6 + 0.4 * dim);
         } else {
             col += vec3f(1.0, 0.89, 0.76) * albedo * (uniforms.glow * 30.0 + day * 0.4);
         }

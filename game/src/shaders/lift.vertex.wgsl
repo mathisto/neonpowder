@@ -1,6 +1,6 @@
 // Chairlifts: towers, haul ropes and terminals (one static mesh), and the
 // chairs (thin instances of one template, moved each frame). Vertex color
-// carries the albedo in rgb and a glow mask in a: 0 none, 1 the cable's LED
+// carries the albedo in rgb and a glow mask in a: 0 none, 1 a cyan LED
 // strip, 2 a tower beacon, 3 an over ramp's edge.
 
 #include<instancesDeclaration>

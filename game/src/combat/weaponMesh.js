@@ -1,7 +1,7 @@
 /**
  * Weapons in riders' hands, and snowballs in flight: one thin-instanced mesh
  * per kind. The weapons are models (art/gear/weapons.py) on the gear material,
- * and their neon strips glow cyan at night with the lifts' cable LEDs. The
+ * and their neon strips glow cyan at night like the rail lights. The
  * snowball and the glint are drawn here, on the chairlifts' material (vertex
  * alpha is its glow mask; see lift.fragment.wgsl).
  *

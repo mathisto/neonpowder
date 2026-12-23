@@ -29,7 +29,7 @@
  * of multicolor bulbs along the boughs, red, gold and silver baubles,
  * and a gold star on top (`buildDecor` in treeMesh.js). The decorations are a
  * mesh of their own per near band, thin-instanced over the decorated trees
- * only. Bulbs and star light up at night like the lift cables.
+ * only. Bulbs and star light up at night like the lift towers.
  *
  * Drawing. Near the camera a tree is up to ninety bough cards bent in the vertex shader
  * (treeMesh.js, lib/treeInstance.wgsl), farther out sixty bigger ones, and past
@@ -1127,7 +1127,7 @@ export class Trees {
         // Gate garlands glow a little by day and like the rail LEDs at night.
         const day = this.night ? this.night._daySun : 20;
         const glow = day * (0.02 + 0.05 * (this.night ? this.night.amount : 0));
-        // Christmas lights: dark by day, lit at dusk like the lift cables.
+        // Christmas lights: dark by day, lit at dusk like the lift towers.
         const decorGlow = day * 0.05 * (this.night ? this.night.amount : 0);
         for (const m of this.decorMaterials) {
             m.setVector3("cameraPos", cameraPos);

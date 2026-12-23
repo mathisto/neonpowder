@@ -520,7 +520,7 @@ function wheelRope(g, L, z, gy) {
     const N = 28;
     for (let i = 0; i < N; i++) {
         const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
-        tube(g, x + Math.cos(a0) * half, wy, z + Math.sin(a0) * half, x + Math.cos(a1) * half, wy, z + Math.sin(a1) * half, ROPE_R, ROPE_R, 6, ROPE, 1);
+        tube(g, x + Math.cos(a0) * half, wy, z + Math.sin(a0) * half, x + Math.cos(a1) * half, wy, z + Math.sin(a1) * half, ROPE_R, ROPE_R, 6, ROPE);
     }
 }
 
@@ -900,7 +900,7 @@ export class Lifts {
                     if (g) {
                         for (let s = 0; s < SEGS; s++) {
                             tube(g, xs[s], ys[s] - ROPE_R, zs[s], xs[s + 1], ys[s + 1] - ROPE_R, zs[s + 1],
-                                ROPE_R, ROPE_R, 6, ROPE, 1);
+                                ROPE_R, ROPE_R, 6, ROPE);
                         }
                     }
                     this.rails.push(new CableRail(xs, ys, zs, L, i, side));
