@@ -93,11 +93,24 @@ export class FieldAudio {
 
         const speed = clamp(ch.speed / 28);
         const move = ch.grounded && !ch.rail && !ch.onWater && !ch.bail ? clamp(ch.speed / 9) : 0;
-        const hard = packed || ch.crust > 0.5;
-        this.bed("base", move * (0.33 + speed * 0.5) * (hard ? 0.48 : 1), 0.68 + speed * 0.42);
-        this.bed("edge", move * (hard ? 0.81 : 0.43) * edge * (1 - 0.52 * slide),
-            (hard ? 0.95 : 0.71) + speed * 0.28, 0.16 * Math.tanh(ch.carve));
-        this.bed("slide", move * slide * (hard ? 1 : 0.68), 0.75 + speed * 0.38);
+        // Unload through the edge change. A fresh bite has a short attack,
+        // followed by a sustained cut. Deep powder keeps more of the base.
+        const hard = packed ? 1 : clamp(ch.crust || 0);
+        const depth = (1-hard)*clamp((ch.trackSink || 0)/0.08);
+        const load = move*clamp((edge-0.35)/0.65);
+        const now = this.ctx.currentTime;
+        const dt = Math.max(0.001,now-(this.edgeTime ?? now));
+        const bite = clamp((load-(this.load ?? load))/dt*0.14);
+        this.attack = Math.max(bite,(this.attack || 0)*Math.exp(-dt/0.11));
+        this.load = load;
+        this.edgeTime = now;
+        const side = Math.tanh(ch.carve*1.6)*Math.sign(vx*dx+vz*dz);
+        this.bed("base", move*(0.33+speed*0.5)*(1-0.52*hard)*(1-0.32*load+0.1*depth),
+            0.68+speed*0.42-depth*0.08);
+        this.bed("edge", (0.08*move+load*(0.49+0.32*hard+0.18*this.attack))*(1-0.62*slide),
+            0.69+0.21*hard+speed*0.24+load*0.12-depth*0.09,0.24*side);
+        this.bed("slide", move*(slide+load*(1-slide)*(0.17*depth+0.12*this.attack))*(0.68+0.32*hard),
+            0.75+speed*0.38-depth*0.09,-0.19*side);
         if (ch.crustBreak > 0) this.hit("crust", 0.22 + 0.64 * ch.crustBreak, 0.84 + speed * 0.32, 0.22);
 
         // Scan the streamed towers at 8 Hz. Only the closest sheave is voiced.

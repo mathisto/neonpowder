@@ -321,9 +321,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             let pixel = max(length(dbx), length(dby));
             let ridge = noise2(q * 16.0) + 0.55 * noise2(q * 63.0 + 3.0) * (1.0 - smoothstep(0.008, 0.024, pixel));
             let width = 0.10 + min(0.25, pixel * 9.0);
-            let caught = 0.53 * deposit + 0.42 * (1.0 - ao) + ridge * 0.70;
+            let caught = 0.43 * min(deposit, 1.0) + 0.42 * (1.0 - ao) + ridge * 0.70;
             let cover = smoothstep(0.54 - width, 0.54 + width, caught) * smoothstep(0.02, 0.33, deposit);
-            albedo = mix(albedo, vec3f(0.73, 0.79, 0.86), cover * 0.94);
+            albedo = mix(albedo, vec3f(0.73, 0.79, 0.86), cover * 0.80);
             roughness = mix(roughness, 0.92, cover);
         }
     }
@@ -402,7 +402,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
             // Sheen, gated to the edge: Charlie's lobe is near its peak almost
             // everywhere, and unguarded it is a veil over the whole garment.
-            let sheenTint = mix(vec3f(1.0), normalize(albedo + 1e-4), 0.5);
+            let sheenTint = mix(vec3f(0.32), sqrt(albedo), 0.78);
             let ds = dCharlie(NdotH, 0.55);
             let graze = 0.16 + 0.84 * pow(1.0 - NdotV, 1.6);
             let lobe = min(ds * vAshikhmin(NdotV, max(NdotL, 1e-4)) * NdotL, 0.25);
@@ -416,10 +416,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         irradiance += shIrradiance(vec3f(0.0, 1.0, 0.0), uniforms.shR) * uniforms.ambientIntensity * 0.40 * up;
         color += albedo * INV_PI * irradiance * ao;
 
-        let rim = pow(1.0 - NdotV, 4.0);
-        color += shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity * INV_PI * rim * sheenAmt * 0.5 * ao;
-
-        color += moonRim(N, NdotV, sun, uniforms.shR) * uniforms.ambientIntensity * ao;
+        // Cloth picks up directional fibre highlights above. A second
+        // view-dependent white rim made a continuous outline around the rider.
 
         let R = reflect(-V, N);
         let mip = sqrt(roughness) * 6.0;

@@ -2,18 +2,26 @@ import { strict as assert } from "node:assert";
 import test from "node:test";
 import { FieldAudio } from "./field.js";
 
-function sample({ rail = false, airborne = false, speed = 12, angle = 0, camera = -3, slide = 0 } = {}) {
+function sample({ rail = false, airborne = false, speed = 12, angle = 0, camera = -3, slide = 0, carve = 0, edge = 1, sink = 0 } = {}) {
     const beds = {};
     const fake = {
         boost: 0, ctx: { currentTime: 1 }, scan: 0,
         bed(name, level, rate, pan) { beds[name] = { level, rate, pan }; },
     };
     const ch = { speed, velocity: { x: 0, z: speed }, position: {x:0,y:0,z:0},
-        grounded: !airborne, rail, carve: 0 };
+        grounded: !airborne, rail, carve, trackSink: sink };
     FieldAudio.prototype.update.call(fake, ch, {x:0,z:camera},
-        [{c:true,x:5,z:0,y1:6}], 6, angle, false, 1, slide, airborne);
+        [{c:true,x:5,z:0,y1:6}], 6, angle, false, edge, slide, airborne);
     return beds;
 }
+
+test("carves load the cutting edge, with spray opposite the turn and softer pitch in powder", () => {
+    const a = sample({carve:1,sink:.08}), b = sample({carve:-1}), flat = sample({edge:.35});
+    assert.ok(a.edge.level > flat.edge.level && b.base.level < flat.base.level);
+    assert.ok(a.edge.rate < b.edge.rate && a.slide.level > b.slide.level);
+    assert.equal(a.edge.pan, -b.edge.pan);
+    assert.ok(a.edge.pan * a.slide.pan < 0);
+});
 
 test("wind follows relative speed, camera orientation and the upwind ear", () => {
     assert.ok(sample().alpine.level < sample({angle: Math.PI}).alpine.level);
