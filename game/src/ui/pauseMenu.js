@@ -499,10 +499,29 @@ export class PauseMenu {
         const mode = MODES.get(id);
         if (!mode) return;
         const name = id === "score" ? "timed run" : mode.name;
-        this.confirmRun((this.runs.state !== "free" && this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
+        const start = () => {
             this.runs.pick(id);
             this.close();
             this._wantRun = true;
+        };
+        this.confirmRun((this.runs.state !== "free" && this.runs.mode.id === id ? "Restart " : "Start ") + name, () => {
+            const board = this.runs.game?.features?.by?.goals?.board;
+            if (!board) return start();
+            const d = this.confirm;
+            const choose = (goal) => {
+                if (!board.choose(goal)) return;
+                d.close();
+                start();
+            };
+            const options = board.open.filter(o => !o.done).map(o => {
+                const pick = button(board.text(o), () => choose(o.id));
+                if (o.id === board.selected) pick.autofocus = true;
+                return pick;
+            });
+            d.replaceChildren(el("h1", { id: "pm-question", textContent: "Choose a goal" }),
+                el("p", { id: "pm-loss", textContent: `Start ${name} with one goal. Meet it and finish the run to earn gear.` }),
+                ...options, button("Start without a goal", () => choose("")), button("Cancel", () => d.close()));
+            d.showModal();
         });
     }
 

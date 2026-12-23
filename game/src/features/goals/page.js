@@ -7,8 +7,7 @@
 
 import { TIERS } from "./goalData.js";
 import { GAPS } from "./gaps.js";
-import { inCareer } from "../../core/career.js";
-import { GEAR, SLOTS, called, earned, nextBySets } from "./gear.js";
+import { GEAR, SLOTS, earned } from "./gear.js";
 import { jacketCut } from "./jacketCut.js";
 import { drawBoard, deckPath, W, H } from "./boardArt.js";
 import { loadSheets } from "./sponsorBoards.js";
@@ -122,24 +121,20 @@ export function goalsPage(f) {
     const build = () => {
         const page = el("section", "gl-page");
         ui.set = el("p", "gl-note", page);
-        el("p", "gl-note", page, inCareer ? "Start a run to advance these goals. Free riding is for practice." : "Pin one goal to keep it on screen while you ride.");
         const list = el("div", "gl-list", page);
-        ui.rows = TIERS.map(([, label], i) => {
+        ui.rows = TIERS.map((_, i) => {
+            const label = ["Technique", "Challenge", "Style"][i];
             const row = el("div", "gl-item", list);
             const main = el("div", "gl-item-main", row);
             const text = el("div", "gl-item-text", main);
             const sub = el("div", "gl-item-sub", main);
-            const pin = button("", row);
+            const pin = button("dv-button", row);
             pin.onclick = () => {
                 const goal = f.board.open[i];
-                if (goal) {
-                    const next = hudSettings.pinnedGoal === goal.id ? "" : goal.id;
-                    if (next) { f.book.setPin(""); setHudSetting("pinnedGear", ""); }
-                    setHudSetting("pinnedGoal", next);
-                }
+                if (goal && !f.running) f.board.choose(goal.id === f.board.selected ? "" : goal.id);
                 sync();
             };
-            const swap = button("", row);
+            const swap = button("dv-button", row);
             swap.textContent = "Swap";
             swap.onclick = () => {
                 f.board.swap(i);
@@ -152,25 +147,22 @@ export function goalsPage(f) {
     };
     const sync = () => {
         const { board } = f;
-        const next = nextBySets(board.sets);
-        const togo = next ? next.sets - board.sets : 0;
-        ui.set.textContent = `${board.sets} ${board.sets === 1 ? "set" : "sets"} finished. `
-            + (!next ? "Every set reward is yours." : togo === 1 ? `Finish all three to earn ${called(next)}.`
-                : `${togo} more sets earn ${called(next)}.`);
+        ui.set.textContent = f.running ? "Your goal is locked until the run ends." :
+            "Choose one goal for your next run. Finish with the goal met to earn gear. Free riding is for practice.";
         ui.rows.forEach((r, i) => {
-            const o = board.open[i];
+            const o = board.attempt?.id === board.open[i]?.id ? board.attempt : board.open[i];
             if (!o) return;
             r.text.textContent = board.text(o);
             const p = board.progress(o);
             r.sub.textContent = r.label + (o.done ? ", done" : p ? `, ${p}` : "");
             r.row.classList.toggle("done", !!o.done);
-            r.swap.disabled = !!o.done;
+            r.swap.disabled = !!o.done || f.running;
             r.swap.setAttribute("aria-label", `Swap this goal: ${board.text(o)}`);
-            const pinned = hudSettings.pinnedGoal === o.id;
-            r.pin.textContent = pinned ? "Unpin" : "Pin";
-            r.pin.disabled = !!o.done;
-            r.pin.setAttribute("aria-pressed", String(pinned));
-            r.pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} goal: ${board.text(o)}`);
+            const chosen = board.selected === o.id;
+            r.pin.textContent = o.done ? "Done" : chosen ? "Selected" : "Choose";
+            r.pin.disabled = !!o.done || f.running;
+            r.pin.setAttribute("aria-pressed", String(chosen));
+            r.pin.setAttribute("aria-label", `${chosen ? "Selected" : "Choose"} goal · ${board.text(o)}`);
         });
     };
     return { name: "Goals", build, sync };

@@ -13,8 +13,8 @@
  */
 
 import "./goals.css";
+import { careerKey, inCareer } from "../../core/career.js";
 import { jacketCut } from "./jacketCut.js";
-import { inCareer } from "../../core/career.js";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -26,25 +26,15 @@ import { AirWatch } from "./air.js";
 import { GAPS, GapBook, gapsIn, paidGaps } from "./gaps.js";
 import { GoalBoard } from "./goals.js";
 import { BY_ID } from "./goalData.js";
-import { GEAR, Wardrobe, called, earned, nextBySets } from "./gear.js";
+import { GEAR, Wardrobe, called, earned } from "./gear.js";
 import { fillMips } from "../../character/gearMaterial.js";
 import { drawBoard } from "./boardArt.js";
-import { GoalHud, resultsBlock, rewardRow, unlockBanner } from "./hud.js";
+import { GoalHud, resultsBlock, rewardRow, unlockBanner, el } from "./hud.js";
 import { goalsPage, gapsPage, gearPage } from "./page.js";
 import { loadSheets, sheets } from "./sponsorBoards.js";
-import { startGear, runReward } from "./sponsorLine.js";
-
-/** Seconds a finished set stays on screen before the next one. */
-const SET_PAUSE = 3.5;
-/** What is left on a card, of its 2.6 s, when the next may take its place. */
-const CARD_LEFT = 1.4;
+const AWARDS = careerKey("neonpowder.awards.v1");
 /** Pixels across one side of the board: 2 per millimeter near enough, so a design is sharp in a grab. */
 const PRINT = 512;
-/** Seconds between saves of goals that only crept forward. */
-const SAVE_EVERY = 5;
-/** Seconds between looks at what the totals and bests have earned. */
-const LOOK_EVERY = 1;
-
 export function create(game) {
     const { tricks, hud, runs, character: ch, rig, spray, sfx } = game;
     const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -52,15 +42,14 @@ export function create(game) {
     const book = new GapBook();
     const board = new GoalBoard(game);
     const wardrobe = new Wardrobe();
+    const returning = board.open.length > 0 || runs.lifetime.runs > 0 || book.count > 0;
     const view = new GoalHud(hud.region("right"), board, book);
     const events = [];
     /** This frame's landing and gaps, kept from `score` for the goals. */
     let landed = null, gaps = [];
-    let nextSet = 0, saveIn = SAVE_EVERY, lookIn = LOOK_EVERY, chainWas = false;
-    /** Cards waiting for the middle of the screen: [tone, name, points, stats]. */
-    const cards = [];
-    const inRun = { gear: null, goals: [], gaps: new Map() };
-    let resultsEl = null, receipt = null, boardTex = null, printed = "";
+    let chainWas = false;
+    const inRun = { goals: [], gaps: new Map() };
+    let resultsEl = null, receipt = null, objective = null, boardTex = null, printed = "";
     const unlock = unlockBanner(hud);
     const frame = { game, ch, runs, tricks, speed: 0 };
     /** What gear is earned by; see `Have` in gear.js. */
@@ -76,6 +65,7 @@ export function create(game) {
 
     // ------------------------------------------------------------- gear
     const wear = (id) => {
+        if (!owned.has(id)) return;
         wardrobe.wear(id);
         dress();
     };
@@ -122,16 +112,34 @@ export function create(game) {
         }
     };
 
-    /** Tell the rider about gear that became theirs. */
-    const announce = () => {
+    // Snapshot legacy ownership once. Records remain useful statistics but
+    // never award items again, including after reloading the page.
+    const saveAwards = () => {
+        try { localStorage.setItem(AWARDS, JSON.stringify([...owned])); } catch { /* session only */ }
+    };
+    const restoreAwards = () => {
+        let ids;
+        try { ids = JSON.parse(localStorage.getItem(AWARDS)); } catch { /* session only */ }
         for (const g of GEAR) {
-            if (owned.has(g.id) || !earned(g, have)) continue;
-            owned.add(g.id);
-            events.push({ kind: "gear", id: g.id, name: g.name });
-            unlock.queue(g);
-            if (inCareer) self.recentGear = g;
-            hud.logLine(`Earned ${called(g)}`, "", "bank");
+            const starter = ["magenta", "glow-magenta", "chevron"].includes(g.id);
+            if (starter || (Array.isArray(ids) ? ids.includes(g.id) : returning && earned(g, have))) owned.add(g.id);
         }
+        have.awards = owned;
+        saveAwards();
+    };
+    const award = () => {
+        // Interleave boards, clothing and edge colors. One goal, one piece.
+        const slot = ["board", "jacket", "board", "jacket", "glow"][(owned.size - 3) % 5];
+        const remaining = GEAR.filter(g => !owned.has(g.id));
+        const g = remaining.find(item => item.slot === slot) || remaining[0];
+        if (!g) return;
+        owned.add(g.id);
+        saveAwards();
+        events.push({ kind: "gear", id: g.id, name: g.name });
+        unlock.queue(g);
+        self.recentGear = g;
+        hud.logLine(`Earned ${called(g)}`, "", "bank");
+        return g;
     };
 
     // ------------------------------------------------------------- gaps
@@ -167,7 +175,6 @@ export function create(game) {
             const ev = tricks.events[tricks.events.length - 1];
             if (ev?.extra) ev.grade = c.grade;
         }
-        announce();
         cheer(paid[0].points);
     };
 
@@ -196,6 +203,7 @@ export function create(game) {
     // ------------------------------------------------------------ goals
     const countGoals = (dt) => {
         const on = runs.state !== "free" || runs.events.some(e => e.kind === "runEnd");
+        if (!on || !board.attempt) return;
         frame.speed = ch.grounded || ch.rail ? ch.speed : 0;
         board.feed("tick", dt, frame, on);
         // A chain that closed and opened again in one frame starts over between the two.
@@ -219,62 +227,54 @@ export function create(game) {
         chainWas = !!tricks.chain;
         for (const ev of runs.events) if (ev.kind === "runEnd") board.feed("run", ev, frame, true);
         const done = board.take();
-        if (done) finishGoals(done);
-    };
-
-    const finishGoals = (done) => {
-        for (const o of done) {
-            const text = board.text(o);
-            events.push({ kind: "goal", id: o.id, text });
-            hud.logLine(`Goal done: ${text}`, "", "bank");
-            inRun.goals.push(text);
-            view.done(o);
-        }
-        if (!board.complete) {
-            chime([880, 1109, 1319], 0.08, 0.3, 0.1, "triangle");
+        if (done) {
+            view.done(done[0]);
             rumble(0.2, 0.5, 120);
-            return;
         }
-        events.push({ kind: "set", sets: board.sets });
-        nextSet = SET_PAUSE;
-        chime([523, 659, 784, 1047, 1319, 1568], 0.085, 0.45, 0.11, "triangle");
-        rumble(0.6, 0.8, 320);
-        cards.push(["bank", "All three goals done", `Set ${board.sets} finished`, "Three harder ones are on their way"]);
-        announce();
     };
 
-    const showResults = (ev) => {
+    const showResults = () => {
+        const o = board.finishAttempt();
+        const label = o && board.text(o);
+        let item;
+        if (o?.done) {
+            events.push({ kind: "goal", id: o.id, text: label });
+            inRun.goals.push(label);
+            item = award();
+            if (board.complete) {
+                events.push({ kind: "set", sets: board.sets });
+                board.next();
+            }
+        }
         const box = game.results?.extra;
         if (!box) return;
         resultsEl?.remove();
-        const next = nextBySets(board.sets);
-        const togo = next ? next.sets - board.sets : 0;
-        resultsEl = resultsBlock(inRun.goals, inRun.gaps,
-            next && `${next.name} ${next.slot === "glow" ? "edge glow" : next.slot}, ${togo} ${togo === 1 ? "set" : "sets"} to go`);
         receipt?.remove();
-        const reward = runReward(inRun.gear, have);
-        if (reward) {
-            receipt = rewardRow(reward);
-            game.results.placeEl.after(receipt);
-            announce();
-            self.recentGear = reward.item;
+        objective?.remove();
+        objective = el("p", "gl-note");
+        const progress = o && board.progress(o);
+        objective.textContent = !o ? "No goal selected" : o.done ? "Goal complete · " + label :
+            "Goal missed · " + label + (progress ? " · " + progress : "");
+        game.results.placeEl.after(objective);
+        if (item) {
+            receipt = rewardRow({ item, more: 0 });
+            objective.after(receipt);
         }
-        inRun.gear = null;
+        resultsEl = resultsBlock(inRun.goals, inRun.gaps, "");
         box.append(resultsEl);
     };
 
     const self = {
         events, board, book, wardrobe, wear, have, owned,
         recentGear: null,
+        get running() { return runs.state !== "free"; },
         beginRun() {
-            board.settle();
-            board.reset("run");
-            inRun.gear = startGear(have, book.pin);
+            board.startAttempt();
             inRun.goals.length = 0;
             inRun.gaps.clear();
         },
         get goals() {
-            return board.open.map((o) => ({
+            return board.open.map(o => o.id === board.attempt?.id ? board.attempt : o).map((o) => ({
                 id: o.id, tier: BY_ID.get(o.id).tier, text: board.text(o), v: o.v, n: o.n, done: o.done, progress: board.progress(o),
             }));
         },
@@ -285,10 +285,9 @@ export function create(game) {
         async warmUp() {
             // Every feature is up by now, so goals about them can be judged.
             board.settle();
+            restoreAwards();
             wardrobe.check(have);
             dress();
-            // What a rider brings along from before is theirs without a word; the Gear page shows it.
-            for (const g of GEAR) if (earned(g, have)) owned.add(g.id);
         },
         pre() {
             events.length = 0;
@@ -306,32 +305,13 @@ export function create(game) {
         camera(dt) {
             if (dt > 0) countGoals(dt);
             for (const ev of runs.events) {
-                if (ev.kind === "runEnd") showResults(ev);
+                if (ev.kind === "runEnd") showResults();
             }
-            if (nextSet > 0) {
-                nextSet -= dt;
-                if (nextSet <= 0 && board.complete) board.next();
-            }
-            // A card waits until the one before it has been up for 1.2 s. Waiting for it to go would take
-            // forever in a halfpipe, where the next air comes first.
-            if (cards.length && dt > 0 && !(hud._card > CARD_LEFT) && (ch.grounded || ch.rail) && ch.bail <= 0) {
-                hud.card(.../** @type {[string, string, string, string]} */ (cards.shift()));
-            }
+            if (runs.state === "free") board.attempt = null;
             view.update(dt, runs.state !== "free", have);
             unlock.update(dt);
-            lookIn -= dt;
-            if (lookIn <= 0) {
-                lookIn = LOOK_EVERY;
-                announce();
-            }
-            saveIn -= dt;
-            if (saveIn <= 0) {
-                saveIn = SAVE_EVERY;
-                board.saveIfChanged();
-            }
         },
     };
-    addEventListener("pagehide", () => board.saveIfChanged());
     addPage(goalsPage(self));
     addPage(gapsPage(self));
     addPage(gearPage(self));

@@ -22,7 +22,7 @@ const KEY = careerKey("neonpowder.gear.v1");
  *   contract?: [string, number, string], brand?: number, deck?: number, need?: [string, any] }} Item
  * What the rider has done: sets of goals finished, gaps found (how many, and
  * which), the trick system's bests and the totals of game/runs.js.
- * @typedef {{ sets: number, gaps: number, found: Record<string, any>, records: any, lifetime: any }} Have
+ * @typedef {{ awards?: Set<string>, sets: number, gaps: number, found: Record<string, any>, records: any, lifetime: any }} Have
  */
 
 /** Our own. */
@@ -101,6 +101,7 @@ export const GEAR_BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 
 /** @param {Item} g @param {Have} have */
 export function earned(g, have) {
+    if (have.awards) return have.awards.has(g.id);
     if (g.contract) return (have.lifetime.events?.[g.contract[0]] ?? 0) >= g.contract[1];
     return (!g.sets || have.sets >= g.sets) && (!g.gaps || have.gaps >= g.gaps) && met(g.need, have);
 }

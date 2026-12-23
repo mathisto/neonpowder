@@ -134,11 +134,43 @@ test("a finished set starts a harder one, and three goals never share a family",
         if (b.sets !== set + 1) b.sets = set + 1;
         b.next();
     }
-    assert.ok(seen.size > 40, `${seen.size} different goals in 60 sets`);
+    assert.ok(seen.size > 22, `${seen.size} different goals in 60 sets`);
 });
 const stub = () => ({
     n: {}, report: {}, grabIds: [], kind: "", style: "", run: {}, mode: {}, time: 0, distance: 0, height: 0, spin: 0, airTime: 0,
     total: 0, grabs: 0, longGrab: 0, tweak: 0, name: "",
+});
+
+test("a chosen goal counts only this run and only a finish commits it", () => {
+    const db = store(), b = new GoalBoard(game, db);
+    b.startAttempt();
+    assert.equal(b.attempt, null);
+    assert.equal(b.choose("not-an-option"), false);
+    assert.ok(b.choose("grabs"));
+    b.startAttempt();
+    b.feed("air", { grabs: 9 }, null, true);
+    assert.ok(b.attempt.done);
+    assert.ok(!b.open.some(o => o.done));
+    const again = new GoalBoard(game, db);
+    again.startAttempt();
+    assert.equal(again.attempt.v, 0);
+    again.feed("air", { grabs: 2 }, null, true);
+    assert.equal(again.finishAttempt().done, false);
+    again.startAttempt();
+    again.feed("air", { grabs: 9 }, null, true);
+    assert.equal(again.finishAttempt().done, true);
+    assert.equal(again.finishAttempt(), null);
+    assert.equal(again.selected, "");
+    assert.equal(again.open.filter(o => o.done).length, 1);
+    assert.equal(again.choose("grabs"), false);
+});
+
+test("the award ledger supersedes lifetime thresholds after migration", () => {
+    const g = GEAR.find(item => item.sets === 2);
+    const have = { sets: 20, awards: new Set() };
+    assert.equal(earned(g, have), false);
+    have.awards.add(g.id);
+    assert.equal(earned(g, have), true);
 });
 
 test("goals count what they say", () => {

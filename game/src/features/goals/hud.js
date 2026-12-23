@@ -55,8 +55,8 @@ export class GoalHud {
     update(dt, inRun, have) {
         let bright = inRun;
         for (let i = 0; i < 3; i++) {
-            const r = this.rows[i], o = this.board.open[i];
-            r.row.hidden = !o || (hudSettings.preset !== "detailed" && o.id !== hudSettings.pinnedGoal);
+            const r = this.rows[i], o = i === 0 && inRun ? this.board.attempt : null;
+            r.row.hidden = !o;
             if (!o) continue;
             if (r.goal !== o) {
                 r.goal = o;
@@ -109,7 +109,7 @@ export class GoalHud {
                 if (this.pin.textContent !== text) this.pin.textContent = text;
             }
         }
-        this.pin.hidden = !!hudSettings.pinnedGoal || !key;
+        this.pin.hidden = !!this.board.attempt || !key;
         this.title.hidden = true;
         if (hudSettings.pinnedGoal && !this.board.open.some((o) => o.id === hudSettings.pinnedGoal)) setHudSetting("pinnedGoal", "");
         const safeNotice = hudAttention.priority === "riding";
@@ -122,7 +122,7 @@ export class GoalHud {
     done(o) {
         const r = this.rows.find((x) => x.goal === o);
         if (r) this._pulse(r, "done");
-        this.notice.textContent = `Goal complete: ${this.board.text(o)}`;
+        this.notice.textContent = "Finish the run to claim your goal";
         this._noticeTime = 4;
     }
 

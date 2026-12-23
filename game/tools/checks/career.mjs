@@ -26,7 +26,22 @@ export default async ({ page, run, log }) => {
     assert.deepEqual(fresh, [3, 0, 0, 0, "grabs", 9, 0, "Loaner shell", "Rental 156"]);
     const completed = await run(async () => {
         const g = SNOWFLOW;
+        const G = g.features.by.goals;
         g.runs.start("score");
+        g.runs.stats.tricks = 30;
+        await g.ride(.1);
+        g.runs.finish("Practice");
+        await g.ride(.1);
+        if (G.owned.size !== 3 || !g.results.dialog.innerText.includes("No goal selected")) throw Error("Incidental award");
+        g.results.close();
+        g.menu.open();
+        g.menu.startRun("score");
+        const first = g.menu.confirm.querySelector("button");
+        if (!first.textContent.includes("grabs")) throw Error("No grab goal");
+        first.click();
+        await g.ride(.25);
+        if (!G.board.attempt || G.board.attempt.id !== "grabs") throw Error("No selected goal");
+        G.board.feed("air", { grabs: 9 }, null, true);
         await g.ride(.2);
         g.runs.stats.tricks = 10;
         g.runs.stats.bails = 1;
@@ -39,10 +54,10 @@ export default async ({ page, run, log }) => {
         await g.ride(.8);
         const banner = document.querySelector(".gl-unlock");
         return [receipt, expanded, JSON.parse(localStorage.getItem("corduroy.runs.v1"))[0].score,
-            g.features.by.goals.owned.has("thirdthermos-jacket"), banner.textContent];
+            g.features.by.goals.owned.size === 4, banner.textContent];
     });
-    assert.match(completed[0], /Ferry 3L/);
-    assert.doesNotMatch(completed[0], /Spare Mug|Best trick|Share this run/);
+    assert.match(completed[0], /Goal complete · Land 9 grabs/);
+    assert.doesNotMatch(completed[0], /Next to earn|Best trick|Share this run/);
     assert.match(completed[1], /Best trick/);
     assert.deepEqual(completed.slice(2,4), [5544, true]);
     assert.match(completed[4], /unlocked/);
